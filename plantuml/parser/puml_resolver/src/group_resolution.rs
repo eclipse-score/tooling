@@ -25,7 +25,7 @@ pub struct TopLevelCandidate<K> {
     /// Id in its own file, before reparenting.
     pub id: String,
     pub file_idx: usize,
-    /// Must equal the kind of the nested declaration.
+    /// Declaration kind and diagram-specific compatibility data.
     pub kind: K,
     pub has_body: bool,
     pub rooted: bool,
@@ -40,6 +40,7 @@ pub struct NestedCandidate<K> {
     pub id: String,
     /// Written name path, the tail of `id`.
     pub own: String,
+    pub parent_scope: InternalScope,
     /// Id of the top-level declaration it sits under.
     pub root_id: String,
     pub file_idx: usize,
@@ -113,6 +114,18 @@ pub fn discover_implicit_parents<K: PartialEq>(
     nested: &[NestedCandidate<K>],
     file_names: &[&str],
 ) -> Result<Vec<HashMap<String, InternalScope>>, ImplicitParentError> {
+    discover_implicit_parents_matching(top_level, nested, file_names, |candidate, entry| {
+        candidate == entry
+    })
+}
+
+/// Discovers parents with diagram-specific declaration compatibility.
+pub fn discover_implicit_parents_matching<K>(
+    top_level: &[TopLevelCandidate<K>],
+    nested: &[NestedCandidate<K>],
+    file_names: &[&str],
+    matches: impl Fn(&K, &K) -> bool,
+) -> Result<Vec<HashMap<String, InternalScope>>, ImplicitParentError> {
     let mut memo = Memo::new();
     let mut result = vec![HashMap::new(); file_names.len()];
 
@@ -124,6 +137,7 @@ pub fn discover_implicit_parents<K: PartialEq>(
             file_names,
             &mut memo,
             &mut HashSet::new(),
+            &matches,
         )?;
         if let Some(scope) = scope {
             result[candidate.file_idx].insert(candidate.id.clone(), scope);
@@ -134,13 +148,14 @@ pub fn discover_implicit_parents<K: PartialEq>(
 }
 
 /// Scope `candidate` is reparented onto, `None` if it stays top-level.
-fn resolve_scope<K: PartialEq>(
+fn resolve_scope<K>(
     candidate: &TopLevelCandidate<K>,
     top_level: &[TopLevelCandidate<K>],
     nested: &[NestedCandidate<K>],
     file_names: &[&str],
     memo: &mut Memo,
     visiting: &mut HashSet<(usize, String)>,
+    matches: &impl Fn(&K, &K) -> bool,
 ) -> Result<Option<InternalScope>, ImplicitParentError> {
     if candidate.rooted {
         return Ok(None);
@@ -164,28 +179,40 @@ fn resolve_scope<K: PartialEq>(
     }
 
     let mut scopes: BTreeMap<String, InternalScope> = BTreeMap::new();
-    for entry in nested {
-        if entry.file_idx == candidate.file_idx
-            || entry.own != candidate.id
-            || entry.kind != candidate.kind
-        {
-            continue;
+    let mut stays_root = false;
+    for declaration in top_level.iter().filter(|declaration| {
+        declaration.file_idx == candidate.file_idx
+            && declaration.id == candidate.id
+            && !declaration.rooted
+    }) {
+        let mut found_parent = false;
+        for entry in nested {
+            if entry.file_idx == declaration.file_idx
+                || entry.own != declaration.id
+                || !matches(&declaration.kind, &entry.kind)
+            {
+                continue;
+            }
+            found_parent = true;
+            let root = top_level.iter().find(|root| {
+                root.file_idx == entry.file_idx && root.id == entry.root_id && !root.rooted
+            });
+            let root_scope = match root {
+                Some(root) => {
+                    resolve_scope(root, top_level, nested, file_names, memo, visiting, matches)?
+                }
+                None => None,
+            };
+            let scope = match root_scope {
+                Some(prefix) => prefix.child_scope(&entry.parent_scope),
+                None => entry.parent_scope.clone(),
+            };
+            scopes.insert(scope.id(), scope);
         }
-        let Some(ancestors) = entry.id.strip_suffix(&format!(".{}", entry.own)) else {
-            continue;
-        };
-        let root = top_level
-            .iter()
-            .find(|c| c.file_idx == entry.file_idx && c.id == entry.root_id);
-        let root_scope = match root {
-            Some(root) => resolve_scope(root, top_level, nested, file_names, memo, visiting)?,
-            None => None,
-        };
-        let scope = match root_scope {
-            Some(prefix) => prefix.child(ancestors),
-            None => InternalScope::from_path(ancestors),
-        };
-        scopes.insert(scope.id(), scope);
+        stays_root |= !found_parent;
+    }
+    if stays_root && !scopes.is_empty() {
+        scopes.insert(String::new(), InternalScope::default());
     }
 
     visiting.remove(&key);
@@ -251,6 +278,7 @@ mod tests {
         NestedCandidate {
             id: id.to_string(),
             own: own.to_string(),
+            parent_scope: InternalScope::from_path(id.strip_suffix(&format!(".{own}")).unwrap()),
             root_id: root_id.to_string(),
             file_idx,
             kind: "component",
@@ -266,6 +294,165 @@ mod tests {
 
         assert!(result[0].is_empty());
         assert_eq!(result[1]["c"].id(), "pkg");
+    }
+
+    #[test]
+    fn literal_parent_scope_preserves_segment_boundaries() {
+        let top_level = [top("c", 1, true), top("pkg.scope", 0, true)];
+        let parent = InternalScope::default().child_literal("pkg.scope");
+        let mut candidate = nested("pkg.scope.c", "c", "pkg.scope", 0);
+        candidate.parent_scope = parent.clone();
+
+        let result = discover_implicit_parents(&top_level, &[candidate], &["a", "b"]).unwrap();
+
+        assert_eq!(result[1]["c"], parent);
+    }
+
+    #[test]
+    fn same_id_contexts_with_distinct_parents_are_ambiguous() {
+        let mut declarations = [
+            top("impl", 1, true),
+            top("impl", 1, true),
+            top("first", 0, true),
+            top("second", 0, true),
+        ];
+        declarations[0].kind = "U";
+        declarations[1].kind = "V";
+        let mut parents = [
+            nested("first.impl", "impl", "first", 0),
+            nested("second.impl", "impl", "second", 0),
+        ];
+        parents[0].kind = "U";
+        parents[1].kind = "V";
+
+        for reversed in [false, true] {
+            let mut ordered = declarations.clone();
+            if reversed {
+                ordered.swap(0, 1);
+            }
+            let error =
+                discover_implicit_parents(&ordered, &parents, &["overview", "detail"]).unwrap_err();
+            assert_eq!(
+                error,
+                ImplicitParentError::Ambiguous {
+                    id: "impl".to_string(),
+                    file_idx: 1,
+                    candidates: vec!["first".to_string(), "second".to_string()],
+                    source_location: location(),
+                }
+            );
+        }
+    }
+
+    #[test]
+    fn recursive_parent_lookup_ignores_rooted_same_id_declarations() {
+        let mut rooted = top("p", 1, true);
+        rooted.rooted = true;
+        let relative = top("p", 1, true);
+        let parents = [
+            nested("host.p", "p", "host", 0),
+            nested("p.Worker", "Worker", "p", 1),
+            nested("p.RootMember", "RootMember", "", 1),
+        ];
+
+        for rooted_first in [true, false] {
+            let declarations = if rooted_first {
+                [rooted.clone(), relative.clone()]
+            } else {
+                [relative.clone(), rooted.clone()]
+            };
+            let top_level = [
+                top("Worker", 2, true),
+                declarations[0].clone(),
+                declarations[1].clone(),
+                top("host", 0, true),
+                top("RootMember", 2, true),
+            ];
+
+            let result =
+                discover_implicit_parents(&top_level, &parents, &["parent", "middle", "detail"])
+                    .unwrap();
+
+            assert_eq!(result[1]["p"].id(), "host", "rooted first: {rooted_first}");
+            assert_eq!(
+                result[2]["Worker"].id(),
+                "host.p",
+                "rooted first: {rooted_first}"
+            );
+            assert_eq!(
+                result[2]["RootMember"].id(),
+                "p",
+                "rooted first: {rooted_first}"
+            );
+        }
+    }
+
+    #[test]
+    fn recursive_reparenting_preserves_literal_segments() {
+        let top_level = [
+            top("outer.scope", 0, true),
+            top("pkg.scope", 1, true),
+            top("c", 2, true),
+        ];
+        let outer = InternalScope::default().child_literal("outer.scope");
+        let package = InternalScope::default().child_literal("pkg.scope");
+        let mut package_candidate = nested("outer.scope.pkg.scope", "pkg.scope", "outer.scope", 0);
+        package_candidate.parent_scope = outer.clone();
+        let mut entity_candidate = nested("pkg.scope.c", "c", "pkg.scope", 1);
+        entity_candidate.parent_scope = package;
+
+        let result = discover_implicit_parents(
+            &top_level,
+            &[package_candidate, entity_candidate],
+            &["a", "b", "c"],
+        )
+        .unwrap();
+
+        assert_eq!(result[1]["pkg.scope"], outer);
+        assert_eq!(result[2]["c"], outer.child_literal("pkg.scope"));
+    }
+
+    #[test]
+    fn same_id_contexts_require_consistent_parents() {
+        let mut declarations = [
+            top("impl", 1, true),
+            top("impl", 1, true),
+            top("first", 0, true),
+        ];
+        declarations[0].kind = "U";
+        declarations[1].kind = "V";
+        let mut first = nested("first.impl", "impl", "first", 0);
+        first.kind = "U";
+        let mut second = first.clone();
+        second.kind = "V";
+
+        for second_matches in [false, true] {
+            let parents = if second_matches {
+                vec![first.clone(), second.clone()]
+            } else {
+                vec![first.clone()]
+            };
+            for reversed in [false, true] {
+                let mut ordered = declarations.clone();
+                if reversed {
+                    ordered.swap(0, 1);
+                }
+                let result = discover_implicit_parents(&ordered, &parents, &["overview", "detail"]);
+                if second_matches {
+                    assert_eq!(result.unwrap()[1]["impl"].id(), "first");
+                } else {
+                    assert_eq!(
+                        result.unwrap_err(),
+                        ImplicitParentError::Ambiguous {
+                            id: "impl".to_string(),
+                            file_idx: 1,
+                            candidates: vec![String::new(), "first".to_string()],
+                            source_location: location(),
+                        }
+                    );
+                }
+            }
+        }
     }
 
     #[test]
@@ -323,6 +510,47 @@ mod tests {
             ImplicitParentError::Ambiguous { ref candidates, .. }
                 if candidates == &["p".to_string(), "q".to_string()]
         ));
+    }
+
+    #[test]
+    fn same_id_with_distinct_parent_segments_is_deduplicated() {
+        let top_level = [
+            top("c", 2, true),
+            top("pkg", 0, true),
+            top("pkg.scope", 1, true),
+        ];
+        let ordinary = nested("pkg.scope.c", "c", "pkg", 0);
+        let mut literal = nested("pkg.scope.c", "c", "pkg.scope", 1);
+        literal.parent_scope = InternalScope::default().child_literal("pkg.scope");
+
+        for candidates in [
+            [ordinary.clone(), literal.clone()],
+            [literal.clone(), ordinary.clone()],
+        ] {
+            let result =
+                discover_implicit_parents(&top_level, &candidates, &["a", "b", "c"]).unwrap();
+
+            assert_eq!(result[2]["c"].id(), "pkg.scope");
+        }
+    }
+
+    #[test]
+    fn identical_literal_parent_scopes_are_deduplicated() {
+        let top_level = [
+            top("c", 2, true),
+            top("pkg.scope", 0, true),
+            top("pkg.scope", 1, true),
+        ];
+        let parent = InternalScope::default().child_literal("pkg.scope");
+        let mut first = nested("pkg.scope.c", "c", "pkg.scope", 0);
+        first.parent_scope = parent.clone();
+        let mut second = nested("pkg.scope.c", "c", "pkg.scope", 1);
+        second.parent_scope = parent.clone();
+
+        let result =
+            discover_implicit_parents(&top_level, &[first, second], &["a", "b", "c"]).unwrap();
+
+        assert_eq!(result[2]["c"], parent);
     }
 
     #[test]

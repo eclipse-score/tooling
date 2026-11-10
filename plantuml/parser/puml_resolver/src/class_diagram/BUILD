@@ -16,6 +16,7 @@ rust_library(
     name = "puml_resolver_class",
     srcs = [
         "src/class_resolver.rs",
+        "src/implicit_parents.rs",
         "src/lib.rs",
     ],
     crate_name = "class_resolver",

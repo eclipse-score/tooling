@@ -236,6 +236,8 @@ pub struct EnumItem {
 #[derive(Debug, Default, Serialize, Deserialize, PartialEq)]
 pub struct Namespace {
     pub name: Name,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub stereotypes: Vec<String>,
     pub source_location: SourceLocation,
     pub types: Vec<TypeDefinition>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -247,6 +249,8 @@ pub struct Namespace {
 #[derive(Debug, Default, Serialize, Deserialize, PartialEq)]
 pub struct Package {
     pub name: Name,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub stereotypes: Vec<String>,
     pub source_location: SourceLocation,
     pub types: Vec<TypeDefinition>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -260,6 +264,14 @@ pub struct ClassUmlFile {
     pub name: String,
     pub elements: Vec<ClassUmlTopLevel>,
     pub relationships: Vec<Relationship>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub namespace_separators: Vec<NamespaceSeparator>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct NamespaceSeparator {
+    pub value: String,
+    pub line: u32,
 }
 impl ClassUmlFile {
     pub fn is_empty(&self) -> bool {
@@ -531,6 +543,7 @@ mod tests {
             name: "x".into(),
             elements: vec![],
             relationships: vec![],
+            ..Default::default()
         };
 
         assert!(file.is_empty());
