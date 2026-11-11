@@ -123,6 +123,33 @@ def _certified_scope_test(name):
     )
     analysis_test(name = name, impl = _certified_scope_impl, target = subject)
 
+def _additional_scope_impl(env, target):
+    env.expect.that_collection(target[CertifiedScope].transitive_scopes.to_list()).contains_exactly([
+        _fixture(target, "_lib"),
+        _fixture(target, "_extra"),
+        Label("//:__pkg__"),
+        Label("//child:__subpackages__"),
+        Label("//:__subpackages__"),
+        Label("@score_docs_as_code//x:__pkg__"),
+        Label("@score_docs_as_code//:__subpackages__"),
+    ])
+
+def _additional_scope_test(name):
+    util.helper_target(cc_library, name = name + "_extra", srcs = [_LIB_SRC])
+    util.helper_target(native.alias, name = name + "_extra_alias", actual = ":" + name + "_extra")
+    subject = _full_unit(
+        name,
+        additional_scope_targets = [":" + name + "_extra_alias"],
+        additional_scope_packages = [
+            "//",
+            "//child/...",
+            "//...",
+            "@score_docs_as_code//x",
+            "@score_docs_as_code//...",
+        ],
+    )
+    analysis_test(name = name, impl = _additional_scope_impl, target = subject)
+
 def _sphinx_sources_impl(env, target):
     expected = _expected_outputs(target)
     outputs = [expected.xml, expected.class_fbs, "validation.log", "design.puml"]
@@ -163,6 +190,7 @@ def unit_test_suite(name):
             _provider_test,
             _design_name_test,
             _certified_scope_test,
+            _additional_scope_test,
             _sphinx_sources_test,
             _test_specs_test,
         ],

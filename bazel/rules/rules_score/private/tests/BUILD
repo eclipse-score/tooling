@@ -12,7 +12,7 @@
 # *******************************************************************************
 
 load(":architecture_labels_test.bzl", "architecture_labels_test_suite")
-load(":certified_scope_test.bzl", "certified_scope_index_test_suite", "certified_scope_matching_test_suite")
+load(":certified_scope_test.bzl", "certified_scope_index_test_suite", "certified_scope_matching_test_suite", "certified_scope_selector_test_suite")
 load(":label_path_test.bzl", "label_path_test_suite")
 load(":lobster_config_test.bzl", "lobster_config_test_suite")
 load(":puml_parser_test.bzl", "puml_parser_test_suite")
@@ -25,6 +25,8 @@ architecture_labels_test_suite(name = "architecture_labels_test")
 certified_scope_matching_test_suite(name = "certified_scope_matching_test")
 
 certified_scope_index_test_suite(name = "certified_scope_index_test")
+
+certified_scope_selector_test_suite(name = "certified_scope_selector_test")
 
 label_path_test_suite(name = "label_path_test")
 

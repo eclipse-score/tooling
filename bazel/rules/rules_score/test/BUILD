@@ -1135,7 +1135,7 @@ dependable_element(
 unit(
     name = "dep_unit",
     testonly = True,
-    scope = ["//:mock_lib1"],
+    additional_scope_targets = ["//:mock_lib1"],
     tests = [],
     unit_design = [":test_unit_design"],
     implementation = [":mock_lib1"],
@@ -1177,7 +1177,7 @@ unit(
     name = "design_name_unit_bazel_target",
     testonly = True,
     design_name = "design_name_unit",
-    scope = ["//:mock_lib1"],
+    additional_scope_targets = ["//:mock_lib1"],
     tests = [],
     unit_design = [":test_unit_design"],
     implementation = [":mock_lib1"],
@@ -1210,7 +1210,7 @@ dependable_element(
 unit(
     name = "seooc_test_unit",
     testonly = True,
-    scope = ["//:mock_lib1"],
+    additional_scope_targets = ["//:mock_lib1"],
     tests = [],
     unit_design = [":test_unit_design"],
     implementation = [":mock_lib1"],
@@ -1293,7 +1293,7 @@ test_specification(
 unit(
     name = "test_unit",
     testonly = True,
-    scope = ["//:mock_lib1"],
+    additional_scope_targets = ["//:mock_lib1"],
     test_specs = [":test_spec_sample"],
     tests = [":test_unit_tests"],
     unit_design = [":test_unit_design"],
