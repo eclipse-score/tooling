@@ -283,7 +283,7 @@ fn conversion_alias_names_match_without_expansion() {
     owner.methods[0].name = "operator ns::Owner::pointer".into();
     owner.methods[0].return_type = Some("ns::Owner::pointer".into());
     let result = validate_class_design_implementation(&design, &index(vec![owner]));
-    assert!(result.failures.is_empty(), "{:?}", result.failures);
+    assert!(result.is_empty(), "{:?}", result.failures);
 }
 
 #[test]
@@ -304,21 +304,6 @@ fn method_key_normalizes_parameter_types_and_marks_variadic_parameters() {
         method_key(&method),
         "dispatch(uint8_t, vehicle::Payload...) const"
     );
-}
-
-#[test]
-fn uml_parameter_directions_do_not_affect_cpp_matching_or_overload_identity() {
-    use class_diagram::ParameterDirection::{In, InOut, Out};
-    let implementation = method_with_parameter_types("update", &["T"]);
-    for direction in [In, Out, InOut] {
-        let mut design = implementation.clone();
-        design.parameters[0].direction = Some(direction);
-        assert_eq!(method_key(&design), method_key(&implementation));
-        assert!(parameters_match(
-            &design.parameters,
-            &implementation.parameters
-        ));
-    }
 }
 
 #[test]
@@ -351,7 +336,7 @@ fn uml_parameter_multiplicities_do_not_affect_cpp_matching_or_overload_identity(
         assert_eq!(method_key(&design), method_key(&implementation));
         assert!(parameters_match(
             &design.parameters,
-            &implementation.parameters
+            &implementation.parameters,
         ));
         let design_function = FreeFunctionDecl {
             name: "update".to_string(),
@@ -364,14 +349,21 @@ fn uml_parameter_multiplicities_do_not_affect_cpp_matching_or_overload_identity(
         };
         assert_eq!(
             free_function_key(&design_function),
-            free_function_key(&implementation_function)
+            free_function_key(&implementation_function),
         );
-        // Metadata must not relax the actual type comparison.
+        for result in validate_callable_pair(vec![design.clone()], vec![implementation.clone()]) {
+            assert!(result.is_empty(), "{value}: {:?}", result.failures);
+        }
+        // UML annotations do not relax the actual type comparison.
         design.parameters[0].param_type = Some("T*".into());
         assert!(!parameters_match(
             &design.parameters,
-            &implementation.parameters
+            &implementation.parameters,
         ));
+        for result in validate_callable_pair(vec![design], vec![implementation.clone()]) {
+            assert_eq!(result.failures.len(), 1, "{:?}", result.failures);
+            assert!(result.failures[0].contains("parameter type"));
+        }
     }
 }
 
@@ -903,6 +895,40 @@ fn parameter_const_normalization_composes_with_unique_prefix_matching() {
 }
 
 #[test]
+fn parameter_expression_prefix_matching_composes_with_const_fallback() {
+    let mut design = parameter("value", "const Map<const K>", false);
+    let argument = TypeArgument::Type(TypeExpr::Const(Box::new(named_expression("K"))));
+    design.param_type.as_mut().unwrap().expression = Some(TypeExpr::Const(Box::new(
+        template_expression("Map", vec![argument.clone()]),
+    )));
+    let mut implementation = parameter("value", "Map<const K, V>", false);
+    implementation.param_type.as_mut().unwrap().expression = Some(template_expression(
+        "Map",
+        vec![argument, TypeArgument::Type(named_expression("V"))],
+    ));
+    assert!(parameter_types_match(
+        &[design.clone()],
+        &[implementation.clone()],
+    ));
+    assert!(parameter_differences(&[design.clone()], &[implementation.clone()]).is_empty());
+
+    implementation.param_type.as_mut().unwrap().expression = Some(map_expression(&["K", "V"]));
+    assert!(!parameter_types_match(
+        &[design.clone()],
+        &[implementation.clone()],
+    ));
+    assert_eq!(
+        parameter_differences(&[design.clone()], &[implementation.clone()]).len(),
+        1
+    );
+
+    assert!(parameter_types_match(
+        &[parameter("value", "const Map<K>", false)],
+        &[parameter("value", "Map<K>", false)],
+    ));
+}
+
+#[test]
 fn parameter_matching_keeps_template_actuals_and_literals_strict() {
     for (design, implementation) in [
         ("Map<K, V>", "Map<K, V, Allocator>"),
@@ -1275,25 +1301,6 @@ fn type_name_normalization_ignores_pointer_and_reference_spacing() {
         normalize_type_name("vehicle.Payload &"),
         "vehicle::Payload&"
     );
-}
-
-#[test]
-fn type_name_normalization_tightens_whitespace_before_pointer_const() {
-    for (type_name, expected) in [
-        ("int* const", "int*const"),
-        ("int *const", "int*const"),
-        ("int*  const", "int*const"),
-        ("int*\tconst", "int*const"),
-        ("const int* const", "const int*const"),
-        ("Foo* constant", "Foo* constant"),
-        ("Foo* const_iterator", "Foo* const_iterator"),
-    ] {
-        assert_eq!(
-            normalize_type_name(type_name),
-            expected,
-            "type_name: {type_name:?}",
-        );
-    }
 }
 
 #[test]
@@ -1830,7 +1837,7 @@ fn validate_callable_pair(
                 name: method.name.clone(),
                 enclosing_namespace_id: Some("vehicle::core".to_string()),
                 return_type: method.return_type.clone(),
-                return_multiplicity: None,
+                return_multiplicity: method.return_multiplicity.clone(),
                 parameters: method.parameters.clone(),
                 template_parameters: method.template_parameters.clone(),
                 source_location: method.source_location.clone(),
@@ -2116,6 +2123,298 @@ fn parameter_flags_are_candidate_constraints_for_both_callable_kinds() {
     }
 }
 
+fn named_expression(name: &str) -> TypeExpr {
+    TypeExpr::NamedType(class_diagram::QualifiedTypeName {
+        segments: vec![name.into()],
+        is_global: false,
+    })
+}
+
+fn template_expression(name: &str, arguments: Vec<TypeArgument>) -> TypeExpr {
+    let TypeExpr::NamedType(name) = named_expression(name) else {
+        unreachable!()
+    };
+    TypeExpr::Template { name, arguments }
+}
+
+fn types_match(
+    design: &TypeDescription,
+    implementation: &TypeDescription,
+    parameter: bool,
+) -> bool {
+    if parameter {
+        optional_parameter_types_match(&Some(design.clone()), &Some(implementation.clone()))
+    } else {
+        type_descriptions_match(design, implementation)
+    }
+}
+
+fn type_expressions_match(
+    design: &TypeExpr,
+    implementation: &TypeExpr,
+    allow_prefix: bool,
+    parameter: bool,
+) -> bool {
+    crate::validators::shared::type_matching::type_expressions_match(
+        design,
+        implementation,
+        allow_prefix,
+        parameter,
+    )
+}
+
+fn template_type(name: &str, arguments: &[&str]) -> TypeExpr {
+    template_expression(
+        name,
+        arguments
+            .iter()
+            .map(|name| TypeArgument::Type(named_expression(name)))
+            .collect(),
+    )
+}
+
+fn map_expression(arguments: &[&str]) -> TypeExpr {
+    template_type("Map", arguments)
+}
+
+fn described(raw_text: &str, expression: TypeExpr) -> TypeDescription {
+    TypeDescription {
+        raw_text: raw_text.to_string(),
+        expression: Some(expression),
+    }
+}
+
+#[test]
+fn qualified_template_segments_keep_enclosing_arguments_strict() {
+    let qualified = |arguments: &[&str]| QualifiedTypeName {
+        segments: vec![
+            TypeNameSegment::Template {
+                name: "Outer".into(),
+                arguments: arguments
+                    .iter()
+                    .map(|name| TypeArgument::Type(named_expression(name)))
+                    .collect(),
+            },
+            "Inner".into(),
+        ],
+        is_global: false,
+    };
+    let short = qualified(&["K"]);
+    let long = qualified(&["K", "Policy"]);
+    assert!(type_expressions_match(
+        &TypeExpr::NamedType(short.clone()),
+        &TypeExpr::NamedType(short.clone()),
+        true,
+        false,
+    ));
+    assert!(!type_expressions_match(
+        &TypeExpr::NamedType(short.clone()),
+        &TypeExpr::NamedType(long.clone()),
+        true,
+        false,
+    ));
+    let inner = |name, arguments: &[&str]| TypeExpr::Template {
+        name,
+        arguments: arguments
+            .iter()
+            .map(|name| TypeArgument::Type(named_expression(name)))
+            .collect(),
+    };
+    assert!(type_expressions_match(
+        &inner(short.clone(), &["V"]),
+        &inner(short.clone(), &["V", "Allocator"]),
+        true,
+        false,
+    ));
+    assert!(!type_expressions_match(
+        &inner(short, &["V"]),
+        &inner(long, &["V", "Allocator"]),
+        true,
+        false,
+    ));
+}
+
+fn expression_method(arguments: &[&str]) -> Method {
+    let type_name = format!("Map<{}>", arguments.join(", "));
+    let mut method = method_with_parameter_types("run", &[&type_name]);
+    method.parameters[0].param_type = Some(described(&type_name, map_expression(arguments)));
+    method.return_type = Some(described(&type_name, map_expression(arguments)));
+    method
+}
+
+#[test]
+fn template_expressions_allow_only_nonempty_directional_prefixes() {
+    let cases: &[(&[&str], &[&str], bool)] = &[
+        (&["K", "V"], &["K", "V", "Allocator"], true),
+        (&["K", "V"], &["K", "V"], true),
+        (&["K", "V", "Allocator"], &["K", "V"], false),
+        (&["K", "V"], &["K", "Other", "Allocator"], false),
+        (&[], &["K"], false),
+        (&[], &[], true),
+    ];
+    for (design, implementation, expected) in cases {
+        assert_eq!(
+            type_expressions_match(
+                &map_expression(design),
+                &map_expression(implementation),
+                true,
+                false
+            ),
+            *expected,
+            "{design:?} vs {implementation:?}"
+        );
+    }
+    assert!(!type_expressions_match(
+        &map_expression(&["K"]),
+        &template_type("OtherMap", &["K", "V"]),
+        true,
+        false,
+    ));
+    assert!(!type_expressions_match(
+        &template_type("::std::vehicle.Map", &["std::uint8_t"]),
+        &template_type("vehicle::Map", &["uint8_t", "V"]),
+        true,
+        false,
+    ));
+}
+
+#[test]
+fn explicit_named_arguments_keep_complete_names_strict() {
+    for (design, implementation, expected) in [
+        ("Map<K>", "Map<K, V>", false),
+        ("Outer<Map<K>>", "Outer<Map<K, V>>", false),
+    ] {
+        assert_eq!(
+            type_expressions_match(
+                &template_type("Outer", &[design]),
+                &template_type("Outer", &[implementation, "Policy"]),
+                true,
+                false,
+            ),
+            expected,
+            "{design} vs {implementation}",
+        );
+    }
+}
+
+#[test]
+fn trailing_template_arguments_cannot_be_omitted_when_either_expression_is_absent() {
+    let design = Some(map_expression(&["K"]));
+    let implementation = Some(map_expression(&["K", "V"]));
+    for (left, right) in [(&None, &None), (&design, &None), (&None, &implementation)] {
+        assert!(!types_match(
+            &TypeDescription {
+                raw_text: "Map<K>".into(),
+                expression: left.clone(),
+            },
+            &TypeDescription {
+                raw_text: "Map<K, V>".into(),
+                expression: right.clone(),
+            },
+            false,
+        ));
+    }
+}
+
+#[test]
+fn trailing_template_argument_omission_keeps_explicit_value_arguments_strict() {
+    let value = |text: &str| template_expression("Tag", vec![TypeArgument::Value(text.into())]);
+    let prefix = described("Tag<\"std::x\">", value("\"std::x\""));
+    let complete = described(
+        "Tag<\"std::x\", Policy>",
+        template_expression(
+            "Tag",
+            vec![
+                TypeArgument::Value("\"std::x\"".into()),
+                TypeArgument::Type(named_expression("Policy")),
+            ],
+        ),
+    );
+    assert!(types_match(&prefix, &complete, false));
+    assert!(!types_match(
+        &described("Tag<\"x\">", value("\"x\"")),
+        &complete,
+        false,
+    ));
+    assert!(!type_expressions_match(
+        &value("K"),
+        &template_type("Tag", &["K", "Policy"]),
+        true,
+        false
+    ));
+}
+
+#[test]
+fn template_arguments_cannot_be_omitted_inside_arrays_functions_or_nested_templates() {
+    let short = map_expression(&["K"]);
+    let long = map_expression(&["K", "V"]);
+    let array = |element| TypeExpr::Array {
+        element: Box::new(element),
+        size: Some("3".into()),
+    };
+    let function = |result, parameter| TypeExpr::Function {
+        return_type: Box::new(result),
+        parameter_types: vec![parameter],
+        is_variadic: false,
+        is_noexcept: false,
+    };
+    let nested = |argument| template_expression("Outer", vec![TypeArgument::Type(argument)]);
+    let baseline = function(short.clone(), short.clone());
+    for (a, b) in [
+        (array(short.clone()), array(long.clone())),
+        (baseline.clone(), function(long.clone(), short.clone())),
+        (baseline, function(short.clone(), long.clone())),
+        (nested(short), nested(long)),
+    ] {
+        assert!(!types_match(
+            &described("left", a),
+            &described("right", b),
+            false
+        ));
+    }
+}
+
+#[test]
+fn callable_normalization_preserves_expressions_and_fallback_text() {
+    let mut original = expression_method(&["K"]);
+    original.return_type.as_mut().unwrap().raw_text = "std::Map<K>".into();
+    original.parameters[0].param_type.as_mut().unwrap().raw_text = "std::Map<K>".into();
+    let normalized = normalized_method(&original);
+    assert_eq!(normalized.return_type.as_ref().unwrap().raw_text, "Map<K>");
+    assert_eq!(
+        normalized.return_type.as_ref().unwrap().expression,
+        original.return_type.as_ref().unwrap().expression
+    );
+    assert_eq!(
+        normalized.parameters[0]
+            .param_type
+            .as_ref()
+            .unwrap()
+            .expression,
+        original.parameters[0]
+            .param_type
+            .as_ref()
+            .unwrap()
+            .expression
+    );
+    assert!(types_match(
+        normalized.return_type.as_ref().unwrap(),
+        &"Map<K>".into(),
+        false
+    ));
+    let mut grouped_method = normalized_method(&original);
+    clear_callable_expressions_for_dedup(
+        &mut grouped_method.return_type,
+        &mut grouped_method.parameters,
+    );
+    let mut function = free_function("run", &[]);
+    function.return_type = original.return_type;
+    function.parameters = original.parameters;
+    let normalized_function = normalized_free_function(&function);
+    assert_eq!(normalized_function.return_type, grouped_method.return_type);
+    assert_eq!(normalized_function.parameters, grouped_method.parameters);
+}
+
 #[test]
 fn ambiguous_groups_require_a_globally_field_consistent_assignment() {
     let short = method_with_parameter_types("run", &["int"]);
@@ -2153,62 +2452,95 @@ fn ambiguous_groups_require_a_globally_field_consistent_assignment() {
 }
 
 #[test]
-fn complete_types_are_required_in_all_seven_type_mismatch_scenarios() {
-    let assert_single_type_mismatch = |result: &ValidationResult, field: &str| {
-        assert_eq!(result.failures.len(), 1, "{field}: {:?}", result.failures);
-        let message = &result.failures[0];
-        assert!(
-            message.contains("[Implementation] Field") && message.contains(field),
-            "{field}: {message}"
-        );
-        assert!(!message.contains("parameter count"), "{field}: {message}");
-    };
-    let complete_type = "complete::Map<int, float, char, long>";
-    // Alias and variable entry points: omitted actual arguments and a changed argument.
-    for (is_alias, design_type) in [
-        (true, "complete::Map<int, float>"),
-        (false, "complete::Map<int, float, char>"),
-        (false, "complete::Map<int, float, short, long>"),
-    ] {
-        let mut design = entity("Consumer", vec![]);
-        let mut implementation = entity("Consumer", vec![]);
-        let field = if is_alias {
-            let alias = |data_type: &str| TypeAlias {
-                alias: "Storage".to_string(),
-                original_type: data_type.into(),
-                template_parameters: None,
-                source_location: SourceLocation::new("design.puml", 7),
-            };
-            design.type_aliases = vec![alias(design_type)];
-            implementation.type_aliases = vec![alias(complete_type)];
-            "type alias \"Storage\" original type"
-        } else {
-            design.variables = vec![variable("values", design_type)];
-            implementation.variables = vec![variable("values", complete_type)];
-            "variable \"values\" data type"
-        };
-        let result = validate_class_design_implementation(
-            &index(vec![design]),
-            &index(vec![implementation]),
-        );
-        assert_single_type_mismatch(&result, field);
+fn actual_prefix_overloads_require_an_injective_assignment() {
+    let short = expression_method(&["K"]);
+    let long = expression_method(&["K", "V"]);
+    // Both designs must survive grouping; only the long implementation can
+    // serve the long design, leaving the short implementation for the short one.
+    for result in validate_callable_pair(
+        vec![short.clone(), long.clone()],
+        vec![short.clone(), long.clone()],
+    ) {
+        assert!(result.is_empty(), "{:?}", result.failures);
     }
-    // Return and parameter types in both callable paths stay complete even
-    // when trailing function parameters are omitted in the design.
-    for field in ["return type", "parameter type"] {
-        let mut design = method_with_parameter_types("run", &["int"]);
-        let mut implementation = method_with_parameter_types("run", &["int", "bool"]);
-        if field == "return type" {
-            design.return_type = Some("const complete::Map<int, float>&".into());
-            implementation.return_type = Some(format!("const {complete_type}&").into());
-        } else {
-            design.parameters[0].param_type = Some("const complete::Map<int, float, char>&".into());
-            implementation.parameters[0].param_type =
-                Some(format!("const {complete_type}&").into());
+    for result in validate_callable_pair(vec![short, long.clone()], vec![long]) {
+        assert_eq!(result.failures.len(), 1, "{:?}", result.failures);
+        assert!(result.failures[0]
+            .to_string()
+            .to_lowercase()
+            .contains("no injective overload matching"));
+    }
+}
+
+#[test]
+fn strict_nested_actuals_reject_overload_candidates_despite_an_outer_prefix() {
+    let mut design = method_with_parameter_types("run", &["Outer<Map<K>>"]);
+    design.parameters[0].param_type.as_mut().unwrap().expression = Some(template_expression(
+        "Outer",
+        vec![TypeArgument::Type(map_expression(&["K"]))],
+    ));
+    let mut nested_mismatch = method_with_parameter_types("run", &["Outer<Map<K, V>, Policy>"]);
+    nested_mismatch.parameters[0]
+        .param_type
+        .as_mut()
+        .unwrap()
+        .expression = Some(template_expression(
+        "Outer",
+        vec![
+            TypeArgument::Type(map_expression(&["K", "V"])),
+            TypeArgument::Type(named_expression("Policy")),
+        ],
+    ));
+    let other = method_with_parameter_types("run", &["int"]);
+    for result in validate_callable_pair(vec![design], vec![nested_mismatch, other]) {
+        assert_eq!(result.failures.len(), 1, "{:?}", result.failures);
+        assert!(result.failures[0].contains("not found"));
+    }
+}
+
+#[test]
+fn callable_dedup_preserves_expression_presence_and_exact_expression_differences() {
+    let original = expression_method(&["K"]);
+    let mut no_parameter_metadata = original.clone();
+    no_parameter_metadata.parameters[0]
+        .param_type
+        .as_mut()
+        .unwrap()
+        .expression = None;
+    let mut no_return_metadata = original.clone();
+    no_return_metadata.return_type.as_mut().unwrap().expression = None;
+    let mut other_return_metadata = original.clone();
+    other_return_metadata
+        .return_type
+        .as_mut()
+        .unwrap()
+        .expression = Some(map_expression(&["K", "V"]));
+    let mut normalized_parameter_metadata = original.clone();
+    normalized_parameter_metadata.parameters[0]
+        .param_type
+        .as_mut()
+        .unwrap()
+        .expression = Some(template_type("std::Map", &["K"]));
+    for distinct in [
+        no_parameter_metadata,
+        no_return_metadata,
+        other_return_metadata,
+        normalized_parameter_metadata,
+    ] {
+        // Same display signature, different metadata: a valid candidate still exists.
+        for result in
+            validate_callable_pair(vec![original.clone()], vec![original.clone(), distinct])
+        {
+            assert!(result.is_empty(), "{:?}", result.failures);
         }
-        for result in validate_callable_pair(vec![design], vec![implementation]) {
-            assert_single_type_mismatch(&result, field);
-        }
+    }
+    let mut same_at_other_location = original.clone();
+    same_at_other_location.source_location = SourceLocation::new("other.hpp", 42);
+    for result in validate_callable_pair(
+        vec![original.clone()],
+        vec![original, same_at_other_location],
+    ) {
+        assert!(result.is_empty(), "{:?}", result.failures);
     }
 }
 

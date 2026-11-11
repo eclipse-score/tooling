@@ -13,10 +13,9 @@
 
 namespace complete {
 template <typename K, typename V, typename C, typename A>
-struct Map {};
+struct Envelope {};
 
 struct Consumer {
-    // The extra function parameter is allowed; the extra return-type actuals are not.
-    const complete::Map<int, float, char, long>& Read(int mode, int attempts);
+    const complete::Envelope<int, float, char, long>& Read(int mode);
 };
 }  // namespace complete

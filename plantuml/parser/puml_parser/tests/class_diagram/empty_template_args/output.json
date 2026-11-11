@@ -15,7 +15,32 @@
               "file": "",
               "line": 15
             },
-            "type_aliases": [],
+            "type_aliases": [
+              {
+                "alias": "Alias",
+                "original_type": {
+                  "raw_text": "Outer<Inner<int>*, const ns::Value*>",
+                  "expression": {
+                    "Template": {
+                      "name": { "segments": ["Outer"] },
+                      "arguments": [
+                        { "Pointer": { "Template": { "name": { "segments": ["Inner"] }, "arguments": [{ "Builtin": "int" }] } } },
+                        { "Pointer": { "Const": { "NamedType": { "segments": ["ns", "Value"] } } } }
+                      ]
+                    }
+                  }
+                },
+                "source_location": {"file": "", "line": 22}
+              },
+              {
+                "alias": "Plain",
+                "original_type": {
+                  "raw_text": "ns::Value* const",
+                  "expression": { "Const": { "Pointer": { "NamedType": { "segments": ["ns", "Value"] } } } }
+                },
+                "source_location": {"file": "", "line": 23}
+              }
+            ],
             "attributes": [
               {
                 "visibility": "Public",
@@ -34,6 +59,16 @@
                   "file": "",
                   "line": 21
                 }
+              },
+              {
+                "visibility": "Public",
+                "name": "field",
+                "type": {
+                  "raw_text": "Box<ns::Value>* const",
+                  "expression": { "Const": { "Pointer": { "Template": { "name": { "segments": ["Box"] }, "arguments": [{ "NamedType": { "segments": ["ns", "Value"] } }] } } } }
+                },
+                "modifiers": [],
+                "source_location": {"file": "", "line": 24}
               }
             ],
             "methods": [
@@ -218,6 +253,56 @@
                   "file": "",
                   "line": 20
                 }
+              },
+              {
+                "visibility": "Public",
+                "name": "Plain",
+                "template_parameters": null,
+                "params": [
+                  {"name": null, "param_type": {"raw_text": "unsigned long long int", "expression": {"Builtin": "unsigned long long int"}}},
+                  {"name": "value", "param_type": {"raw_text": "ns::Value* const", "expression": {"Const": {"Pointer": {"NamedType": {"segments": ["ns", "Value"]}}}}}},
+                  {"name": null, "param_type": {"raw_text": "volatile ns::Value", "expression": {"Volatile": {"NamedType": {"segments": ["ns", "Value"]}}}}},
+                  {"name": "item", "param_type": {"raw_text": "const ns::Value volatile*", "expression": {"Pointer": {"Volatile": {"Const": {"NamedType": {"segments": ["ns", "Value"]}}}}}}}
+                ],
+                "type": {"raw_text": "unsigned long int", "expression": {"Builtin": "unsigned long int"}},
+                "modifiers": [],
+                "source_location": {"file": "", "line": 25}
+              },
+              {
+                "visibility": "Public",
+                "name": "Templates",
+                "template_parameters": null,
+                "params": [
+                  {
+                    "name": null,
+                    "param_type": {"raw_text": "Box<unsigned long long int>", "expression": {"Template": {"name": {"segments": ["Box"]}, "arguments": [{"Builtin": "unsigned long long int"}]}}}
+                  },
+                  {
+                    "name": "value",
+                    "param_type": {"raw_text": "Box<ns::Value>* const", "expression": {"Const": {"Pointer": {"Template": {"name": {"segments": ["Box"]}, "arguments": [{"NamedType": {"segments": ["ns", "Value"]}}]}}}}}
+                  },
+                  {
+                    "name": null,
+                    "param_type": {"raw_text": "volatile Box<ns::Value>", "expression": {"Volatile": {"Template": {"name": {"segments": ["Box"]}, "arguments": [{"NamedType": {"segments": ["ns", "Value"]}}]}}}}
+                  },
+                  {
+                    "name": "item",
+                    "param_type": {"raw_text": "const Box<ns::Value> volatile*", "expression": {"Pointer": {"Volatile": {"Const": {"Template": {"name": {"segments": ["Box"]}, "arguments": [{"NamedType": {"segments": ["ns", "Value"]}}]}}}}}}
+                  },
+                  {
+                    "name": "bare",
+                    "param_type": {"raw_text": "Box<N>", "expression": {"Template": {"name": {"segments": ["Box"]}, "arguments": [{"NamedType": {"segments": ["N"]}}]}}}
+                  },
+                  {
+                    "name": "pack",
+                    "param_type": {"raw_text": "Box<int>", "expression": {"Template": {"name": {"segments": ["Box"]}, "arguments": [{"Builtin": "int"}]}}},
+                    "is_pack_expansion": true
+                  },
+                  {"name": null, "param_type": null, "is_c_variadic": true}
+                ],
+                "type": {"raw_text": "const Box<unsigned long int>*", "expression": {"Pointer": {"Const": {"Template": {"name": {"segments": ["Box"]}, "arguments": [{"Builtin": "unsigned long int"}]}}}}},
+                "modifiers": [],
+                "source_location": {"file": "", "line": 26}
               }
             ],
             "kind": {

@@ -83,14 +83,13 @@ pub(crate) fn normalize_callable_types(
     parameters: &mut [FunctionArgument],
     template_parameters: &mut Option<Vec<TemplateParameter>>,
 ) {
-    *return_type = return_type
-        .as_ref()
-        .map(|ty| render_type_name(&ty.raw_text).into());
+    if let Some(ty) = return_type {
+        ty.raw_text = render_type_name(&ty.raw_text);
+    }
     for parameter in parameters {
-        parameter.param_type = parameter
-            .param_type
-            .as_ref()
-            .map(|ty| render_type_name(&ty.raw_text).into());
+        if let Some(ty) = &mut parameter.param_type {
+            ty.raw_text = render_type_name(&ty.raw_text);
+        }
     }
     if let Some(parameters) = template_parameters {
         normalize_template_declarations(parameters);

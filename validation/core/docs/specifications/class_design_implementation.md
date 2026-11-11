@@ -369,7 +369,6 @@ There is no implicit conversion, template deduction, or substitution.
 | `template<template<typename> class C> Owner` | `template<template<typename U> class C> Owner` | Inner template-template lists also allow trailing omission |
 | `template<template<typename T> class C> Owner` | `template<template<int N> class C> Owner` | Nested template parameter kind mismatch |
 | `template<template<typename> class C> Owner` | `template<typename C> Owner` | Template-template and type parameters do not match |
-| `Map<K, V>` | `Map<K, V, Compare>` | Type mismatch: declaration-list omission does not omit template actual arguments |
 
 The `template<...> f(...)` notation above describes declaration metadata, not
 template call arguments; return types and parameter names are omitted for brevity.
@@ -447,11 +446,13 @@ Before raw-text comparison, the validator applies limited normalization.
 The last row accounts for a difference between the class diagram and
 implementation parser UIDs: dots used as namespace separators are converted to
 `::` before comparison. This applies to type names, class/entity IDs, and
-relationship source/target identifiers alike. cv-qualifiers such as `const`
+relationship source/target identifiers alike. For full-string comparisons,
+cv-qualifiers such as `const`
 and `volatile`, and the pointer/reference decorators `*`/`&`, are preserved
 (only the spacing around them is normalized). The `uint8_t* const` row
 accounts for the implementation parser printing a const pointer as
 `uint8_t *const`, which is compared against the design form `uint8_t* const`.
+Structural type expressions preserve the same outer cv/pointer/reference structure.
 
 Matching an unqualified implementation type against its fully qualified design
 spelling (`CommandResult` inside namespace `ns` against `ns::CommandResult`) is
@@ -473,9 +474,10 @@ it is ignored when comparing method and free function parameter types. Low-level
 | `const int*` | `int*` | mismatch |
 | `const int&` | `int&` | mismatch |
 
-Top-level `const` is not ignored for return types, variable data types, or
-type alias original types; those are compared as written. `volatile` is not
-supported by this rule.
+In full-string comparisons, top-level `const` is not ignored for return types,
+variable data types, or type alias original types; those are compared as written.
+`volatile` is not supported by this parameter-normalization rule. When both types
+have expression trees, the same parameter-normalization rule applies.
 
 The class diagram reader already rewrites `::` to `.` in class/entity IDs,
 enclosing namespace IDs, and relationship endpoints of both inputs, so
@@ -499,11 +501,74 @@ match `Box<Payload*>`; root markers inside template arguments are not removed.
 Diagnostics distinguish ambiguous suffix assignments from assignments with no
 field-consistent solution.
 
-Template arguments must be complete, with exact value arguments; defaults are
-not inserted and template substitution is not performed. Bare templates are
-not wildcards, and missing types match only missing types. Literal-bearing raw
-text is not normalized. **Specialization Interface Matching** does not relax
-these rules.
+#### TypeDescription expression comparison
+
+Each `TypeDescription` provides a raw type spelling and may provide an expression
+tree. Complete normalized spellings are checked first, except rooted design
+names require structural validation when both trees exist. Structural fallback
+allows a **nonempty design prefix to omit trailing outermost template arguments**;
+explicit arguments must match in order. Defaults are neither required nor inferred.
+If either tree is absent, only complete spelling comparison applies.
+
+For example, first define a custom C++ template and use it as a
+method parameter type:
+
+```cpp
+template<typename First, typename Second, typename Third>
+struct Envelope {};
+
+struct Consumer {
+  void Accept(Envelope<int, float, double> input);
+};
+```
+
+The design may describe only the first two template arguments:
+
+```plantuml
+struct Consumer {
+  + Accept(input: Envelope<int, float>) : void
+}
+```
+
+`Accept` still has one function parameter, `input`. Its type constrains `int` and
+`float` and omits `double`. This is validation shorthand, not valid C++ usage of
+`Envelope<int, float>` with the definition above.
+
+| Design type | Implementation type | Result |
+|---|---|---|
+| `Envelope<int>` | `Envelope<int, float, double>` | Match: two trailing arguments omitted |
+| `Envelope<int, float>` | `Envelope<int, float, double>` | Match: one trailing argument omitted |
+| `Envelope<float>` | `Envelope<int, float, double>` | Mismatch: first argument differs |
+| `Envelope<int, double>` | `Envelope<int, float, double>` | Mismatch: an intermediate argument cannot be skipped |
+
+Names follow the directional suffix and rooted-name rules above. Qualifiers and
+indirection must match at each layer; cv order within a layer is canonicalized.
+Only parameter by-value and pointer top-level `const` are ignored. Returns,
+fields and aliases retain all cv. For example, `Envelope<int>&` matches
+`Envelope<int, float>&`, and `Outer<Envelope<int>>` matches
+`Outer<Envelope<int>, double>`.
+
+**Unsupported relaxations**
+
+| Scenario | Restriction or example |
+|---|---|
+| Omission inside internal types | These pairs do not match: `Outer<Envelope<int>>` vs `Outer<Envelope<int, float>, double>`; `Envelope<int>[3]` vs `Envelope<int, float>[3]`; `void (*)(Envelope<int>)` vs `void (*)(Envelope<int, float>)`; `Outer<int>::Inner<float>` vs `Outer<int, double>::Inner<float>`. Function return types follow the same restriction. |
+| Type structure changes | Bare `Envelope<int>` does not match `const Envelope<int, float>&`; `&` vs `*` and `&` vs `&&` do not match. `Envelope<const int>` does not match `Envelope<int, float>`; `const K&` does not match `K&`. |
+| Missing or excessive design arguments | `Envelope` and `Envelope<>` are not wildcards; empty lists match only empty lists. Design `Envelope<int, float>` does not match implementation `Envelope<int>`. |
+| Either expression tree is missing | Raw spellings `Envelope<int>` and `Envelope<int, float>` do not match; the validator does not parse raw text to recover omitted arguments. |
+
+No alias expansion, default insertion or template-parameter substitution is performed:
+with `using Alias = int`, design `int` does not match implementation `Alias`;
+`Envelope<int>` is not completed using defaults, and `T` is not replaced with `int`.
+Literal-bearing raw spellings require exact equality, so `Tag<"std::x">` does not
+match `Tag<"x">`.
+
+The policy applies to alias targets, fields, method/free-function returns and
+parameters. Missing types match only missing types. Callable deduplication uses
+complete normalized fields and spellings, ignoring source location and expression
+storage, not prefix matching. Overload candidates prefer complete normalized
+signatures; structural fallback requires a unique implementation across
+field-consistent assignments.
 
 ## Failure Cases
 
@@ -528,7 +593,7 @@ these rules.
 | Method template parameter mismatch | Template Parameter Consistency |
 | No field-consistent member/free-function overload assignment | Overload Group Matching |
 | Multiple designs contend for too few compatible implementations | Overload Group Matching |
-| Complete normalized type differs, including missing or different template actual arguments | Type Normalization |
+| Incompatible expression structure, strict nested-argument mismatch, or unequal complete types when either expression tree is absent | Type Normalization |
 | Missing enum literal | Enum Literal Consistency |
 | Enum literal data mismatch | Enum Literal Consistency |
 | Missing relationship | Relationship Consistency |
