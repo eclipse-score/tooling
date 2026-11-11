@@ -24,24 +24,33 @@ certified.
 Declaring scope
 ----------------
 
-Each ``unit`` declares the scope it certifies via its ``scope`` attribute —
-labels, packages (``//some/package:__pkg__``), or packages-and-subpackages
-(``//some/package:__subpackages__``), following normal Bazel visibility
-patterns:
+Each ``unit`` certifies its ``implementation`` targets and, in addition, the
+exact targets in ``additional_scope_targets`` and the packages in
+``additional_scope_packages``:
 
 .. code-block:: starlark
 
    unit(
-       name           = "MyUnit",
-       implementation = [":my_unit_lib"],
-       scope          = ["//third_party/foo:__subpackages__"],
-       unit_design    = [":MyUnit_design"],
+       name                      = "MyUnit",
+       implementation            = [":my_unit_lib"],
+       additional_scope_targets  = ["//third_party/foo:library"],
+       additional_scope_packages = ["//third_party/vendor/..."],
+       unit_design               = [":MyUnit_design"],
+       tests                     = [],
    )
 
-``scope`` is for dependencies that are *not* explicitly named as
-``implementation`` targets themselves (e.g. third-party libraries pulled in
-transitively) but are still known and accepted as part of the unit. Every
-``unit`` also implicitly certifies its own ``implementation`` targets.
+Both extend ``implementation`` with dependencies that are *not* explicitly
+named as ``implementation`` targets themselves (e.g. third-party libraries
+pulled in transitively) but are still known and accepted as part of the unit.
+``additional_scope_targets`` are resolved as dependencies of the unit, so they
+must exist, be visible to it and provide ``CcInfo`` or a Rust crate. Aliases
+resolve to the actual target. ``additional_scope_packages`` uses the
+``package_group`` ``packages`` syntax: ``//package`` for one package and
+``//package/...`` for that package and all subpackages; ``//`` is the root
+package and ``//...`` the whole repository. Prefix any form with ``@repo`` for
+an external repository. The legacy ``scope`` attribute (label strings, including
+``//pkg:__pkg__`` and ``//pkg:__subpackages__``) is deprecated and will be removed
+in 4.0.0.
 
 Scopes are collected transitively: a ``component``'s certified scope is the
 union of its own units' and nested components' scopes, and a
@@ -60,16 +69,17 @@ combined certified scopes, including the units' own ``implementation``
 targets. A dependency is covered if any of the following applies:
 
 * Its exact target label is included.
-* Its package is covered by a ``__pkg__`` declaration.
-* Its package or an ancestor package is covered by a
-  ``__subpackages__`` declaration.
+* Its package is covered by a package scope (``//pkg:__pkg__`` or ``//pkg``).
+* Its package or an ancestor package is covered by a subtree scope
+  (``//pkg:__subpackages__`` or ``//pkg/...``).
 
 All matches require the scope declaration and dependency to belong to
 the same repository.
 
 Uncovered dependencies are reported as warnings when the enclosing
 ``dependable_element`` has ``maturity = "development"``; otherwise they
-fail the build. Each message identifies the originating unit and dependency:
+fail the ``dependable_element`` verdict test. Each message identifies the
+originating unit and dependency:
 
 .. code-block:: text
 

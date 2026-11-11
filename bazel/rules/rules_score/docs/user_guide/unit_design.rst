@@ -81,7 +81,7 @@ see :ref:`architecture-hierarchy`. It bundles four things:
      - The test targets that verify the implementation, see
        :doc:`verification`.
    * - Certified scope
-     - ``scope``
+     - ``additional_scope_targets``, ``additional_scope_packages``
      - Code the implementation depends on that the safety documentation also
        covers, see :doc:`unit_design/certified_scope`.
 

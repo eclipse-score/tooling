@@ -37,7 +37,8 @@ that nobody declared.
    .. grid-item-card:: :octicon:`tools;1em` How
 
       Every unit certifies its ``implementation`` targets implicitly. List
-      everything else its implementation depends on in ``scope``.
+      other dependencies it certifies in ``additional_scope_targets`` or
+      ``additional_scope_packages``.
 
    .. grid-item-card:: :octicon:`verified;1em` Result
 
@@ -52,12 +53,11 @@ What is certified
 Two sources contribute to the certified scope of a unit:
 
 - **Implicitly**, the targets in ``unit.implementation``.
-- **Explicitly**, the entries of ``unit.scope``.
+- **Explicitly**, the targets in ``additional_scope_targets`` and the packages
+  in ``additional_scope_packages``.
 
-``scope`` is for code that the implementation depends on but that is not itself
-named as ``implementation``, for example a header-only target or a third-party
-library that is known and accepted as part of the unit. In the minimal example
-``my_unit_lib`` depends on ``my_unit_hdr``, so the unit lists it:
+In the minimal example ``my_unit_lib`` depends on the header-only
+``my_unit_hdr``, so the unit certifies it explicitly:
 
 .. literalinclude:: ../../examples/minimal/BUILD
    :language: starlark
@@ -75,8 +75,8 @@ another unit is covered by that unit's ``implementation``.
 Writing a scope entry
 ---------------------
 
-An entry is a Bazel label, resolved relative to the package of the ``unit``. It
-may be as narrow or as wide as needed:
+``additional_scope_targets`` takes Bazel labels relative to the unit's
+package. ``additional_scope_packages`` takes package selectors:
 
 .. list-table::
    :header-rows: 1
@@ -86,11 +86,11 @@ may be as narrow or as wide as needed:
      - Covers
    * - ``:my_unit_hdr`` or ``//pkg:my_unit_hdr``
      - This one target.
-   * - ``//third_party/foo:__pkg__``
+   * - ``//third_party/foo``
      - All targets of the package ``//third_party/foo``.
-   * - ``//third_party/foo:__subpackages__``
+   * - ``//third_party/foo/...``
      - All targets of the package and of every package below it.
-   * - ``@repo//pkg:lib`` or ``@repo//pkg:__subpackages__``
+   * - ``@repo//pkg:lib`` or ``@repo//pkg/...``
      - The same, in an external repository.
 
 Entries and dependencies must belong to the same repository to match. Choose the
@@ -101,8 +101,9 @@ How the check works
 
 Transitive dependencies count. If the implementation depends on ``//pkg:a`` and
 ``//pkg:a`` depends on ``//third_party:b``, then ``//third_party:b`` must be
-covered as well, even though no unit names it. Declare it with a ``scope`` entry,
-or cover it by a wider entry such as ``//third_party:__subpackages__``.
+covered as well, even though no unit names it. List it in
+``additional_scope_targets``, or use a package selector such as
+``//third_party/...`` in ``additional_scope_packages``.
 
 .. uml:: ../../_assets/scope_check.puml
    :align: center
@@ -124,8 +125,8 @@ or cover it by a wider entry such as ``//third_party:__subpackages__``.
 
    .. step:: Compare
 
-      Every collected label must match an exact label, a ``__pkg__`` entry or a
-      ``__subpackages__`` entry of an ancestor package.
+      Every collected label must match an exact target, its package, or a
+      package subtree containing it.
 
 The check runs in the ``dependable_element`` verdict test, not when a single
 unit is tested.
@@ -152,7 +153,8 @@ reason:
    .. step:: Declare it or remove it
 
       If the code belongs to the unit, add the narrowest matching entry to
-      ``scope``. If not, remove the dependency from the implementation.
+      ``additional_scope_targets`` or ``additional_scope_packages``.
+      If not, remove the dependency from the implementation.
 
    .. step:: Test again
 
@@ -172,12 +174,11 @@ Checklist
 .. rst-class:: checklist
 
 - :octicon:`check-circle-fill;1em;sd-text-success` Every dependency of the
-  implementation that is not an ``implementation`` target is listed in
-  ``scope``.
+  implementation is covered by a certified target, package or package subtree.
 - :octicon:`check-circle-fill;1em;sd-text-success` Entries are as narrow as
   possible: a target before a package before a package tree.
 - :octicon:`check-circle-fill;1em;sd-text-success` Code with its own
-  responsibility is a ``unit``, not a ``scope`` entry.
+  responsibility is a ``unit``, not an additional scope entry.
 - :octicon:`check-circle-fill;1em;sd-text-success` The element tests without
   scope warnings before release.
 

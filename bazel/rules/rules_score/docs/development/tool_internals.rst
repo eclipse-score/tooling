@@ -25,7 +25,7 @@ Scope check
 
    bazel/rules/rules_score/private/
    ├── cc_dependency_aspect.bzl   # CcDependencyInfo: transitive labels reached from a cc target
-   ├── unit.bzl                   # CertifiedScope: scope attr + implementation targets
+   ├── unit.bzl                   # CertifiedScope: implementation and additional scope
    ├── component.bzl              # aggregates CertifiedScope + dependent_labels from children
    ├── certified_scope.bzl        # scope index and violation collection (Starlark)
    ├── de_checks.bzl              # scope, integrity and maturity findings of a dependable element

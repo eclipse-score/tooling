@@ -31,6 +31,7 @@ load("//bazel/rules/rules_score/private:tags.bzl", "rules_score_tags")
 load("//bazel/rules/rules_score/private:unit_docs.bzl", "unit_docs")
 load("//cpp/libclang:cpp_parser.bzl", "SourceFilesInfo", "cpp_parser_action_internal_attrs", "cpp_parser_action_toolchains", "cpp_parser_target_aspects", "has_cpp_parser_inputs", "run_cpp_parser_action")
 load(":cc_dependency_aspect.bzl", "cc_dependencies_aspect")
+load(":certified_scope.bzl", "package_scope_label")
 load(":label_path.bzl", "repo_relative_label")
 load(":maturity.bzl", "is_development", "maturity_attr")
 load(":validation.bzl", "PROFILES", "VALIDATION_TEST_ATTRS", "run_validation_test")
@@ -180,7 +181,8 @@ def _unit_impl(ctx):
     )
 
     certified_scopes = [impl.label for impl in ctx.attr.implementation]
-    certified_scopes.extend([Label(scope) for scope in ctx.attr.scope])
+    certified_scopes.extend([target.label for target in ctx.attr.additional_scope_targets])
+    certified_scopes.extend([Label(scope) for scope in ctx.attr.scope_labels])
 
     return [
         DefaultInfo(
@@ -239,9 +241,14 @@ _unit_attrs = {
         aspects = [cc_dependencies_aspect] + cpp_parser_target_aspects(),
         doc = "Implementation targets (cc_library, cc_binary, rust_library, rust_binary, etc.).",
     ),
-    "scope": attr.string_list(
+    "additional_scope_targets": attr.label_list(
         default = [],
-        doc = "Additional not explicitly named targets which are needed for the unit implementation",
+        providers = [[CcInfo], [rust_common.crate_info]],
+        doc = "Exact targets not named in implementation but needed by the unit.",
+    ),
+    "scope_labels": attr.string_list(
+        default = [],
+        doc = "Canonical label strings (targets or :__pkg__ / :__subpackages__) certified without becoming dependencies, set by the unit macro.",
     ),
     "tests": attr.label_list(
         default = [],
@@ -321,6 +328,8 @@ def unit(
         testonly = None,
         maturity = None,
         allow_parse_errors = None,
+        additional_scope_targets = [],
+        additional_scope_packages = [],
         **kwargs):
     """Define a software unit following S-CORE process guidelines.
 
@@ -347,10 +356,10 @@ def unit(
             unit's internal structure and behavior.
         implementation: {type}`list[label]` List of labels to Bazel targets representing the actual
             implementation (cc_library, cc_binary, rust_library, rust_binary, etc.).
-        scope: {type}`list[label]` Additional allowed implementation dependencies, as Bazel labels.
-            Use `//pkg:target`, `//pkg:__pkg__`, or `//pkg:__subpackages__` to
-            allow a target, a package, or its package tree. Dependencies outside
-            `implementation` and `scope` trigger a scope violation.
+        scope: {type}`list[label]` Deprecated, removed in 4.0.0. Use
+            `additional_scope_targets` or `additional_scope_packages` instead.
+            Exact targets and `//pkg:__pkg__` / `//pkg:__subpackages__` labels
+            are certified without checking target existence or visibility.
         tests: {type}`list[label]` List of labels to Bazel test targets (cc_test, rust_test, etc.)
             that verify the unit implementation. A test target may be shared by
             several units, also across components; it is traced only once.
@@ -369,6 +378,13 @@ def unit(
         allow_parse_errors: {type}`bool | None` Opt in to tolerating implementation parse errors for a
             'release' maturity unit, without downgrading its validation findings to
             warnings. Default False. Ignored (always lenient) for 'development' maturity.
+        additional_scope_targets: {type}`list[label]` Exact targets certified in addition to
+            `implementation`. They must exist, be visible to the unit and provide
+            `CcInfo` or a Rust crate. Aliases resolve to the actual target.
+        additional_scope_packages: {type}`list[str]` Packages certified in addition to
+            `implementation`, in `package_group` syntax: `//pkg` for one package,
+            `//pkg/...` for a package and its subpackages, `//` for the root package,
+            or `//...` for the whole repository. Prefix with `@repo` for external repositories.
         **kwargs: {type}`dict` Common Bazel attributes, including `visibility` and `tags`.
     """
     kwargs["tags"] = rules_score_tags(kwargs.get("tags"))
@@ -377,17 +393,33 @@ def unit(
         # buildifier: disable=print
         print("unit(testonly = ...) is deprecated; unit targets are always testonly. Remove the argument; it will be removed in 4.0.0.")
 
+    if scope:
+        # buildifier: disable=print
+        print("unit '{}': 'scope' is deprecated and will be removed in 4.0.0. Use 'additional_scope_targets' or 'additional_scope_packages'.".format(name))
+
     if maturity != None:
         kwargs["maturity"] = maturity
     if allow_parse_errors != None:
         kwargs["allow_parse_errors"] = allow_parse_errors
+    scope_labels = (
+        [_canonical_scope_label(entry, "scope", name) for entry in scope] +
+        [_canonical_scope_label(package_scope_label(selector), "additional_scope_packages", name) for selector in additional_scope_packages]
+    )
     _unit_test(
         name = name,
         unit_design = unit_design,
         implementation = implementation,
-        scope = [str(native.package_relative_label(scope_entry)) for scope_entry in scope],
+        additional_scope_targets = additional_scope_targets,
+        scope_labels = scope_labels,
         tests = tests,
         test_specs = {spec: test_spec_reference(spec) for spec in test_specs},
         design_name = design_name or "",
         **kwargs
     )
+
+def _canonical_scope_label(entry, attribute, unit_name):
+    """Resolve a scope entry in the calling repository's context to a canonical label string."""
+    canonical = str(native.package_relative_label(entry))
+    if "[unknown repo" in canonical:
+        fail("unit '{}': '{}' entry '{}' refers to a repository that is not visible from this module.".format(unit_name, attribute, entry))
+    return canonical

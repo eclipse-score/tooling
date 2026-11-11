@@ -294,7 +294,6 @@ test_specification(
 unit(
     name = "test_unit",
     testonly = True,
-    scope = ["//:mock_lib1"],
     test_specs = [":test_spec_sample"],
     tests = [":test_unit_tests"],
     unit_design = [":test_unit_design"],
