@@ -32,6 +32,9 @@ Rust-based parser that produces an AST for the following PlantUML diagram types:
 - Sequence Diagram
 - Component Diagram
 
+The parser does not support the `allowmixing` directive or mixed-diagram syntax,
+such as combining classes and use cases in one diagram.
+
 Outputs are `.fbs.bin` FlatBuffers binaries (diagram AST).
 
 ## Usage

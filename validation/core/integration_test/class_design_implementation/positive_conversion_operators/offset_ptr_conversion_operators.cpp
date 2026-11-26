@@ -63,4 +63,18 @@ class OffsetPtr {
     detail_offset_ptr::difference_type offset_ = detail_offset_ptr::kNullPtrRepresentation;
     MemoryRegionBounds memory_bounds_;
 };
+
+// Conversion copied from communication score/memory/shared/offset_ref.h.
+template <typename T>
+class OffsetRef {
+  public:
+    using value_type = T;
+
+    T& get() const;
+
+    operator T&() const
+    {
+        return get();
+    }
+};
 }

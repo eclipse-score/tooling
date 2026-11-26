@@ -20,5 +20,11 @@ namespace score::memory::shared {
     +operator pointer()<class T, class> const
     +operator bool() const noexcept
   }
+
+  class OffsetRef<class T> {
+    +using value_type = T
+    +get() const : T&
+    +operator T&() const : T&
+  }
 }
 @enduml
