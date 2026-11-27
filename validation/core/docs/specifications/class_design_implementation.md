@@ -75,11 +75,13 @@ template parameters on the corresponding implementation entities and methods.
 For classes, methods, and free functions:
 
 - A nonempty design declaration parameter list may omit trailing implementation
-  parameters; defaults are not required or inspected. Extra design entries and
+  parameters; omitted entries do not require defaults. Extra design entries and
   skipped intermediate positions are not allowed.
 - Explicit parameters match by position, kind, and pack marker; non-type types
   follow **Type Normalization**. Template-template lists follow these rules
   recursively.
+- A modeled type-parameter default requires a matching implementation default
+  under **Type Normalization**. An omitted design default is unconstrained.
 - Omitted design names are unconstrained; explicit names must match. An absent
   (`None`) list matches only `None`, and an explicit empty list only an explicit
   empty list; neither is a wildcard.
@@ -109,10 +111,15 @@ names (`typename Ts...` is unsupported). Legacy `T` and `Ts...` denote type
 parameters; unnamed non-type parameters require built-in or unambiguous compound
 types such as `int`, `std::size_t`, or `int*`.
 
-**Scope:** this is a modeling subset, not C++ declaration validation. Defaults,
-constraints, and complex declarators are unsupported; type lookup and semantic
-validity remain the C++ compiler's responsibility. An unsupported template list
-in a quoted name produces no template parameter metadata.
+Explicit type parameters support defaults, for example
+`+ Find<typename T = int>() : void`. C++ extraction preserves type defaults on
+class, method, free-function, and alias templates.
+
+**Scope:** this is a modeling subset, not C++ declaration validation. Defaults on
+packs, non-type parameters, and template-template tails, constraints, and complex
+declarators are unsupported; type lookup and semantic validity remain the C++
+compiler's responsibility. An unsupported template list in a quoted name produces
+no template parameter metadata.
 
 ### Specialization Interface Matching
 
@@ -410,9 +417,23 @@ In these examples:
   for explicit full function specializations. C++ function templates cannot be
   partially specialized; additional function templates are overloads.
 
-### Type Normalization
+### Type Comparison and Normalization
 
-Before comparing types, the validator applies limited normalization.
+Type comparison follows this order:
+
+1. If the design expression contains a root-qualified name and the implementation
+  provides an expression, use structural matching only; normalized text cannot
+  bypass the complete-name requirement.
+2. Otherwise, compare `TypeDescription.raw_text` using the normalization rules below.
+3. If the normalized text does not match and both sides provide
+  `TypeDescription.expression`, try structural matching. Unrooted design names
+  may match suffixes of implementation names; rooted names must match completely.
+
+Structural matching preserves type structure and is directional, not general
+semantic equality. It performs no declaration lookup or alias expansion.
+Comparison does not modify extraction-layer `raw_text`.
+
+Before raw-text comparison, the validator applies limited normalization.
 *(Requirement: {requirement:downstream-ref}`Tools.ClassDesignImplementationTypeNormalization`)*
 
 | Input form | Normalized form |

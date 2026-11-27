@@ -120,3 +120,7 @@ Authoring guides:
 - [Element identifiers](https://github.com/eclipse-score/tooling/blob/main/plantuml/parser/docs/element-identifiers.md) — how to link component, class and sequence diagrams
 - [Class diagrams](https://github.com/eclipse-score/tooling/blob/main/plantuml/parser/docs/class-diagram.md) — syntax and free-function conventions
 - [Sequence diagrams](https://github.com/eclipse-score/tooling/blob/main/plantuml/parser/docs/sequence-diagram.md) — supported syntax and semantics
+
+Class, namespace, package, and global type aliases support C++-style headers such as
+`template <typename T, class Traits = std::char_traits<T>> using Text = BasicText<T, Traits>`.
+Alias headers support type parameters and defaults, not non-type or template-template parameters.

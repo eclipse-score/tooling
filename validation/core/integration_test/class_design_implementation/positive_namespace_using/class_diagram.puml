@@ -19,9 +19,16 @@ namespace score::memory::shared {
         using UserPermissions = std::variant<UserPermissionsMap, WorldReadable, WorldWritable>
     }
     using Vector = std::vector<T, std::scoped_allocator_adaptor<score::memory::shared::PolymorphicOffsetPtrAllocator<T>>>
-    using BasicString = std::basic_string<CharT, Traits, score::memory::shared::PolymorphicOffsetPtrAllocator<CharT>>
-    using Map = std::map<K, V, Comp, std::scoped_allocator_adaptor<PolymorphicOffsetPtrAllocator<typename std::map<K, V>::value_type>>>
-    using Element = typename T::type
+    template <typename CharT, typename Traits> using BasicString = std::basic_string<CharT, Traits, score::memory::shared::PolymorphicOffsetPtrAllocator<CharT>>
+    template <typename K, typename V, typename Comp = std::less<K>> using Map = std::map<K, V, Comp, std::scoped_allocator_adaptor<PolymorphicOffsetPtrAllocator<typename std::map<K, V>::value_type>>>
+    template <typename T> using Element = typename T::type
+    template <typename K, typename V, typename P = std::pair<K, V>> using Pair = P
+}
+
+package packaged as P {
+    using Size = int;
+    template <typename T, class Alloc = std::allocator<T>>
+    using Buffer = std::vector<T, Alloc>;
 }
 
 @enduml

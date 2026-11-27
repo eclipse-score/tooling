@@ -1,0 +1,69 @@
+{
+	"types": {
+		"Widget": {
+			"id": "Widget",
+			"name": "Widget",
+			"enclosing_namespace_id": null,
+			"stereotypes": [],
+			"entity_type": "Struct",
+			"type_aliases": [],
+			"variables": [],
+			"methods": [
+				{
+					"name": "Run",
+					"return_type": { "raw_text": "void", "expression": { "Builtin": "void" } },
+					"visibility": "public",
+					"parameters": [],
+					"template_parameters": [
+						{ "Type": { "name": "T", "is_pack": false,
+							"default_type": { "raw_text": "double", "expression": { "Builtin": "double" } }
+						} }
+					],
+					"modifiers": [],
+					"source_location": {
+						"file": "cpp/libclang/integration_test/function_cases/redeclared_template_defaults/functions.hpp",
+						"line": 21
+					}
+				}
+			],
+			"template_parameters": null,
+			"enum_literals": [],
+			"relationships": [],
+			"source_location": {
+				"file": "cpp/libclang/integration_test/function_cases/redeclared_template_defaults/functions.hpp",
+				"line": 19
+			}
+		}
+	},
+	"free_function_declarations": [
+		{
+			"name": "Run",
+			"enclosing_namespace_id": null,
+			"return_type": { "raw_text": "void", "expression": { "Builtin": "void" } },
+			"parameters": [],
+			"template_parameters": [
+				{ "Type": { "name": "T", "is_pack": false,
+					"default_type": { "raw_text": "int", "expression": { "Builtin": "int" } }
+				} }
+			],
+			"source_location": {
+				"file": "cpp/libclang/integration_test/function_cases/redeclared_template_defaults/functions.hpp",
+				"line": 17
+			}
+		}
+	],
+	"functions": [
+		{
+			"id": { "scope": "Global", "name": "Run" },
+			"kind": "Free",
+			"return_type": { "Builtin": "void" },
+			"body": []
+		},
+		{
+			"id": { "scope": { "Type": { "namespace": [], "type_path": ["Widget"] } }, "name": "Run" },
+			"kind": "Method",
+			"return_type": { "Builtin": "void" },
+			"body": []
+		}
+	]
+}

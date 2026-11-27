@@ -115,11 +115,14 @@ pub enum EntityType {
     Enum,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub enum TemplateParameter {
     Type {
         name: String,
         is_pack: bool,
+        /// Default type spelling and optional structural representation.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        default_type: Option<TypeDescription>,
     },
     NonType {
         name: String,
@@ -164,7 +167,7 @@ pub enum Visibility {
     Protected,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, PartialOrd, Ord, Default)]
 pub struct TypeAlias {
     /// example: using Number = double;
     /// alias = "Number"
@@ -173,10 +176,13 @@ pub struct TypeAlias {
     pub original_type: TypeDescription,
     /// Source location in input
     pub source_location: SourceLocation,
+    /// None leaves parameters unspecified; Some([]) explicitly declares an empty list.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub template_parameters: Option<Vec<TemplateParameter>>,
 }
 
 /// A namespace-level alias; no enclosing namespace denotes the global scope.
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, PartialOrd, Ord, Default)]
 pub struct NamespaceTypeAlias {
     #[serde(flatten)]
     pub type_alias: TypeAlias,
@@ -378,15 +384,29 @@ mod tests {
             let nested = TemplateParameter::Type {
                 name: "T".to_string(),
                 is_pack: true,
+                default_type: None,
             };
             let cases = [
                 (
                     TemplateParameter::Type {
                         name: "T".to_string(),
                         is_pack,
+                        default_type: None,
                     },
                     "T",
                     serde_json::json!({"Type": {"name": "T", "is_pack": is_pack}}),
+                ),
+                (
+                    TemplateParameter::Type {
+                        name: "T".to_string(),
+                        is_pack,
+                        default_type: Some("unsigned long".into()),
+                    },
+                    "T",
+                    serde_json::json!({"Type": {
+                        "name": "T", "is_pack": is_pack,
+                        "default_type": {"raw_text": "unsigned long"}
+                    }}),
                 ),
                 (
                     TemplateParameter::NonType {

@@ -121,6 +121,8 @@ pub struct TypeAlias {
     pub alias: String,
     pub original_type: TypeDescription,
     pub source_location: SourceLocation,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub template_parameters: Option<Vec<TemplateParameter>>,
 }
 
 #[derive(Debug, Serialize, Deserialize, PartialEq)]

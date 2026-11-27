@@ -18,6 +18,7 @@
 #include <scoped_allocator>
 #include <string>
 #include <unordered_map>
+#include <utility>
 #include <variant>
 #include <vector>
 
@@ -49,6 +50,14 @@ template <typename CharT, typename Traits = typename safecpp::char_traits_wrappe
 using BasicString = std::basic_string<CharT, Traits, score::memory::shared::PolymorphicOffsetPtrAllocator<CharT>>;
 template <typename K, typename V, typename Comp = std::less<K>>
 using Map = std::map<K, V, Comp, std::scoped_allocator_adaptor<PolymorphicOffsetPtrAllocator<typename std::map<K, V>::value_type>>>;
-template <typename T>
+template <typename T, typename Extra>
 using Element = typename T::type;
+template <typename K, typename V, typename P = std::pair<K,V>>
+using Pair = P;
+}
+
+namespace packaged {
+using Size = int;
+template <typename T, class Alloc = std::allocator<T>>
+using Buffer = std::vector<T, Alloc>;
 }

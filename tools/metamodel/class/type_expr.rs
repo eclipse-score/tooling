@@ -13,14 +13,14 @@
 
 use serde::{Deserialize, Serialize};
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, PartialOrd, Ord)]
 pub struct QualifiedTypeName {
     pub segments: Vec<TypeNameSegment>,
     #[serde(default, skip_serializing_if = "is_false")]
     pub is_global: bool,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, PartialOrd, Ord)]
 #[serde(untagged)]
 pub enum TypeNameSegment {
     Identifier(String),
@@ -42,7 +42,7 @@ impl From<&str> for TypeNameSegment {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, PartialOrd, Ord)]
 pub enum TypeExpr {
     Builtin(String),
     NamedType(QualifiedTypeName),
@@ -67,14 +67,14 @@ pub enum TypeExpr {
     Volatile(Box<TypeExpr>),
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, PartialOrd, Ord)]
 #[serde(untagged)]
 pub enum TypeArgument {
     Type(TypeExpr),
     Value(String),
 }
 
-#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq, PartialOrd, Ord)]
 pub struct TypeDescription {
     pub raw_text: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]

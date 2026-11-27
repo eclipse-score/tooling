@@ -59,8 +59,41 @@ using UserPermissions = int;
 }
 
 namespace score::memory::shared {
+template <typename T = std::vector<std::vector<unsigned long>>>
+using NestedDefault = T;
+template <typename... Ts>
+using TypePack = std::variant<Ts...>;
+template <int N, template <typename> class C>
+using MixedParameters = C<int>;
+template <template <typename T = std::vector<std::vector<unsigned long>>> class C>
+using NestedTemplateDefault = C<>;
+template <typename... Ts, typename T = std::variant<Ts...>>
+void default_expansion(T);
+template <template <typename... Ts> class C>
+using NestedTypePack = C<>;
+}
+
+namespace score::memory::shared {
 typedef int NamespaceCount;
 }
 typedef int GlobalCount;
+
+extern "C" {
+typedef int GlobalCCount;
+using GlobalCAlias = int;
+extern "C++" {
+typedef int GlobalNestedLinkageCount;
+}
+}
+
+namespace score::memory::shared {
+extern "C" {
+typedef int NamespaceCCount;
+using NamespaceCAlias = int;
+extern "C" {
+typedef int NamespaceNestedLinkageCount;
+}
+}
+}
 
 #endif

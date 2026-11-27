@@ -22,7 +22,9 @@ use class_diagram::{
 use source_location::SourceLocation;
 
 use super::callback_models::CallbackIndex;
-use super::type_names::{method_key, normalized_method, render_type_name};
+use super::type_names::{
+    method_key, normalize_template_declarations, normalized_method, render_type_name,
+};
 
 use crate::{ErrorBuilder, ErrorCategory, ValidationResult};
 
@@ -113,6 +115,16 @@ fn is_same_relationship(a: &Relationship, b: &Relationship) -> bool {
         && a.target_multiplicity == b.target_multiplicity
 }
 
+fn comparable_alias(alias: &class_diagram::TypeAlias) -> class_diagram::TypeAlias {
+    let mut alias = alias.clone();
+    alias.source_location = SourceLocation::default();
+    alias.original_type = render_type_name(&alias.original_type.raw_text).into();
+    if let Some(parameters) = &mut alias.template_parameters {
+        normalize_template_declarations(parameters);
+    }
+    alias
+}
+
 /// Merges the members and relationships of `other` (the later declaration)
 /// into `merged`. A member redeclared identically is kept once; a member
 /// sharing its identity (name, plus parameter types and const for methods) but
@@ -156,9 +168,7 @@ fn merge_members(merged: &mut SimpleEntity, other: SimpleEntity) -> Result<(), M
     for alias in other.type_aliases {
         match merged.type_aliases.iter().find(|t| t.alias == alias.alias) {
             None => merged.type_aliases.push(alias),
-            Some(existing)
-                if render_type_name(&existing.original_type.raw_text)
-                    == render_type_name(&alias.original_type.raw_text) => {}
+            Some(existing) if comparable_alias(existing) == comparable_alias(&alias) => {}
             Some(existing) => {
                 return Err(MergeConflict {
                     field: format!("definition of type alias \"{}\"", alias.alias),
@@ -916,6 +926,7 @@ mod tests {
     fn type_parameter(name: &str, is_pack: bool) -> class_diagram::TemplateParameter {
         class_diagram::TemplateParameter::Type {
             name: name.to_string(),
+            default_type: None,
             is_pack,
         }
     }
@@ -988,6 +999,7 @@ mod tests {
         let alias = |original: &str, file: &str| class_diagram::TypeAlias {
             alias: "Id".to_string(),
             original_type: original.into(),
+            template_parameters: None,
             source_location: SourceLocation::new(file, 2),
         };
         let mut a = entity("Unit.Sample", "design_a.puml", 1);
@@ -997,6 +1009,68 @@ mod tests {
         let (_, result) = build(vec![a, b]);
         assert_eq!(result.failures.len(), 1);
         assert!(result.failures[0].contains("conflicting definition of type alias \"Id\""));
+    }
+
+    #[test]
+    fn class_entity_index_checks_complete_alias_template_declarations() {
+        let parameter = |name: &str, is_pack, default: Option<&str>| TemplateParameter::Type {
+            name: name.into(),
+            is_pack,
+            default_type: default.map(Into::into),
+        };
+        let declared = |parameters, file| {
+            let mut declared = entity("Unit.Sample", file, 1);
+            declared.type_aliases = vec![class_diagram::TypeAlias {
+                alias: "Value".into(),
+                original_type: "T".into(),
+                template_parameters: parameters,
+                source_location: SourceLocation::new(file, 2),
+            }];
+            declared
+        };
+        let baseline = Some(vec![parameter("T", false, Some("int"))]);
+        for conflicting in [
+            None,
+            Some(vec![]),
+            Some(vec![parameter("T", false, None)]),
+            Some(vec![parameter("T", false, Some("double"))]),
+            Some(vec![parameter("U", false, Some("int"))]),
+            Some(vec![parameter("T", true, Some("int"))]),
+            Some(vec![TemplateParameter::NonType {
+                name: "T".into(),
+                value_type: "int".into(),
+                is_pack: false,
+            }]),
+            Some(vec![
+                parameter("T", false, Some("int")),
+                parameter("Extra", false, None),
+            ]),
+        ] {
+            let a = declared(baseline.clone(), "design_a.puml");
+            let b = declared(conflicting, "design_b.puml");
+            for declarations in [vec![a.clone(), b.clone()], vec![b, a]] {
+                let (_, result) = build(declarations);
+                assert_eq!(result.failures.len(), 1, "{:?}", result.failures);
+                let failure = &result.failures[0];
+                assert!(
+                    failure.contains("conflicting definition of type alias \"Value\""),
+                    "{failure}"
+                );
+                assert!(failure.contains("design_a.puml"), "{failure}");
+                assert!(failure.contains("design_b.puml"), "{failure}");
+            }
+        }
+        for parameters in [None, Some(vec![]), baseline] {
+            let (index, result) = build(vec![
+                declared(parameters.clone(), "design_a.puml"),
+                declared(parameters, "design_b.puml"),
+            ]);
+            assert!(result.is_empty(), "{:?}", result.failures);
+            assert_eq!(
+                index.find_by_id("Unit.Sample").unwrap().type_aliases.len(),
+                1
+            );
+        }
     }
 
     #[test]

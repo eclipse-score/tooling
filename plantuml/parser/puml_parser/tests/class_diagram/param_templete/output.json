@@ -303,6 +303,12 @@
             "type_aliases": [
               {
                 "alias": "Buffer",
+                "template_parameters": [
+                  { "Type": { "name": "T", "is_pack": false, "default_type": {
+                    "raw_text": "Payload",
+                    "expression": { "NamedType": { "segments": ["Payload"] } }
+                  } } }
+                ],
                 "original_type": {
                   "raw_text": "std::array<Payload, 8U>",
                   "expression": {
@@ -319,6 +325,9 @@
               },
               {
                 "alias": "Signature",
+                "template_parameters": [
+                  { "Type": { "name": "Args", "is_pack": true } }
+                ],
                 "original_type": {
                   "raw_text": "const Payload*(const Payload&)",
                   "expression": {

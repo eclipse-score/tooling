@@ -821,6 +821,7 @@ impl ClassResolver {
             alias: type_alias.alias.clone(),
             original_type: type_alias.original_type.clone(),
             source_location: type_alias.source_location.clone(),
+            template_parameters: type_alias.template_parameters.clone(),
         }
     }
 
@@ -946,6 +947,7 @@ impl ClassResolver {
                 template_parameters.push(TemplateParameter::Type {
                     name: pack_name.to_string(),
                     is_pack: true,
+                    default_type: None,
                 });
             }
         }

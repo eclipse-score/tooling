@@ -40,66 +40,307 @@
     }
   },
   "functions": [],
+  "free_function_declarations": [
+    {
+      "name": "default_expansion",
+      "enclosing_namespace_id": "score::memory::shared",
+      "return_type": {"raw_text": "void", "expression": {"Builtin": "void"}},
+      "parameters": [
+        {
+          "name": "",
+          "param_type": {"raw_text": "T", "expression": {"NamedType": {"segments": ["T"]}}},
+          "is_variadic": false
+        }
+      ],
+      "template_parameters": [
+        {"Type": {"name": "Ts", "is_pack": true}},
+        {"Type": {"name": "T", "is_pack": false, "default_type": {"raw_text": "std::variant<Ts...>"}}}
+      ],
+      "source_location": {"file": "", "line": 71}
+    }
+  ],
   "namespace_type_aliases": [
     {
-      "alias": "UserPermissionsMap",
-      "original_type": {"raw_text": "std::unordered_map<score::os::Acl::Permission, std::vector<uid_t>>"},
-      "source_location": {"file": "", "line": 43},
-      "enclosing_namespace_id": "score::memory::shared::permission"
-    },
-    {
-      "alias": "UserPermissions",
-      "original_type": {"raw_text": "std::variant<UserPermissionsMap, WorldReadable, WorldWritable>"},
-      "source_location": {"file": "", "line": 44},
-      "enclosing_namespace_id": "score::memory::shared::permission"
-    },
-    {
-      "alias": "Vector",
-      "original_type": {"raw_text": "std::vector<T, std::scoped_allocator_adaptor<score::memory::shared::PolymorphicOffsetPtrAllocator<T>>>"},
-      "source_location": {"file": "", "line": 47},
-      "enclosing_namespace_id": "score::memory::shared"
-    },
-    {
       "alias": "BasicString",
-      "original_type": {"raw_text": "std::basic_string<CharT, Traits, score::memory::shared::PolymorphicOffsetPtrAllocator<CharT>>"},
+      "original_type": {
+        "raw_text": "std::basic_string<CharT, Traits, score::memory::shared::PolymorphicOffsetPtrAllocator<CharT>>",
+        "expression": {
+          "Template": {
+            "name": {"segments": ["std", "basic_string"]},
+            "arguments": [
+              {"NamedType": {"segments": ["CharT"]}},
+              {"NamedType": {"segments": ["Traits"]}},
+              {"Template": {
+                "name": {"segments": ["score", "memory", "shared", "PolymorphicOffsetPtrAllocator"]},
+                "arguments": [{"NamedType": {"segments": ["CharT"]}}]
+              }}
+            ]
+          }
+        }
+      },
       "source_location": {"file": "", "line": 49},
-      "enclosing_namespace_id": "score::memory::shared"
-    },
-    {
-      "alias": "Map",
-      "original_type": {"raw_text": "std::map<K, V, Comp, std::scoped_allocator_adaptor<PolymorphicOffsetPtrAllocator<typename std::map<K, V>::value_type>>>"},
-      "source_location": {"file": "", "line": 51},
+      "template_parameters": [
+        {"Type": {"name": "CharT", "is_pack": false}},
+        {"Type": {"name": "Traits", "is_pack": false, "default_type": {"raw_text": "typename safecpp::char_traits_wrapper<CharT>::traits_type", "expression": {"NamedType": {"segments": ["safecpp", {"name": "char_traits_wrapper", "arguments": [{"NamedType": {"segments": ["CharT"]}}]}, "traits_type"]}}}}}
+      ],
       "enclosing_namespace_id": "score::memory::shared"
     },
     {
       "alias": "Element",
       "original_type": {"raw_text": "typename T::type"},
       "source_location": {"file": "", "line": 53},
+      "template_parameters": [{"Type": {"name": "T", "is_pack": false}}],
       "enclosing_namespace_id": "score::memory::shared"
     },
     {
       "alias": "GlobalAlias",
-      "original_type": {"raw_text": "int"},
+      "original_type": {"raw_text": "int", "expression": {"Builtin": "int"}},
       "source_location": {"file": "", "line": 56},
       "enclosing_namespace_id": null
     },
     {
+      "alias": "GlobalCAlias",
+      "original_type": {"raw_text": "int", "expression": {"Builtin": "int"}},
+      "source_location": {"file": "", "line": 83},
+      "enclosing_namespace_id": null
+    },
+    {
+      "alias": "GlobalCCount",
+      "original_type": {"raw_text": "int", "expression": {"Builtin": "int"}},
+      "source_location": {"file": "", "line": 82},
+      "enclosing_namespace_id": null
+    },
+    {
+      "alias": "GlobalCount",
+      "original_type": {"raw_text": "int", "expression": {"Builtin": "int"}},
+      "source_location": {"file": "", "line": 79},
+      "enclosing_namespace_id": null
+    },
+    {
+      "alias": "GlobalNestedLinkageCount",
+      "original_type": {"raw_text": "int", "expression": {"Builtin": "int"}},
+      "source_location": {"file": "", "line": 85},
+      "enclosing_namespace_id": null
+    },
+    {
+      "alias": "Map",
+      "original_type": {"raw_text": "std::map<K, V, Comp, std::scoped_allocator_adaptor<PolymorphicOffsetPtrAllocator<typename std::map<K, V>::value_type>>>"},
+      "source_location": {"file": "", "line": 51},
+      "template_parameters": [
+        {"Type": {"name": "K", "is_pack": false}},
+        {"Type": {"name": "V", "is_pack": false}},
+        {"Type": {"name": "Comp", "is_pack": false, "default_type": {"raw_text": "std::less<K>", "expression": {"Template": {"name": {"segments": ["std", "less"]}, "arguments": [{"NamedType": {"segments": ["K"]}}]}}}}}
+      ],
+      "enclosing_namespace_id": "score::memory::shared"
+    },
+    {
+      "alias": "MixedParameters",
+      "original_type": {
+        "raw_text": "C<int>",
+        "expression": {"Template": {"name": {"segments": ["C"]}, "arguments": [{"Builtin": "int"}]}}
+      },
+      "source_location": {"file": "", "line": 67},
+      "template_parameters": [
+        {"NonType": {"name": "N", "value_type": "int", "is_pack": false}},
+        {"Template": {"name": "C", "parameters": [{"Type": {"name": "", "is_pack": false}}], "is_pack": false}}
+      ],
+      "enclosing_namespace_id": "score::memory::shared"
+    },
+    {
+      "alias": "NamespaceCAlias",
+      "original_type": {"raw_text": "int", "expression": {"Builtin": "int"}},
+      "source_location": {"file": "", "line": 92},
+      "enclosing_namespace_id": "score::memory::shared"
+    },
+    {
+      "alias": "NamespaceCCount",
+      "original_type": {"raw_text": "int", "expression": {"Builtin": "int"}},
+      "source_location": {"file": "", "line": 91},
+      "enclosing_namespace_id": "score::memory::shared"
+    },
+    {
+      "alias": "NamespaceCount",
+      "original_type": {"raw_text": "int", "expression": {"Builtin": "int"}},
+      "source_location": {"file": "", "line": 77},
+      "enclosing_namespace_id": "score::memory::shared"
+    },
+    {
+      "alias": "NamespaceNestedLinkageCount",
+      "original_type": {"raw_text": "int", "expression": {"Builtin": "int"}},
+      "source_location": {"file": "", "line": 94},
+      "enclosing_namespace_id": "score::memory::shared"
+    },
+    {
+      "alias": "NestedDefault",
+      "original_type": {
+        "raw_text": "T",
+        "expression": {"NamedType": {"segments": ["T"]}}
+      },
+      "source_location": {"file": "", "line": 63},
+      "template_parameters": [
+        {"Type": {"name": "T", "is_pack": false, "default_type": {"raw_text": "std::vector<std::vector<unsigned long>>", "expression": {"Template": {"name": {"segments": ["std", "vector"]}, "arguments": [{"Template": {"name": {"segments": ["std", "vector"]}, "arguments": [{"Builtin": "unsigned long"}]}}]}}}}}
+      ],
+      "enclosing_namespace_id": "score::memory::shared"
+    },
+    {
+      "alias": "NestedTemplateDefault",
+      "original_type": {
+        "raw_text": "C<std::vector<std::vector<unsigned long>>>",
+        "expression": {"Template": {
+          "name": {"segments": ["C"]},
+          "arguments": [{"Template": {
+            "name": {"segments": ["std", "vector"]},
+            "arguments": [{"Template": {
+              "name": {"segments": ["std", "vector"]},
+              "arguments": [{"Builtin": "unsigned long"}]
+            }}]
+          }}]
+        }}
+      },
+      "source_location": {"file": "", "line": 69},
+      "template_parameters": [
+        {"Template": {
+          "name": "C",
+          "parameters": [
+            {"Type": {"name": "T", "is_pack": false, "default_type": {"raw_text": "std::vector<std::vector<unsigned long>>", "expression": {"Template": {"name": {"segments": ["std", "vector"]}, "arguments": [{"Template": {"name": {"segments": ["std", "vector"]}, "arguments": [{"Builtin": "unsigned long"}]}}]}}}}}
+          ],
+          "is_pack": false
+        }}
+      ],
+      "enclosing_namespace_id": "score::memory::shared"
+    },
+    {
+      "alias": "NestedTypePack",
+      "original_type": {
+        "raw_text": "C<>",
+        "expression": {"Template": {"name": {"segments": ["C"]}, "arguments": []}}
+      },
+      "source_location": {"file": "", "line": 73},
+      "template_parameters": [
+        {"Template": {
+          "name": "C",
+          "parameters": [{"Type": {"name": "Ts", "is_pack": true}}],
+          "is_pack": false
+        }}
+      ],
+      "enclosing_namespace_id": "score::memory::shared"
+    },
+    {
+      "alias": "TypePack",
+      "original_type": {"raw_text": "std::variant<Ts...>"},
+      "source_location": {"file": "", "line": 65},
+      "template_parameters": [{"Type": {"name": "Ts", "is_pack": true}}],
+      "enclosing_namespace_id": "score::memory::shared"
+    },
+    {
       "alias": "UserPermissions",
-      "original_type": {"raw_text": "int"},
+      "original_type": {"raw_text": "int", "expression": {"Builtin": "int"}},
       "source_location": {"file": "", "line": 58},
       "enclosing_namespace_id": "other"
     },
     {
-      "alias": "NamespaceCount",
-      "original_type": {"raw_text": "int"},
-      "source_location": {"file": "", "line": 62},
-      "enclosing_namespace_id": "score::memory::shared"
+      "alias": "UserPermissions",
+      "original_type": {
+        "raw_text": "std::variant<UserPermissionsMap, WorldReadable, WorldWritable>",
+        "expression": {
+          "Template": {
+            "name": {"segments": ["std", "variant"]},
+            "arguments": [
+              {"Template": {
+                "name": {"segments": ["std", "unordered_map"]},
+                "arguments": [
+                  {"NamedType": {"segments": ["score", "os", "Acl", "Permission"]}},
+                  {"Template": {
+                    "name": {"segments": ["std", "vector"]},
+                    "arguments": [
+                      {"Builtin": "unsigned int"},
+                      {"Template": {
+                        "name": {"segments": ["std", "allocator"]},
+                        "arguments": [{"Builtin": "unsigned int"}]
+                      }}
+                    ]
+                  }},
+                  {"Template": {
+                    "name": {"segments": ["std", "hash"]},
+                    "arguments": [{"NamedType": {"segments": ["score", "os", "Acl", "Permission"]}}]
+                  }},
+                  {"Template": {
+                    "name": {"segments": ["std", "equal_to"]},
+                    "arguments": [{"NamedType": {"segments": ["score", "os", "Acl", "Permission"]}}]
+                  }},
+                  {"Template": {
+                    "name": {"segments": ["std", "allocator"]},
+                    "arguments": [{"Template": {
+                      "name": {"segments": ["std", "pair"]},
+                      "arguments": [
+                        {"Const": {"NamedType": {"segments": ["score", "os", "Acl", "Permission"]}}},
+                        {"Template": {
+                          "name": {"segments": ["std", "vector"]},
+                          "arguments": [
+                            {"Builtin": "unsigned int"},
+                            {"Template": {
+                              "name": {"segments": ["std", "allocator"]},
+                              "arguments": [{"Builtin": "unsigned int"}]
+                            }}
+                          ]
+                        }}
+                      ]
+                    }}]
+                  }}
+                ]
+              }},
+              {"NamedType": {"segments": ["score", "memory", "shared", "permission", "WorldReadable"]}},
+              {"NamedType": {"segments": ["score", "memory", "shared", "permission", "WorldWritable"]}}
+            ]
+          }
+        }
+      },
+      "source_location": {"file": "", "line": 44},
+      "enclosing_namespace_id": "score::memory::shared::permission"
     },
     {
-      "alias": "GlobalCount",
-      "original_type": {"raw_text": "int"},
-      "source_location": {"file": "", "line": 64},
-      "enclosing_namespace_id": null
+      "alias": "UserPermissionsMap",
+      "original_type": {
+        "raw_text": "std::unordered_map<score::os::Acl::Permission, std::vector<uid_t>>",
+        "expression": {
+          "Template": {
+            "name": {"segments": ["std", "unordered_map"]},
+            "arguments": [
+              {"NamedType": {"segments": ["score", "os", "Acl", "Permission"]}},
+              {"Template": {
+                "name": {"segments": ["std", "vector"]},
+                "arguments": [{"NamedType": {"segments": ["uid_t"]}}]
+              }}
+            ]
+          }
+        }
+      },
+      "source_location": {"file": "", "line": 43},
+      "enclosing_namespace_id": "score::memory::shared::permission"
+    },
+    {
+      "alias": "Vector",
+      "original_type": {
+        "raw_text": "std::vector<T, std::scoped_allocator_adaptor<score::memory::shared::PolymorphicOffsetPtrAllocator<T>>>",
+        "expression": {
+          "Template": {
+            "name": {"segments": ["std", "vector"]},
+            "arguments": [
+              {"NamedType": {"segments": ["T"]}},
+              {"Template": {
+                "name": {"segments": ["std", "scoped_allocator_adaptor"]},
+                "arguments": [{"Template": {
+                  "name": {"segments": ["score", "memory", "shared", "PolymorphicOffsetPtrAllocator"]},
+                  "arguments": [{"NamedType": {"segments": ["T"]}}]
+                }}]
+              }}
+            ]
+          }
+        }
+      },
+      "source_location": {"file": "", "line": 47},
+      "template_parameters": [{"Type": {"name": "T", "is_pack": false}}],
+      "enclosing_namespace_id": "score::memory::shared"
     }
   ]
 }

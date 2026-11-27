@@ -200,8 +200,17 @@ impl ClassVisitor {
             // `using Alias = OriginalType;` -> TypeAliasDecl
             // `typedef OriginalType Alias;` -> TypedefDecl
             EntityKind::TypeAliasDecl | EntityKind::TypedefDecl => {
-                if let Some(type_alias) = parse_type_alias(entity) {
+                if let Some(type_alias) = parse_type_alias(entity, None) {
                     class.type_aliases.push(type_alias);
+                }
+            }
+            EntityKind::TypeAliasTemplateDecl => {
+                for alias in entity.get_children() {
+                    if alias.get_kind() == EntityKind::TypeAliasDecl {
+                        if let Some(type_alias) = parse_type_alias(&alias, Some(entity)) {
+                            class.type_aliases.push(type_alias);
+                        }
+                    }
                 }
             }
             _ => {}
@@ -238,16 +247,21 @@ fn collect_variable_type(entity: &Entity) -> Option<ParsedVariableType> {
     })
 }
 
-pub(crate) fn parse_type_alias(entity: &Entity) -> Option<TypeAlias> {
+pub(crate) fn parse_type_alias(
+    entity: &Entity,
+    alias_template: Option<&Entity>,
+) -> Option<TypeAlias> {
     let Some(alias) = entity.get_name() else {
         log::debug!("skipping type alias: entity has no name");
         return None;
     };
 
+    let type_resolution_scope = alias_template.unwrap_or(entity);
+
     let Some(original_type) = entity.get_typedef_underlying_type().map(|underlying| {
         describe_type(
             underlying.get_display_name(),
-            &resolve_type(entity, &underlying),
+            &resolve_type(type_resolution_scope, &underlying),
         )
     }) else {
         log::debug!(
@@ -261,6 +275,8 @@ pub(crate) fn parse_type_alias(entity: &Entity) -> Option<TypeAlias> {
         alias,
         original_type,
         source_location: parse_source_location(entity),
+        template_parameters: alias_template
+            .map(|template| parse_template_parameters(template).unwrap_or_default()),
     })
 }
 

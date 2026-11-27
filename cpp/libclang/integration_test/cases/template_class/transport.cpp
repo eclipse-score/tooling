@@ -59,3 +59,6 @@ template <template <typename> class...>
 class UnnamedTemplatePack
 {
 };
+
+template <typename T = unsigned long, typename = const T*>
+struct ClassDefaults {};

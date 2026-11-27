@@ -15,7 +15,7 @@ error_contains: |-
   [Implementation] Namespace of type alias "UserPermissionsMap" differs between the unit design and the C++ implementation.
     Design type alias          : "score::memory::shared::permission::UserPermissionsMap"
     Design source file         : "validation/core/integration_test/class_design_implementation/negative_namespace_using_scope/class_diagram.puml"
-    Design source line         : 18
+    Design source line         : 17
     Implementation type alias  : "score::memory::shared::UserPermissionsMap"
     Implementation source file : "validation/core/integration_test/class_design_implementation/negative_namespace_using_scope/transport.cpp"
     Implementation source line : 18

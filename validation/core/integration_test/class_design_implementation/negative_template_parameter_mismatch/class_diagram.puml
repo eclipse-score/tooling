@@ -13,6 +13,8 @@
 
 @startuml
 
-class Box<T>
+class Box {
+    + Run<typename T = int>() : void
+}
 
 @enduml

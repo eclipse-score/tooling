@@ -259,6 +259,7 @@ fn conversion_alias_names_match_without_expansion() {
     owner.type_aliases.push(TypeAlias {
         alias: "pointer".into(),
         original_type: "PointedType*".into(),
+        template_parameters: None,
         source_location: Default::default(),
     });
     for (ty, expected) in [
@@ -392,6 +393,7 @@ fn method_parameter_formatting_includes_count_names_types_and_variadic_marker() 
 fn template_parameter_matching_allows_trailing_declarations_and_omitted_names() {
     let ty = |name: &str, is_pack| TemplateParameter::Type {
         name: name.to_string(),
+        default_type: None,
         is_pack,
     };
     let value = |name: &str, value_type: &str, is_pack| TemplateParameter::NonType {
@@ -724,7 +726,12 @@ fn namespace_type_alias_namespace_is_case_sensitive() {
 
     let mismatch_case =
         validate_class_design_implementation(&alias_index("Foo"), &alias_index("foo"));
-    assert_eq!(mismatch_case.failures.len(), 1, "{:?}", mismatch_case.failures);
+    assert_eq!(
+        mismatch_case.failures.len(),
+        1,
+        "{:?}",
+        mismatch_case.failures
+    );
     let failure = &mismatch_case.failures[0];
     let failure_lower = failure.to_lowercase();
     assert!(
@@ -768,6 +775,7 @@ fn template_parameter_formatting_handles_kinds_packs_and_lists() {
     ] {
         let parameter = TemplateParameter::Type {
             name: name.to_string(),
+            default_type: None,
             is_pack,
         };
         assert_declaration(&parameter, declaration);
@@ -811,6 +819,7 @@ fn template_parameter_formatting_handles_kinds_packs_and_lists() {
             name: name.to_string(),
             parameters: vec![TemplateParameter::Type {
                 name: String::new(),
+                default_type: None,
                 is_pack: false,
             }],
             is_pack,
@@ -827,6 +836,7 @@ fn template_parameter_formatting_handles_kinds_packs_and_lists() {
     let template_parameters = Some(vec![
         TemplateParameter::Type {
             name: "T".to_string(),
+            default_type: None,
             is_pack: true,
         },
         TemplateParameter::NonType {
@@ -1362,11 +1372,13 @@ fn primary_template_is_filtered_only_with_matching_partial_specializations() {
         let mut design_entity = entity("amp.move_only_function", vec!["empty"]);
         design_entity.template_parameters = Some(vec![TemplateParameter::Type {
             name: "ReturnType".to_string(),
+            default_type: None,
             is_pack: false,
         }]);
         let primary = SimpleEntity {
             template_kind: ClassTemplateKind::Primary,
             template_parameters: Some(vec![TemplateParameter::Type {
+                default_type: None,
                 name: if primary_parameters_match {
                     "ReturnType"
                 } else {
@@ -1427,6 +1439,7 @@ fn specializations_match_base_id_and_skip_class_template_parameters() {
     let mut design_entity = entity("demo.Box", vec!["run"]);
     design_entity.template_parameters = Some(vec![TemplateParameter::Type {
         name: "T".to_string(),
+        default_type: None,
         is_pack: false,
     }]);
     let design = index(vec![design_entity]);
@@ -1938,6 +1951,7 @@ fn callable_group_matrix_is_directional_and_injective() {
 fn documented_template_callable_cases_apply_to_methods_and_free_functions() {
     let type_parameter = |name: &str| TemplateParameter::Type {
         name: name.to_string(),
+        default_type: None,
         is_pack: false,
     };
     let mut design = method_with_parameter_types("f", &["int"]);
@@ -2033,6 +2047,7 @@ fn callable_fields_are_checked_and_can_refine_ambiguous_candidates() {
     design.return_type = Some("Box<int>".into());
     design.template_parameters = Some(vec![TemplateParameter::Type {
         name: "T".to_string(),
+        default_type: None,
         is_pack: false,
     }]);
     let mut implementation = method_with_parameter_types("run", &["int", "bool"]);
@@ -2161,6 +2176,7 @@ fn complete_types_are_required_in_all_seven_type_mismatch_scenarios() {
             let alias = |data_type: &str| TypeAlias {
                 alias: "Storage".to_string(),
                 original_type: data_type.into(),
+                template_parameters: None,
                 source_location: SourceLocation::new("design.puml", 7),
             };
             design.type_aliases = vec![alias(design_type)];
@@ -2272,6 +2288,7 @@ fn literal_types_are_preserved_in_signatures_and_validation_diagnostics() {
     design_entity.type_aliases = vec![TypeAlias {
         alias: "Value".to_string(),
         original_type: design.into(),
+        template_parameters: None,
         source_location: SourceLocation::new("design.puml", 7),
     }];
     design_entity.variables = vec![variable("value", design)];
@@ -2520,6 +2537,7 @@ fn conflicting_callable_attributes_remain_distinct_on_both_sides() {
             "template" => {
                 conflict.template_parameters = Some(vec![TemplateParameter::Type {
                     name: "T".to_string(),
+                    default_type: None,
                     is_pack: false,
                 }])
             }

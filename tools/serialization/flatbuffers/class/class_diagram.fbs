@@ -162,12 +162,14 @@ table TemplateParameter {
     value_type: string;
     parameters: [TemplateParameter];
     is_pack: bool = false;
+    default_type_description: TypeDescription;
 }
 
 table TypeAlias {
     alias: string (required);
     original_type: TypeDescription (required);
     source_location: SourceLocation (required);
+    template_parameters: [TemplateParameter];
 }
 
 table NamespaceTypeAlias {

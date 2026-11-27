@@ -99,7 +99,7 @@ pub(crate) fn normalize_callable_types(
     }
 }
 
-fn normalize_template_declarations(parameters: &mut [TemplateParameter]) {
+pub(crate) fn normalize_template_declarations(parameters: &mut [TemplateParameter]) {
     for parameter in parameters {
         match parameter {
             TemplateParameter::NonType { value_type, .. } => {
@@ -108,7 +108,11 @@ fn normalize_template_declarations(parameters: &mut [TemplateParameter]) {
             TemplateParameter::Template { parameters, .. } => {
                 normalize_template_declarations(parameters);
             }
-            TemplateParameter::Type { .. } => {}
+            TemplateParameter::Type { default_type, .. } => {
+                *default_type = default_type
+                    .as_ref()
+                    .map(|ty| render_type_name(&ty.raw_text).into());
+            }
         }
     }
 }
