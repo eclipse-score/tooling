@@ -11,13 +11,12 @@
 ' SPDX-License-Identifier: Apache-2.0
 ' *******************************************************************************
 @startuml positive_conversion_operators
-' Original C++ keeps both defaults and the exact non-void SFINAE helper.
-' The model records type-parameter shape, not defaults/constraints; bare class
-' represents the unnamed second parameter. C++ explicit is not modeled.
+' C++ uses a relative helper name; the design uses its fully qualified name.
+' C++ explicit is not modeled.
 namespace score::memory::shared {
   class OffsetPtr<class PointedType> {
     +using pointer = PointedType*
-    +operator pointer()<class T, class> const
+    +operator pointer()<class T = PointedType, class = score::memory::shared::detail_offset_ptr::enable_if_type_is_not_void<T, PointedType>> const
     +operator bool() const noexcept
   }
 

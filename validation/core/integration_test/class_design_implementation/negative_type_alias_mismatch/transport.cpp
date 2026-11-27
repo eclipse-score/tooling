@@ -17,4 +17,8 @@ class Engine
 {
   public:
     using Speed = std::uint16_t;
+    template <typename Actual>
+    using Value = int;
+    template <typename Args>
+    using Pack = int;
 };

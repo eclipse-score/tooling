@@ -1,5 +1,18 @@
 {
   "types": {
+    "ClassDefaults": {
+      "id": "ClassDefaults",
+      "name": "ClassDefaults",
+      "enclosing_namespace_id": null,
+      "stereotypes": [], "entity_type": "Class", "template_kind": "Primary",
+      "type_aliases": [], "variables": [], "methods": [],
+      "template_parameters": [
+        { "Type": { "name": "T", "is_pack": false, "default_type": { "raw_text": "unsigned long", "expression": { "Builtin": "unsigned long" } } } },
+        { "Type": { "name": "", "is_pack": false, "default_type": { "raw_text": "const T*", "expression": { "Pointer": { "Const": { "NamedType": { "segments": ["T"] } } } } } } }
+      ],
+      "enum_literals": [], "relationships": [],
+      "source_location": { "file": "", "line": 64 }
+    },
     "ContainerOwner": {
       "id": "ContainerOwner",
       "name": "ContainerOwner",

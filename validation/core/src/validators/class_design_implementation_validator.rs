@@ -18,10 +18,13 @@ use super::shared::{
     any_covering_matching, best_string_suggestion, candidate_graph, nonempty_candidate_rows,
     unique_covering_matching, MatchingOutcome,
 };
+use crate::models::type_comparison::{parameter_type_descriptions_match, type_descriptions_match};
+#[cfg(test)]
+use crate::models::type_names::normalize_parameter_type;
 use crate::models::type_names::{
-    contains_literal, method_key, normalize_callable_types,
-    normalize_non_type_template_parameter_type, normalize_parameter_type, normalize_qualified_name,
-    normalize_type_name, normalized_method, parameter_signature, render_type_name,
+    method_key, normalize_callable_types, normalize_non_type_template_parameter_type,
+    normalize_qualified_name, normalize_type_name, normalized_method, parameter_signature,
+    render_type_name,
 };
 use crate::models::ClassEntityIndex;
 use crate::results::{ErrorBuilder, ErrorCategory, ErrorSection};
@@ -58,6 +61,11 @@ enum ParameterDifference {
     Type,
     Variadic,
     PackExpansion,
+}
+
+enum TypeAliasDifference {
+    TemplateParameters,
+    OriginalType,
 }
 
 struct FieldDifference {
@@ -113,8 +121,14 @@ impl ClassDesignImplementationValidator {
             }) {
                 continue;
             }
-            if let Some((_, candidate)) = candidates.and_then(|candidates| candidates.first()) {
-                self.check_namespace_type_alias_fields(&qualified_name, design_alias, candidate);
+            if let Some(candidate) = candidates.and_then(|candidates| candidates.first()) {
+                self.check_type_alias_fields(&qualified_name, design_alias, candidate, || {
+                    format_namespace_alias_original_type_mismatch(
+                        &qualified_name,
+                        design_alias,
+                        candidate,
+                    )
+                });
             } else if let Some((namespace, candidate)) =
                 other_namespace_alias_candidate(&implementations, &name, design_alias)
             {
@@ -135,7 +149,6 @@ impl ClassDesignImplementationValidator {
         }
     }
 
-    fn check_namespace_type_alias_fields(
     fn detect_conflicting_design_namespace_aliases(
         &mut self,
         design_aliases: &BTreeMap<(String, String), Vec<&TypeAlias>>,
@@ -164,22 +177,21 @@ impl ClassDesignImplementationValidator {
         conflicted_design_aliases
     }
 
-    fn check_namespace_type_alias_fields(
+    fn check_type_alias_fields(
         &mut self,
         qualified_name: &str,
         design: &TypeAlias,
         implementation: &TypeAlias,
+        original_type_mismatch: impl Fn() -> String,
     ) {
-        if !comparison_types_match(
-            &design.original_type.raw_text,
-            &implementation.original_type.raw_text,
-        ) {
-            self.result
-                .add_failure(format_namespace_alias_original_type_mismatch(
-                    qualified_name,
-                    design,
-                    implementation,
-                ));
+        for difference in type_alias_field_differences(design, implementation) {
+            let failure = match difference {
+                TypeAliasDifference::TemplateParameters => {
+                    format_alias_template_mismatch(qualified_name, design, implementation)
+                }
+                TypeAliasDifference::OriginalType => original_type_mismatch(),
+            };
+            self.result.add_failure(failure);
         }
     }
 
@@ -434,20 +446,27 @@ impl ClassDesignImplementationValidator {
         let implementation_aliases = type_alias_map(implementation_entity);
         for design_alias in &design_entity.type_aliases {
             match implementation_aliases.get(design_alias.alias.as_str()) {
-                Some(implementation_alias)
-                    if type_aliases_match(design_alias, implementation_alias) => {}
-                Some(implementation_alias) => self.result.add_failure(Self::format_mismatch(
-                    design_entity,
-                    implementation_entity,
-                    design_location(design_entity, &design_alias.source_location),
-                    &format!(
-                        "type alias \"{}\" original type",
-                        design_alias.alias.as_str()
-                    ),
-                    FieldReferenceStyle::Verbatim,
-                    &design_alias.original_type.raw_text,
-                    &implementation_alias.original_type.raw_text,
-                )),
+                Some(implementation_alias) => {
+                    self.check_type_alias_fields(
+                        &format!("{}::{}", design_entity.id, design_alias.alias),
+                        design_alias,
+                        implementation_alias,
+                        || {
+                            Self::format_mismatch(
+                                design_entity,
+                                implementation_entity,
+                                design_location(design_entity, &design_alias.source_location),
+                                &format!(
+                                    "type alias \"{}\" original type",
+                                    design_alias.alias.as_str()
+                                ),
+                                FieldReferenceStyle::Verbatim,
+                                &design_alias.original_type.raw_text,
+                                &implementation_alias.original_type.raw_text,
+                            )
+                        },
+                    );
+                }
                 None => self.result.add_failure(Self::format_missing_member(
                     design_entity,
                     implementation_entity,
@@ -1534,10 +1553,54 @@ fn format_missing_namespace_alias(qualified_name: &str, design: &TypeAlias) -> S
 
 fn type_aliases_match(design_alias: &TypeAlias, implementation_alias: &TypeAlias) -> bool {
     design_alias.alias == implementation_alias.alias
-        && comparison_types_match(
-            &design_alias.original_type.raw_text,
-            &implementation_alias.original_type.raw_text,
-        )
+        && type_alias_field_differences(design_alias, implementation_alias).is_empty()
+}
+
+fn type_alias_field_differences(
+    design: &TypeAlias,
+    implementation: &TypeAlias,
+) -> Vec<TypeAliasDifference> {
+    let mut differences = Vec::new();
+    if !alias_template_parameters_match(
+        &design.template_parameters,
+        &implementation.template_parameters,
+    ) {
+        differences.push(TypeAliasDifference::TemplateParameters);
+    }
+    if !type_descriptions_match(&design.original_type, &implementation.original_type) {
+        differences.push(TypeAliasDifference::OriginalType);
+    }
+    differences
+}
+
+fn alias_template_parameters_match(
+    design: &Option<Vec<TemplateParameter>>,
+    implementation: &Option<Vec<TemplateParameter>>,
+) -> bool {
+    let Some(design) = design else {
+        return true;
+    };
+    implementation
+        .as_ref()
+        .is_some_and(|implementation| template_parameter_lists_match(design, implementation))
+}
+
+fn format_alias_template_mismatch(
+    qualified_name: &str,
+    design: &TypeAlias,
+    implementation: &TypeAlias,
+) -> String {
+    ErrorBuilder::new(ErrorCategory::Implementation)
+        .title(format!("template parameters of type alias \"{qualified_name}\" differ between the unit design and the C++ implementation"))
+        .field("type alias", format!("\"{qualified_name}\""))
+        .field("design template parameters", render_template_parameters(&design.template_parameters))
+        .field("design source file", format!("\"{}\"", source_file(&design.source_location)))
+        .field("design source line", source_line(&design.source_location))
+        .field("implementation template parameters", render_template_parameters(&implementation.template_parameters))
+        .field("implementation source file", format!("\"{}\"", source_file(&implementation.source_location)))
+        .field("implementation source line", source_line(&implementation.source_location))
+        .fix(format!("make the explicitly modeled template parameters of type alias \"{qualified_name}\" match the implementation by position, kind, name and pack marker"))
+        .build()
 }
 
 fn variable_map(entity: &SimpleEntity) -> BTreeMap<&str, &MemberVariable> {
@@ -1716,13 +1779,24 @@ fn template_parameter_lists_match(
                     (
                         TemplateParameter::Type {
                             is_pack: design_pack,
+                            default_type: design_default,
                             ..
                         },
                         TemplateParameter::Type {
                             is_pack: implementation_pack,
+                            default_type: implementation_default,
                             ..
                         },
-                    ) => design_pack == implementation_pack,
+                    ) => {
+                        design_pack == implementation_pack
+                            && design_default.as_ref().is_none_or(|design| {
+                                implementation_default
+                                    .as_ref()
+                                    .is_some_and(|implementation| {
+                                        type_descriptions_match(design, implementation)
+                                    })
+                            })
+                    }
                     (
                         TemplateParameter::NonType {
                             value_type: design_type,
@@ -2070,7 +2144,14 @@ fn render_template_parameters(template_parameters: &Option<Vec<TemplateParameter
 
 fn render_template_parameter(parameter: &TemplateParameter) -> String {
     let content = match parameter {
-        TemplateParameter::Type { name, is_pack } => render_template_parameter_name(name, *is_pack),
+        TemplateParameter::Type {
+            name,
+            is_pack,
+            default_type,
+        } => render_template_parameter_default(
+            render_template_parameter_name(name, *is_pack),
+            default_type,
+        ),
         TemplateParameter::NonType { .. } | TemplateParameter::Template { .. } => {
             render_template_parameter_content(parameter)
         }
@@ -2088,9 +2169,14 @@ fn render_template_parameter_list(parameters: &[TemplateParameter]) -> String {
 
 fn render_template_parameter_content(parameter: &TemplateParameter) -> String {
     match parameter {
-        TemplateParameter::Type { name, is_pack } => {
-            render_template_parameter_declaration("typename", name, *is_pack)
-        }
+        TemplateParameter::Type {
+            name,
+            is_pack,
+            default_type,
+        } => render_template_parameter_default(
+            render_template_parameter_declaration("typename", name, *is_pack),
+            default_type,
+        ),
         TemplateParameter::NonType {
             name,
             value_type,
@@ -2120,6 +2206,16 @@ fn render_template_parameter_declaration(prefix: &str, name: &str, is_pack: bool
     declaration
 }
 
+fn render_template_parameter_default(
+    declaration: String,
+    default_type: &Option<TypeDescription>,
+) -> String {
+    match default_type {
+        Some(default_type) => format!("{declaration} = {}", default_type.raw_text),
+        None => declaration,
+    }
+}
+
 fn template_pack_marker(is_pack: bool) -> &'static str {
     if is_pack {
         "..."
@@ -2132,20 +2228,11 @@ fn optional_types_match(
     design: &Option<TypeDescription>,
     implementation: &Option<TypeDescription>,
 ) -> bool {
-    match (design, implementation) {
+    match (design.as_ref(), implementation.as_ref()) {
         (None, None) => true,
-        (Some(design), Some(implementation)) => implementation_spellings(implementation)
-            .any(|spelling| comparison_types_match(&design.raw_text, &spelling)),
+        (Some(design), Some(implementation)) => type_descriptions_match(design, implementation),
         _ => false,
     }
-}
-
-/// Implementation type spellings to compare. Resolved qualified names are
-/// disabled: the resolver also expands aliases and defaulted template
-/// arguments, which this validator must not accept.
-fn implementation_spellings(ty: &TypeDescription) -> impl Iterator<Item = String> {
-    std::iter::once(ty.raw_text.clone())
-    // .chain(ty.expression.as_ref().and_then(render_type_expr))
 }
 
 /// C++ spelling of a resolved type; `None` for function types.
@@ -2209,31 +2296,14 @@ fn render_type_arguments(arguments: &[TypeArgument]) -> Option<String> {
     Some(rendered.join(", "))
 }
 
-fn comparison_types_match(design: &str, implementation: &str) -> bool {
-    // Conservative literal detection also covers raw and character literals.
-    // Never rewrite namespaces, punctuation or whitespace inside their contents.
-    if contains_literal(design) || contains_literal(implementation) {
-        design == implementation
-    } else {
-        normalize_type_name(design) == normalize_type_name(implementation)
-    }
-}
-
 fn optional_parameter_types_match(
     design: &Option<TypeDescription>,
     implementation: &Option<TypeDescription>,
 ) -> bool {
-    match (design, implementation) {
+    match (design.as_ref(), implementation.as_ref()) {
         (None, None) => true,
         (Some(design), Some(implementation)) => {
-            let design = design.raw_text.as_str();
-            implementation_spellings(implementation).any(|implementation| {
-                if contains_literal(design) || contains_literal(&implementation) {
-                    design == implementation
-                } else {
-                    normalize_parameter_type(design) == normalize_parameter_type(&implementation)
-                }
-            })
+            parameter_type_descriptions_match(design, implementation)
         }
         _ => false,
     }

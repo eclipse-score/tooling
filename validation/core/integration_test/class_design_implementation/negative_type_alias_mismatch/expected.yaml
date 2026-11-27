@@ -11,14 +11,35 @@
 # SPDX-License-Identifier: Apache-2.0
 # *******************************************************************************
 should_pass: false
-error_contains: |
-  [Implementation] Field type alias "Speed" original type on entity "Engine" differs between the unit design and the C++ class implementation.
-    Entity                     : "Engine"
-    Field                      : type alias "Speed" original type
-    Design value               : std::uint8_t
-    Design source file         : "validation/core/integration_test/class_design_implementation/negative_type_alias_mismatch/class_diagram.puml"
-    Design source line         : 16
-    Implementation value       : std::uint16_t
-    Implementation source file : "validation/core/integration_test/class_design_implementation/negative_type_alias_mismatch/transport.cpp"
-    Implementation source line : 16
-    Fix                        : Make type alias "Speed" original type in entity "Engine" consistent between the unit design and the C++ class implementation.
+error_contains:
+  - |
+    [Implementation] Field type alias "Speed" original type on entity "Engine" differs between the unit design and the C++ class implementation.
+      Entity                     : "Engine"
+      Field                      : type alias "Speed" original type
+      Design value               : std::uint8_t
+      Design source file         : "validation/core/integration_test/class_design_implementation/negative_type_alias_mismatch/class_diagram.puml"
+      Design source line         : 16
+      Implementation value       : std::uint16_t
+      Implementation source file : "validation/core/integration_test/class_design_implementation/negative_type_alias_mismatch/transport.cpp"
+      Implementation source line : 16
+      Fix                        : Make type alias "Speed" original type in entity "Engine" consistent between the unit design and the C++ class implementation.
+  - |
+    [Implementation] Template parameters of type alias "Engine::Value" differ between the unit design and the C++ implementation.
+      Type alias                         : "Engine::Value"
+      Design template parameters         : ["Expected"]
+      Design source file                 : "validation/core/integration_test/class_design_implementation/negative_type_alias_mismatch/class_diagram.puml"
+      Design source line                 : 18
+      Implementation template parameters : ["Actual"]
+      Implementation source file         : "validation/core/integration_test/class_design_implementation/negative_type_alias_mismatch/transport.cpp"
+      Implementation source line         : 21
+      Fix                                : Make the explicitly modeled template parameters of type alias "Engine::Value" match the implementation by position, kind, name and pack marker.
+  - |
+    [Implementation] Template parameters of type alias "Engine::Pack" differ between the unit design and the C++ implementation.
+      Type alias                         : "Engine::Pack"
+      Design template parameters         : ["Args..."]
+      Design source file                 : "validation/core/integration_test/class_design_implementation/negative_type_alias_mismatch/class_diagram.puml"
+      Design source line                 : 19
+      Implementation template parameters : ["Args"]
+      Implementation source file         : "validation/core/integration_test/class_design_implementation/negative_type_alias_mismatch/transport.cpp"
+      Implementation source line         : 23
+      Fix                                : Make the explicitly modeled template parameters of type alias "Engine::Pack" match the implementation by position, kind, name and pack marker.

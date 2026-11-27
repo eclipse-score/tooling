@@ -14,7 +14,6 @@
 @startuml negative_namespace_using_scope
 
 namespace score::memory::shared::permission {
-    ' The same alias and original type in the parent namespace must not match.
     using UserPermissionsMap = std::unordered_map<unsigned int, std::vector<unsigned int>>
 }
 

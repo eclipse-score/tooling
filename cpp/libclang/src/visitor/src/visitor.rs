@@ -83,11 +83,11 @@ impl<'a> Visitor<'a> {
     }
 
     pub fn visit(&mut self, entity: Entity) {
-        self.visit_recursive(entity);
+        self.visit_recursive(entity, None);
         ClassVisitor::resolve_relationships(self.ctx);
     }
 
-    fn visit_recursive(&mut self, entity: Entity) {
+    fn visit_recursive<'tu>(&mut self, entity: Entity<'tu>, traversal_parent: Option<Entity<'tu>>) {
         if source_filter::is_excluded_entity(&entity) {
             return;
         }
@@ -107,6 +107,9 @@ impl<'a> Visitor<'a> {
             }
             EntityKind::EnumDecl => EnumVisitor::visit(self.ctx, entity),
             EntityKind::TypeAliasDecl | EntityKind::TypedefDecl => {
+                // libclang reports the namespace as both semantic and lexical parent.
+                let alias_template = traversal_parent
+                    .filter(|parent| parent.get_kind() == EntityKind::TypeAliasTemplateDecl);
                 let mut parent = entity.get_semantic_parent();
                 if parent
                     .is_some_and(|parent| parent.get_kind() == EntityKind::TypeAliasTemplateDecl)
@@ -117,7 +120,7 @@ impl<'a> Visitor<'a> {
                     parent.get_kind() == EntityKind::Namespace
                         || parent == entity.get_translation_unit().get_entity()
                 }) {
-                    if let Some(type_alias) = parse_type_alias(&entity) {
+                    if let Some(type_alias) = parse_type_alias(&entity, alias_template.as_ref()) {
                         let alias = NamespaceTypeAlias {
                             type_alias,
                             enclosing_namespace_id: namespace_id(&entity),
@@ -147,7 +150,7 @@ impl<'a> Visitor<'a> {
         }
 
         for child in entity.get_children() {
-            self.visit_recursive(child);
+            self.visit_recursive(child, Some(entity));
         }
     }
 }

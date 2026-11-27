@@ -418,10 +418,12 @@ mod tests {
             TemplateParameter::Type {
                 name: "T".to_string(),
                 is_pack: false,
+                default_type: None,
             },
             TemplateParameter::Type {
                 name: "Ts".to_string(),
                 is_pack: true,
+                default_type: None,
             },
         ]);
         m.parameters = vec![FunctionArgument {
@@ -445,6 +447,7 @@ mod tests {
             TemplateParameter::Type {
                 name: "T".to_string(),
                 is_pack: false,
+                default_type: None,
             },
             TemplateParameter::NonType {
                 name: "N".to_string(),

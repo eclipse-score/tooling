@@ -2,13 +2,13 @@
   "namespace_type_aliases": [
     {
       "alias": "MyInt",
-      "original_type": {"raw_text": "int"},
+      "original_type": {"raw_text": "int", "expression": {"Builtin": "int"}},
       "source_location": {"file": "", "line": 16},
       "enclosing_namespace_id": null
     },
     {
       "alias": "OldInt",
-      "original_type": {"raw_text": "int"},
+      "original_type": {"raw_text": "int", "expression": {"Builtin": "int"}},
       "source_location": {"file": "", "line": 17},
       "enclosing_namespace_id": null
     }

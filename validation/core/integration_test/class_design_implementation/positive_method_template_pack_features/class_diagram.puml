@@ -17,6 +17,10 @@ class DiagnosticJobCollectionBuilder {
     + With<DiagnosticJobType, DiagnosticJobConstructorArgumentTypes...>(::ara::core::InstanceSpecifier, DiagnosticJobConstructorArgumentTypes...) : void
 
     + Build<DiagnosticJobType>(::ara::core::InstanceSpecifier, DiagnosticJobConstructorArgumentTypes...) : DiagnosticJobType
+    + Defaulted<typename T = int>() : void
+    + ImplementationDefault<class T>() : void
+    + Prefix<typename T = int>() : void
+    + Nested<typename T = std::vector<std::vector<int>>>() : void
 }
 
 @enduml

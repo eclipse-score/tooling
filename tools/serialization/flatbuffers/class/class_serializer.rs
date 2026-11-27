@@ -372,6 +372,14 @@ impl ClassSerializer {
         let original_type = Self::serialize_type_description(builder, &type_alias.original_type);
         let source_location_offset =
             Self::serialize_source_location(builder, &type_alias.source_location);
+        let template_parameters_offset =
+            type_alias.template_parameters.as_ref().map(|parameters| {
+                let offsets: Vec<_> = parameters
+                    .iter()
+                    .map(|parameter| Self::serialize_template_parameter(builder, parameter))
+                    .collect();
+                builder.create_vector(&offsets)
+            });
 
         fb::TypeAlias::create(
             builder,
@@ -379,6 +387,7 @@ impl ClassSerializer {
                 alias: Some(alias_offset),
                 original_type: Some(original_type),
                 source_location: Some(source_location_offset),
+                template_parameters: template_parameters_offset,
             },
         )
     }
@@ -564,10 +573,19 @@ impl ClassSerializer {
         builder: &mut FlatBufferBuilder<'a>,
         parameter: &TemplateParameter,
     ) -> flatbuffers::WIPOffset<fb::TemplateParameter<'a>> {
-        let (kind, name, value_type, parameters, is_pack) = match parameter {
-            TemplateParameter::Type { name, is_pack } => {
-                (fb::TemplateParameterKind::Type, name, None, None, *is_pack)
-            }
+        let (kind, name, value_type, parameters, is_pack, default_type) = match parameter {
+            TemplateParameter::Type {
+                name,
+                is_pack,
+                default_type,
+            } => (
+                fb::TemplateParameterKind::Type,
+                name,
+                None,
+                None,
+                *is_pack,
+                default_type.as_ref(),
+            ),
             TemplateParameter::NonType {
                 name,
                 value_type,
@@ -578,6 +596,7 @@ impl ClassSerializer {
                 Some(value_type),
                 None,
                 *is_pack,
+                None,
             ),
             TemplateParameter::Template {
                 name,
@@ -589,11 +608,14 @@ impl ClassSerializer {
                 None,
                 Some(parameters),
                 *is_pack,
+                None,
             ),
         };
 
         let name_offset = builder.create_string(name);
         let value_type_offset = value_type.map(|value| builder.create_string(value));
+        let default_type_description =
+            default_type.map(|value| Self::serialize_type_description(builder, value));
         let parameters_offset = parameters.map(|nested_parameters| {
             let nested_offsets: Vec<_> = nested_parameters
                 .iter()
@@ -610,6 +632,7 @@ impl ClassSerializer {
                 value_type: value_type_offset,
                 parameters: parameters_offset,
                 is_pack,
+                default_type_description,
             },
         )
     }

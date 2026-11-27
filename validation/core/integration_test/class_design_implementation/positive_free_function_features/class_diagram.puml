@@ -23,6 +23,9 @@ namespace vehicle {
 
 entity vehicle.Functions <<function>> {
     + Convert<Payload>(payload: Payload) : Payload
+    + Defaulted<typename T = int>() : void
+    + ImplementationDefault<class T>() : void
+    + Prefix<typename T = int>() : void
 }
 
 @enduml

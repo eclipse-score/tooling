@@ -16,4 +16,4 @@
 mod converter;
 pub(crate) mod resolver;
 
-pub(crate) use converter::describe_type;
+pub(crate) use converter::{describe_template_default, describe_type};

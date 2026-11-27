@@ -120,3 +120,7 @@ Authoring guides:
 - [`docs/element-identifiers.md`](docs/element-identifiers.md) — how element identifiers are constructed and how to link component, class, and sequence diagrams
 - [`docs/class-diagram.md`](docs/class-diagram.md) — class-diagram syntax and free-function conventions
 - [`docs/sequence-diagram.md`](docs/sequence-diagram.md) — supported sequence diagram syntax and semantics
+
+Class, namespace, package, and global type aliases support C++-style headers such as
+`template <typename T, class Traits = std::char_traits<T>> using Text = BasicText<T, Traits>`.
+Alias headers support type parameters and defaults, not non-type or template-template parameters.

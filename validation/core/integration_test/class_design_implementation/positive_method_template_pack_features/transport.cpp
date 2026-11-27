@@ -11,6 +11,8 @@
  * SPDX-License-Identifier: Apache-2.0
  ********************************************************************************/
 
+#include <vector>
+
 namespace ara
 {
 namespace core
@@ -29,4 +31,9 @@ class DiagnosticJobCollectionBuilder
 
     template <typename DiagnosticJobType, typename... DiagnosticJobConstructorArgumentTypes>
     DiagnosticJobType Build(::ara::core::InstanceSpecifier, DiagnosticJobConstructorArgumentTypes...);
+
+    template <typename T = int> void Defaulted();
+    template <class T = double> void ImplementationDefault();
+    template <typename T = int, typename Extra = void> void Prefix();
+    template <typename T = std::vector<std::vector<int>>> void Nested();
 };

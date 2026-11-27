@@ -916,6 +916,7 @@ mod tests {
     fn type_parameter(name: &str, is_pack: bool) -> class_diagram::TemplateParameter {
         class_diagram::TemplateParameter::Type {
             name: name.to_string(),
+            default_type: None,
             is_pack,
         }
     }
@@ -988,6 +989,7 @@ mod tests {
         let alias = |original: &str, file: &str| class_diagram::TypeAlias {
             alias: "Id".to_string(),
             original_type: original.into(),
+            template_parameters: None,
             source_location: SourceLocation::new(file, 2),
         };
         let mut a = entity("Unit.Sample", "design_a.puml", 1);

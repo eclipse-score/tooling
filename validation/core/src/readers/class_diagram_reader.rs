@@ -221,6 +221,10 @@ fn read_template_parameter(
     match parameter.kind() {
         fb_class::TemplateParameterKind::Type => Ok(TemplateParameter::Type {
             name: parameter.name().to_string(),
+            default_type: parameter
+                .default_type_description()
+                .map(|value| read_type_description(value, context))
+                .transpose()?,
             is_pack: parameter.is_pack(),
         }),
         fb_class::TemplateParameterKind::NonType => Ok(TemplateParameter::NonType {
@@ -249,6 +253,10 @@ fn read_type_alias(value: fb_class::TypeAlias<'_>, context: &str) -> Result<Type
     Ok(TypeAlias {
         alias: value.alias().to_string(),
         original_type: read_type_description(value.original_type(), context)?,
+        template_parameters: read_template_parameters(
+            value.template_parameters(),
+            &format!("{context}:type_alias:{}", value.alias()),
+        )?,
         source_location: to_source_location(
             value.source_location().file(),
             value.source_location().line(),

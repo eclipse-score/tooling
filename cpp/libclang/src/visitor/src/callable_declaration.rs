@@ -16,11 +16,11 @@ use class_diagram::{FunctionArgument, TemplateParameter, TypeDescription};
 use cpp_semantics::ResolvedType;
 
 use crate::context::CallableArgumentKey;
-use crate::types::describe_type;
 use crate::types::resolver::{
     declared_argument_display_name, declared_type_display_name, resolve_declared_argument_type,
     resolve_declared_type, resolve_signature_type,
 };
+use crate::types::{describe_template_default, describe_type};
 
 /// Parameter data extracted once from a callable cursor.
 ///
@@ -139,6 +139,7 @@ pub(crate) fn parse_template_parameters(entity: &Entity) -> Option<Vec<TemplateP
             EntityKind::TemplateTypeParameter => Some(TemplateParameter::Type {
                 name: child.get_name().unwrap_or_default(),
                 is_pack: is_template_parameter_pack(&child, entity),
+                default_type: template_parameter_default_type(&child),
             }),
             // template <int N>  →  "name: N, value_type: int"
             EntityKind::NonTypeTemplateParameter => Some(TemplateParameter::NonType {
@@ -160,6 +161,46 @@ pub(crate) fn parse_template_parameters(entity: &Entity) -> Option<Vec<TemplateP
         .collect::<Vec<_>>();
 
     (!parameters.is_empty()).then_some(parameters)
+}
+
+fn template_parameter_default_type(entity: &Entity) -> Option<TypeDescription> {
+    let range = entity.get_range()?;
+    let end = range.get_end().get_file_location();
+    let mut after_equals = false;
+    let mut type_tokens = Vec::new();
+    for token in range.tokenize() {
+        if token.get_kind() == clang::token::TokenKind::Comment {
+            continue;
+        }
+        let spelling = token.get_spelling();
+        if !after_equals {
+            after_equals = spelling == "=";
+            continue;
+        }
+        let start = token.get_location().get_file_location();
+        // Closing-angle tokens can cross the parameter cursor's exclusive end.
+        if !spelling.is_empty()
+            && spelling.bytes().all(|byte| byte == b'>')
+            && start.file == end.file
+            && start.offset + spelling.len() as u32 > end.offset
+        {
+            type_tokens.extend((start.offset..end.offset).map(|_| ">".to_string()));
+        } else if start.file == end.file && start.offset < end.offset {
+            type_tokens.push(spelling);
+        }
+    }
+    if type_tokens.is_empty() {
+        return None;
+    }
+    let mut spelling = String::new();
+    for token in &type_tokens {
+        let word_boundary = |character: char| character.is_alphanumeric() || character == '_';
+        if spelling.ends_with(word_boundary) && token.starts_with(word_boundary) {
+            spelling.push(' ');
+        }
+        spelling.push_str(token);
+    }
+    Some(describe_template_default(spelling, &type_tokens))
 }
 
 fn normalize_pack_expansion_type(param_type: &str) -> String {
@@ -193,14 +234,34 @@ fn is_template_parameter_pack(entity: &Entity, parent: &Entity) -> bool {
         return false;
     };
 
-    if range
-        .tokenize()
-        .iter()
-        .any(|token| token.get_spelling() == "...")
-        || entity
+    let tokens = range.tokenize();
+    let mut depth = 0usize;
+    for token in &tokens {
+        if token.get_kind() == clang::token::TokenKind::Comment {
+            continue;
+        }
+        let spelling = token.get_spelling();
+        match spelling.as_str() {
+            "=" if depth == 0 => break,
+            "..." if depth == 0 => return true,
+            "<" => depth += 1,
+            _ if spelling.bytes().all(|byte| byte == b'>') => {
+                depth = depth.saturating_sub(spelling.len());
+            }
+            _ => {}
+        }
+    }
+
+    if tokens.is_empty()
+        && entity
             .get_display_name()
             .as_deref()
-            .is_some_and(|display_name| display_name.contains("..."))
+            .is_some_and(|display_name| {
+                display_name
+                    .split('=')
+                    .next()
+                    .is_some_and(|declaration| declaration.contains("..."))
+            })
     {
         return true;
     }
