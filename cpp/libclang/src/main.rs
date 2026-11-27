@@ -19,7 +19,7 @@ use std::collections::{BTreeMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use class_diagram::{ClassDiagram, FreeFunctionDecl, SimpleEntity};
+use class_diagram::{ClassDiagram, FreeFunctionDecl, NamespaceTypeAlias, SimpleEntity};
 use class_serializer::ClassSerializer;
 
 use utils::{render_entity_tree, write_debug_json, write_entity_tree, write_fbs_output};
@@ -62,6 +62,7 @@ struct Args {
 struct ParseOutputs {
     types: BTreeMap<String, SimpleEntity>,
     free_function_declarations: Vec<FreeFunctionDecl>,
+    namespace_type_aliases: Vec<NamespaceTypeAlias>,
     functions: Vec<FunctionDef>,
 }
 
@@ -102,6 +103,11 @@ impl ParseOutputs {
                 .into_iter()
                 .map(|function| function.definition),
         );
+        for alias in ctx.namespace_type_aliases {
+            if !self.namespace_type_aliases.contains(&alias) {
+                self.namespace_type_aliases.push(alias);
+            }
+        }
     }
 }
 
@@ -219,6 +225,7 @@ fn serialize_class_diagram(
     output_path: &Path,
     entities: BTreeMap<String, SimpleEntity>,
     free_functions: Vec<FreeFunctionDecl>,
+    namespace_type_aliases: Vec<NamespaceTypeAlias>,
 ) -> Result<(), std::io::Error> {
     let entities: Vec<_> = entities.into_values().collect();
     let class_diagram = ClassDiagram {
@@ -226,6 +233,7 @@ fn serialize_class_diagram(
         name: String::new(), // no name for c++ side
         entities,
         free_functions,
+        namespace_type_aliases,
     };
 
     let output_fbs = ClassSerializer::serialize(&class_diagram);
@@ -285,6 +293,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             (!outputs.free_function_declarations.is_empty())
                 .then_some(&outputs.free_function_declarations),
             &outputs.functions,
+            (!outputs.namespace_type_aliases.is_empty()).then_some(&outputs.namespace_type_aliases),
         )?;
     }
 
@@ -292,6 +301,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         &command_line_args.class_fbs_output,
         outputs.types,
         outputs.free_function_declarations,
+        outputs.namespace_type_aliases,
     )?;
 
     if !all_parsed_cleanly && !command_line_args.allow_parse_errors {

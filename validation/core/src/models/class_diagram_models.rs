@@ -17,7 +17,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use class_diagram::{
     ClassDiagram as ClassDiagramInput, EntityType, FreeFunctionDecl, MemberVariable, Method,
-    Relationship, SimpleEntity, TemplateParameter,
+    NamespaceTypeAlias, Relationship, SimpleEntity, TemplateParameter,
 };
 use source_location::SourceLocation;
 
@@ -39,6 +39,7 @@ enum ClassInputKind {
 pub struct ClassEntityIndex {
     entities: BTreeMap<String, SimpleEntity>,
     free_functions: Vec<FreeFunctionDecl>,
+    namespace_type_aliases: Vec<NamespaceTypeAlias>,
 }
 
 /// A declaration without members, e.g. an overview entry. Relationships do not
@@ -225,6 +226,7 @@ impl ClassEntityIndex {
     ) -> Self {
         let mut entities: BTreeMap<String, SimpleEntity> = BTreeMap::new();
         let mut free_functions = Vec::new();
+        let mut namespace_type_aliases = Vec::new();
         let (source_kind, ignore_same_source_location) = match input_kind {
             ClassInputKind::Design => ("design", false),
             ClassInputKind::Implementation => ("implementation", true),
@@ -351,11 +353,13 @@ impl ClassEntityIndex {
             }
 
             free_functions.extend(diagram.free_functions.iter().cloned());
+            namespace_type_aliases.extend(diagram.namespace_type_aliases.iter().cloned());
         }
 
         Self {
             entities,
             free_functions,
+            namespace_type_aliases,
         }
     }
 
@@ -369,6 +373,10 @@ impl ClassEntityIndex {
 
     pub fn free_functions(&self) -> impl Iterator<Item = &FreeFunctionDecl> + '_ {
         self.free_functions.iter()
+    }
+
+    pub fn namespace_type_aliases(&self) -> impl Iterator<Item = &NamespaceTypeAlias> + '_ {
+        self.namespace_type_aliases.iter()
     }
 }
 
@@ -609,6 +617,7 @@ mod tests {
                 with_method(entity("unit.sample", "design_b.puml", 34), "Stop"),
             ],
             free_functions: Vec::new(),
+            namespace_type_aliases: Vec::new(),
         }];
 
         let mut result = ValidationResult::default();
@@ -631,6 +640,7 @@ mod tests {
                 with_method(entity("Unit.Sample", "design_b.puml", 35), "Stop"),
             ],
             free_functions: Vec::new(),
+            namespace_type_aliases: Vec::new(),
         }];
 
         let mut result = ValidationResult::default();
@@ -658,6 +668,7 @@ mod tests {
                 const_overload,
             ],
             free_functions: Vec::new(),
+            namespace_type_aliases: Vec::new(),
         }];
 
         let mut result = ValidationResult::default();
@@ -683,6 +694,7 @@ mod tests {
                 qualified,
             ],
             free_functions: Vec::new(),
+            namespace_type_aliases: Vec::new(),
         }];
 
         let mut result = ValidationResult::default();
@@ -706,6 +718,7 @@ mod tests {
                 entity("engine", "design_b.puml", 34),
             ],
             free_functions: Vec::new(),
+            namespace_type_aliases: Vec::new(),
         }];
 
         let mut result = ValidationResult::default();
@@ -733,6 +746,7 @@ mod tests {
             name: "classes".to_string(),
             entities: vec![full, partial],
             free_functions: Vec::new(),
+            namespace_type_aliases: Vec::new(),
         }];
 
         let mut result = ValidationResult::default();
@@ -754,6 +768,7 @@ mod tests {
                 conflicting,
             ],
             free_functions: Vec::new(),
+            namespace_type_aliases: Vec::new(),
         }];
 
         let mut result = ValidationResult::default();
@@ -775,6 +790,7 @@ mod tests {
                 entity("unit.sample", "implementation.h", 12),
             ],
             free_functions: Vec::new(),
+            namespace_type_aliases: Vec::new(),
         }];
 
         let mut result = ValidationResult::default();
@@ -801,6 +817,7 @@ mod tests {
                 name: "classes".to_string(),
                 entities,
                 free_functions: Vec::new(),
+                namespace_type_aliases: Vec::new(),
             }];
 
             let mut result = ValidationResult::default();
@@ -833,6 +850,7 @@ mod tests {
             name: "classes".to_string(),
             entities: vec![overview, detail],
             free_functions: Vec::new(),
+            namespace_type_aliases: Vec::new(),
         }];
 
         let mut result = ValidationResult::default();
@@ -862,6 +880,7 @@ mod tests {
             name: "classes".to_string(),
             entities: vec![entity("Unit.Sample", "overview.puml", 3), interface],
             free_functions: Vec::new(),
+            namespace_type_aliases: Vec::new(),
         }];
 
         let mut result = ValidationResult::default();
@@ -879,6 +898,7 @@ mod tests {
             name: "classes".to_string(),
             entities,
             free_functions: Vec::new(),
+            namespace_type_aliases: Vec::new(),
         }]
     }
 
@@ -1092,6 +1112,7 @@ mod tests {
                 name: file.to_string(),
                 entities: vec![declared],
                 free_functions: Vec::new(),
+                namespace_type_aliases: Vec::new(),
             }
         };
         let diagrams = vec![
@@ -1154,6 +1175,7 @@ mod tests {
                 },
             ],
             free_functions: Vec::new(),
+            namespace_type_aliases: Vec::new(),
         }];
 
         let index = InternalApiIndex::build_index(&diagrams);
@@ -1207,6 +1229,7 @@ mod tests {
                 },
             ],
             free_functions: Vec::new(),
+            namespace_type_aliases: Vec::new(),
         }];
 
         let index = InternalApiIndex::build_index(&diagrams);

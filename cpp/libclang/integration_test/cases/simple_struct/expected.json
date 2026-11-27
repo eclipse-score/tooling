@@ -198,5 +198,13 @@
       }
     }
   },
-  "functions": []
+  "functions": [],
+  "namespace_type_aliases": [
+    {
+      "alias": "Manufacturer",
+      "original_type": {"raw_text": "struct Manufacturer"},
+      "source_location": {"file": "", "line": 18},
+      "enclosing_namespace_id": null
+    }
+  ]
 }

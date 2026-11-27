@@ -238,7 +238,7 @@ fn collect_variable_type(entity: &Entity) -> Option<ParsedVariableType> {
     })
 }
 
-fn parse_type_alias(entity: &Entity) -> Option<TypeAlias> {
+pub(crate) fn parse_type_alias(entity: &Entity) -> Option<TypeAlias> {
     let Some(alias) = entity.get_name() else {
         log::debug!("skipping type alias: entity has no name");
         return None;

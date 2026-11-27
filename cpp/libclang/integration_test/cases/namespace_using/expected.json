@@ -1,0 +1,105 @@
+{
+  "types": {
+    "score::memory::shared::permission::WorldReadable": {
+      "id": "score::memory::shared::permission::WorldReadable",
+      "name": "WorldReadable",
+      "enclosing_namespace_id": "score::memory::shared::permission",
+      "stereotypes": [], "entity_type": "Struct", "type_aliases": [],
+      "variables": [], "methods": [], "template_parameters": null,
+      "enum_literals": [], "relationships": [],
+      "source_location": {"file": "", "line": 41}
+    },
+    "score::memory::shared::permission::WorldWritable": {
+      "id": "score::memory::shared::permission::WorldWritable",
+      "name": "WorldWritable",
+      "enclosing_namespace_id": "score::memory::shared::permission",
+      "stereotypes": [], "entity_type": "Struct", "type_aliases": [],
+      "variables": [], "methods": [], "template_parameters": null,
+      "enum_literals": [], "relationships": [],
+      "source_location": {"file": "", "line": 42}
+    },
+    "score::os::Acl": {
+      "id": "score::os::Acl", "name": "Acl",
+      "enclosing_namespace_id": "score::os",
+      "stereotypes": [], "entity_type": "Class", "type_aliases": [],
+      "variables": [], "methods": [], "template_parameters": null,
+      "enum_literals": [], "relationships": [],
+      "source_location": {"file": "", "line": 28}
+    },
+    "score::os::Acl::Permission": {
+      "id": "score::os::Acl::Permission", "name": "Permission",
+      "enclosing_namespace_id": "score::os",
+      "stereotypes": [], "entity_type": "Enum", "type_aliases": [],
+      "variables": [], "methods": [], "template_parameters": null,
+      "enum_literals": [
+        {"name": "kExecute", "value": 0, "source_location": {"file": "", "line": 30}},
+        {"name": "kRead", "value": 1, "source_location": {"file": "", "line": 30}},
+        {"name": "kWrite", "value": 2, "source_location": {"file": "", "line": 30}}
+      ],
+      "relationships": [], "source_location": {"file": "", "line": 30}
+    }
+  },
+  "functions": [],
+  "namespace_type_aliases": [
+    {
+      "alias": "UserPermissionsMap",
+      "original_type": {"raw_text": "std::unordered_map<score::os::Acl::Permission, std::vector<uid_t>>"},
+      "source_location": {"file": "", "line": 43},
+      "enclosing_namespace_id": "score::memory::shared::permission"
+    },
+    {
+      "alias": "UserPermissions",
+      "original_type": {"raw_text": "std::variant<UserPermissionsMap, WorldReadable, WorldWritable>"},
+      "source_location": {"file": "", "line": 44},
+      "enclosing_namespace_id": "score::memory::shared::permission"
+    },
+    {
+      "alias": "Vector",
+      "original_type": {"raw_text": "std::vector<T, std::scoped_allocator_adaptor<score::memory::shared::PolymorphicOffsetPtrAllocator<T>>>"},
+      "source_location": {"file": "", "line": 47},
+      "enclosing_namespace_id": "score::memory::shared"
+    },
+    {
+      "alias": "BasicString",
+      "original_type": {"raw_text": "std::basic_string<CharT, Traits, score::memory::shared::PolymorphicOffsetPtrAllocator<CharT>>"},
+      "source_location": {"file": "", "line": 49},
+      "enclosing_namespace_id": "score::memory::shared"
+    },
+    {
+      "alias": "Map",
+      "original_type": {"raw_text": "std::map<K, V, Comp, std::scoped_allocator_adaptor<PolymorphicOffsetPtrAllocator<typename std::map<K, V>::value_type>>>"},
+      "source_location": {"file": "", "line": 51},
+      "enclosing_namespace_id": "score::memory::shared"
+    },
+    {
+      "alias": "Element",
+      "original_type": {"raw_text": "typename T::type"},
+      "source_location": {"file": "", "line": 53},
+      "enclosing_namespace_id": "score::memory::shared"
+    },
+    {
+      "alias": "GlobalAlias",
+      "original_type": {"raw_text": "int"},
+      "source_location": {"file": "", "line": 56},
+      "enclosing_namespace_id": null
+    },
+    {
+      "alias": "UserPermissions",
+      "original_type": {"raw_text": "int"},
+      "source_location": {"file": "", "line": 58},
+      "enclosing_namespace_id": "other"
+    },
+    {
+      "alias": "NamespaceCount",
+      "original_type": {"raw_text": "int"},
+      "source_location": {"file": "", "line": 62},
+      "enclosing_namespace_id": "score::memory::shared"
+    },
+    {
+      "alias": "GlobalCount",
+      "original_type": {"raw_text": "int"},
+      "source_location": {"file": "", "line": 64},
+      "enclosing_namespace_id": null
+    }
+  ]
+}

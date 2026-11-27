@@ -21,9 +21,9 @@ use crate::models::ClassDiagramInputs;
 use crate::readers::{to_source_location, Reader};
 use class_diagram::{
     ClassDiagram, ClassTemplateKind, EntityType, EnumLiteral, FreeFunctionDecl, FunctionArgument,
-    MemberVariable, Method, MethodModifier, ParameterDirection, QualifiedTypeName, RelationType,
-    Relationship, SimpleEntity, TemplateParameter, TypeAlias, TypeArgument, TypeDescription,
-    TypeExpr, TypeNameSegment, Visibility,
+    MemberVariable, Method, MethodModifier, NamespaceTypeAlias, ParameterDirection,
+    QualifiedTypeName, RelationType, Relationship, SimpleEntity, TemplateParameter, TypeAlias,
+    TypeArgument, TypeDescription, TypeExpr, TypeNameSegment, Visibility,
 };
 
 pub struct ClassDiagramReader;
@@ -245,6 +245,45 @@ fn read_template_parameter(
     }
 }
 
+fn read_type_alias(value: fb_class::TypeAlias<'_>, context: &str) -> Result<TypeAlias, String> {
+    Ok(TypeAlias {
+        alias: value.alias().to_string(),
+        original_type: read_type_description(value.original_type(), context)?,
+        source_location: to_source_location(
+            value.source_location().file(),
+            value.source_location().line(),
+        ),
+    })
+}
+
+fn read_namespace_type_aliases(
+    diagram: fb_class::ClassDiagram<'_>,
+    path: &str,
+) -> Result<Vec<NamespaceTypeAlias>, String> {
+    diagram
+        .namespace_type_aliases()
+        .map(|values| {
+            values
+                .iter()
+                .map(|value| {
+                    let context = format!(
+                        "{path}:namespace:{}:type_alias:{}",
+                        value.enclosing_namespace_id().unwrap_or_default(),
+                        value.type_alias().alias(),
+                    );
+                    Ok(NamespaceTypeAlias {
+                        type_alias: read_type_alias(value.type_alias(), &context)?,
+                        enclosing_namespace_id: value
+                            .enclosing_namespace_id()
+                            .map(uid_utils::normalize),
+                    })
+                })
+                .collect::<Result<Vec<_>, String>>()
+        })
+        .transpose()
+        .map(|values| values.unwrap_or_default())
+}
+
 fn read_type_aliases(
     entity: fb_class::SimpleEntity<'_>,
     path: &str,
@@ -255,16 +294,10 @@ fn read_type_aliases(
             values
                 .iter()
                 .map(|value| {
-                    let context =
-                        format!("{path}:entity:{}:type_alias:{}", entity.id(), value.alias());
-                    Ok(TypeAlias {
-                        alias: value.alias().to_string(),
-                        original_type: read_type_description(value.original_type(), &context)?,
-                        source_location: to_source_location(
-                            value.source_location().file(),
-                            value.source_location().line(),
-                        ),
-                    })
+                    read_type_alias(
+                        value,
+                        &format!("{path}:entity:{}:type_alias:{}", entity.id(), value.alias()),
+                    )
                 })
                 .collect::<Result<Vec<_>, String>>()
         })
@@ -585,6 +618,7 @@ impl Reader for ClassDiagramReader {
                 name: diagram.name().to_string(),
                 entities,
                 free_functions,
+                namespace_type_aliases: read_namespace_type_aliases(diagram, path)?,
             });
         }
 

@@ -13,9 +13,9 @@
 
 use class_diagram::{
     ClassDiagram, ClassTemplateKind, EntityType, EnumLiteral, FreeFunctionDecl, FunctionArgument,
-    MemberVariable, Method, MethodModifier, ParameterDirection, QualifiedTypeName, RelationType,
-    Relationship, SimpleEntity, SourceLocation, TemplateParameter, TypeAlias, TypeArgument,
-    TypeDescription, TypeExpr, TypeNameSegment, Visibility,
+    MemberVariable, Method, MethodModifier, NamespaceTypeAlias, ParameterDirection,
+    QualifiedTypeName, RelationType, Relationship, SimpleEntity, SourceLocation, TemplateParameter,
+    TypeAlias, TypeArgument, TypeDescription, TypeExpr, TypeNameSegment, Visibility,
 };
 use class_fbs::class_metamodel as fb;
 use flatbuffers::FlatBufferBuilder;
@@ -43,6 +43,17 @@ impl ClassSerializer {
             .collect();
         let free_functions_offset = builder.create_vector(&free_function_offsets);
 
+        let namespace_type_aliases_offset = if diagram.namespace_type_aliases.is_empty() {
+            None
+        } else {
+            let offsets: Vec<_> = diagram
+                .namespace_type_aliases
+                .iter()
+                .map(|alias| Self::serialize_namespace_type_alias(&mut builder, alias))
+                .collect();
+            Some(builder.create_vector(&offsets))
+        };
+
         let root = fb::ClassDiagram::create(
             &mut builder,
             &fb::ClassDiagramArgs {
@@ -50,6 +61,7 @@ impl ClassSerializer {
                 entities: Some(entities_offset),
                 free_functions: Some(free_functions_offset),
                 source: source_offset,
+                namespace_type_aliases: namespace_type_aliases_offset,
             },
         );
 
@@ -367,6 +379,25 @@ impl ClassSerializer {
                 alias: Some(alias_offset),
                 original_type: Some(original_type),
                 source_location: Some(source_location_offset),
+            },
+        )
+    }
+
+    fn serialize_namespace_type_alias<'a>(
+        builder: &mut FlatBufferBuilder<'a>,
+        alias: &NamespaceTypeAlias,
+    ) -> flatbuffers::WIPOffset<fb::NamespaceTypeAlias<'a>> {
+        let type_alias = Self::serialize_type_alias(builder, &alias.type_alias);
+        let enclosing_namespace_id = alias
+            .enclosing_namespace_id
+            .as_deref()
+            .map(|namespace| builder.create_string(namespace));
+
+        fb::NamespaceTypeAlias::create(
+            builder,
+            &fb::NamespaceTypeAliasArgs {
+                type_alias: Some(type_alias),
+                enclosing_namespace_id,
             },
         )
     }

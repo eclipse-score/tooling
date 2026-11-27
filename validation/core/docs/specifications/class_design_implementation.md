@@ -194,10 +194,21 @@ namespace amp {
 }
 ```
 
-### Type Alias Consistency
+### Type Alias Rules
 
-Every type alias modeled in the unit design entity must exist in the matching
-implementation entity. The alias name and normalized original type must match.
+Both entity-scoped and namespace-scoped type aliases use the same alias
+definition comparison rules.
+
+An alias definition matches when both of the following hold:
+
+- Template parameters match under **Template Parameter Consistency**.
+- Original type matches under **Type Normalization**.
+
+#### Type Alias Consistency
+
+Every type alias modeled in a unit design entity must exist in the matching
+implementation entity under the same alias name, and its alias definition must
+match under **Type Alias Rules**.
 *(Requirement: {requirement:downstream-ref}`Tools.ClassDesignImplementationTypeAliasConsistency`)*
 
 ```text
@@ -214,6 +225,60 @@ public:
   using Payload = std::uint8_t;
 };
 ```
+
+#### Namespace Type Alias Consistency
+
+Every namespace type alias (`using` at namespace/global scope) modeled in the
+unit design must be consistent across design inputs and compatible with the
+implementation.
+*(Requirement: {requirement:downstream-ref}`Tools.ClassDesignImplementationTypeAliasConsistency`)*
+
+Matching key is `(enclosing namespace, alias name)` where:
+
+- The enclosing namespace is normalized for separators (`.` and `::`) but keeps
+  segment spelling and case.
+- The alias name is compared exactly.
+- Namespace matching is case-sensitive (`Foo::Alias` and `foo::Alias` are
+  different declarations).
+
+Validation order for each design key:
+
+1. **Design self-consistency first**: if the same key is re-declared in design
+  with different alias definitions under **Type Alias Rules**,
+   validation fails with a design conflict diagnostic naming both design
+   locations.
+2. **Conflict short-circuit**: once a design key is conflicted, implementation
+   comparison for that key is skipped to avoid reporting derived mismatches.
+3. **Implementation comparison** (non-conflicted keys only):
+   - Exact key exists: alias definitions must match under **Type Alias Rules**.
+   - Exact key missing, same alias name exists under another namespace:
+     report a namespace mismatch (not a missing alias).
+   - No same-name candidate exists: report missing namespace alias.
+
+```text
+' design overview
+namespace score::memory::shared {
+  using UserId = std::uint32_t
+}
+```
+
+```text
+' design detail (conflict)
+namespace score::memory::shared {
+  using UserId = std::uint64_t
+}
+```
+
+```cpp
+// implementation C++ code
+namespace score::memory::shared {
+using UserId = std::uint32_t;
+}
+```
+
+The example fails as a **design conflict** even though implementation provides
+one declaration, because design declares the same namespace alias key with
+incompatible definitions.
 
 ### Variable Consistency
 
@@ -568,6 +633,11 @@ member type checks.
 | Entity template parameter mismatch | Template Parameter Consistency |
 | Missing type alias | Type Alias Consistency |
 | Type alias original type mismatch | Type Alias Consistency |
+| Conflicting namespace type alias re-declarations in unit design | Namespace Type Alias Consistency |
+| Missing namespace type alias | Namespace Type Alias Consistency |
+| Namespace of same-name type alias differs between design and implementation | Namespace Type Alias Consistency |
+| Namespace type alias template parameters mismatch | Namespace Type Alias Consistency |
+| Namespace type alias original type mismatch | Namespace Type Alias Consistency |
 | Missing variable | Variable Consistency |
 | Variable type, visibility, or static flag mismatch | Variable Consistency |
 | Missing method | Method Consistency |

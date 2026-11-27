@@ -178,6 +178,7 @@ impl ClassResolver {
                 name: String::new(),
                 entities: Vec::new(),
                 free_functions: Vec::new(),
+                namespace_type_aliases: Vec::new(),
             },
             declared: HashMap::new(),
             name_map: HashMap::new(),
@@ -480,6 +481,9 @@ impl ClassResolver {
         scope: &DeclarationScope,
     ) -> Result<(), ClassPumlResolverError> {
         match elem {
+            ClassUmlTopLevel::TypeAlias(alias) => {
+                self.push_namespace_type_alias(alias, scope);
+            }
             ClassUmlTopLevel::Type(element) => {
                 self.process_element(element, scope)?;
             }
@@ -500,6 +504,7 @@ impl ClassResolver {
         scope: &DeclarationScope,
     ) -> Result<(), ClassPumlResolverError> {
         match elem {
+            ClassUmlTopLevel::TypeAlias(_) => {}
             ClassUmlTopLevel::Type(element) => {
                 self.process_declared_relations_element(element, scope)?;
             }
@@ -527,6 +532,10 @@ impl ClassResolver {
         )?;
         self.register_scope(&nested, &pkg.name, &pkg.source_location)?;
 
+        for alias in &pkg.type_aliases {
+            self.push_namespace_type_alias(alias, &nested);
+        }
+
         for t in &pkg.types {
             self.process_element(t, &nested)?;
         }
@@ -550,6 +559,10 @@ impl ClassResolver {
             Some(&ns.source_location),
         )?;
         self.register_scope(&nested, &ns.name, &ns.source_location)?;
+
+        for alias in &ns.type_aliases {
+            self.push_namespace_type_alias(alias, &nested);
+        }
 
         for t in &ns.types {
             self.process_element(t, &nested)?;
@@ -809,6 +822,13 @@ impl ClassResolver {
             original_type: type_alias.original_type.clone(),
             source_location: type_alias.source_location.clone(),
         }
+    }
+
+    fn push_namespace_type_alias(&mut self, alias: &ParserTypeAlias, scope: &DeclarationScope) {
+        self.logic.namespace_type_aliases.push(NamespaceTypeAlias {
+            type_alias: Self::convert_type_alias(alias),
+            enclosing_namespace_id: (!scope.id.is_empty()).then(|| scope.id.id()),
+        });
     }
 
     fn convert_variable(attr: &Attribute) -> MemberVariable {
@@ -1176,6 +1196,7 @@ impl DiagramResolver for ClassResolver {
                 name: String::new(),
                 entities: Vec::new(),
                 free_functions: Vec::new(),
+                namespace_type_aliases: Vec::new(),
             },
         );
 
@@ -1278,6 +1299,7 @@ impl CandidateCollector {
     fn collect_top_level(&mut self, element: &ClassUmlTopLevel) {
         let root = DeclarationScope::default();
         match element {
+            ClassUmlTopLevel::TypeAlias(_) => {}
             ClassUmlTopLevel::Type(element) => self.collect_type(element, &root, None),
             ClassUmlTopLevel::Namespace(ns) => self.collect_namespace(ns, &root, None),
             ClassUmlTopLevel::Package(pkg) => self.collect_package(pkg, &root, None),
@@ -1386,6 +1408,7 @@ impl CandidateCollector {
             identity_kind: IdentityKind::Other,
             kind: ("package", Vec::new()),
             has_body: !(pkg.types.is_empty()
+                && pkg.type_aliases.is_empty()
                 && pkg.packages.is_empty()
                 && pkg.relationships.is_empty()),
             source_location: &pkg.source_location,
@@ -1849,6 +1872,7 @@ mod tests {
             name: package_name,
             source_location: SourceLocation::new("test.puml", 3),
             types,
+            type_aliases: vec![],
             relationships: vec![],
             packages: vec![],
         }
@@ -2078,6 +2102,7 @@ mod tests {
             name: make_name("core::geometry"),
             source_location: SourceLocation::new("test.puml", 1),
             types: vec![make_class("User")],
+            type_aliases: vec![],
             relationships: vec![],
             namespaces: vec![],
         };
@@ -2133,6 +2158,7 @@ mod tests {
                 name: make_name("ns"),
                 source_location: SourceLocation::new("test.puml", 1),
                 types: vec![],
+                type_aliases: vec![],
                 relationships: vec![],
                 namespaces: vec![],
             }),

@@ -30,8 +30,7 @@ type_expr = {
     brace_enclosed_type
     | cv_qualifier*
       ~ prefix_array_prefix*
-      ~ (builtin_type | qualified_type)
-      ~ generic_type_args?
+      ~ (builtin_type | named_type_expr)
       ~ cv_qualifier*
       ~ type_suffix*
       ~ (
@@ -40,6 +39,11 @@ type_expr = {
       )?
 }
 brace_enclosed_type = { "{" ~ type_expr ~ "}" }
+named_type_expr = _{ typename_keyword? ~ type_qualified_name ~ generic_type_args? ~ member_type_suffix* }
+type_qualified_name = @{ ("::" | ".")? ~ identifier ~ (("::" | (!".." ~ ".")) ~ !template_keyword ~ identifier)* }
+typename_keyword = @{ "typename" ~ keyword_boundary }
+member_type_suffix = { "::" ~ ((template_keyword ~ member_type_name ~ generic_type_args) | (member_type_name ~ generic_type_args?)) }
+member_type_name = @{ identifier ~ (("::" | (!".." ~ ".")) ~ !template_keyword ~ identifier)* }
 
 ///////////////////////////////////////////////////////////////
 // Builtin Types
@@ -173,6 +177,7 @@ class_ignored_stmt = _{
 
 top_level = {
       namespace_def
+    | type_alias_decl
     | type_def
     | unsupported_object_def
     | enum_def
@@ -182,6 +187,8 @@ top_level = {
     | note_declaration
     | relationship
 }
+
+type_alias_decl = { using_attribute }
 
 together_def = {
     "together"

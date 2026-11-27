@@ -207,6 +207,7 @@ mod tests {
             name: "d".to_string(),
             entities,
             free_functions,
+            namespace_type_aliases: Vec::new(),
         }
     }
 
