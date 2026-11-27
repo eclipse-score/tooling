@@ -28,6 +28,8 @@ pub struct ClassDiagram {
     pub entities: Vec<SimpleEntity>,
     #[serde(default)]
     pub free_functions: Vec<FreeFunctionDecl>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub namespace_type_aliases: Vec<NamespaceTypeAlias>,
 }
 
 /// Represents a class, struct, interface, enum, or other type entity
@@ -171,6 +173,14 @@ pub struct TypeAlias {
     pub original_type: TypeDescription,
     /// Source location in input
     pub source_location: SourceLocation,
+}
+
+/// A namespace-level alias; no enclosing namespace denotes the global scope.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
+pub struct NamespaceTypeAlias {
+    #[serde(flatten)]
+    pub type_alias: TypeAlias,
+    pub enclosing_namespace_id: Option<String>,
 }
 
 /// Represents a class attribute (member variable)

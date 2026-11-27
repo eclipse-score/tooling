@@ -170,6 +170,11 @@ table TypeAlias {
     source_location: SourceLocation (required);
 }
 
+table NamespaceTypeAlias {
+    type_alias: TypeAlias (required);
+    enclosing_namespace_id: string;
+}
+
 enum ParameterDirection : byte {
     Unspecified = 0,
     In = 1,
@@ -253,6 +258,7 @@ table ClassDiagram {
     free_functions: [FreeFunctionDecl];
     /// Source path of the diagram file (`--source-name`)
     source: string;
+    namespace_type_aliases: [NamespaceTypeAlias];
 }
 
 root_type ClassDiagram;

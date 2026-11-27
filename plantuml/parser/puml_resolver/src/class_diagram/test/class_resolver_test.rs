@@ -129,6 +129,11 @@ fn test_group_implicit_parent_across_files() {
 }
 
 #[test]
+fn test_namespace_using() {
+    run_class_resolver_case("namespace_using");
+}
+
+#[test]
 fn test_group_bodyless_stays_top_level() {
     run_class_resolver_group_case("group_bodyless_stays_top_level");
 }

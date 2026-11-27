@@ -43,6 +43,7 @@ fn public_api_index(interfaces: Vec<(&str, Option<&str>)>) -> PublicApiIndex {
             .map(|(interface_name, namespace)| class_interface(interface_name, namespace))
             .collect(),
         free_functions: Vec::new(),
+        namespace_type_aliases: Vec::new(),
     }];
 
     PublicApiIndex::build_index(&diagrams)

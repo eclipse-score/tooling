@@ -90,6 +90,25 @@ A bare `const` after the return type is not accepted; write the method
 qualifier after the parameter list or use `<<const>>`. East-const spelling
 (`int const`) is not supported; write `const int`.
 
+## Namespace type aliases
+
+Namespace and global scopes accept `using Alias = Type` with an optional semicolon.
+Type expressions support `typename T::type` and template owners followed by member
+types, including nested template arguments and the `::template` disambiguator:
+
+```text
+using Map = std::map<K, V, Comp, std::scoped_allocator_adaptor<PolymorphicOffsetPtrAllocator<typename std::map<K, V>::value_type>>>
+using Element = typename T::type
+using Rebound = typename T::template rebind<int>::type
+```
+
+The parser preserves the original type spelling and models member selection
+separately from its template owner. Alias-template parameter declarations
+and alias expansion are not supported.
+FlatBuffers carries the original spelling; validation uses its existing type
+comparison without resolving dependent types. Conversion-operator targets retain
+their separate, restricted grammar.
+
 ## Free functions
 
 Use an `entity` with the `<<function>>` stereotype to group free functions.

@@ -1,4 +1,18 @@
 {
+  "namespace_type_aliases": [
+    {
+      "alias": "difference_type",
+      "original_type": {"raw_text": "std::ptrdiff_t"},
+      "source_location": {"file": "", "line": 22},
+      "enclosing_namespace_id": "score::memory::shared::detail_offset_ptr"
+    },
+    {
+      "alias": "enable_if_type_is_not_void",
+      "original_type": {"raw_text": "typename std::enable_if_t<std::conjunction_v<std::negation<std::is_same<std::remove_cv_t<T>, void>>, std::is_same<T, PointedType>>>"},
+      "source_location": {"file": "", "line": 24},
+      "enclosing_namespace_id": "score::memory::shared::detail_offset_ptr"
+    }
+  ],
   "types": {
     "score::memory::shared::MemoryRegionBounds": {
       "id": "score::memory::shared::MemoryRegionBounds",

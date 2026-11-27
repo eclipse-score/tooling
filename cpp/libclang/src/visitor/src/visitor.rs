@@ -15,10 +15,12 @@ use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use clang::{Entity, EntityKind};
+use class_diagram::NamespaceTypeAlias;
 
 use crate::clang_adapter::class_collection::{classify_class, ClassCollectionDecision};
+use crate::clang_adapter::scope::namespace_id;
 use crate::clang_adapter::source_filter;
-use crate::class_visitor::ClassVisitor;
+use crate::class_visitor::{parse_type_alias, ClassVisitor};
 use crate::context::{CallableDeclarationKey, SourceEntityKey, VisitContext};
 use crate::enum_visitor::EnumVisitor;
 use crate::function_visitor::FunctionVisitor;
@@ -104,6 +106,28 @@ impl<'a> Visitor<'a> {
                 }
             }
             EntityKind::EnumDecl => EnumVisitor::visit(self.ctx, entity),
+            EntityKind::TypeAliasDecl | EntityKind::TypedefDecl => {
+                let mut parent = entity.get_semantic_parent();
+                if parent
+                    .is_some_and(|parent| parent.get_kind() == EntityKind::TypeAliasTemplateDecl)
+                {
+                    parent = parent.and_then(|parent| parent.get_semantic_parent());
+                }
+                if parent.is_some_and(|parent| {
+                    parent.get_kind() == EntityKind::Namespace
+                        || parent == entity.get_translation_unit().get_entity()
+                }) {
+                    if let Some(type_alias) = parse_type_alias(&entity) {
+                        let alias = NamespaceTypeAlias {
+                            type_alias,
+                            enclosing_namespace_id: namespace_id(&entity),
+                        };
+                        if !self.ctx.namespace_type_aliases.contains(&alias) {
+                            self.ctx.namespace_type_aliases.push(alias);
+                        }
+                    }
+                }
+            }
             EntityKind::FunctionDecl
             | EntityKind::FunctionTemplate
             | EntityKind::Method
