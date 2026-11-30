@@ -15,24 +15,30 @@
 //! diagram that defines the element, a call to the diagrams that refine it.
 
 mod facts;
+mod refinement_links;
 mod schema;
 mod static_links;
-mod zoom_links;
 
 pub use facts::{ComponentElement, DiagramFacts, FactEntry};
-pub use schema::{CallLink, DiagramLinks, ElementLink};
+pub use schema::{CallLink, DiagramLinks, ElementLink, RefLink};
 
 use crate::models::SequenceRefinementIndex;
 use crate::validators::check_sequence_refinement;
 
-/// Element links of `diagrams` and call links of `refinement` (only details
-/// that pass the refinement check).
+/// Element links of `diagrams`, call and `arch-ref` links of `refinement`
+/// (only refinements that pass the refinement check).
 pub(crate) fn diagram_links(
     diagrams: &[DiagramFacts],
     refinement: Option<&SequenceRefinementIndex>,
 ) -> DiagramLinks {
-    let call_links = refinement
-        .map(|index| zoom_links::call_links(index, &check_sequence_refinement(index)))
+    let (call_links, ref_links) = refinement
+        .map(|index| {
+            let check = check_sequence_refinement(index);
+            (
+                refinement_links::call_links(index, &check),
+                refinement_links::ref_links(index, &check),
+            )
+        })
         .unwrap_or_default();
-    DiagramLinks::new(static_links::element_links(diagrams), call_links)
+    DiagramLinks::new(static_links::element_links(diagrams), call_links, ref_links)
 }

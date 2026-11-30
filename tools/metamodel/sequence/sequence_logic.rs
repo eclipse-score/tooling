@@ -147,6 +147,62 @@ pub struct Interaction {
     pub source_location: SourceLocation,
 }
 
+/// How the open state (calls awaiting a reply, activations) after a group
+/// follows from the state at the end of its cases.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CaseMerge {
+    /// The group may be skipped (`opt`, `loop`, `break`): the start state stays.
+    Skippable,
+    /// One case runs (`alt`): the case that keeps most open wins. A single
+    /// case may be skipped.
+    OneOf,
+    /// Every branch runs (`par`): the branch that keeps fewest open wins.
+    AllOf,
+    /// The group is a plain scope: the state at its end stays.
+    Last,
+}
+
+/// Open state of a group at its start and at the end of each case.
+#[derive(Debug, Clone)]
+pub struct GroupState<T> {
+    merge: CaseMerge,
+    start: Vec<T>,
+    ends: Vec<Vec<T>>,
+}
+
+impl<T: Clone> GroupState<T> {
+    pub fn new(merge: CaseMerge, start: Vec<T>) -> Self {
+        Self {
+            merge,
+            start,
+            ends: Vec::new(),
+        }
+    }
+
+    /// The next case starts: `current` is the end of the previous case and
+    /// becomes the start state again.
+    pub fn next_case(&mut self, current: &mut Vec<T>) {
+        let end = std::mem::replace(current, self.start.clone());
+        self.ends.push(end);
+    }
+
+    /// Open state after the group, given the end state of its last case.
+    pub fn finish(mut self, current: Vec<T>) -> Vec<T> {
+        self.ends.push(current);
+        let longest = |a: Vec<T>, b: Vec<T>| if b.len() > a.len() { b } else { a };
+        let shortest = |a: Vec<T>, b: Vec<T>| if b.len() < a.len() { b } else { a };
+        match self.merge {
+            CaseMerge::Skippable => self.start,
+            CaseMerge::OneOf if self.ends.len() > 1 => {
+                self.ends.into_iter().reduce(longest).unwrap_or(self.start)
+            }
+            CaseMerge::OneOf => self.start,
+            CaseMerge::AllOf => self.ends.into_iter().reduce(shortest).unwrap_or(self.start),
+            CaseMerge::Last => self.ends.pop().unwrap_or(self.start),
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum Node {
     Interaction(Interaction),
