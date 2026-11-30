@@ -45,5 +45,6 @@
         "fixtures/diagram_links/put_second.puml"
       ]
     }
-  ]
+  ],
+  "ref_links": []
 }
