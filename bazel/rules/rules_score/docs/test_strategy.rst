@@ -164,7 +164,7 @@ TL0 Python conventions
     bazel build --config=lint --@aspect_rules_lint//lint:fail_on_violation \
         //bazel/rules/rules_score/src/tests/...
 
-  The "Python lint" workflow runs this as a blocking step; the tools in ``src/``
+  The "Lint" workflow runs this as a blocking step; the tools in ``src/``
   are not yet covered by the gate.
 
 Level responsibilities
@@ -215,14 +215,18 @@ sibling modules with their source checkouts. It fails early when a consumer's
 ``local_path_override`` is missing from ``tl4_test(overrides = ...)`` or points
 to a different checkout than the override. It does not modify example
 workspaces or require a checked-in module lockfile. The outer Bazel test
-inherits proxy variables, optional ``TL4_CACHE_DIR`` and optional
-``TL4_DOWNLOADER_CONFIG``. When ``TL4_CACHE_DIR`` is set, Bazel uses
-``$TL4_CACHE_DIR/repo`` and ``$TL4_CACHE_DIR/disk``, and Bazelisk uses
-``$TL4_CACHE_DIR/bazelisk``; these caches persist across test runs. Each nested
+inherits proxy variables, optional ``TL4_CACHE_DIR``, optional
+``TL4_REPOSITORY_CACHE`` and optional ``TL4_DOWNLOADER_CONFIG``. When
+``TL4_CACHE_DIR`` is set, Bazel uses ``$TL4_CACHE_DIR/repo`` and
+``$TL4_CACHE_DIR/disk``, and Bazelisk uses ``$TL4_CACHE_DIR/bazelisk``; these
+caches persist across test runs. ``TL4_REPOSITORY_CACHE`` replaces the
+``repo`` directory, so CI reuses the repository cache that the nightly run
+fills for the outer build. Each nested
 Bazel has a separate output base, independent of the outer Bazel's user config.
 ``TL4_DOWNLOADER_CONFIG`` is the CI download mirror, passed as
-``--downloader_config`` because ``user.bazelrc`` is not copied. CI restores and
-saves a pull-request-scoped cache and sets the mirror.
+``--downloader_config`` because ``user.bazelrc`` is not copied. CI restores the
+disk cache saved by the nightly run on ``main``, never saves it from pull
+requests, and sets the mirror and the shared repository cache.
 
 Nested Bazel processes are independent and share only the content-addressed
 caches, so TL4 tests run in parallel. Test results are never cached by Bazel

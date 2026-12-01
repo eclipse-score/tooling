@@ -26,7 +26,20 @@ updates:
     commit-message:
       prefix: chore(github-actions)
   - package-ecosystem: pip
-    directory: /
+    # Every directory with requirements files; Dependabot does not recurse.
+    directories:
+      - /
+      - /bazel/rules/rules_score
+      - /bazel/rules/rules_score/test
+      - /coverage
+      - /cr_checker
+      - /cr_checker/tests
+      - /lobster_bazel
+      - /manual_analysis
+      - /python_basics
+      - /python_basics/integration_tests/venv-with-extra-requirements
+      - /starpls/integration_tests
+      - /validation/ai_checker
     schedule:
       interval: weekly
     groups:

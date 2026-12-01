@@ -16,6 +16,13 @@ on:
     types: [opened, reopened, synchronize]
   merge_group:
     types: [checks_requested]
+  # Caches are recreated only by nightly_cache.yml; all other runs restore them.
+  workflow_call:
+    inputs:
+      recreate-cache:
+        description: Start from empty disk and TL4 caches and save them.
+        type: boolean
+        default: false
 concurrency:
   group: tests-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -24,88 +31,76 @@ env:
   ANDROID_SDK_ROOT: ""
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
 jobs:
-  tooling_checks:
+  tooling_tests:
     runs-on: ubuntu-24.04
+    timeout-minutes: 60
     permissions:
       contents: read
-      actions: write
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7.0.1
       - name: Free Disk Space (Ubuntu)
         uses: eclipse-score/more-disk-space@v1
         with:
-          level: 4
-      - uses: castler/setup-bazel@cache-optimized
+          level: 2
+      - name: Setup Bazel cache
+        uses: eclipse-score/cicd-actions/setup-bazel-cache@d8f1ca7808fe21b755ef3277d3581a1d57dec15f # setup-bazel-cache/v0.2.0
         with:
-          bazelisk-cache: true
-          disk-cache: tooling_checks
-          repository-cache: true
-          cache-optimized: true
-          cache-save: ${{ github.ref == 'refs/heads/main' }}
-      - name: Configure Ubuntu snapshot mirror
-        uses: ./.github/actions/configure_ubuntu_snapshot_mirror
+          report-cache-step-summary: true
+          disk-cache-key: tooling_tests
+          disk-cache-restore: ${{ inputs.recreate-cache && 'false' || 'auto' }}
+          # nightly_cache.yml saves the repository cache in its fetch job.
+          repository-cache-save: false
+      - name: Configure download mirrors
+        uses: ./.github/actions/configure_download_mirrors
         with:
           ubuntu-snapshot-mirror-url: ${{ secrets.UBUNTU_SNAPSHOT_MIRROR_URL }}
-      - name: Run coverage module tests
+      - name: Ensure every TL4 test runs in the rules_score_tests matrix
         run: |
-          bazel test //coverage/tests:all
-      - name: Run Plantuml Tooling clippy
-        run: |
-          bazel build //plantuml/... --config=clippy
-      - name: Run Plantuml Tooling tests
-        run: |
-          bazel test //plantuml/...
-      - name: Run Validation Tooling clippy
-        run: |
-          bazel build //validation/... --config=clippy
-      - name: Run Validation Tooling tests
-        run: |
-          bazel test //validation/...
-      - name: Run Tools clippy
-        run: |
-          bazel build //tools/... --config=clippy
-      - name: Run Tools tests
-        run: |
-          bazel test //tools/...
+          set -euo pipefail
+          declared="$(grep -A1 -E '^(tl4_test|diff_test)\(' bazel/rules/rules_score/integration_test/BUILD \
+            | grep -oP 'name = "\K[^"]+' | sed 's|^|//:|' | sort)"
+          scheduled="$(grep -E '^\s+tl4_targets:' .github/workflows/tests.yml \
+            | grep -oE '//:[A-Za-z0-9_]+' | sort)"
+          if ! diff <(echo "${declared}") <(echo "${scheduled}"); then
+            echo "::error::integration_test/BUILD targets (<) and tl4_targets in tests.yml (>) differ"
+            exit 1
+          fi
       - name: Ensure correct dependency resolution
         run: |
           bazel mod deps --lockfile_mode=error
-      - name: Run Libclang Parser Tooling clippy
+      - name: Run Rust clippy
         run: |
-          bazel build //cpp/libclang/... --config=clippy
-      - name: Run Libclang Parser Tooling tests
+          bazel build --config=clippy //plantuml/... //validation/... //tools/... //cpp/libclang/...
+      # Examples are separate modules, tested in rules_score_tests.
+      - name: Build and test all packages
         run: |
-          bazel test //cpp/libclang/...
-      - name: Run API surface tests
-        run: |
-          bazel test //api_surface/...
-      - name: Run rules_score tests
-        run: |
-          bazel test -- //bazel/rules/rules_score/... -//bazel/rules/rules_score/examples/...
-  integration_tests:
-    name: integration_tests (${{ matrix.name }})
+          bazel test -- //... -//bazel/rules/rules_score/examples/...
+  # Separate Bazel workspaces that consume score_tooling like an external module.
+  consumer_tests:
+    name: consumer_tests (${{ matrix.name }})
     runs-on: ubuntu-24.04
+    timeout-minutes: 60
     permissions:
       contents: read
-      actions: write
     strategy:
       fail-fast: false
       matrix:
         include:
-          - name: python_basics
+          # One job for the three small consumer workspaces saves two runners; each nested module runs its own Bazel server.
+          - name: tools
+            workspace: python_basics/integration_tests
             run: |
-              cd python_basics/integration_tests
-              bazel test //...
-          - name: starpls
-            run: |
-              cd starpls/integration_tests
-              bazel test //...
-          - name: cr_checker
-            run: |
-              cd cr_checker/tests
-              bazel test //...
+              failed=0
+              for dir in python_basics/integration_tests starpls/integration_tests cr_checker/tests; do
+                echo "::group::${dir}"
+                (cd "${dir}" || exit 1; rc=0; bazel test //... || rc=$?; bazel shutdown; exit "${rc}") \
+                  || { echo "::error::${dir} failed"; failed=1; }
+                echo "::endgroup::"
+              done
+              exit "${failed}"
           - name: coverage
+            workspace: coverage/integration_tests
             run: |
               coverage/integration_tests/run_integration_test.sh
     steps:
@@ -114,16 +109,20 @@ jobs:
       - name: Free Disk Space (Ubuntu)
         uses: eclipse-score/more-disk-space@v1
         with:
-          level: 4
-      - uses: castler/setup-bazel@cache-optimized
+          level: 2
+      - name: Setup Bazel cache
+        uses: eclipse-score/cicd-actions/setup-bazel-cache@d8f1ca7808fe21b755ef3277d3581a1d57dec15f # setup-bazel-cache/v0.2.0
         with:
-          bazelisk-cache: true
-          disk-cache: integration_tests-${{ matrix.name }}
-          repository-cache: true
-          cache-optimized: true
-          cache-save: ${{ github.ref == 'refs/heads/main' }}
-      - name: Configure Ubuntu snapshot mirror
-        uses: ./.github/actions/configure_ubuntu_snapshot_mirror
+          report-cache-step-summary: true
+          disk-cache-key: consumer_tests-${{ matrix.name }}
+          working-directory: ${{ matrix.workspace }}
+          disk-cache-restore: ${{ inputs.recreate-cache && 'false' || 'auto' }}
+          repository-cache-save: false
+          # The external cache covers one workspace; the tools job spans three.
+          external-cache-restore: ${{ matrix.name != 'tools' }}
+          external-cache-save: ${{ matrix.name != 'tools' }}
+      - name: Configure download mirrors
+        uses: ./.github/actions/configure_download_mirrors
         with:
           ubuntu-snapshot-mirror-url: ${{ secrets.UBUNTU_SNAPSHOT_MIRROR_URL }}
       - name: Run ${{ matrix.name }}
@@ -134,28 +133,34 @@ jobs:
     timeout-minutes: 45
     permissions:
       contents: read
-      actions: write
     strategy:
       fail-fast: false
       matrix:
         include:
           - name: rules_score
+            workspace: bazel/rules/rules_score/test
             run: |
               cd bazel/rules/rules_score/test
-              bazel test //...
-          - name: rules_score_integration_test
-            run: |
-              export TL4_CACHE_DIR="$RUNNER_TEMP/tl4-cache"
-              cd bazel/rules/rules_score/integration_test
-              bazel --output_user_root="$RUNNER_TEMP/tl4-bazel-root" \
-                --output_base="$RUNNER_TEMP/tl4-bazel-root/output-base" \
-                test //... --test_output=errors
+              # The two regression tests are tagged manual, so //... skips them.
+              bazel test //... //:no_unknown_needs_test //:module_d_dedup_test
+          # TL4 tests each run a nested Bazel; one job per test runs them in parallel.
+          - name: seooc_example
+            workspace: bazel/rules/rules_score/integration_test
+            tl4_targets: //:seooc_example_test //:bazelversion_in_sync_test
+          - name: integrator_example
+            workspace: bazel/rules/rules_score/integration_test
+            tl4_targets: //:integrator_example_test
+          - name: tl4_failure_cases
+            workspace: bazel/rules/rules_score/integration_test
+            tl4_targets: //:failure_cases_test
           - name: minimal_example
+            workspace: bazel/rules/rules_score/examples/minimal
             run: |
               cd bazel/rules/rules_score/examples/minimal
               bazel build //...
               bazel test //...
           - name: some_other_library_example
+            workspace: bazel/rules/rules_score/examples/some_other_library
             run: |
               cd bazel/rules/rules_score/examples/some_other_library
               bazel build //...
@@ -166,49 +171,90 @@ jobs:
       - name: Free Disk Space (Ubuntu)
         uses: eclipse-score/more-disk-space@v1
         with:
-          level: 4
-      - uses: castler/setup-bazel@cache-optimized
+          level: 2
+      - name: Setup Bazel cache
+        uses: eclipse-score/cicd-actions/setup-bazel-cache@d8f1ca7808fe21b755ef3277d3581a1d57dec15f # setup-bazel-cache/v0.2.0
         with:
-          bazelisk-cache: true
-          disk-cache: rules_score_tests-${{ matrix.name }}
-          repository-cache: true
-          cache-optimized: true
-          cache-save: ${{ github.ref == 'refs/heads/main' }}
-      - name: Configure Ubuntu snapshot mirror
-        uses: ./.github/actions/configure_ubuntu_snapshot_mirror
+          report-cache-step-summary: true
+          disk-cache-key: rules_score_tests-${{ matrix.name }}
+          working-directory: ${{ matrix.workspace }}
+          disk-cache-restore: ${{ inputs.recreate-cache && 'false' || 'auto' }}
+          repository-cache-save: false
+          # TL4 runs Bazel with its own --output_user_root; extracted repos would land in an unused output base.
+          external-cache-restore: ${{ !matrix.tl4_targets }}
+          external-cache-save: ${{ !matrix.tl4_targets }}
+      - name: Configure download mirrors
+        uses: ./.github/actions/configure_download_mirrors
         with:
           ubuntu-snapshot-mirror-url: ${{ secrets.UBUNTU_SNAPSHOT_MIRROR_URL }}
       - name: Restore TL4 cache
-        if: matrix.name == 'rules_score_integration_test'
+        if: matrix.tl4_targets && !inputs.recreate-cache
         uses: actions/cache/restore@v6
         with:
           path: ${{ runner.temp }}/tl4-cache
-          key: tl4-${{ runner.os }}-${{ github.event.pull_request.number || 'main' }}-${{ hashFiles('.bazelversion', '**/MODULE.bazel') }}
+          key: tl4-${{ runner.os }}-${{ matrix.name }}/generation-${{ github.run_id }}
           restore-keys: |
-            tl4-${{ runner.os }}-${{ github.event.pull_request.number || 'main' }}-
-            tl4-${{ runner.os }}-
+            tl4-${{ runner.os }}-${{ matrix.name }}/generation-
       - name: Run ${{ matrix.name }}
+        if: ${{ !matrix.tl4_targets }}
         run: ${{ matrix.run }}
+      - name: Run ${{ matrix.name }}
+        if: matrix.tl4_targets
+        working-directory: bazel/rules/rules_score/integration_test
+        env:
+          TL4_TARGETS: ${{ matrix.tl4_targets }}
+        run: |
+          export TL4_CACHE_DIR="$RUNNER_TEMP/tl4-cache"
+          # The repository cache restored by setup-bazel-cache, filled by nightly_cache.yml.
+          if [[ -d "$HOME/.cache/bazel-repo" ]]; then
+            export TL4_REPOSITORY_CACHE="$HOME/.cache/bazel-repo"
+          else
+            echo "::warning::Repository cache not found; the nested Bazel downloads everything."
+          fi
+          read -ra targets <<<"$TL4_TARGETS"
+          bazel --output_user_root="$RUNNER_TEMP/tl4-bazel-root" \
+            --output_base="$RUNNER_TEMP/tl4-bazel-root/output-base" \
+            test "${targets[@]}" --test_output=errors
       - name: Save TL4 cache
-        if: matrix.name == 'rules_score_integration_test' && github.event_name == 'pull_request' && !cancelled()
+        if: matrix.tl4_targets && inputs.recreate-cache && github.ref == 'refs/heads/main'
         uses: actions/cache/save@v6
         with:
           path: ${{ runner.temp }}/tl4-cache
-          key: tl4-${{ runner.os }}-${{ github.event.pull_request.number || 'main' }}-${{ hashFiles('.bazelversion', '**/MODULE.bazel') }}
+          key: tl4-${{ runner.os }}-${{ matrix.name }}/generation-${{ github.run_id }}
       - name: Upload TL4 test logs
-        if: failure() && matrix.name == 'rules_score_integration_test'
+        if: failure() && matrix.tl4_targets
         uses: actions/upload-artifact@v7.0.2
         with:
-          name: rules-score-tl4-logs-${{ github.run_id }}
+          name: rules-score-tl4-logs-${{ matrix.name }}-${{ github.run_id }}
           path: ${{ runner.temp }}/tl4-bazel-root/output-base/execroot/_main/bazel-out/**/testlogs/**/test.log
           if-no-files-found: warn
           retention-days: 7
-  required_check_compat:
-    name: rules_score_tests (${{ matrix.name }})
+  # Single required check per matrix, so matrix changes never touch the branch ruleset.
+  consumer_tests_gate:
+    name: consumer_tests
+    needs: consumer_tests
+    if: ${{ always() }}
     runs-on: ubuntu-24.04
+    timeout-minutes: 5
     permissions: {}
-    strategy:
-      matrix:
-        name: [integrator_example, seooc_example]
     steps:
-      - run: echo "Compatibility check; coverage runs in rules_score_integration_test."
+      - name: Require all consumer_tests jobs
+        env:
+          RESULT: ${{ needs.consumer_tests.result }}
+        run: |
+          echo "consumer_tests: ${RESULT}"
+          [[ "${RESULT}" == "success" ]]
+  rules_score_tests_gate:
+    name: rules_score_tests
+    needs: rules_score_tests
+    if: ${{ always() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Require all rules_score_tests jobs
+        env:
+          RESULT: ${{ needs.rules_score_tests.result }}
+        run: |
+          echo "rules_score_tests: ${RESULT}"
+          [[ "${RESULT}" == "success" ]]

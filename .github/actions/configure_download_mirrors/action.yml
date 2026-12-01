@@ -10,9 +10,9 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 # *******************************************************************************
-name: "Configure Ubuntu snapshot mirror"
+name: "Configure download mirrors"
 description: >
-  Makes the Bazel downloader try a private Ubuntu snapshot mirror before snapshot.ubuntu.com, which is sometimes unreliable. The public URL stays as fallback. The config is referenced from the user.bazelrc of the root and of every nested Bazel module (examples, integration tests). No-op if the mirror secret is empty (e.g. fork PRs).
+  Makes the Bazel downloader try mirrors before the upstream URLs, which are sometimes unreliable or rate-limit CI runners (HTTP 403 from repo1.maven.org is not retried by Bazel). Maven Central goes through Google's public mirror. Ubuntu snapshots go through a private mirror if the secret is set. The upstream URL stays as fallback. The config is referenced from the user.bazelrc of the root and of the nested rules_score modules (tests, examples, integration tests).
 
 inputs:
   ubuntu-snapshot-mirror-url:
@@ -27,12 +27,11 @@ runs:
       env:
         UBUNTU_SNAPSHOT_MIRROR_URL: ${{ inputs.ubuntu-snapshot-mirror-url }}
       run: |
-        if [[ -z "${UBUNTU_SNAPSHOT_MIRROR_URL}" ]]; then
+        if [[ -n "${UBUNTU_SNAPSHOT_MIRROR_URL}" ]]; then
+          echo "::add-mask::${UBUNTU_SNAPSHOT_MIRROR_URL}"
+        else
           echo "No Ubuntu snapshot mirror configured; using snapshot.ubuntu.com."
-          exit 0
         fi
-
-        echo "::add-mask::${UBUNTU_SNAPSHOT_MIRROR_URL}"
         DOWNLOADER_CONFIG="${GITHUB_WORKSPACE}/user.downloader_config"
 
         # The date must match the snapshot timestamp in the apt manifests under third_party/.
@@ -41,23 +40,28 @@ runs:
         from pathlib import Path
 
         mirror = os.environ["UBUNTU_SNAPSHOT_MIRROR_URL"]
-        base = f"{mirror}.debmirror.stablebuild.com/2026-04-01T10:40:01Z"
-        Path(os.environ["DOWNLOADER_CONFIG"]).write_text(
-            "\n".join([
+        lines = [
+            # Artifacts are pinned by sha256 in maven_install.json, so a mirror cannot change content.
+            "rewrite repo1.maven.org/maven2/(.*) maven-central.storage-download.googleapis.com/maven2/$1",
+            "rewrite repo1.maven.org/maven2/(.*) repo1.maven.org/maven2/$1",
+        ]
+        if mirror:
+            base = f"{mirror}.debmirror.stablebuild.com/2026-04-01T10:40:01Z"
+            lines += [
                 f"rewrite snapshot.ubuntu.com/ubuntu/[^/]*/(.*) {base}/archive.ubuntu.com/ubuntu/$1",
                 f"rewrite snapshot.ubuntu.com/ubuntu/[^/]*/(.*) {base}/ports.ubuntu.com/$1",
                 # Public mirror as fallback if the private mirror quota is exhausted.
                 "rewrite snapshot.ubuntu.com/ubuntu/(.*) snapshot.ubuntu.com/ubuntu/$1",
-            ]) + "\n",
-            encoding="utf-8",
-        )
+            ]
+        Path(os.environ["DOWNLOADER_CONFIG"]).write_text("\n".join(lines) + "\n", encoding="utf-8")
         PY
 
         # The TL4 integration tests run a nested Bazel without user.bazelrc; the runner reads this variable instead.
         echo "TL4_DOWNLOADER_CONFIG=${DOWNLOADER_CONFIG}" >> "${GITHUB_ENV}"
 
         # Nested modules are separate Bazel roots; each needs its own user.bazelrc.
+        # Only the rules_score modules fetch apt or Maven artifacts; the other test workspaces need no mirror.
         while IFS= read -r module_file; do
           echo "common --downloader_config=${DOWNLOADER_CONFIG}" >> "${GITHUB_WORKSPACE}/$(dirname "${module_file}")/user.bazelrc"
-        done < <(git -C "${GITHUB_WORKSPACE}" ls-files '*MODULE.bazel')
-        echo "Configured Bazel downloader mirror with fallback for Ubuntu snapshot URLs."
+        done < <(git -C "${GITHUB_WORKSPACE}" ls-files 'MODULE.bazel' 'bazel/rules/rules_score/*/MODULE.bazel')
+        echo "Configured Bazel downloader mirrors with upstream fallback."

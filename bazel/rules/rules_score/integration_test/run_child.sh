@@ -179,6 +179,11 @@ if [[ -n "${TL4_CACHE_DIR:-}" ]]; then
         "--disk_cache=$TL4_CACHE_DIR/disk"
     )
 fi
+# Overrides the repository cache above, e.g. to reuse the one CI restores for the outer build.
+if [[ -n "${TL4_REPOSITORY_CACHE:-}" ]]; then
+    mkdir -p "$TL4_REPOSITORY_CACHE"
+    common_args+=("--repository_cache=$TL4_REPOSITORY_CACHE")
+fi
 # user.bazelrc is not copied, so the CI download mirror is passed explicitly.
 if [[ -n "${TL4_DOWNLOADER_CONFIG:-}" ]]; then
     if [[ ! -f "$TL4_DOWNLOADER_CONFIG" ]]; then
@@ -291,6 +296,7 @@ run_cases_mode() {
 
     local current_case="" case_failed=0 failed_cases=() summary=""
     local i case_name command target expected pattern command_args actual verdict line_failed
+    local run_script="$test_tmpdir/run-target.sh"
 
     for i in "${!case_names[@]}"; do
         case_name="${case_names[$i]}"
@@ -322,9 +328,19 @@ run_cases_mode() {
         elif [[ "$command" == "test" ]]; then
             command_args+=(--test_output=errors)
         fi
+        if [[ "$command" == "run" ]]; then
+            # Only builds and writes the launcher, which also drops the outer test's RUNFILES_* variables.
+            command_args+=("--script_path=$run_script")
+        fi
         command_args+=("${common_args[@]}")
 
         run_logged "${command_args[@]}"
+        if [[ "$command" == "run" && "$child_status" -eq 0 ]]; then
+            set +e
+            "$run_script" 2>&1 | tee -a "$log_file"
+            child_status="${PIPESTATUS[0]}"
+            set -e
+        fi
         actual="pass"
         if [[ "$child_status" -ne 0 ]]; then
             actual="fail"
