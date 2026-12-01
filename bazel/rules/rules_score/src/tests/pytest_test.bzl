@@ -10,7 +10,7 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 # *******************************************************************************
-"""Macro declaring an L0 tool test that is run by pytest."""
+"""Macro declaring an TL0 tool test that is run by pytest."""
 
 load("@pip_tooling//:requirements.bzl", "requirement")
 load("@rules_python//python:defs.bzl", "py_test")

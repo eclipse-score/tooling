@@ -19,7 +19,7 @@ load(":puml_parser_test.bzl", "puml_parser_test_suite")
 load(":puml_utils_test.bzl", "puml_utils_test_suite")
 load(":tooling_provenance_test.bzl", "tooling_provenance_test_suite")
 
-# L1: tests of pure Starlark logic in private/*.bzl (skylib loadingtest).
+# TL1: tests of pure Starlark logic in private/*.bzl (skylib loadingtest).
 architecture_labels_test_suite(name = "architecture_labels_test")
 
 certified_scope_matching_test_suite(name = "certified_scope_matching_test")

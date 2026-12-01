@@ -13,5 +13,5 @@
 
 load(":dependable_element_test.bzl", "dependable_element_test_suite")
 
-# L2: analysis-contract tests (providers, action arguments, expected analysis failures).
+# TL2: analysis-contract tests (providers, action arguments, expected analysis failures).
 dependable_element_test_suite(name = "dependable_element_analysis")

@@ -1,0 +1,36 @@
+# *******************************************************************************
+# Copyright (c) 2026 Contributors to the Eclipse Foundation
+#
+# See the NOTICE file(s) distributed with this work for additional
+# information regarding copyright ownership.
+#
+# This program and the accompanying materials are made available under the
+# terms of the Apache License Version 2.0 which is available at
+# https://www.apache.org/licenses/LICENSE-2.0
+#
+# SPDX-License-Identifier: Apache-2.0
+# *******************************************************************************
+
+# case	cmd	target	expect	regex
+release_green	build	//release_green/...	pass	-
+release_green	test	//release_green/...	pass	-
+arch_undeclared_unit	build	//arch_undeclared_unit/...	fail	Unit "ghostunit" from the PlantUML component diagram not found in Bazel
+arch_undeclared_unit_dev	build	//arch_undeclared_unit_dev/...	pass	Unit "ghostunit" from the PlantUML component diagram not found in Bazel
+arch_undeclared_unit_dev	test	//arch_undeclared_unit_dev/...	pass	-
+unit_design_mismatch	build	//unit_design_mismatch/...	fail	Method "ghost\(\)" from entity "MyUnit" in the unit design not found
+unit_design_mismatch_dev	build	//unit_design_mismatch_dev/...	pass	Method "ghost\(\)" from entity "MyUnit" in the unit design not found
+unit_design_mismatch_dev	test	//unit_design_mismatch_dev/...	pass	-
+scope_outside_dependency	build	//scope_outside_dependency/...	fail	is not in any certified scope
+scope_outside_dependency_dev	build	//scope_outside_dependency_dev/...	pass	WARNING: Unit .* is not in any certified scope
+scope_outside_dependency_dev	test	//scope_outside_dependency_dev/...	pass	-
+coverage_lock_drift	build	//coverage_lock_drift/...	fail	Coverage lock file is out of date
+coverage_lock_drift_dev	build	//coverage_lock_drift_dev/...	pass	Coverage lock file is out of date
+coverage_lock_drift_dev	test	//coverage_lock_drift_dev/...	pass	-
+lobster_uncovered_compreq	build	//lobster_uncovered_compreq/...	pass	-
+lobster_uncovered_compreq	test	//lobster_uncovered_compreq/...	fail	lobster error: missing reference to Test Case Coverage
+lobster_uncovered_compreq_dev	build	//lobster_uncovered_compreq_dev/...	pass	-
+lobster_uncovered_compreq_dev	test	//lobster_uncovered_compreq_dev/...	pass	WARNING: lobster traceability check failed
+lock_update	build	//workflow_lock_update/...	fail	Coverage lock file is out of date
+lock_update	run	//workflow_lock_update:SampleComponent.update	pass	-
+lock_update	build	//workflow_lock_update/...	pass	-
+lock_update	test	//workflow_lock_update/...	pass	-

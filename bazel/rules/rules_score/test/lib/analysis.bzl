@@ -10,7 +10,7 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 # *******************************************************************************
-"""Shared helpers for L2 analysis-contract tests (rules_testing)."""
+"""Shared helpers for TL2 analysis-contract tests (rules_testing)."""
 
 load("@rules_testing//lib:truth.bzl", "matching")
 

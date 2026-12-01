@@ -13,5 +13,5 @@
 
 load(":rst_to_trlc_test.bzl", "rst_to_trlc_test_suite")
 
-# L2: analysis-contract tests (providers, action arguments, expected analysis failures).
+# TL2: analysis-contract tests (providers, action arguments, expected analysis failures).
 rst_to_trlc_test_suite(name = "rst_to_trlc_analysis")

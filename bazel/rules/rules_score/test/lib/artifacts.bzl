@@ -10,7 +10,7 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 # *******************************************************************************
-"""Helpers for L3 artifact tests: pick a single output of a target and diff it against a golden file."""
+"""Helpers for TL3 artifact tests: pick a single output of a target and diff it against a golden file."""
 
 load("@aspect_bazel_lib//lib:write_source_files.bzl", "write_source_files")
 load("@score_tooling//bazel/rules/rules_score:providers.bzl", "ComponentInfo")

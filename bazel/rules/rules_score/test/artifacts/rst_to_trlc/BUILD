@@ -14,7 +14,7 @@
 load("@score_tooling//bazel/rules/rules_score:rules_score.bzl", "rst_to_trlc")
 load("//lib:artifacts.bzl", "golden_test")
 
-# L3: tests of real action outputs (golden diffs, assertions on generated artifacts).
+# TL3: tests of real action outputs (golden diffs, assertions on generated artifacts).
 rst_to_trlc(
     name = "aou_trlc",
     srcs = ["aou.rst"],
