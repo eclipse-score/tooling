@@ -326,6 +326,33 @@ section "Tool Requirements" {
                 satisfied_by = Verifier
             }
 
+            ToolQualification.ToolRequirement SequenceCallbackValueBinding {
+                description = '''When a public API declares callback
+                interfaces, the validator shall resolve a callback from an
+                element of the SEooC to an actor that is labelled with a
+                callback value name, either through the public API parameter
+                of that name or through a registration by the actor earlier in
+                the same sequence diagram. The validator shall report an error
+                when the callback is invoked on an actor other than the
+                registering one, when its callback type is not required by the
+                calling element, when its name is ambiguous, or when the
+                number of arguments does not match the callback operator().'''
+                derived_from = [UseCases.Validate_Architecture_Specification_Documents]
+                satisfied_by = Verifier
+            }
+
+            ToolQualification.ToolRequirement PublicApiCallbackDeclaration {
+                description = '''When a public API is provided, the validator
+                shall report an error when the callback stereotype is applied
+                to an entity that is not an interface, when a callback
+                interface does not declare exactly one public operator(),
+                when no public API interface method takes the callback
+                interface as a parameter, or when a parameter type names
+                several callback interfaces.'''
+                derived_from = [UseCases.Validate_Architecture_Specification_Documents]
+                satisfied_by = Verifier
+            }
+
         }
 
         section "Sequence Internal API Validator" {

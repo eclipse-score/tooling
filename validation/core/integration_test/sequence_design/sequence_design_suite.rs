@@ -55,8 +55,58 @@ fn negative_actor_names_unit_suite_case() {
 }
 
 #[test]
+fn negative_callback_ambiguous_binding_suite_case() {
+    assert_case("negative_callback_ambiguous_binding");
+}
+
+#[test]
+fn negative_callback_ambiguous_type_suite_case() {
+    assert_case("negative_callback_ambiguous_type");
+}
+
+#[test]
+fn negative_callback_not_required_suite_case() {
+    assert_case("negative_callback_not_required");
+}
+
+#[test]
+fn positive_callback_registration_component_diagram_suite_case() {
+    assert_case("positive_callback_registration_component_diagram");
+}
+
+#[test]
+fn negative_callback_misplaced_registration_suite_case() {
+    assert_case("negative_callback_misplaced_registration");
+}
+
+#[test]
+fn negative_callback_no_operator_suite_case() {
+    assert_case("negative_callback_no_operator");
+}
+
+#[test]
+fn negative_callback_not_interface_suite_case() {
+    assert_case("negative_callback_not_interface");
+}
+
+#[test]
 fn negative_callback_not_in_public_api_suite_case() {
     assert_case("negative_callback_not_in_public_api");
+}
+
+#[test]
+fn negative_callback_unused_suite_case() {
+    assert_case("negative_callback_unused");
+}
+
+#[test]
+fn negative_callback_wrong_actor_suite_case() {
+    assert_case("negative_callback_wrong_actor");
+}
+
+#[test]
+fn negative_callback_wrong_arity_suite_case() {
+    assert_case("negative_callback_wrong_arity");
 }
 
 #[test]
@@ -82,6 +132,11 @@ fn negative_legacy_external_endpoint_suite_case() {
 #[test]
 fn positive_actor_boundary_suite_case() {
     assert_case("positive_actor_boundary");
+}
+
+#[test]
+fn positive_callback_registration_suite_case() {
+    assert_case("positive_callback_registration");
 }
 
 #[test]

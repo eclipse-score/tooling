@@ -18,6 +18,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use source_location::SourceLocation;
 use strsim::jaro_winkler;
 
+use crate::models::id_leaf;
+
 pub(in crate::validators) const DEFAULT_SUGGESTION_THRESHOLD: f64 = 0.75;
 
 pub(in crate::validators) fn format_name_list(names: &BTreeSet<String>) -> String {
@@ -90,10 +92,6 @@ pub(in crate::validators) fn best_string_suggestion<'a>(
     }
 
     best_candidate.map(str::to_string)
-}
-
-fn id_leaf(id: &str) -> &str {
-    id.rsplit('.').next().unwrap_or(id)
 }
 
 /// Like [`best_string_suggestion`] for dotted ids: compares last segments and

@@ -133,7 +133,8 @@ Bazel/C++ implementation:
   be exercised somewhere
   (:doc:`spec <tool_reference/specs/sequence_internal_api>`).
 - **Dynamic ↔ public API** — calls from an actor to the SEooC and callbacks to
-  an actor must use public API interfaces and methods
+  an actor must use public API interfaces and methods, or name a callback
+  value registered by the actor (``<<callback>>`` interfaces)
   (:doc:`spec <tool_reference/specs/sequence_public_api>`).
   How to draw sequence diagrams: :doc:`guide <tool_reference/specs/sequence_design>`.
 - **Design ↔ implementation** — unit design class diagrams (types, members,

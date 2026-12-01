@@ -56,6 +56,8 @@ pub(in crate::validators) struct SequenceCallContext {
     pub(in crate::validators) source_location: SourceLocation,
     pub(in crate::validators) caller_interfaces: BTreeSet<String>,
     pub(in crate::validators) callee_interfaces: BTreeSet<String>,
+    /// Interfaces the caller binds as provided, merged over its units.
+    pub(in crate::validators) caller_provided_interfaces: BTreeSet<String>,
     /// Interfaces the caller binds as required, merged over its units.
     pub(in crate::validators) caller_required_interfaces: BTreeSet<String>,
     /// Interfaces the callee binds as provided, merged over its units.
@@ -309,6 +311,7 @@ pub(in crate::validators) fn build_observed_call_contexts(
                 source_location: call.source_location.clone(),
                 caller_interfaces: caller.interfaces.all_interfaces,
                 callee_interfaces: callee.interfaces.all_interfaces,
+                caller_provided_interfaces: caller.interfaces.provided_interfaces,
                 caller_required_interfaces: caller.interfaces.required_interfaces,
                 callee_provided_interfaces: callee.interfaces.provided_interfaces,
             }

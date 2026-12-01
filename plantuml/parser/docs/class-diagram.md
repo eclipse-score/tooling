@@ -16,6 +16,31 @@
 This guide describes class-diagram syntax that has specific semantic meaning in
 the PlantUML parser and resolver.
 
+## Callback interfaces
+
+In architectural public API diagrams, model a named callable as an interface
+stereotyped `<<callback>>`. Its public `operator()` declaration records the
+callable signature; API methods can then refer to that interface in their
+parameter types:
+
+```plantuml
+@startuml callbacks
+interface MessageCallback <<callback>> {
+    +operator()(connection: Connection, message: Message): void
+}
+interface IServer {
+    +StartListening(sent_callback: MessageCallback): void
+}
+@enduml
+```
+
+The stereotype is only valid on an interface with exactly one public `operator()` that some public
+API method takes as a parameter, and a parameter type shall name exactly one callback interface
+(qualify it when same-named callbacks exist in several namespaces); the public API validators
+report anything else. The sequence
+checks are described in
+[`sequence_public_api.md`](../../../validation/core/docs/specifications/sequence_public_api.md).
+
 ## Const-qualified methods
 
 Method `const` qualification may be written as a bare qualifier after the

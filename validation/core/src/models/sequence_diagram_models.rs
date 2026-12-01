@@ -16,9 +16,10 @@
 use std::collections::BTreeMap;
 
 use sequence_logic::{
-    Block, Interaction, MessageKind, Node, ParticipantType, SequenceParticipant, SequenceTree,
-    SourceLocation,
+    Interaction, MessageKind, ParticipantType, SequenceParticipant, SequenceTree, SourceLocation,
 };
+
+use super::sequence_flow::{walk, FlowEvent, Group};
 
 use crate::{ErrorBuilder, ErrorCategory, ValidationResult};
 
@@ -82,6 +83,17 @@ pub struct ObservedSequenceCall {
     pub source_location: SourceLocation,
 }
 
+/// Where the observed calls sit in the combined fragments of the diagrams.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CallFlow {
+    DiagramStart,
+    /// Index into [`SequenceDiagramIndex::observed_calls`].
+    Call(usize),
+    Open(Group),
+    Case,
+    Close,
+}
+
 /// A reply, create or delete message. It is not an operation call and is
 /// only kept for diagnostics.
 pub struct SkippedSequenceMessage {
@@ -111,6 +123,7 @@ impl SequenceDiagramInputs {
 pub struct SequenceDiagramIndex {
     participants: BTreeMap<String, SequenceParticipantInfo>,
     observed_calls: Vec<ObservedSequenceCall>,
+    call_flow: Vec<CallFlow>,
     skipped_messages: Vec<SkippedSequenceMessage>,
 }
 
@@ -170,16 +183,24 @@ impl SequenceDiagramIndex {
         let mut collector = MessageCollector {
             environments: &environments,
             calls: Vec::new(),
+            flow: Vec::new(),
             skipped: Vec::new(),
         };
         for diagram in diagrams {
-            collector.block(&diagram.root);
+            collector.flow.push(CallFlow::DiagramStart);
+            walk(&diagram.root, &mut |event| collector.event(event));
         }
-        let MessageCollector { calls, skipped, .. } = collector;
+        let MessageCollector {
+            calls,
+            flow,
+            skipped,
+            ..
+        } = collector;
 
         Self {
             participants,
             observed_calls: calls,
+            call_flow: flow,
             skipped_messages: skipped,
         }
     }
@@ -194,6 +215,10 @@ impl SequenceDiagramIndex {
 
     pub fn observed_calls(&self) -> &[ObservedSequenceCall] {
         &self.observed_calls
+    }
+
+    pub fn call_flow(&self) -> &[CallFlow] {
+        &self.call_flow
     }
 
     pub fn skipped_messages(&self) -> &[SkippedSequenceMessage] {
@@ -245,32 +270,17 @@ fn empty_uid_error(participant: &SequenceParticipant) -> String {
 struct MessageCollector<'a> {
     environments: &'a BTreeMap<&'a str, Environment>,
     calls: Vec<ObservedSequenceCall>,
+    flow: Vec<CallFlow>,
     skipped: Vec<SkippedSequenceMessage>,
 }
 
 impl MessageCollector<'_> {
-    fn block(&mut self, block: &Block) {
-        for node in &block.items {
-            self.node(node);
-        }
-    }
-
-    fn node(&mut self, node: &Node) {
-        match node {
-            Node::Interaction(interaction) => self.interaction(interaction),
-            Node::Branch(branch) => {
-                for case in &branch.cases {
-                    self.block(&case.block);
-                }
-            }
-            Node::Loop(loop_node) => self.block(&loop_node.block),
-            Node::Parallel(parallel) => {
-                for branch in &parallel.branches {
-                    self.block(&branch.block);
-                }
-            }
-            Node::EarlyExit(early_exit) => self.block(&early_exit.block),
-            Node::Lifecycle(_) | Node::Reference(_) => {}
+    fn event(&mut self, event: FlowEvent<'_>) {
+        match event {
+            FlowEvent::Interaction(interaction) => self.interaction(interaction),
+            FlowEvent::Open(group) => self.flow.push(CallFlow::Open(group)),
+            FlowEvent::Case => self.flow.push(CallFlow::Case),
+            FlowEvent::Close => self.flow.push(CallFlow::Close),
         }
     }
 
@@ -297,6 +307,7 @@ impl MessageCollector<'_> {
             return;
         }
 
+        self.flow.push(CallFlow::Call(self.calls.len()));
         self.calls.push(ObservedSequenceCall {
             caller,
             callee,
@@ -312,7 +323,7 @@ impl MessageCollector<'_> {
 mod tests {
     use super::*;
     use crate::validators::fixtures::dummy_source_location;
-    use sequence_logic::{Branch, BranchCase, Interaction, ParticipantType};
+    use sequence_logic::{Block, Branch, BranchCase, Interaction, Node, ParticipantType};
 
     fn interaction(caller: Option<&str>, callee: Option<&str>, method: &str) -> Node {
         interaction_of_kind(caller, callee, method, MessageKind::SynchCall)
@@ -374,6 +385,16 @@ mod tests {
         assert_eq!(index.observed_calls()[1].caller, "unit_2");
         assert_eq!(index.observed_calls()[1].callee, "unit_3");
         assert_eq!(index.observed_calls()[1].method, "Forward()");
+        assert_eq!(
+            index.call_flow(),
+            [
+                CallFlow::DiagramStart,
+                CallFlow::Call(0),
+                CallFlow::Open(Group::Optional),
+                CallFlow::Call(1),
+                CallFlow::Close,
+            ]
+        );
     }
 
     fn participant(display_name: &str, alias: Option<&str>, uid: &str) -> SequenceParticipant {
