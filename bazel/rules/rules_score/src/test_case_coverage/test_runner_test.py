@@ -251,7 +251,7 @@ def test_test_spec_clean_pass(tmp_path, monkeypatch):
     runner_main([])  # must not raise
     item = json.loads(lobster_out.read_text())["data"][0]
     assert item["status"] == "ok"
-    assert ":Test specification: ``//pkg:spec``" in item["text"]
+    assert ":Test specification: //pkg:spec" in item["text"]
 
 
 def test_test_spec_content_drift_fails(tmp_path, monkeypatch, capsys):

@@ -39,6 +39,16 @@ def _requirement(framework: str, text: str) -> Requirement:
     )
 
 
+def _activity(framework: str, text: str) -> Activity:
+    return Activity(
+        tag=Tracing_Tag("test", "t"),
+        location=File_Reference("t.cc", 1),
+        framework=framework,
+        kind="test",
+        text=text,
+    )
+
+
 def _card(item) -> str:
     return "\n".join(ItemCardBuilder(item, SimpleNamespace(items={})).build())
 
@@ -60,15 +70,84 @@ class DescriptionTest(unittest.TestCase):
             ["| - item\\_", "| .. note:: x", "|", "|   \\*args"],
         )
 
-    def test_activity_text_is_plain(self):
-        item = Activity(
-            tag=Tracing_Tag("test", "t"),
-            location=File_Reference("t.cc", 1),
-            framework="GoogleTest",
-            kind="test",
-            text=":ref:`x` and a_b",
-        )
+    def test_unknown_activity_text_is_plain(self):
+        item = _activity("pytest", ":ref:`x` and a_b")
         self.assertEqual(RstUtils.description(item), ["| :ref:\\`x\\` and a\\_b"])
+
+    def test_gtest_properties_become_field_list(self):
+        item = _activity("GoogleTest", ":Given: a *ptr\n:When: get_x is called\n  on two lines\n:Then:")
+        self.assertEqual(
+            RstUtils.description(item),
+            [":Given: \\ a \\*ptr", ":When:", "   | get\\_x is called", "   | on two lines", ":Then:"],
+        )
+
+    def test_gtest_text_before_first_property_is_plain(self):
+        item = _activity("GoogleTest", "- note\n:Given: g")
+        self.assertEqual(RstUtils.description(item), ["| - note", "", ":Given: \\ g"])
+
+    def test_field_values_cannot_start_block_markup(self):
+        for value in ("1. first", "- dash", ".. comment", "#. auto", ">>> x", "====="):
+            line = RstUtils.description(_activity("GoogleTest", f":Given: {value}"))[0]
+            self.assertTrue(line.startswith(":Given: \\ "), line)
+        self.assertEqual(
+            RstUtils.description(_activity("GoogleTest", ":Then: result is::")), [":Then: \\ result is:\\:"]
+        )
+
+    def test_test_case_coverage_text_becomes_test_case_blocks(self):
+        text = ":Test case: S:A_b\n:Given: g\n:Then: t_\n:Test case: S:B\n:Test goal: goal\n   more"
+        self.assertEqual(
+            RstUtils.description(_activity("test_case_coverage", text)),
+            [
+                "**S:A\\_b**",
+                "",
+                ":Given: \\ g",
+                ":Then: \\ t\\_",
+                "",
+                ".. raw:: html",
+                "",
+                "   <hr>",
+                "",
+                "**S:B**",
+                "",
+                ":Test goal:",
+                "   | goal",
+                "   | more",
+            ],
+        )
+
+    def test_test_case_coverage_steps_become_table(self):
+        text = ":Test case: S:A\n:Test goal: g\n:Step 1 action: - a_b\n   c\n:Step 1 expected: *x*\n:Step 2 precondition: p"
+        self.assertEqual(
+            RstUtils.description(_activity("test_case_coverage", text)),
+            [
+                "**S:A**",
+                "",
+                ":Test goal: \\ g",
+                "",
+                ".. list-table:: Test steps",
+                "   :header-rows: 1",
+                "",
+                "   * - #",
+                "     - Precondition",
+                "     - Action",
+                "     - Expected",
+                "   * - 1",
+                "     -",
+                "     - \\ - a\\_b c",
+                "     - \\ \\*x\\*",
+                "   * - 2",
+                "     - \\ p",
+                "     -",
+                "     -",
+            ],
+        )
+
+    def test_test_case_coverage_blank_lines_between_blocks(self):
+        text = "note\n:Given: g\n:Test case: \n:Then: t"
+        self.assertEqual(
+            RstUtils.description(_activity("test_case_coverage", text)),
+            ["| note", "", ":Given: \\ g", "", ":Then: \\ t"],
+        )
 
 
 class UnresolvedReferenceTest(unittest.TestCase):

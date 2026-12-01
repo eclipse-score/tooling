@@ -25,6 +25,7 @@ Organised into four static-method classes with focused concerns:
 from typing import Dict, Tuple
 
 import os
+import re
 
 from lobster.common.report import Report
 from lobster.common.location import (
@@ -35,6 +36,15 @@ from lobster.common.location import (
 )
 from lobster.common.items import Item, Requirement, Implementation, Activity
 from .graphviz_utils import is_dot_available
+
+# Framework and field names written by rules_score test_case_coverage (lobster_generator.py).
+_TEST_CASE_COVERAGE = "test_case_coverage"
+_TEST_CASE_FIELD = "Test case"
+_RE_STEP_FIELD = re.compile(r"^Step (\d+) (precondition|action|expected)$")
+_STEP_COLUMNS = ("precondition", "action", "expected")
+
+# One ``:Name: value`` line, as written by lobster-gtest and test_case_coverage.
+_RE_PLAIN_FIELD = re.compile(r"^:([^:\s][^:]*):(?:\s+(.*))?$")
 
 
 class RstUtils:
@@ -67,15 +77,136 @@ class RstUtils:
         return [("| " + RstUtils.escape(line)).rstrip() if line.strip() else "|" for line in text.splitlines()]
 
     @staticmethod
+    def paragraph(text: str) -> str:
+        """Escape *text* as one paragraph line that never starts or ends block markup.
+
+        The leading escaped space keeps ``- x``, ``1. x`` or ``.. x`` from
+        becoming lists or comments; ``:\\:`` keeps a trailing ``::`` literal.
+        """
+        text = RstUtils.escape(text)
+        if text.endswith("::"):
+            text = text[:-1] + "\\:"
+        return "\\ " + text if text else ""
+
+    @staticmethod
+    def _split_fields(text: str) -> tuple[list[str], list[tuple[str, list[str]]]]:
+        """Split plain ``:Name: value`` text into leading lines and ``(name, value lines)`` pairs.
+
+        Lines following a field continue its value.
+        """
+        preamble: list[str] = []
+        fields: list[tuple[str, list[str]]] = []
+        for line in text.splitlines():
+            m = _RE_PLAIN_FIELD.match(line)
+            if m:
+                fields.append((m.group(1), [m.group(2) or ""]))
+            elif fields:
+                fields[-1][1].append(line.strip())
+            else:
+                preamble.append(line)
+        return preamble, fields
+
+    @staticmethod
+    def _field(name: str, lines: list[str]) -> list[str]:
+        """Return an RST field; a multi-line value becomes a line block."""
+        while len(lines) > 1 and not lines[-1]:
+            lines = lines[:-1]
+        name = RstUtils.escape(name)
+        if len(lines) == 1:
+            return [f":{name}: {RstUtils.paragraph(lines[0])}".rstrip()]
+        return [f":{name}:"] + [f"   {line}" for line in RstUtils.plain_block("\n".join(lines))]
+
+    @staticmethod
+    def field_block(text: str) -> list[str]:
+        """Return plain ``:Name: value`` text as an RST field list with escaped values.
+
+        Lines before the first field are rendered as :meth:`plain_block`.
+        """
+        preamble, fields = RstUtils._split_fields(text)
+        out = RstUtils.plain_block("\n".join(preamble))
+        if out and fields:
+            out.append("")
+        for name, lines in fields:
+            out += RstUtils._field(name, lines)
+        return out
+
+    @staticmethod
+    def _step_table(steps: dict[int, dict[str, list[str]]]) -> list[str]:
+        """Return ``Step <n> <part>`` field values as a list-table with escaped cells."""
+        out = [".. list-table:: Test steps", "   :header-rows: 1", "", "   * - #"]
+        out += [f"     - {column.capitalize()}" for column in _STEP_COLUMNS]
+        for number, parts in steps.items():
+            out.append(f"   * - {number}")
+            for column in _STEP_COLUMNS:
+                cell = RstUtils.paragraph(" ".join(line for line in parts.get(column, []) if line))
+                out.append(f"     - {cell}".rstrip())
+        return out
+
+    @staticmethod
+    def test_case_block(text: str) -> list[str]:
+        """Return test_case_coverage text as a field list per test case.
+
+        Each ``:Test case:`` field becomes a bold heading; test cases are
+        separated by a horizontal rule. ``:Step <n> <part>:`` fields become a
+        step table.
+        """
+        preamble, fields = RstUtils._split_fields(text)
+        out = RstUtils.plain_block("\n".join(preamble))
+        steps: dict[int, dict[str, list[str]]] = {}
+        in_field_list = False
+        first = True
+
+        def gap() -> None:
+            if out and out[-1]:
+                out.append("")
+
+        def flush_steps() -> None:
+            nonlocal in_field_list
+            if steps:
+                gap()
+                out.extend(RstUtils._step_table(steps))
+                steps.clear()
+                in_field_list = False
+
+        for name, lines in fields:
+            step = _RE_STEP_FIELD.match(name)
+            if step:
+                steps.setdefault(int(step.group(1)), {})[step.group(2)] = lines
+                continue
+            flush_steps()
+            if name == _TEST_CASE_FIELD:
+                if not first:
+                    gap()
+                    out.extend([".. raw:: html", "", "   <hr>"])
+                heading = RstUtils.escape(" ".join(lines).strip())
+                if heading:
+                    gap()
+                    out.append(f"**{heading}**")
+                in_field_list = False
+                first = False
+                continue
+            if not in_field_list:
+                gap()
+            out.extend(RstUtils._field(name, lines))
+            in_field_list = True
+        flush_steps()
+        return out
+
+    @staticmethod
     def description(item: Item) -> list:
         """Return RST lines for the description text of *item*.
 
-        TRLC requirement text is authored RST and is emitted as-is; text of
-        every other item is plain data and is escaped.
+        TRLC requirement text is authored RST and is emitted as-is. GoogleTest
+        and test_case_coverage text is plain ``:Name: value`` data and becomes
+        a field list. Text of every other item is plain data and is escaped.
         """
         text = item.text or ""
         if isinstance(item, Requirement) and item.framework == "TRLC":
             return text.splitlines()
+        if isinstance(item, Activity) and item.framework == _TEST_CASE_COVERAGE:
+            return RstUtils.test_case_block(text)
+        if isinstance(item, Activity) and item.framework == "GoogleTest":
+            return RstUtils.field_block(text)
         return RstUtils.plain_block(text)
 
     @staticmethod

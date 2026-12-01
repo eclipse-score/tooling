@@ -154,12 +154,11 @@ def test_empty_gwt_omits_text(tmp_path):
 
 
 def test_text_omits_empty_when(tmp_path):
-    computed = _make_lock(_req("P.R", _tc(given="g1", when="", then="t1")))
+    computed = _make_lock(_req("P.R", _tc(uid="S:A_b", given="*ptr", when="", then="x_")))
     out = tmp_path / "out.lobster"
     generate_lobster(computed, None, "//pkg:cov", out)
     text = json.loads(out.read_text())["data"][0]["text"]
-    assert text.endswith(":Given: g1\n:Then: t1")
-    assert ":When:" not in text
+    assert text == ":Test case: S:A_b\n:Given: *ptr\n:Then: x_"
 
 
 def test_requirement_with_no_test_cases_produces_no_activity(tmp_path):
@@ -246,7 +245,7 @@ _SPEC = TestSpec(
     ref="//pkg:spec",
     goal="line one\n\nline two",
     focus="fault injection",
-    steps=(TestStep(action="act", expected="exp"),),
+    steps=(TestStep(action="act", expected="exp"), TestStep(precondition="pre", action="a1\na2", expected="e")),
 )
 
 
@@ -258,12 +257,28 @@ def test_text_contains_test_spec(tmp_path):
     out = tmp_path / "out.lobster"
     generate_lobster(_make_lock(_req("P.R", _spec_tc())), None, "//pkg:cov", out)
     text = json.loads(out.read_text())["data"][0]["text"]
-    assert ":Test specification: ``//pkg:spec``" in text
-    assert ":Test goal:\n   line one\n\n   line two\n" in text
-    assert ":Test focus: fault injection" in text
-    assert ".. list-table:: Test steps" in text
-    assert "     - \\-\n     - act\n     - exp" in text
-    assert ":Given:" not in text
+    assert text.splitlines() == [
+        ":Test case: Suite:A",
+        ":Test specification: //pkg:spec",
+        ":Test goal: line one",
+        "",
+        "   line two",
+        ":Test focus: fault injection",
+        ":Step 1 action: act",
+        ":Step 1 expected: exp",
+        ":Step 2 precondition: pre",
+        ":Step 2 action: a1",
+        "   a2",
+        ":Step 2 expected: e",
+    ]
+
+
+def test_text_omits_empty_test_focus(tmp_path):
+    out = tmp_path / "out.lobster"
+    spec = TestSpec(ref="//pkg:spec", goal="g")
+    generate_lobster(_make_lock(_req("P.R", _spec_tc(spec))), None, "//pkg:cov", out)
+    text = json.loads(out.read_text())["data"][0]["text"]
+    assert text == ":Test case: Suite:A\n:Test specification: //pkg:spec\n:Test goal: g"
 
 
 def test_same_test_spec_is_ok(tmp_path):
