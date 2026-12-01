@@ -11,14 +11,13 @@
 // SPDX-License-Identifier: Apache-2.0
 // *******************************************************************************
 
-//! Validation: a sequence diagram that opens a black box (zoom detail) keeps
-//! the boundary of the call it refines. See
-//! `docs/specifications/sequence_refinement.md`.
+//! Validation of sequence refinement windows, zoom boundaries and `arch-ref`
+//! fragments.
 
 use std::collections::HashSet;
 
 use super::shared::format_sequence_call;
-use crate::models::{Lifeline, SequenceRefinementIndex, WindowCall, ZoomEntry};
+use crate::models::{InteractionRef, Lifeline, SequenceRefinementIndex, WindowCall, ZoomEntry};
 use crate::results::{ErrorBuilder, ErrorCategory};
 use crate::ValidationResult;
 
@@ -26,23 +25,23 @@ use crate::ValidationResult;
 #[derive(Default)]
 pub struct RefinementCheck {
     pub result: ValidationResult,
-    /// Synchronous refined entries whose window is never closed.
-    unclosed: HashSet<usize>,
-    /// Entries with an exit that no detail keeps.
-    exit_missing: HashSet<usize>,
-    /// `(entry, detail)` where the detail leaves the boundary of the entry.
+    /// `(entry, detail)` that a finding rules out.
     rejected: HashSet<(usize, usize)>,
+    /// `arch-ref` fragments (positions in `refs`) that a finding rules out.
+    rejected_refs: HashSet<usize>,
 }
 
 impl RefinementCheck {
-    /// The detail passes the check of the entry it refines: both windows are
-    /// closed, no exit of the entry is missing and the detail keeps the
-    /// boundary.
+    /// The detail passes the check of the entry it refines. A zoom detail needs
+    /// closed windows, no missing exit of the entry and the boundary kept; a
+    /// same-level detail is not affected by zoom findings.
     pub fn accepts(&self, entry: usize, detail: usize) -> bool {
-        !self.unclosed.contains(&entry)
-            && !self.unclosed.contains(&detail)
-            && !self.exit_missing.contains(&entry)
-            && !self.rejected.contains(&(entry, detail))
+        !self.rejected.contains(&(entry, detail))
+    }
+
+    /// The `arch-ref` fragment names one diagram and passes its checks.
+    pub fn accepts_ref(&self, fragment: usize) -> bool {
+        !self.rejected_refs.contains(&fragment)
     }
 }
 
@@ -50,24 +49,45 @@ pub fn validate_sequence_refinement(index: &SequenceRefinementIndex) -> Validati
     check_sequence_refinement(index).result
 }
 
-/// A call without a detail is not checked. For each detail of a call into
+/// A call without a detail is not checked. For each zoom detail of a call into
 /// `C`:
 /// - its lifelines are inside `C`, the sender, an exit partner (or an element it
 ///   calls) or environment;
 /// - together, the details of a call keep every exit of `C`.
 ///
-/// Every window of a synchronous zoomed call is closed by a reply or a
-/// deactivation.
+/// Synchronous zoom windows must close. Same-level links require closed or
+/// explicitly bounded windows and do not introduce closure findings.
 pub fn check_sequence_refinement(index: &SequenceRefinementIndex) -> RefinementCheck {
     let mut check = RefinementCheck::default();
 
+    for &position in &index.overlapping_async {
+        check
+            .result
+            .add_failure(overlapping_async_error(&index.entries[position]));
+    }
+    for invalid in &index.invalid_async_boundaries {
+        let (source_file, source_line) = invalid.source_location.display();
+        check.result.add_failure(
+            ErrorBuilder::new(ErrorCategory::Design)
+                .title("asynchronous window end does not match an open entry".to_string())
+                .field("finding", "SameLevelAsyncWindowEndInvalid")
+                .field("sequence diagram", format!("\"{}\"", invalid.diagram))
+                .field("sequence source file", format!("\"{source_file}\""))
+                .field("sequence source line", source_line.to_string())
+                .fix("use `ref over <receiver> : score-window-end` after an asynchronous entry to that receiver")
+                .build(),
+        );
+    }
+
+    let mut unclosed = HashSet::new();
+    let mut exit_missing = HashSet::new();
     for (position, entry) in index.entries.iter().enumerate() {
         if index.is_zoom_active(position) && !entry.closed && !entry.asynchronous {
             check.result.add_failure(window_not_closed_error(entry));
-            check.unclosed.insert(position);
+            unclosed.insert(position);
         }
 
-        let details = &index.details[position];
+        let details = index.zoom_details(position);
         if details.is_empty() {
             continue;
         }
@@ -97,12 +117,164 @@ pub fn check_sequence_refinement(index: &SequenceRefinementIndex) -> RefinementC
                 check
                     .result
                     .add_failure(exit_missing_error(entry, exit, details, index));
-                check.exit_missing.insert(position);
+                exit_missing.insert(position);
+            }
+        }
+    }
+
+    check_interaction_refs(index, &mut check);
+
+    for position in 0..index.entries.len() {
+        for &detail in index.zoom_details(position) {
+            if unclosed.contains(&position)
+                || unclosed.contains(&detail)
+                || exit_missing.contains(&position)
+            {
+                check.rejected.insert((position, detail));
             }
         }
     }
 
     check
+}
+
+/// Each `arch-ref` names exactly one diagram, not on a cycle, whose elements
+/// and those of the diagrams it refers to are inside the fragment's
+/// participants. An `alt` case next to a refined
+/// case shows its calls through an `arch-ref` too.
+fn check_interaction_refs(index: &SequenceRefinementIndex, check: &mut RefinementCheck) {
+    for (position, fragment) in index.refs.iter().enumerate() {
+        let error = match (&fragment.target_name, &fragment.targets[..]) {
+            (None, _) => Some(
+                ref_error(fragment, "InteractionRefInvalid")
+                    .title("`arch-ref` fragment does not name one diagram".to_string())
+                    .fix("write `ref over <participants> : arch-ref <diagram name>` with the `@startuml` name of the refining diagram")
+                    .build(),
+            ),
+            (Some(target), []) => Some(
+                ref_error(fragment, "InteractionRefTargetMissing")
+                    .title(format!("`arch-ref` names unknown sequence diagram \"{target}\""))
+                    .fix(format!("add a sequence diagram `@startuml {target}` to the architectural design, or name an existing one"))
+                    .build(),
+            ),
+            (Some(target), [_, _, ..]) => Some(
+                ref_error(fragment, "InteractionRefTargetAmbiguous")
+                    .title(format!("`arch-ref` name \"{target}\" matches several sequence diagrams"))
+                    .fix(format!("give only one sequence diagram the name \"{target}\""))
+                    .build(),
+            ),
+            (Some(target), [_]) if fragment.in_cycle => Some(
+                ref_error(fragment, "InteractionRefCycle")
+                    .title(format!(
+                        "`arch-ref` to \"{target}\" refers back to \"{}\"",
+                        fragment.diagram
+                    ))
+                    .fix("remove the `arch-ref` that closes the cycle")
+                    .build(),
+            ),
+            (Some(_), [_]) => None,
+        };
+        if let Some(error) = error {
+            check.result.add_failure(error);
+            check.rejected_refs.insert(position);
+            continue;
+        }
+        let mut reported = HashSet::new();
+        for &diagram in &index.reachable[fragment.targets[0]] {
+            let target = &index.diagrams[diagram];
+            for call in &target.calls {
+                for lifeline in [&call.from, &call.to] {
+                    let Lifeline::Element(id) = lifeline else {
+                        continue;
+                    };
+                    let covered = fragment.participants.iter().any(|participant| {
+                        matches!(participant, Lifeline::Element(boundary) if index.within(lifeline, boundary))
+                    });
+                    if covered || !reported.insert((diagram, id)) {
+                        continue;
+                    }
+                    let (source_file, source_line) = call.source_location.display();
+                    check.result.add_failure(
+                        ref_error(fragment, "InteractionRefParticipantOutsideBoundary")
+                            .title(format!(
+                                "participant \"{id}\" of \"{}\" is not inside the participants of its `arch-ref`",
+                                target.name
+                            ))
+                            .field("detail diagram", format!("\"{}\"", target.name))
+                            .field("detail source file", format!("\"{source_file}\""))
+                            .field("detail source line", source_line.to_string())
+                            .fix(format!(
+                                "add \"{id}\" or an element containing it to `ref over`, or remove it from \"{}\"",
+                                target.name
+                            ))
+                            .build(),
+                    );
+                    check.rejected_refs.insert(position);
+                }
+            }
+        }
+    }
+
+    for uncovered in &index.uncovered_cases {
+        let (source_file, source_line) = uncovered.source_location.display();
+        check.result.add_failure(
+            with_context(
+                ErrorBuilder::new(ErrorCategory::Design)
+                    .title(
+                        "`alt` case shows calls without `arch-ref` while another case has one"
+                            .to_string(),
+                    )
+                    .field("finding", "InteractionRefCaseUncovered")
+                    .field("sequence diagram", format!("\"{}\"", uncovered.diagram))
+                    .field("sequence source file", format!("\"{source_file}\""))
+                    .field("sequence source line", source_line.to_string()),
+                &uncovered.context,
+            )
+            .fix("refine this case with its own `ref over <participants> : arch-ref <diagram>`, or show all cases in one diagram")
+            .build(),
+        );
+    }
+}
+
+fn ref_error(fragment: &InteractionRef, finding: &str) -> ErrorBuilder {
+    let (source_file, source_line) = fragment.source_location.display();
+    with_context(
+        ErrorBuilder::new(ErrorCategory::Design)
+            .field("finding", finding)
+            .field("sequence diagram", format!("\"{}\"", fragment.diagram))
+            .field("sequence source file", format!("\"{source_file}\""))
+            .field("sequence source line", source_line.to_string()),
+        &fragment.context,
+    )
+}
+
+/// Adds the enclosing groups, if any, as `sequence context`.
+fn with_context(builder: ErrorBuilder, context: &[String]) -> ErrorBuilder {
+    with_context_field(builder, "sequence context", context)
+}
+
+fn with_context_field(builder: ErrorBuilder, name: &str, context: &[String]) -> ErrorBuilder {
+    if context.is_empty() {
+        builder
+    } else {
+        builder.field(name, context.join(" > "))
+    }
+}
+
+fn overlapping_async_error(entry: &ZoomEntry) -> String {
+    let (source_file, source_line) = entry.source_location.display();
+    let builder = ErrorBuilder::new(ErrorCategory::Design)
+        .title(format!(
+            "asynchronous sequence call {} overlaps another entry to the same receiver",
+            describe(entry)
+        ))
+        .field("finding", "SameLevelAsyncWindowOverlap")
+        .field("sequence diagram", diagram_name(entry))
+        .field("sequence source file", format!("\"{source_file}\""))
+        .field("sequence source line", source_line.to_string());
+    with_context(builder, &entry.context)
+        .fix("end each asynchronous window with `ref over <receiver> : score-window-end` before another call into that receiver")
+        .build()
 }
 
 /// `false` if the detail has a participant outside the boundary of `entry`.
@@ -132,7 +304,7 @@ fn check_lifelines(
     };
 
     let mut reported = HashSet::new();
-    for call in &detail.calls {
+    for call in index.zoom_calls(detail) {
         for lifeline in [&call.from, &call.to] {
             let Lifeline::Element(id) = lifeline else {
                 continue;
@@ -166,7 +338,7 @@ fn extend_with_downstream(
             .any(|p| index.within_partner(lifeline, p, &entry.container))
     };
     loop {
-        let reached = detail.calls.iter().find_map(|call| {
+        let reached = index.zoom_calls(detail).find_map(|call| {
             let Lifeline::Element(callee) = &call.to else {
                 return None;
             };
@@ -191,7 +363,7 @@ fn covers(
     detail: &ZoomEntry,
     exit: &WindowCall,
 ) -> bool {
-    detail.calls.iter().any(|call| {
+    index.zoom_calls(detail).any(|call| {
         call.method == exit.method
             && index.within(&call.from, &entry.container)
             && match (&exit.to, &call.to) {
@@ -271,13 +443,14 @@ fn exit_missing_error(
         .collect::<Vec<_>>()
         .join(", ");
 
-    ErrorBuilder::new(ErrorCategory::Design)
+    let builder = ErrorBuilder::new(ErrorCategory::Design)
         .title(format!(
             "call {exit_call} of the overview has no counterpart in any detail of sequence call {}",
             describe(entry)
         ))
         .field("finding", "ZoomExitMissing")
-        .field("overview call", describe(entry))
+        .field("overview call", describe(entry));
+    with_context_field(builder, "overview context", &entry.context)
         .field("missing exit", exit_call)
         .field("sequence source file", format!("\"{source_file}\""))
         .field("sequence source line", source_line.to_string())
@@ -292,7 +465,7 @@ fn exit_missing_error(
 fn window_not_closed_error(entry: &ZoomEntry) -> String {
     let (source_file, source_line) = entry.source_location.display();
 
-    ErrorBuilder::new(ErrorCategory::Design)
+    let builder = ErrorBuilder::new(ErrorCategory::Design)
         .title(format!(
             "sequence call {} is refined but never replied to or deactivated",
             describe(entry)
@@ -300,7 +473,8 @@ fn window_not_closed_error(entry: &ZoomEntry) -> String {
         .field("finding", "ZoomWindowNotClosed")
         .field("sequence diagram", diagram_name(entry))
         .field("sequence source file", format!("\"{source_file}\""))
-        .field("sequence source line", source_line.to_string())
+        .field("sequence source line", source_line.to_string());
+    with_context(builder, &entry.context)
         .fix(format!(
             "reply to \"{}\" with `-->`, or `deactivate` \"{}\", or make the call asynchronous (`->>`); a `return` replies only after a call with `++` or an `activate` (`autoactivate` is ignored)",
             entry.sender.label(),

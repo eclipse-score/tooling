@@ -35,9 +35,11 @@ pub use component_diagram_models::{
     ComponentDiagramArchitecture, ComponentDiagramInputs, ComponentRelationType, ComponentType,
     EndpointRole, LogicComponent, LogicComponentExt, LogicRelation,
 };
-pub use method_name::extract_method_name;
+pub use method_name::{arguments_conflict, extract_call_arguments, extract_method_name};
 pub use sequence_diagram_models::{
     Environment, ObservedSequenceCall, SequenceDiagramIndex, SequenceDiagramInputs,
     SequenceParticipantInfo, GATE_LABEL,
 };
-pub use sequence_refinement_models::{Lifeline, SequenceRefinementIndex, WindowCall, ZoomEntry};
+pub use sequence_refinement_models::{
+    InteractionRef, Lifeline, SequenceRefinementIndex, WindowCall, ZoomEntry,
+};

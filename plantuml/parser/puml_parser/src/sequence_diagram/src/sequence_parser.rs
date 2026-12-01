@@ -1056,6 +1056,7 @@ mod dispatch_style_tests {
         match &doc.statements[0] {
             Statement::RefCmd(ref_cmd) => {
                 assert_eq!(ref_cmd.text.as_deref(), Some("initialize service"));
+                assert_eq!(ref_cmd.source_location.line, 2);
             }
             actual => panic!("expected ref statement, got {:?}", actual),
         }

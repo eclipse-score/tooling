@@ -52,6 +52,7 @@ Rules SCORE for Bazel
    tool_reference/specs/sequence_public_api
    tool_reference/specs/class_design_sequence
    tool_reference/specs/sequence_design
+   tool_reference/specs/sequence_refinement
 
 .. toctree::
    :maxdepth: 2

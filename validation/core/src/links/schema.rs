@@ -33,26 +33,44 @@ pub struct CallLink {
     pub targets: Vec<String>,
 }
 
+/// The `arch-ref` fragment on 1-based `line` of diagram `source` links to
+/// diagram `target`.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub struct RefLink {
+    pub source: String,
+    pub line: u32,
+    pub target: String,
+}
+
 /// Sorted links of one dependable element.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DiagramLinks {
     pub version: u32,
     pub element_links: Vec<ElementLink>,
     pub call_links: Vec<CallLink>,
+    #[serde(default)]
+    pub ref_links: Vec<RefLink>,
 }
 
 impl DiagramLinks {
     pub const VERSION: u32 = 1;
 
-    pub fn new(mut element_links: Vec<ElementLink>, mut call_links: Vec<CallLink>) -> Self {
+    pub fn new(
+        mut element_links: Vec<ElementLink>,
+        mut call_links: Vec<CallLink>,
+        mut ref_links: Vec<RefLink>,
+    ) -> Self {
         element_links.sort();
         element_links.dedup();
         call_links.sort();
         call_links.dedup();
+        ref_links.sort();
+        ref_links.dedup();
         Self {
             version: Self::VERSION,
             element_links,
             call_links,
+            ref_links,
         }
     }
 

@@ -42,13 +42,14 @@ artifact "<stem>.fbs.bin\n(resolved diagram model,\nsource, @startuml name)" as 
 component "validation_cli: diagram links\n(dependable_element)" as Step2 <<step>> {
   component "element links:\nreference -> diagram\nthat defines it" as ElementLinks
   component "call links:\ncall -> diagrams\nthat refine it" as CallLinks
+  component "ref links:\narch-ref fragment ->\ndiagram it names" as RefLinks
 }
 
-artifact "<name>_index/diagram_links.json\n(element_links[], call_links[])" as Links <<artifact>>
+artifact "<name>_index/diagram_links.json\n(element_links[], call_links[],\nref_links[])" as Links <<artifact>>
 
 component "clickable_plantuml: Sphinx extension" as Step3 <<step>> {
   component "builder-inited\n(load diagram_links.json)" as BuilderInited
-  component "doctree-resolved\n(inject \"url of X is [[link]]\"\nand call links)" as DoctreeResolved
+  component "doctree-resolved\n(inject \"url of X is [[link]]\",\nlink calls and arch-ref texts,\nhide score-window-end markers)" as DoctreeResolved
   BuilderInited -right-> DoctreeResolved
 }
 

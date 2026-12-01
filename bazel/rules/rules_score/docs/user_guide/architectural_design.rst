@@ -597,6 +597,90 @@ clickable, and a call from an ``!include`` fragment gets no link. A zooming diag
 pass these rules is reported and not linked. The ``dependable_element`` computes the links into
 ``diagram_links.json``.
 
+Show More Detail at the Same Level
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+A call with no calls from its receiver or descendants in its window can link to another diagram that repeats the same sender,
+receiver, non-empty method and synchronous or asynchronous call kind as its first call, and
+adds calls from the receiver or its descendants inside that window:
+
+.. code-block:: text
+
+    ' overview
+    App -> unit_1 ++ : GetNumber()
+    return number
+
+    ' detail
+    App -> unit_1 ++ : GetNumber()
+    unit_1 -> unit_2 ++ : GetData()
+    return data
+    return number
+
+Participants are matched by identity, not alias. When both calls write arguments, they must
+match (same count, each equal; ``Mode::kSet`` equals ``kSet`` and ``HandleType handle`` equals
+``handle``); otherwise arguments are not compared, so unrelated scenarios with identical calls may
+link. A detail whose arguments differ is not a refinement and is not reported. Synchronous windows
+must close in both diagrams;
+unclosed windows are not linked and do not cause same-level closure findings. The detailed
+receiver stays visible and may call other architecture elements; normal sequence and API checks
+still apply. Two windows without receiver-originated calls or two with such calls are not linked at
+the same level. Zoom findings of the same call do not remove a same-level link.
+
+An asynchronous call (``->>``) has no reply, so each diagram ends its window with
+``ref over Receiver : score-window-end`` on every path; replies and ``deactivate`` do not replace
+it. The documentation build hides a marker written on one line:
+
+.. code-block:: text
+
+    ' overview
+    unit_1 ->> unit_2 : GetData()
+    ref over unit_2 : score-window-end
+
+    ' detail
+    unit_1 ->> unit_2 : GetData()
+    unit_2 ->> Platform : Log()
+    ref over unit_2 : score-window-end
+
+A second call into the receiver before the marker, and a marker that ends no asynchronous call or
+names more than one receiver, are reported (``SameLevelAsyncWindowOverlap``,
+``SameLevelAsyncWindowEndInvalid``). A call into the receiver from an element that the window
+called is a callback and does not count as a second call; entries in different cases of one
+``alt`` with ``else`` do not overlap. The sample SEooC contains both
+examples (``get_number_unit_overview.puml`` and ``get_data_async_overview.puml``).
+
+Refine an ``alt`` Case
+~~~~~~~~~~~~~~~~~~~~~~
+
+To refine one part of a diagram, e.g. each case of an ``alt``, put a reference box naming the
+refining diagram by its ``@startuml`` name:
+
+.. code-block:: text
+
+    ' overview
+    App -> Service ++ : Create(handle)
+    alt setter
+        ref over Service, Store : arch-ref proxy_create_setter
+    else getter
+        ref over Service, Store : arch-ref proxy_create_getter
+    end
+    return proxy
+
+The named diagram shall exist once, use only architecture elements inside the participants of
+``ref over`` (this includes the diagrams it refers to in turn) and not lead back to the referring
+diagram. When one case of an ``alt`` holds an ``arch-ref``, every other case with calls shall hold
+one too; an ``alt`` without ``else`` is read as ``opt`` and is not checked. The calls behind an
+``arch-ref`` are not calls of the enclosing diagram: they count as exits and calls of a zoom
+window, not of a same-level window. In the rendered documentation the box text links
+to the named diagram; this also holds for a box whose text stands on its own line
+(``ref over A, B`` / ``arch-ref name`` / ``end ref``). A box written in an ``!include`` fragment or
+inside ``critical`` is not linked. Findings are ``InteractionRefInvalid``,
+``InteractionRefTargetMissing``, ``InteractionRefTargetAmbiguous``,
+``InteractionRefParticipantOutsideBoundary``, ``InteractionRefCycle`` and
+``InteractionRefCaseUncovered``. Findings of sequence refinement show the enclosing groups (e.g.
+``loop "for all fields" > case "setter"``) as ``sequence context``; ``ZoomExitMissing`` shows the
+groups of the overview call as ``overview context``. The sample SEooC contains an example
+(``get_data_variants.puml``).
+
 Reusing Diagram Parts
 ~~~~~~~~~~~~~~~~~~~~~~
 

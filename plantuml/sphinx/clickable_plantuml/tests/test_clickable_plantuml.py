@@ -28,13 +28,17 @@ from clickable_plantuml import (
     _ENV_CALL_LINKS,
     _ENV_ELEMENT_LINKS,
     _ENV_PUML_DOCNAMES,
+    _ENV_REF_LINKS,
     _ENV_SOURCE_KEYS,
     _ENV_UNLINKED_NODE_COUNTS_BY_DOC,
     _ENV_WORKSPACE_OFFSET,
     _build_target_url,
     _escape_plantuml_url,
+    _hide_window_end_markers,
     _inject_links_into_uml,
     _link_message_label,
+    _link_ref_text,
+    _link_refs,
     _links_digest,
     _load_diagram_links,
     _node_source_key,
@@ -53,6 +57,7 @@ def _write_links(
     directory: Path,
     element_links: list[dict[str, str]] | None = None,
     call_links: list[dict[str, object]] | None = None,
+    ref_links: list[dict[str, object]] | None = None,
     version: int = 1,
 ) -> None:
     directory.mkdir(parents=True, exist_ok=True)
@@ -62,6 +67,7 @@ def _write_links(
                 "version": version,
                 "element_links": element_links or [],
                 "call_links": call_links or [],
+                "ref_links": ref_links or [],
             }
         ),
         encoding="utf-8",
@@ -80,17 +86,43 @@ def test_load_diagram_links_reads_element_and_call_links(tmp_path: Path) -> None
         call_links=[{"source": "pkg/seq.puml", "line": 3, "method": "Get", "targets": ["pkg/a.puml", "pkg/b.puml"]}],
     )
 
-    element_links, call_links = _load_diagram_links(tmp_path)
+    element_links, call_links, ref_links = _load_diagram_links(tmp_path)
 
     assert element_links == {"pkg/overview.puml": {"Proxy": "pkg/proxy.puml"}}
     assert call_links == {"pkg/seq.puml": [(3, "Get", ["pkg/a.puml", "pkg/b.puml"])]}
-    assert _source_keys(element_links, call_links) == {
+    assert ref_links == {}
+    assert _source_keys(element_links, call_links, ref_links) == {
         "pkg/overview.puml",
         "pkg/proxy.puml",
         "pkg/seq.puml",
         "pkg/a.puml",
         "pkg/b.puml",
     }
+
+
+def test_load_diagram_links_reads_ref_links(tmp_path: Path) -> None:
+    _write_links(
+        tmp_path / "de",
+        ref_links=[
+            {"source": "pkg/seq.puml", "line": 9, "target": "pkg/getter.puml"},
+            {"source": "pkg/seq.puml", "line": 5, "target": "pkg/setter.puml"},
+        ],
+    )
+
+    element_links, call_links, ref_links = _load_diagram_links(tmp_path)
+
+    assert call_links == {}
+    assert ref_links == {"pkg/seq.puml": [(5, "pkg/setter.puml"), (9, "pkg/getter.puml")]}
+    assert _source_keys(element_links, call_links, ref_links) == {"pkg/seq.puml", "pkg/setter.puml", "pkg/getter.puml"}
+
+
+def test_load_diagram_links_reads_files_without_ref_links(tmp_path: Path) -> None:
+    (tmp_path / "de").mkdir()
+    (tmp_path / "de" / "diagram_links.json").write_text(
+        json.dumps({"version": 1, "element_links": [], "call_links": []}), encoding="utf-8"
+    )
+
+    assert _load_diagram_links(tmp_path) == ({}, {}, {})
 
 
 def test_load_diagram_links_merges_files_first_wins(tmp_path: Path) -> None:
@@ -106,7 +138,7 @@ def test_load_diagram_links_merges_files_first_wins(tmp_path: Path) -> None:
         ],
     )
 
-    element_links, _ = _load_diagram_links(tmp_path)
+    element_links, _, _ = _load_diagram_links(tmp_path)
 
     assert element_links == {"pkg/o.puml": {"P": "pkg/first.puml", "Q": "pkg/q.puml"}}
 
@@ -115,7 +147,7 @@ def test_load_diagram_links_skips_unknown_version(tmp_path: Path, caplog: pytest
     _write_links(tmp_path, element_links=[{"source": "a.puml", "alias": "A", "target": "b.puml"}], version=2)
 
     caplog.set_level(logging.WARNING)
-    assert _load_diagram_links(tmp_path) == ({}, {})
+    assert _load_diagram_links(tmp_path) == ({}, {}, {})
     assert "expected 1" in caplog.text
 
 
@@ -512,6 +544,51 @@ def test_link_message_label_accepts_call_operator_and_spaced_arguments() -> None
     assert _link_message_label("A -> B : Get (x)", 1, "Get", "d.html", None) == "A -> B : [[d.html Get (x)]]"
 
 
+def test_link_ref_text_wraps_text_after_the_colon() -> None:
+    assert (
+        _link_ref_text("ref over A, B : arch-ref setter", 1, "d.html") == "ref over A, B : [[d.html arch-ref setter]]"
+    )
+    assert _link_ref_text('ref over "a:b" : arch-ref x', 1, "d.html") == 'ref over "a:b" : [[d.html arch-ref x]]'
+
+
+def test_link_ref_text_wraps_text_of_multiline_ref() -> None:
+    uml = "A -> B : Get()\nref over A, B\n\n  arch-ref setter\nend ref"
+
+    assert _link_ref_text(uml, 2, "d.html") == "A -> B : Get()\nref over A, B\n\n  [[d.html arch-ref setter]]\nend ref"
+
+
+@pytest.mark.parametrize(
+    ("uml", "line"),
+    [
+        ("ref over A : arch-refs x", 1),
+        ("ref over A : other", 1),
+        ("ref over A : [[x arch-ref a]]", 1),
+        ("A -> B : arch-ref x", 1),
+        ("ref over A, B\n  see arch-ref x\nend ref", 1),
+        ("ref over A, B\n  [[x arch-ref a]]\nend ref", 1),
+        ("ref over A, B\n  arch-ref x\nend ref", 2),
+        ("ref over A, B", 1),
+        ("ref over A : arch-ref x", 2),
+    ],
+)
+def test_link_ref_text_leaves_other_lines_unchanged(uml: str, line: int) -> None:
+    assert _link_ref_text(uml, line, "d.html") == uml
+
+
+def test_link_refs_skips_targets_outside_the_documents() -> None:
+    uml = "ref over A : arch-ref a\nref over A : arch-ref b"
+
+    linked = _link_refs(uml, [(1, "pkg/a.puml"), (2, "pkg/b.puml")], lambda t: "a.html" if t == "pkg/a.puml" else None)
+
+    assert linked == "ref over A : [[a.html arch-ref a]]\nref over A : arch-ref b"
+
+
+def test_hide_window_end_markers_removes_only_the_marker_lines() -> None:
+    uml = "A ->> B : Get()\n  ref over B : score-window-end\nREF OVER B :score-window-end  \nref over B : arch-ref x\nB -> C : Get()"
+
+    assert _hide_window_end_markers(uml) == "A ->> B : Get()\nref over B : arch-ref x\nB -> C : Get()"
+
+
 def test_link_message_label_uses_the_colon_outside_quotes() -> None:
     linked = _link_message_label('"a:b" -> B : Get()', 1, "Get", "d.html", None)
 
@@ -543,6 +620,7 @@ def _resolve_uml(
     element_links: dict[str, dict[str, str]],
     call_links: dict[str, list[tuple[int, str, list[str]]]],
     docnames: dict[str, tuple[str, str | None]],
+    ref_links: dict[str, list[tuple[int, str]]] | None = None,
 ) -> str:
     """Run ``on_doctree_resolved`` for ``pkg/overview.puml`` and return the injected UML."""
 
@@ -561,7 +639,8 @@ def _resolve_uml(
     env = SimpleNamespace()
     setattr(env, _ENV_ELEMENT_LINKS, element_links)
     setattr(env, _ENV_CALL_LINKS, call_links)
-    setattr(env, _ENV_SOURCE_KEYS, _source_keys(element_links, call_links) | {"pkg/overview.puml"})
+    setattr(env, _ENV_REF_LINKS, ref_links or {})
+    setattr(env, _ENV_SOURCE_KEYS, _source_keys(element_links, call_links, ref_links or {}) | {"pkg/overview.puml"})
     setattr(env, _ENV_WORKSPACE_OFFSET, "/workspace")
     setattr(env, _ENV_PUML_DOCNAMES, docnames)
 
@@ -645,3 +724,16 @@ def test_doctree_resolved_keeps_stale_call_line(monkeypatch: pytest.MonkeyPatch)
     )
 
     assert uml == _OVERVIEW_UML
+
+
+def test_doctree_resolved_links_arch_ref_and_hides_window_end_marker(monkeypatch: pytest.MonkeyPatch) -> None:
+    uml = _resolve_uml(
+        monkeypatch,
+        "@startuml\nref over A : score-window-end\nref over A, B : arch-ref setter\n@enduml",
+        {},
+        {},
+        {"pkg/setter.puml": ("design/setter", None)},
+        {"pkg/overview.puml": [(3, "pkg/setter.puml")]},
+    )
+
+    assert uml == "@startuml\nref over A, B : [[design/setter.html arch-ref setter]]\n@enduml"

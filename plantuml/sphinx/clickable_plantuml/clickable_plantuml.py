@@ -55,6 +55,8 @@ _LINKS_VERSION = 1
 _ENV_ELEMENT_LINKS = "clickable_plantuml_element_links"
 # {source_key: [(line, method, [target_key, ...])]} — loaded once in builder-inited.
 _ENV_CALL_LINKS = "clickable_plantuml_call_links"
+# {source_key: [(line, target_key)]} — loaded once in builder-inited.
+_ENV_REF_LINKS = "clickable_plantuml_ref_links"
 # {normalized_source_path: (docname, anchor_or_None)} — populated in doctree-read.
 _ENV_PUML_DOCNAMES = "clickable_plantuml_puml_docnames"
 # Absolute prefix to strip from PlantUML node paths to obtain canonical source keys.
@@ -143,11 +145,12 @@ def _escape_plantuml_url(url: str) -> str:
 # ---------------------------------------------------------------------------
 
 _CallLink = tuple[int, str, list[str]]
+_RefLink = tuple[int, str]
 
 
 def _load_diagram_links(
     source_dir: Path,
-) -> tuple[dict[str, dict[str, str]], dict[str, list[_CallLink]]]:
+) -> tuple[dict[str, dict[str, str]], dict[str, list[_CallLink]], dict[str, list[_RefLink]]]:
     """Read every ``diagram_links.json`` below *source_dir*.
 
     Files are read in sorted order; for a link given twice the first wins.
@@ -155,9 +158,11 @@ def _load_diagram_links(
     Returns:
         element_links: ``{source_key → {alias → target_key}}``
         call_links:    ``{source_key → [(line, method, [target_keys])]}``
+        ref_links:     ``{source_key → [(line, target_key)]}`` of ``arch-ref`` fragments
     """
     element_links: dict[str, dict[str, str]] = {}
     calls: dict[str, dict[tuple[int, str], list[str]]] = {}
+    refs: dict[str, dict[int, str]] = {}
 
     for json_path in sorted(source_dir.rglob(_LINKS_FILE)):
         try:
@@ -181,16 +186,21 @@ def _load_diagram_links(
             source = _normalize_source_path(link["source"])
             targets = [_normalize_source_path(target) for target in link["targets"]]
             calls.setdefault(source, {}).setdefault((link["line"], link["method"]), targets)
+        for link in data.get("ref_links", []):
+            source = _normalize_source_path(link["source"])
+            target = _normalize_source_path(link["target"])
+            refs.setdefault(source, {}).setdefault(link["line"], target)
 
     call_links = {
         source: [(line, method, targets) for (line, method), targets in sorted(by_call.items())]
         for source, by_call in calls.items()
     }
+    ref_links = {source: sorted(by_line.items()) for source, by_line in refs.items()}
     logger.info(
         "clickable_plantuml: loaded links of %d diagram(s)",
-        len(set(element_links) | set(call_links)),
+        len(set(element_links) | set(call_links) | set(ref_links)),
     )
-    return element_links, call_links
+    return element_links, call_links, ref_links
 
 
 def _links_digest(source_dir: Path) -> str:
@@ -206,14 +216,20 @@ def _links_digest(source_dir: Path) -> str:
     return digest.hexdigest()
 
 
-def _source_keys(element_links: dict[str, dict[str, str]], call_links: dict[str, list[_CallLink]]) -> frozenset[str]:
+def _source_keys(
+    element_links: dict[str, dict[str, str]],
+    call_links: dict[str, list[_CallLink]],
+    ref_links: dict[str, list[_RefLink]],
+) -> frozenset[str]:
     """Return every diagram that takes part in a link, as source or target."""
-    keys: set[str] = set(element_links) | set(call_links)
+    keys: set[str] = set(element_links) | set(call_links) | set(ref_links)
     for links in element_links.values():
         keys.update(links.values())
     for links in call_links.values():
         for _, _, targets in links:
             keys.update(targets)
+    for links in ref_links.values():
+        keys.update(target for _, target in links)
     for key in keys:
         _assert_canonical_source_key(key)
     return frozenset(keys)
@@ -282,6 +298,12 @@ def _names_method(label: str, method: str) -> bool:
     return rest != label and (not rest or rest.lstrip().startswith("("))
 
 
+def _linked_label(url: str, label: str, tooltip: str | None = None) -> str:
+    """Return *label* as PlantUML link text."""
+    tooltip_text = f"{{{tooltip}}}" if tooltip else ""
+    return f"[[{url}{tooltip_text} {label}]]"
+
+
 def _link_message_label(uml: str, line: int, method: str, url: str, tooltip: str | None) -> str:
     """Return *uml* with the label of the message on 1-based *line* wrapped in ``[[url label]]``.
 
@@ -297,8 +319,7 @@ def _link_message_label(uml: str, line: int, method: str, url: str, tooltip: str
     prefix, label = split
     if "[[" in label or "]]" in label or not _names_method(label, method):
         return uml
-    tooltip_text = f"{{{tooltip}}}" if tooltip else ""
-    lines[line - 1] = f"{prefix} [[{url}{tooltip_text} {label}]]"
+    lines[line - 1] = f"{prefix} {_linked_label(url, label, tooltip)}"
     return "\n".join(lines)
 
 
@@ -320,6 +341,61 @@ def _link_calls(
         tooltip = f"Refined by: {names}" if len(details) > 1 and "}" not in names else None
         uml = _link_message_label(uml, line, method, _escape_plantuml_url(details[0][1]), tooltip)
     return uml
+
+
+_ARCH_REF_TEXT_RE = re.compile(r"arch-ref\s")
+# A single-line ``ref over <participants> : score-window-end`` marker.
+_WINDOW_END_RE = re.compile(
+    r"^[ \t]*ref[ \t]+over[ \t]+[^:\n]+:[ \t]*score-window-end[ \t]*$\n?", re.MULTILINE | re.IGNORECASE
+)
+
+
+def _is_arch_ref_text(text: str) -> bool:
+    return _ARCH_REF_TEXT_RE.match(text) is not None and "[[" not in text and "]]" not in text
+
+
+def _link_ref_text(uml: str, line: int, url: str) -> str:
+    """Return *uml* with the ``arch-ref`` text of the ``ref over`` fragment starting on 1-based *line* linked.
+
+    The text follows the colon (``ref over A : arch-ref x``) or, in the multi-line form,
+    is the next non-empty line.  The line stays unchanged unless it starts a ``ref over``
+    fragment whose text is an ``arch-ref`` without a link yet (guard against a stale links file).
+    """
+    lines = uml.split("\n")
+    if not 1 <= line <= len(lines) or not lines[line - 1].lstrip().lower().startswith("ref over"):
+        return uml
+    split = _split_message_label(lines[line - 1])
+    if split is not None:
+        prefix, label = split
+        if not _is_arch_ref_text(label):
+            return uml
+        lines[line - 1] = f"{prefix} {_linked_label(url, label)}"
+        return "\n".join(lines)
+    following = line
+    while following < len(lines) and not lines[following].strip():
+        following += 1
+    if following >= len(lines) or not _is_arch_ref_text(lines[following].strip()):
+        return uml
+    text = lines[following]
+    indent = text[: len(text) - len(text.lstrip())]
+    lines[following] = f"{indent}{_linked_label(url, text.strip())}"
+    return "\n".join(lines)
+
+
+def _link_refs(uml: str, links: list[_RefLink], url_for: Callable[[str], str | None]) -> str:
+    """Link each ``arch-ref`` fragment of a sequence diagram to the diagram it names."""
+    for line, target in links:
+        if (url := url_for(target)) is not None:
+            uml = _link_ref_text(uml, line, _escape_plantuml_url(url))
+    return uml
+
+
+def _hide_window_end_markers(uml: str) -> str:
+    """Remove the ``score-window-end`` markers, which only the validation reads.
+
+    Must run after linking, which addresses lines of the original diagram.
+    """
+    return _WINDOW_END_RE.sub("", uml)
 
 
 # ---------------------------------------------------------------------------
@@ -476,8 +552,8 @@ def on_builder_inited(app: Sphinx) -> None:
         logger.info("clickable_plantuml: srcdir does not exist — no links loaded")
         return
 
-    element_links, call_links = _load_diagram_links(source_dir)
-    source_keys = _source_keys(element_links, call_links)
+    element_links, call_links, ref_links = _load_diagram_links(source_dir)
+    source_keys = _source_keys(element_links, call_links, ref_links)
     if not source_keys:
         logger.info("clickable_plantuml: no %s found — diagrams stay without links", _LINKS_FILE)
         return
@@ -485,6 +561,7 @@ def on_builder_inited(app: Sphinx) -> None:
     setattr(app.env, _ENV_WORKSPACE_OFFSET, _compute_workspace_offset(app.srcdir, set(source_keys)))
     setattr(app.env, _ENV_ELEMENT_LINKS, element_links)
     setattr(app.env, _ENV_CALL_LINKS, call_links)
+    setattr(app.env, _ENV_REF_LINKS, ref_links)
     setattr(app.env, _ENV_SOURCE_KEYS, source_keys)
     setattr(app.env, _ENV_UNLINKED_NODE_COUNTS_BY_DOC, {})
 
@@ -557,7 +634,8 @@ def on_build_finished(app: Sphinx, exception: Exception | None) -> None:
 
 
 def on_doctree_resolved(app: Sphinx, doctree: nodes.document, docname: str) -> None:
-    """Write the element and call links into the plantuml nodes.
+    """Write the element, call and ``arch-ref`` links into the plantuml nodes and hide the
+    ``score-window-end`` markers.
 
     The URL base depends on the configured ``plantuml_output_format``:
 
@@ -569,16 +647,17 @@ def on_doctree_resolved(app: Sphinx, doctree: nodes.document, docname: str) -> N
       HTML page, so the URL is
       ``app.builder.get_relative_uri(docname, target_docname)``.
     """
-    source_keys: frozenset[str] = getattr(app.env, _ENV_SOURCE_KEYS, frozenset())
-    if app.builder.format != "html" or not source_keys:
+    if app.builder.format != "html":
         return
 
     PlantumlNode = _get_plantuml_node_class()
     if PlantumlNode is None:
         return
 
+    source_keys: frozenset[str] = getattr(app.env, _ENV_SOURCE_KEYS, frozenset())
     element_links: dict[str, dict[str, str]] = getattr(app.env, _ENV_ELEMENT_LINKS, {})
     call_links: dict[str, list[_CallLink]] = getattr(app.env, _ENV_CALL_LINKS, {})
+    ref_links: dict[str, list[_RefLink]] = getattr(app.env, _ENV_REF_LINKS, {})
     workspace_offset: str = getattr(app.env, _ENV_WORKSPACE_OFFSET, app.srcdir)
     puml_docnames: dict[str, tuple[str, str | None]] = getattr(app.env, _ENV_PUML_DOCNAMES, {})
     output_format = getattr(app.config, "plantuml_output_format", "png")
@@ -593,18 +672,19 @@ def on_doctree_resolved(app: Sphinx, doctree: nodes.document, docname: str) -> N
 
     modified_count = 0
     for node in doctree.findall(PlantumlNode):
-        source_key = _node_source_key(node, app.srcdir, workspace_offset, source_keys)
-        if not source_key:
-            continue
-
         uml = node.get("uml", "")
-        resolved_links = {
-            alias: _escape_plantuml_url(url)
-            for alias, target in element_links.get(source_key, {}).items()
-            if (url := _url_for(target)) is not None
-        }
-        linked_uml = _inject_links_into_uml(uml, resolved_links)
-        linked_uml = _link_calls(linked_uml, call_links.get(source_key, []), _url_for)
+        linked_uml = uml
+        source_key = _node_source_key(node, app.srcdir, workspace_offset, source_keys) if source_keys else None
+        if source_key:
+            resolved_links = {
+                alias: _escape_plantuml_url(url)
+                for alias, target in element_links.get(source_key, {}).items()
+                if (url := _url_for(target)) is not None
+            }
+            linked_uml = _inject_links_into_uml(uml, resolved_links)
+            linked_uml = _link_calls(linked_uml, call_links.get(source_key, []), _url_for)
+            linked_uml = _link_refs(linked_uml, ref_links.get(source_key, []), _url_for)
+        linked_uml = _hide_window_end_markers(linked_uml)
         if linked_uml != uml:
             node["uml"] = linked_uml
             modified_count += 1

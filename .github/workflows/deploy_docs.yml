@@ -79,7 +79,10 @@ jobs:
       - name: Generate combined coverage report
         id: coverage
         run: |
-          COVERAGE_OUTPUT=$(bazel run //coverage:combined_report -- --out-dir coverage-html 2>&1)
+          COVERAGE_OUTPUT=$(bazel run //coverage:combined_report -- --out-dir coverage-html 2>&1) || {
+            echo "${COVERAGE_OUTPUT}"
+            exit 1
+          }
           echo "${COVERAGE_OUTPUT}"
           LINES=$(echo "${COVERAGE_OUTPUT}" | grep -oP 'lines\.+: \K[\d.]+%' | head -1 | tr -d '\n' || echo 'N/A')
           FUNCTIONS=$(echo "${COVERAGE_OUTPUT}" | grep -oP 'functions\.+: \K[\d.]+%' | head -1 | tr -d '\n' || echo 'N/A')

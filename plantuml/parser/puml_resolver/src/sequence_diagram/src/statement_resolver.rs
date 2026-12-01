@@ -14,8 +14,8 @@
 use parser_core::common_ast::{Arrow, ArrowDecor};
 use parser_core::format_arrow;
 use sequence_logic::{
-    Block, Interaction, LifecycleAction, MessageKind, Node, ParticipantId, ParticipantLifecycle,
-    Reference, SourceLocation,
+    Block, CaseMerge, GroupState, Interaction, LifecycleAction, MessageKind, Node, ParticipantId,
+    ParticipantLifecycle, Reference, SourceLocation,
 };
 use sequence_parser::{
     GroupCmd, GroupKind, Message, MessageEndpoint, MessageSuffix, RefCmd, Statement,
@@ -47,31 +47,19 @@ struct Activation {
     caller_known: bool,
 }
 
-/// Open activations of a group at its start and at the end of each case.
+/// Open activations of a group.
 struct GroupFrame {
     kind: GroupKind,
-    start: Vec<Activation>,
-    ends: Vec<Vec<Activation>>,
+    state: GroupState<Activation>,
 }
 
-impl GroupFrame {
-    /// Activations after the group: a group that may be skipped changes
-    /// nothing, an `alt` with `else` keeps what any case keeps open, a `par`
-    /// keeps what every branch keeps open.
-    fn merge(mut self) -> Vec<Activation> {
-        let longest =
-            |a: Vec<Activation>, b: Vec<Activation>| if b.len() > a.len() { b } else { a };
-        let shortest =
-            |a: Vec<Activation>, b: Vec<Activation>| if b.len() < a.len() { b } else { a };
-        match self.kind {
-            GroupKind::Opt | GroupKind::Loop | GroupKind::Break => self.start,
-            GroupKind::Alt if self.ends.len() > 1 => {
-                self.ends.into_iter().reduce(longest).unwrap_or(self.start)
-            }
-            GroupKind::Alt => self.start,
-            GroupKind::Par => self.ends.into_iter().reduce(shortest).unwrap_or(self.start),
-            GroupKind::Critical | GroupKind::Group => self.ends.pop().unwrap_or(self.start),
-        }
+/// How the activations after a group follow from its cases.
+fn case_merge(kind: GroupKind) -> CaseMerge {
+    match kind {
+        GroupKind::Opt | GroupKind::Loop | GroupKind::Break => CaseMerge::Skippable,
+        GroupKind::Alt => CaseMerge::OneOf,
+        GroupKind::Par => CaseMerge::AllOf,
+        GroupKind::Critical | GroupKind::Group => CaseMerge::Last,
     }
 }
 
@@ -155,24 +143,21 @@ impl Activations {
         self.fresh_call = None;
         self.groups.push(GroupFrame {
             kind,
-            start: self.open.clone(),
-            ends: Vec::new(),
+            state: GroupState::new(case_merge(kind), self.open.clone()),
         });
     }
 
     /// Every case of a group starts with the activations of the group start.
     fn else_group(&mut self) {
         if let Some(frame) = self.groups.last_mut() {
-            let end = std::mem::replace(&mut self.open, frame.start.clone());
-            frame.ends.push(end);
+            frame.state.next_case(&mut self.open);
         }
     }
 
     fn end_group(&mut self) {
         self.fresh_call = None;
-        if let Some(mut frame) = self.groups.pop() {
-            frame.ends.push(std::mem::take(&mut self.open));
-            self.open = frame.merge();
+        if let Some(frame) = self.groups.pop() {
+            self.open = frame.state.finish(std::mem::take(&mut self.open));
         }
     }
 }

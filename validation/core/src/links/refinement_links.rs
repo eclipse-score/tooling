@@ -12,10 +12,11 @@
 // *******************************************************************************
 
 //! Call links: a call links to the diagrams that refine it (its details).
+//! Ref links: an `arch-ref` fragment links to the diagram it names.
 
 use std::collections::BTreeSet;
 
-use super::schema::CallLink;
+use super::schema::{CallLink, RefLink};
 use crate::models::SequenceRefinementIndex;
 use crate::validators::RefinementCheck;
 
@@ -63,6 +64,28 @@ pub(crate) fn call_links(
     links
 }
 
+/// One link per accepted `arch-ref` fragment written in its own diagram.
+pub(crate) fn ref_links(index: &SequenceRefinementIndex, check: &RefinementCheck) -> Vec<RefLink> {
+    index
+        .refs
+        .iter()
+        .enumerate()
+        .filter(|&(position, _)| check.accepts_ref(position))
+        .filter_map(|(_, fragment)| {
+            let source = fragment.source.as_deref()?;
+            let [target] = fragment.targets[..] else {
+                return None;
+            };
+            let target = index.diagrams[target].source.as_deref()?;
+            (&*fragment.source_location.file == source && target != source).then(|| RefLink {
+                source: source.to_string(),
+                line: fragment.source_location.line,
+                target: target.to_string(),
+            })
+        })
+        .collect()
+}
+
 #[cfg(test)]
-#[path = "test/zoom_links_test.rs"]
+#[path = "test/refinement_links_test.rs"]
 mod tests;

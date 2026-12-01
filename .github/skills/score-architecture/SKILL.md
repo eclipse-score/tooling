@@ -341,6 +341,21 @@ Full guide: `validation/core/docs/specifications/sequence_design.md`.
   reply
   (`validation/core/docs/specifications/sequence_refinement.md`). In the docs the call label links to
   the refining diagram.
+- **Same-level detail**: an entry without calls from its receiver or descendants links to another
+  diagram's first call with the same resolved sender, receiver, non-empty method and call kind if
+  that detail has such a call. Both synchronous windows must close; asynchronous windows need
+  `ref over Receiver : score-window-end` on every path (one-line markers are hidden in the docs).
+  Entries in different cases of one `alt` do not overlap. Automatic matching, also across
+  architectural designs, can link unrelated scenarios. The receiver stays visible; normal sequence/API validation still applies.
+- **Arguments**: when both calls write arguments, zoom and same-level details need the same count and
+  equal arguments (`Mode::kSet` equals `kSet`, `HandleType handle` equals `handle`, but `*p` differs
+  from `p` and `1.5` from `5`); otherwise
+  arguments are not compared. A detail with other arguments is not reported, it just does not refine.
+- **Fragment refinement**: `ref over P1, P2 : arch-ref <diagram>` is refined by the diagram with that
+  `@startuml` name, e.g. one per `alt` case. The diagram (and the diagrams it refers to) shall exist
+  once, stay inside the `ref over` participants and not lead back. If one `alt` case has an
+  `arch-ref`, every case with calls needs one (not checked for an `alt` without `else`). Calls of the
+  referenced diagram count as exits of a zoom window. The box text links to the diagram in the docs.
 
 ---
 

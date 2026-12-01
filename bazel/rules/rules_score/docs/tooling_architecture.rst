@@ -152,7 +152,8 @@ are rendered under :doc:`tool_reference/index`.
        validates sequence refinement across the designs of the dependable
        element. A second run with ``--links-output --links-only`` writes
        ``diagram_links.json`` without validating, the cross-diagram links
-       the ``clickable_plantuml`` Sphinx extension injects.
+       (element, call and ``arch-ref`` links) the ``clickable_plantuml`` Sphinx
+       extension injects. See :ref:`diagram-links-data-flow`.
    * - **Sphinx (Docs)**
      - Sphinx build binary (``src/sphinx_wrapper.py``, resolved via the
        registered ``sphinx_toolchain``), HTML merge tool
@@ -214,6 +215,72 @@ feed that pipeline:
   **FTA** (``fta.puml``) → ``puml_cli`` (FTA mode) → ``fta_events.trlc`` →
   ``lobster-trlc`` → ``<fault_trees>.lobster``.
 * **Unit tests** (gtest) → ``gtest_report`` → ``<unit>.lobster``.
+
+.. _diagram-links-data-flow:
+
+Diagram links data flow (sequence refinement)
+---------------------------------------------
+
+The same inputs feed two runs of the Architecture Verifier: validation
+(findings in the validation log) and the links run (``diagram_links.json``).
+Only refinements that pass the refinement check are linked, so a finding
+removes the link. ``clickable_plantuml`` then patches the UML text before
+``sphinxcontrib-plantuml`` renders it (see
+``plantuml/sphinx/clickable_plantuml/docs/assets/clickable_plantuml_pipeline.puml``).
+
+.. code-block:: text
+
+    .puml --puml_cli--> *.fbs.bin --+
+    architecture.json --------------+--> validation_cli --> validation log
+                                    |
+                                    +--> diagram_links.json
+                                           --> clickable_plantuml --> linked diagram in HTML
+
+**Inputs.** ``validation_cli --inputs`` takes a JSON bundle written by the ``dependable_element``
+rule:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 25 75
+
+   * - Key
+     - Content
+   * - ``architecture``
+     - ``architecture.json``, the element tree (SEooC, component, unit).
+   * - ``component_diagrams``
+     - Static ``.fbs.bin`` of every ``architectural_design``.
+   * - ``sequence_diagrams``
+     - Dynamic ``.fbs.bin`` of every ``architectural_design``.
+   * - ``link_diagrams``
+     - Further diagrams that only take part in the links (public and internal API, unit design);
+       set for the links run only.
+
+A sequence ``.fbs.bin`` holds the diagram ``name`` (the ``@startuml`` name that ``arch-ref`` names),
+its ``source`` path, the ``participants`` (uid, display name, ``<<external>>`` flag) and a tree of
+nodes: interactions, lifecycle, ``alt``/``opt``, ``loop``, ``par``, ``break`` and ``ref over``
+references. A reference holds its participants and its text (``arch-ref <name>`` or
+``score-window-end``). Every node carries its source ``file`` and ``line``.
+
+**Outputs.**
+
+.. list-table::
+   :header-rows: 1
+   :widths: 25 75
+
+   * - Artefact
+     - Content
+   * - Validation log
+     - One failure per finding (``ZoomExit*``, ``SameLevelAsync*``, ``InteractionRef*``) with the
+       sequence diagram, source file and line, and the enclosing groups as ``sequence context``.
+   * - ``diagram_links.json``
+     - ``version`` (1), ``element_links[]`` (``source``, ``alias``, ``target``), ``call_links[]``
+       (``source``, ``line``, ``method``, ``targets[]``) and ``ref_links[]`` (``source``, ``line``,
+       ``target``). ``ref_links`` is optional for readers; ``line`` is the 1-based line in ``source``.
+   * - Linked diagram
+     - The UML text of each diagram in the HTML build: ``url of`` directives, linked call labels,
+       linked ``arch-ref`` texts. One-line ``score-window-end`` markers are removed.
+
+The specification of the checks is ``validation/core/docs/specifications/sequence_refinement.md``.
 
 Lobster report assembly (``dependable_element``)
 -------------------------------------------------

@@ -177,14 +177,20 @@ pub(crate) fn normalize_non_type_template_parameter_type(type_name: &str) -> Str
 }
 
 pub(crate) fn normalize_type_name(type_name: &str) -> String {
-    normalize_qualified_name(&tighten_pointer_const(
+    normalize_qualified_name(&normalize_type_spelling(type_name))
+}
+
+/// Type spelling without the namespace separator rewrite, which would turn
+/// the `.` of a value like `1.5` or `cfg.timeout` into `::`.
+pub(crate) fn normalize_type_spelling(type_name: &str) -> String {
+    tighten_pointer_const(
         &type_name
             .trim()
             .trim_start_matches("::")
             .replace("std::", "")
             .replace(" *", "*")
             .replace(" &", "&"),
-    ))
+    )
 }
 
 pub(crate) fn normalize_qualified_name(reference: &str) -> String {

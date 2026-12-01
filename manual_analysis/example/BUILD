@@ -40,6 +40,7 @@ cc_library(
 cc_library(
     name = "ma_cc_with_list_attrs",
     srcs = ["ma_cc_dep.cc"],
+    hdrs = ["ma_cc_dep.h"],
     copts = ["-DMA_EXAMPLE"],
     local_defines = ["MA_LOCAL"],
 )

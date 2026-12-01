@@ -35,8 +35,8 @@ shows the three stages summarized below. Its source is stored in
 1. **Parse & resolve** — `puml_cli` (in `plantuml/parser/`) parses the `.puml`
    files of an `architectural_design()` or `unit_design()` view and writes one
    `<stem>.fbs.bin` FlatBuffer per diagram. The FlatBuffer carries the
-   resolved model, the workspace-relative `source` path and, for component
-   diagrams, the `@startuml` name.
+   resolved model, the workspace-relative `source` path and, for component,
+   class and sequence diagrams, the `@startuml` name.
 2. **Diagram links** — the `dependable_element()` rule runs
    `validation_cli --profile dependable-element --links-output --links-only`
    over the FlatBuffers of all its architectural and unit designs and stages
@@ -45,8 +45,8 @@ shows the three stages summarized below. Its source is stored in
 3. **Sphinx consumption** — `clickable_plantuml.py` (this directory) loads
    every `diagram_links.json` of the source tree at `builder-inited` and, at
    `doctree-resolved`, rewrites each diagram's `uml` text with
-   `url of <alias> is [[<link>]]` directives and linked call labels *before*
-   handing it off to `sphinxcontrib-plantuml`'s own renderer.
+   `url of <alias> is [[<link>]]` directives, linked call labels and `arch-ref`
+   texts *before* handing it off to `sphinxcontrib-plantuml`'s own renderer.
 
 ## Sphinx Integration
 
@@ -65,7 +65,7 @@ Sphinx build lifecycle                   clickable_plantuml hooks
   │  (one-time setup)                     Load all diagram_links.json files
   │                                       from srcdir (recursive, sorted).
   │                                       Index element links by source and
-  │                                       call links by (source, line).
+  │                                       call and ref links by (source, line).
   │
   ├─ READ PHASE ──────────────────────────────────────────────────────────────
   │  for each document:
@@ -98,7 +98,9 @@ Sphinx build lifecycle                   clickable_plantuml hooks
   │                                      page-relative), append
   │                                      url of <alias> is [[url]] directives
   │                                      and link the labels of refined calls
-  │                                      in node['uml'] before rendering.
+  │                                      and the text of arch-ref boxes, then
+  │                                      hide score-window-end markers, in
+  │                                      node['uml'] before rendering.
   │
   build-finished
 ```
@@ -165,9 +167,18 @@ the call links follow the sequence refinement rule of
   reference per alias that has a definer is linked.
 - **Call links** – A call links to the sequence diagrams that refine it, in
   any architectural design of the dependable element. Only refinements that
-  pass the zoom check (closed windows, boundary kept, no exit missing) are
-  linked; a call without such a refinement gets no link. Calls written in an
+  pass the refinement check are linked: synchronous windows must be closed,
+  asynchronous same-level windows must have end markers, and zoom details
+  must keep the boundary and exits. Automatic same-level matching may link
+  unrelated scenarios with identical calls. A call without such a refinement
+  gets no link. Calls written in an `!include` fragment get no link.
+- **Reference links** – A `ref over ... : arch-ref <name>` box links to the
+  diagram named `<name>` if it passes the refinement check (`ref_links`).
+  The box text becomes `[[url arch-ref <name>]]`; a text that stands on its own
+  line below `ref over ...` is wrapped there. Boxes written in an
   `!include` fragment get no link.
+- **Window-end markers** – A one-line `ref over ... : score-window-end` box is
+  removed from every PlantUML diagram of the HTML build, with or without links.
 
 ### Concrete example
 
@@ -202,12 +213,16 @@ workspace-relative diagram sources; links are sorted.
   "call_links": [
     { "source": "pkg/overview.puml", "line": 19, "method": "Get",
       "targets": ["pkg/get_detail.puml"] }
+  ],
+  "ref_links": [
+    { "source": "pkg/overview.puml", "line": 23, "target": "pkg/set_detail.puml" }
   ]
 }
 ```
 
-`line` is the 1-based line of the call in `source`; `method` is the call label
-up to the first `(`.
+`line` is the 1-based line of the call (or of the `ref over` box) in `source`;
+`method` is the call label up to the first `(`. `ref_links` is optional; the
+file `version` stays 1.
 
 ## End-to-End Examples
 
