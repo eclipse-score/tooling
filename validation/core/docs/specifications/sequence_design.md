@@ -92,8 +92,9 @@ Rules:
    whatever the label looks like (`Ack`, `Result(x)`).
    *(Requirement: {requirement:downstream-ref}`Tools.SequenceMessageKinds`)*
 4. A callback is a call, synchronous or asynchronous, from an element of the
-   SEooC to an actor. Its label is the name of the public-API callback
-   interface or one of its methods.
+   SEooC to an actor. Its label may name the public-API callback interface, one
+   of its methods, or a callback parameter/value name as specified in
+   `sequence_public_api.md`.
 
 ## Gates, Found and Lost Messages
 
@@ -123,7 +124,8 @@ checked against it, whether or not internal API diagrams are declared
 - Actor to SEooC element (or component, SEooC): the called method shall be
   declared on a public API interface the element provides.
 - SEooC to actor (callback): the label shall name a public API interface the
-  element requires, or one of its methods.
+  element requires, one of its methods, or a resolved callback parameter/value
+  name.
 
 The scope comes from the component diagram: an element provides a public
 interface when it is bound with `)-` and requires it when bound with `-(`.

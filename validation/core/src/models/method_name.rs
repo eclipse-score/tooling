@@ -65,6 +65,87 @@ pub fn extract_call_arguments(label: &str) -> Option<Vec<String>> {
     None
 }
 
+/// Parse a call's argument list, splitting only on top-level commas. A `<`
+/// opens a template argument list only directly after a name, so that
+/// `a < b` is a comparison. Returns `None` when the label has no parseable
+/// argument list or only the `...` placeholder; an empty list is `Some([])`.
+pub fn parse_call_arguments(method: &str) -> Option<Vec<String>> {
+    let normalized = method.replace("\\n", " ").replace(['\n', '\r'], " ");
+    let method = normalized.trim();
+    let open = method.find('(')?;
+    let close = method.rfind(')')?;
+    if close < open || !method[close + 1..].trim().is_empty() {
+        return None;
+    }
+
+    let contents = method[open + 1..close].trim();
+    if contents.is_empty() {
+        return Some(Vec::new());
+    }
+    if contents == "..." {
+        return None;
+    }
+
+    let mut arguments = Vec::new();
+    let mut delimiters = Vec::new();
+    let mut quote = None;
+    let mut escaped = false;
+    let mut start = 0;
+    for (index, character) in contents.char_indices() {
+        if let Some(active_quote) = quote {
+            if escaped {
+                escaped = false;
+            } else if character == '\\' {
+                escaped = true;
+            } else if character == active_quote {
+                quote = None;
+            }
+            continue;
+        }
+
+        match character {
+            '\'' | '"' => quote = Some(character),
+            '(' | '[' | '{' => delimiters.push(character),
+            '<' if contents[..index]
+                .ends_with(|previous: char| previous.is_alphanumeric() || previous == '_') =>
+            {
+                delimiters.push(character);
+            }
+            ')' | ']' | '}' => {
+                let expected = match character {
+                    ')' => '(',
+                    ']' => '[',
+                    _ => '{',
+                };
+                if delimiters.pop() != Some(expected) {
+                    return None;
+                }
+            }
+            '>' if delimiters.last() == Some(&'<') => {
+                delimiters.pop();
+            }
+            ',' if delimiters.is_empty() => {
+                let argument = contents[start..index].trim();
+                if argument.is_empty() {
+                    return None;
+                }
+                arguments.push(argument.to_string());
+                start = index + character.len_utf8();
+            }
+            _ => {}
+        }
+    }
+    if quote.is_some() || !delimiters.is_empty() {
+        return None;
+    }
+    let argument = contents[start..].trim();
+    if argument.is_empty() {
+        return None;
+    }
+    arguments.push(argument.to_string());
+    Some(arguments)
+}
+
 fn normalize_argument(argument: &str) -> String {
     let argument = argument.trim();
     if super::type_names::contains_literal(argument) {
@@ -216,5 +297,42 @@ mod tests {
                 "'a'".to_string(),
             ])
         );
+    }
+
+    #[test]
+    fn parse_call_arguments_splits_top_level_commas_only() {
+        assert_eq!(
+            parse_call_arguments("Register(first, make_pair(a, b), Type<x, y>{})"),
+            Some(vec![
+                "first".to_string(),
+                "make_pair(a, b)".to_string(),
+                "Type<x, y>{}".to_string()
+            ])
+        );
+    }
+
+    #[test]
+    fn parse_call_arguments_normalizes_multiline_labels_and_placeholders() {
+        assert_eq!(
+            parse_call_arguments("Register(a,\\n b)"),
+            Some(vec!["a".to_string(), "b".to_string()])
+        );
+        assert_eq!(parse_call_arguments("Register(...)"), None);
+        assert_eq!(parse_call_arguments("Register()"), Some(Vec::new()));
+        assert_eq!(parse_call_arguments("Register"), None);
+    }
+
+    #[test]
+    fn parse_call_arguments_treats_spaced_angle_brackets_as_comparisons() {
+        assert_eq!(
+            parse_call_arguments("Register(a < b, c > d)"),
+            Some(vec!["a < b".to_string(), "c > d".to_string()])
+        );
+    }
+
+    #[test]
+    fn parse_call_arguments_rejects_malformed_lists() {
+        assert_eq!(parse_call_arguments("Register(a,,b)"), None);
+        assert_eq!(parse_call_arguments("Register(make(a, b)"), None);
     }
 }

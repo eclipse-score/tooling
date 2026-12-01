@@ -527,6 +527,49 @@ Bazel
         dynamic = ["sequence.puml"],
     )
 
+Callbacks to an Actor
+~~~~~~~~~~~~~~~~~~~~~~
+
+Model a callable that an actor hands to the SEooC as an interface stereotyped ``<<callback>>`` in
+the ``public_api`` diagram. Its public ``operator()`` defines the argument count. Public API
+methods take it as a parameter:
+
+.. code-block:: text
+
+    ' public_api.puml
+    interface MessageCallback <<callback>> {
+        +operator()(connection: Connection, message: Message): void
+    }
+    interface IServer <<interface>> {
+        +StartListening(sent_callback: MessageCallback): void
+    }
+
+Use ``<<callback>>`` only on interfaces. Each needs exactly one public ``operator()`` and must be
+the parameter type of at least one public API method; otherwise validation fails. A parameter type
+that matches several callback interfaces (``Callback`` with ``a::Callback`` and ``b::Callback``) is
+an error: qualify the type. A value passed to an operation without a callback-typed parameter at
+that position is not a registration.
+
+In the sequence diagram the actor registers a value by name and the SEooC later calls it back by
+that name. The callback must go to the actor that registered it, its type must be a required
+interface of the calling element, and the argument count must match ``operator()``. A registered
+name is always checked this way, even if it equals an interface or method name. ``&x``,
+``std::move(x)`` and ``std::forward<T>(x)`` register ``x``:
+
+.. code-block:: text
+
+    ' sequence.puml
+    actor App
+    participant server <<unit>>
+
+    App -> server : StartListening(sent_callback)
+    server ->> App : sent_callback(connection, message)
+
+Labelling the callback with the interface name or one of its methods stays valid. Use ``(...)`` to
+leave the arguments unspecified. See :doc:`../tool_reference/specs/sequence_public_api` for how
+registrations merge across ``alt``, ``opt``, ``loop``, ``break`` and ``par``; registrations do not
+cross sequence diagrams.
+
 Zoom into a Black Box
 ~~~~~~~~~~~~~~~~~~~~~~
 

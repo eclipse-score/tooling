@@ -17,18 +17,20 @@
 //! With a component diagram, a call is checked against the public interfaces
 //! the element provides (actor call) or requires (callback). An element that
 //! binds no public interface, or a missing component diagram, falls back to
-//! the whole public API by name.
+//! the whole public API by name. Callback values may also be named by their
+//! public API parameter or by an earlier registration in the same diagram.
 
 use std::collections::BTreeSet;
 
 use super::shared::{
     best_string_suggestion, build_container_units, build_observed_call_contexts,
-    build_unit_bindings, format_name_list, format_sequence_call, ContainerUnits,
+    build_unit_bindings, collect_callback_bindings, diagram_starts, find_misplaced_registration,
+    format_name_list, format_sequence_call, CallbackBinding, CallbackBindings, ContainerUnits,
     SequenceCallContext, UnitBindings,
 };
 use crate::models::{
-    extract_method_name, ComponentDiagramArchitecture, Environment, PublicApiIndex,
-    SequenceDiagramIndex,
+    extract_method_name, id_leaf, interface_in_scope, parse_call_arguments, CallbackIndex,
+    ComponentDiagramArchitecture, Environment, PublicApiIndex, SequenceDiagramIndex,
 };
 use crate::results::{ErrorBuilder, ErrorCategory};
 use crate::ValidationResult;
@@ -41,15 +43,18 @@ enum BoundaryDirection {
     Callback,
 }
 
-/// Calls from an actor must use public API operations; calls to an actor
-/// (callbacks) are labelled with a public API interface or operation.
+/// Identical findings are reported once.
+type ReportedKey = (String, String, String, Vec<(String, String)>);
+
+/// Calls from an actor must use public API operations. Callbacks may use
+/// public API interfaces, operations, or resolved callback-value names.
 pub fn validate_sequence_public_api_boundary(
     sequence_diagram: &SequenceDiagramIndex,
     public_api: &PublicApiIndex,
     component_diagram: Option<&ComponentDiagramArchitecture>,
 ) -> ValidationResult {
     let mut result = ValidationResult::default();
-    let mut seen_calls = BTreeSet::new();
+    let mut reported: BTreeSet<ReportedKey> = BTreeSet::new();
     let (unit_bindings, container_units) = match component_diagram {
         Some(component_diagram) => (
             build_unit_bindings(component_diagram),
@@ -58,11 +63,16 @@ pub fn validate_sequence_public_api_boundary(
         None => (UnitBindings::new(), ContainerUnits::new()),
     };
 
-    for call in build_observed_call_contexts(
+    let calls = build_observed_call_contexts(
         sequence_diagram.observed_calls(),
         &unit_bindings,
         &container_units,
-    ) {
+    );
+    let callbacks = public_api.callbacks();
+    let bindings = collect_callback_bindings(sequence_diagram.call_flow(), &calls, public_api);
+    let diagram_starts = diagram_starts(sequence_diagram.call_flow(), calls.len());
+
+    for (index, (call, call_bindings)) in calls.iter().zip(&bindings).enumerate() {
         let (direction, element_interfaces) =
             match (call.caller_environment, call.callee_environment) {
                 (Some(Environment::Actor), None) => (
@@ -77,37 +87,247 @@ pub fn validate_sequence_public_api_boundary(
             };
 
         let label = extract_method_name(&call.method);
-        if label.is_empty()
-            || !seen_calls.insert((
-                call.caller_unit.clone(),
-                call.callee_unit.clone(),
-                label.to_string(),
-            ))
-        {
+        if label.is_empty() {
             continue;
         }
 
-        let scope: BTreeSet<String> = element_interfaces
-            .iter()
-            .filter(|interface_id| public_api.declares_interface(interface_id))
-            .cloned()
-            .collect();
+        let scope = public_api.public_scope(element_interfaces);
 
-        if is_declared(public_api, direction, &scope, label) {
-            continue;
+        let (key, error) = match direction {
+            BoundaryDirection::Callback => {
+                if let Some(registered) = call_bindings.get(label) {
+                    match check_registered_callback(call, label, registered, &scope, callbacks) {
+                        Ok(()) => continue,
+                        Err(error) => (callback_key(call, label, call_bindings), error),
+                    }
+                } else if is_declared(public_api, direction, &scope, label) {
+                    continue;
+                } else {
+                    let provided_scope = public_api.public_scope(&call.caller_provided_interfaces);
+                    match check_callback_value(call, label, &provided_scope, &scope, callbacks) {
+                        Some(Ok(())) => continue,
+                        Some(Err(error)) => (callback_key(call, label, call_bindings), error),
+                        None => {
+                            let hint = find_misplaced_registration(
+                                &calls[diagram_starts[index]..index],
+                                label,
+                                public_api,
+                            );
+                            (
+                                boundary_key(call, label),
+                                boundary_error(
+                                    public_api,
+                                    call,
+                                    label,
+                                    direction,
+                                    &scope,
+                                    hint.as_deref(),
+                                ),
+                            )
+                        }
+                    }
+                }
+            }
+            BoundaryDirection::Incoming => {
+                if is_declared(public_api, direction, &scope, label) {
+                    continue;
+                }
+                (
+                    boundary_key(call, label),
+                    boundary_error(public_api, call, label, direction, &scope, None),
+                )
+            }
+        };
+        if reported.insert(key) {
+            result.add_failure(error);
         }
-
-        let candidates = boundary_candidates(public_api, direction, &scope);
-        result.add_failure(format_boundary_call_error(
-            &call,
-            label,
-            direction,
-            &scope,
-            best_string_suggestion(label, candidates.iter().map(String::as_str)).as_deref(),
-        ));
     }
 
     result
+}
+
+fn boundary_key(call: &SequenceCallContext, label: &str) -> ReportedKey {
+    (
+        call.caller_unit.clone(),
+        call.callee_unit.clone(),
+        label.to_string(),
+        Vec::new(),
+    )
+}
+
+fn callback_key(
+    call: &SequenceCallContext,
+    label: &str,
+    bindings: &CallbackBindings,
+) -> ReportedKey {
+    let registered = bindings
+        .get(label)
+        .into_iter()
+        .flatten()
+        .map(|binding| (binding.callback_type_id.clone(), binding.owner.clone()))
+        .collect();
+    (
+        call.caller_unit.clone(),
+        call.callee_unit.clone(),
+        call.method.clone(),
+        registered,
+    )
+}
+
+fn boundary_error(
+    public_api: &PublicApiIndex,
+    call: &SequenceCallContext,
+    label: &str,
+    direction: BoundaryDirection,
+    scope: &BTreeSet<String>,
+    hint: Option<&str>,
+) -> String {
+    let candidates = boundary_candidates(public_api, direction, scope);
+    format_boundary_call_error(
+        call,
+        label,
+        direction,
+        scope,
+        best_string_suggestion(label, candidates.iter().map(String::as_str)).as_deref(),
+        hint,
+    )
+}
+
+/// Checks a callback labelled with a callback value name. `None` when the
+/// label names no callback value.
+fn check_callback_value(
+    call: &SequenceCallContext,
+    label: &str,
+    provided_scope: &BTreeSet<String>,
+    required_scope: &BTreeSet<String>,
+    callbacks: &CallbackIndex,
+) -> Option<Result<(), String>> {
+    let required_types = callbacks.callback_types_named_by(label, provided_scope, required_scope);
+    match required_types.len() {
+        0 => {
+            let all_types =
+                callbacks.callback_types_named_by(label, provided_scope, &BTreeSet::new());
+            let type_id = all_types.iter().next()?;
+            Some(Err(not_required_error(call, label, type_id)))
+        }
+        1 => {
+            let type_id = required_types.iter().next().expect("one callback type");
+            Some(check_arity(call, label, type_id, callbacks))
+        }
+        _ => Some(Err(format_callback_error(
+            call,
+            label,
+            "callback parameter name is ambiguous",
+            format!("\"{label}\" names callback parameters with multiple callback types"),
+            "use a uniquely named callback parameter or register the callback in this sequence",
+        ))),
+    }
+}
+
+fn check_registered_callback(
+    call: &SequenceCallContext,
+    label: &str,
+    registered: &[CallbackBinding],
+    required_scope: &BTreeSet<String>,
+    callbacks: &CallbackIndex,
+) -> Result<(), String> {
+    let [binding] = registered else {
+        return Err(format_callback_error(
+            call,
+            label,
+            "registered callback binding is ambiguous",
+            format!(
+                "\"{label}\" is bound to multiple callback values or types across sequence branches"
+            ),
+            "use a distinct callback argument name in each branch",
+        ));
+    };
+    if !interface_in_scope(required_scope, &binding.callback_type_id) {
+        return Err(not_required_error(call, label, &binding.callback_type_id));
+    }
+    if binding.owner != call.callee_unit {
+        return Err(format_callback_error(
+            call,
+            label,
+            "callback is invoked on a different actor than the one that registered it",
+            format!(
+                "\"{label}\" was registered by actor \"{}\" at {}",
+                binding.owner, binding.registration_location
+            ),
+            "invoke the callback on the actor that registered the callback value",
+        ));
+    }
+    check_arity(call, label, &binding.callback_type_id, callbacks)
+}
+
+fn not_required_error(call: &SequenceCallContext, label: &str, callback_type_id: &str) -> String {
+    format_callback_error(
+        call,
+        label,
+        "callback type is not required by the calling element",
+        format!(
+            "\"{callback_type_id}\" is not among the public callback interfaces required by \"{}\"",
+            call.caller_unit
+        ),
+        "add the callback interface as a required interface in the component diagram",
+    )
+}
+
+/// A `...` argument stands for unspecified arguments and skips the check.
+fn check_arity(
+    call: &SequenceCallContext,
+    label: &str,
+    callback_type_id: &str,
+    callbacks: &CallbackIndex,
+) -> Result<(), String> {
+    let Some(arguments) = parse_call_arguments(&call.method) else {
+        return Ok(());
+    };
+    if arguments.iter().any(|argument| argument == "...") {
+        return Ok(());
+    }
+    let Some(arities) = callbacks.callback_arities(callback_type_id) else {
+        return Ok(());
+    };
+    if arities.iter().any(|arity| arity.accepts(arguments.len())) {
+        return Ok(());
+    }
+    let expected = arities
+        .iter()
+        .map(ToString::to_string)
+        .collect::<Vec<_>>()
+        .join(" or ");
+    Err(format_callback_error(
+        call,
+        label,
+        "callback argument count does not match operator()",
+        format!(
+            "{callback_type_id}::operator() takes {expected} argument(s), but the sequence label passes {}",
+            arguments.len()
+        ),
+        "pass the number of arguments declared by callback operator()",
+    ))
+}
+
+fn format_callback_error(
+    call: &SequenceCallContext,
+    label: &str,
+    title: &str,
+    detail: String,
+    fix: &str,
+) -> String {
+    let sequence_call = format_sequence_call(&call.caller_unit, &call.callee_unit, label);
+    let (source_file, source_line) = call.source_location.display();
+    ErrorBuilder::new(ErrorCategory::Method)
+        .title(format!(
+            "callback \"{label}\" from sequence call {sequence_call}: {title}"
+        ))
+        .field("sequence call", sequence_call)
+        .field("sequence source file", format!("\"{source_file}\""))
+        .field("sequence source line", source_line.to_string())
+        .field("detail", detail)
+        .fix(fix)
+        .build()
 }
 
 fn is_declared(
@@ -155,13 +375,7 @@ fn boundary_candidates(
                 .map(str::to_string),
         );
         if callback {
-            candidates.push(
-                interface_id
-                    .rsplit('.')
-                    .next()
-                    .unwrap_or(interface_id)
-                    .to_string(),
-            );
+            candidates.push(id_leaf(interface_id).to_string());
         }
     }
     candidates
@@ -173,6 +387,7 @@ fn format_boundary_call_error(
     direction: BoundaryDirection,
     scope: &BTreeSet<String>,
     suggested: Option<&str>,
+    hint: Option<&str>,
 ) -> String {
     let sequence_call = format_sequence_call(&call.caller_unit, &call.callee_unit, label);
     let (source_file, source_line) = call.source_location.display();
@@ -216,6 +431,10 @@ fn format_boundary_call_error(
             ),
         };
         error = error.field("detail", detail);
+    }
+
+    if let Some(hint) = hint {
+        error = error.field("hint", hint);
     }
 
     if let Some(suggested) = suggested {

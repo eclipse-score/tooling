@@ -13,8 +13,10 @@
 
 use super::super::fixtures::*;
 use super::*;
+use crate::models::SequenceDiagramInputs;
 use crate::ValidationResult;
-use sequence_logic::MessageKind;
+use class_diagram::{ClassDiagram, FunctionArgument, TypeDescription};
+use sequence_logic::{Block, Branch, BranchCase, MessageKind, Node, Parallel, ParallelBranch};
 
 type Call<'a> = (Option<&'a str>, Option<&'a str>, &'a str, MessageKind);
 
@@ -67,6 +69,148 @@ fn validate_against(
         ]),
         component,
     )
+}
+
+fn callback_interface(name: &str, operator_parameters: &[&str]) -> class_diagram::SimpleEntity {
+    let mut callback = class_interface(name, None);
+    callback.stereotypes.push("callback".to_string());
+    let mut invoke = method("operator()");
+    invoke.parameters = operator_parameters
+        .iter()
+        .map(|name| callback_parameter(name, "Value"))
+        .collect();
+    callback.methods.push(invoke);
+    callback
+}
+
+/// `Callback` takes two arguments, `Notifier` one. `Register` and `Subscribe`
+/// take one callback each; `Watch` takes a `Notifier` named like the
+/// `Register` parameter.
+fn callback_api_diagram() -> ClassDiagram {
+    let mut service = class_interface("Service", None);
+    for (name, parameter_name, callback_type) in [
+        ("Register", "handler", "Callback"),
+        ("Subscribe", "listener", "Notifier"),
+        ("Watch", "handler", "Notifier"),
+    ] {
+        let mut operation = method(name);
+        operation.parameters = vec![callback_parameter(parameter_name, callback_type)];
+        service.methods.push(operation);
+    }
+    let mut configure = method("Configure");
+    configure.parameters = vec![callback_parameter("handler", "Value")];
+    service.methods.push(configure);
+
+    ClassDiagram {
+        name: "public_api".to_string(),
+        entities: vec![
+            callback_interface("Callback", &["connection", "message"]),
+            callback_interface("Notifier", &["value"]),
+            service,
+        ],
+        ..ClassDiagram::default()
+    }
+}
+
+fn callback_parameter(name: &str, ty: &str) -> FunctionArgument {
+    FunctionArgument {
+        name: name.to_string(),
+        param_type: Some(TypeDescription::from(ty)),
+        direction: None,
+        multiplicity: None,
+        is_variadic: false,
+        is_pack_expansion: false,
+    }
+}
+
+fn validate_callback_calls(calls: &[Call]) -> ValidationResult {
+    let raw_sequence = sequence_of(callback_participants(), calls);
+    validate_callback_sequence(&raw_sequence, &["Callback"])
+}
+
+fn callback_participants() -> Vec<sequence_logic::SequenceParticipant> {
+    vec![
+        actor_participant("app"),
+        actor_participant("other"),
+        element_participant("u1"),
+    ]
+}
+
+/// `u1` provides and requires the given interfaces.
+fn validate_callback_unit(
+    raw_sequence: &SequenceDiagramInputs,
+    required: &[&str],
+    provided: &[&str],
+) -> ValidationResult {
+    let mut setup_result = ValidationResult::default();
+    let sequence_index = raw_sequence.to_sequence_diagram_index(&mut setup_result);
+    assert!(setup_result.is_empty(), "{:?}", setup_result.failures);
+
+    let public_api = PublicApiIndex::build_index(&[callback_api_diagram()]);
+    let mut entities = vec![unit("u1", required, provided)];
+    entities.extend(required.iter().chain(provided).map(|name| interface(name)));
+    let component = component_diagram(entities).to_diagram_architecture(&mut setup_result);
+    assert!(setup_result.is_empty(), "{:?}", setup_result.failures);
+
+    validate_sequence_public_api_boundary(&sequence_index, &public_api, Some(&component))
+}
+
+/// `u1` provides `Service` and requires the given callback interfaces.
+fn validate_callback_sequence(
+    raw_sequence: &SequenceDiagramInputs,
+    required_callbacks: &[&str],
+) -> ValidationResult {
+    validate_callback_unit(raw_sequence, required_callbacks, &["Service"])
+}
+
+fn interaction(sender: &str, receiver: &str, message: &str) -> Node {
+    Node::Interaction(sequence_logic::Interaction {
+        sender: Some(sender.to_string().into()),
+        receiver: Some(receiver.to_string().into()),
+        message: Some(message.to_string()),
+        kind: MessageKind::AsynchCall,
+        source_location: dummy_source_location(),
+    })
+}
+
+fn register(actor: &str, method: &str, callback: &str) -> Node {
+    interaction(actor, "u1", &format!("{method}({callback})"))
+}
+
+fn invoke(actor: &str, callback: &str) -> Node {
+    interaction("u1", actor, &format!("{callback}(connection, message)"))
+}
+
+fn alternatives(cases: Vec<Vec<Node>>) -> Node {
+    Node::Branch(Branch {
+        cases: cases
+            .into_iter()
+            .map(|items| BranchCase {
+                condition: None,
+                block: Block { items },
+                source_location: dummy_source_location(),
+            })
+            .collect(),
+    })
+}
+
+fn validate_nodes(nodes: Vec<Node>) -> ValidationResult {
+    let mut raw_sequence = sequence_of(callback_participants(), &[]);
+    raw_sequence.diagrams[0].root.items = nodes;
+    validate_callback_sequence(&raw_sequence, &["Callback"])
+}
+
+fn assert_passes(result: &ValidationResult) {
+    assert!(result.failures.is_empty(), "{:?}", result.failures);
+}
+
+fn assert_single_failure(result: &ValidationResult, expected: &str) {
+    assert_eq!(result.failures.len(), 1, "{:?}", result.failures);
+    assert!(
+        result.failures[0].contains(expected),
+        "{:?}",
+        result.failures
+    );
 }
 
 #[test]
@@ -222,4 +366,394 @@ fn element_without_public_interface_falls_back_to_the_whole_public_api() {
     assert_eq!(validation_result.failures.len(), 1);
     assert!(validation_result.failures[0].contains("\"Missing\""));
     assert!(!validation_result.failures[0].contains("provides public API"));
+}
+
+#[test]
+fn callback_parameter_name_resolves_and_checks_operator_arity() {
+    let valid = validate_callback_calls(&[(
+        Some("u1"),
+        Some("app"),
+        "handler(connection, message)",
+        MessageKind::AsynchCall,
+    )]);
+    assert!(valid.failures.is_empty(), "{:?}", valid.failures);
+
+    let invalid = validate_callback_calls(&[(
+        Some("u1"),
+        Some("app"),
+        "handler(connection)",
+        MessageKind::AsynchCall,
+    )]);
+    assert_eq!(invalid.failures.len(), 1);
+    assert!(invalid.failures[0].contains("operator() takes 2 argument(s)"));
+}
+
+#[test]
+fn registered_callback_name_binds_by_registration_argument_position() {
+    let validation_result = validate_callback_calls(&[
+        (
+            Some("app"),
+            Some("u1"),
+            "Register(on_message)",
+            MessageKind::SynchCall,
+        ),
+        (
+            Some("u1"),
+            Some("app"),
+            "on_message(connection, message)",
+            MessageKind::AsynchCall,
+        ),
+    ]);
+
+    assert!(
+        validation_result.failures.is_empty(),
+        "{:?}",
+        validation_result.failures
+    );
+}
+
+#[test]
+fn registered_callback_must_return_to_registering_actor() {
+    let validation_result = validate_callback_calls(&[
+        (
+            Some("app"),
+            Some("u1"),
+            "Register(on_message)",
+            MessageKind::SynchCall,
+        ),
+        (
+            Some("u1"),
+            Some("other"),
+            "on_message(connection, message)",
+            MessageKind::AsynchCall,
+        ),
+    ]);
+
+    assert_eq!(validation_result.failures.len(), 1);
+    assert!(validation_result.failures[0].contains("different actor"));
+    assert!(validation_result.failures[0].contains("registered by actor \"app\""));
+}
+
+#[test]
+fn legacy_interface_callback_label_keeps_existing_validation() {
+    let validation_result = validate_callback_calls(&[(
+        Some("u1"),
+        Some("app"),
+        "Callback(one)",
+        MessageKind::AsynchCall,
+    )]);
+
+    assert!(
+        validation_result.failures.is_empty(),
+        "{:?}",
+        validation_result.failures
+    );
+}
+
+#[test]
+fn callback_registration_in_branch_is_visible_after_branch() {
+    let mut raw_sequence = sequence_of(
+        vec![
+            actor_participant("app"),
+            actor_participant("other"),
+            element_participant("u1"),
+        ],
+        &[(
+            Some("app"),
+            Some("u1"),
+            "Register(on_message)",
+            MessageKind::SynchCall,
+        )],
+    );
+    let registration = raw_sequence.diagrams[0].root.items.remove(0);
+    raw_sequence.diagrams[0].root.items = vec![
+        Node::Branch(Branch {
+            cases: vec![BranchCase {
+                condition: Some("registered".to_string()),
+                block: Block {
+                    items: vec![registration],
+                },
+                source_location: dummy_source_location(),
+            }],
+        }),
+        Node::Interaction(sequence_logic::Interaction {
+            sender: Some("u1".to_string().into()),
+            receiver: Some("app".to_string().into()),
+            message: Some("on_message(connection, message)".to_string()),
+            kind: MessageKind::AsynchCall,
+            source_location: dummy_source_location(),
+        }),
+    ];
+
+    let validation_result = validate_callback_sequence(&raw_sequence, &["Callback"]);
+    assert!(
+        validation_result.failures.is_empty(),
+        "{:?}",
+        validation_result.failures
+    );
+}
+
+#[test]
+fn alternatives_that_all_rebind_a_name_are_not_ambiguous() {
+    assert_passes(&validate_nodes(vec![
+        register("app", "Register", "cb"),
+        alternatives(vec![
+            vec![register("other", "Register", "cb")],
+            vec![register("other", "Register", "cb")],
+        ]),
+        invoke("other", "cb"),
+    ]));
+}
+
+#[test]
+fn alternatives_registering_different_actors_make_the_name_ambiguous() {
+    let result = validate_nodes(vec![
+        alternatives(vec![
+            vec![register("app", "Register", "cb")],
+            vec![register("other", "Register", "cb")],
+        ]),
+        invoke("app", "cb"),
+    ]);
+
+    assert_single_failure(&result, "registered callback binding is ambiguous");
+}
+
+#[test]
+fn optional_registration_keeps_the_earlier_binding_as_candidate() {
+    let result = validate_nodes(vec![
+        register("app", "Register", "cb"),
+        alternatives(vec![vec![register("other", "Register", "cb")]]),
+        invoke("app", "cb"),
+    ]);
+
+    assert_single_failure(&result, "registered callback binding is ambiguous");
+}
+
+#[test]
+fn parallel_branch_overrides_only_what_it_changes() {
+    let parallel = Node::Parallel(Parallel {
+        branches: vec![
+            ParallelBranch {
+                label: None,
+                block: Block {
+                    items: vec![register("other", "Register", "cb")],
+                },
+                source_location: dummy_source_location(),
+            },
+            ParallelBranch {
+                label: None,
+                block: Block { items: vec![] },
+                source_location: dummy_source_location(),
+            },
+        ],
+    });
+
+    assert_passes(&validate_nodes(vec![
+        register("app", "Register", "cb"),
+        parallel,
+        invoke("other", "cb"),
+    ]));
+}
+
+#[test]
+fn later_registration_replaces_the_earlier_one() {
+    assert_passes(&validate_nodes(vec![
+        register("app", "Register", "cb"),
+        register("other", "Register", "cb"),
+        invoke("other", "cb"),
+    ]));
+
+    let result = validate_nodes(vec![
+        register("app", "Register", "cb"),
+        register("other", "Register", "cb"),
+        invoke("app", "cb"),
+    ]);
+    assert_single_failure(&result, "different actor");
+}
+
+#[test]
+fn reregistration_with_another_callback_type_is_checked_again() {
+    let mut raw_sequence = sequence_of(callback_participants(), &[]);
+    raw_sequence.diagrams[0].root.items = vec![
+        register("app", "Register", "cb"),
+        invoke("app", "cb"),
+        register("app", "Subscribe", "cb"),
+        invoke("app", "cb"),
+    ];
+
+    let result = validate_callback_sequence(&raw_sequence, &["Callback", "Notifier"]);
+    assert_single_failure(&result, "operator() takes 1 argument(s)");
+}
+
+#[test]
+fn registrations_do_not_cross_diagrams() {
+    let mut raw_sequence = sequence_of(callback_participants(), &[]);
+    let mut second = raw_sequence.diagrams[0].clone();
+    raw_sequence.diagrams[0].root.items = vec![register("app", "Register", "cb")];
+    second.root.items = vec![invoke("app", "cb")];
+    raw_sequence.diagrams.push(second);
+
+    let result = validate_callback_sequence(&raw_sequence, &["Callback"]);
+    assert_single_failure(&result, "not found in the public API diagram");
+}
+
+#[test]
+fn callback_type_must_be_required_by_the_calling_element() {
+    let by_registration = validate_nodes(vec![
+        register("app", "Subscribe", "cb"),
+        interaction("u1", "app", "cb(value)"),
+    ]);
+    assert_single_failure(
+        &by_registration,
+        "callback type is not required by the calling element",
+    );
+
+    let by_parameter_name = validate_nodes(vec![interaction("u1", "app", "listener(value)")]);
+    assert_single_failure(
+        &by_parameter_name,
+        "callback type is not required by the calling element",
+    );
+}
+
+#[test]
+fn parameter_name_of_several_required_callback_types_is_ambiguous() {
+    let mut raw_sequence = sequence_of(callback_participants(), &[]);
+    raw_sequence.diagrams[0].root.items = vec![interaction("u1", "app", "handler(a, b)")];
+
+    let result = validate_callback_sequence(&raw_sequence, &["Callback", "Notifier"]);
+    assert_single_failure(&result, "callback parameter name is ambiguous");
+}
+
+#[test]
+fn ellipsis_argument_is_a_placeholder() {
+    assert_passes(&validate_nodes(vec![
+        interaction("u1", "app", "handler(...)"),
+        interaction("app", "u1", "Register(...)"),
+        interaction("app", "u1", "Register(..., cb)"),
+    ]));
+}
+
+#[test]
+fn repeated_identical_callback_calls_are_reported_once() {
+    let result = validate_nodes(vec![
+        interaction("u1", "app", "handler(one)"),
+        interaction("u1", "app", "handler(one)"),
+    ]);
+
+    assert_single_failure(&result, "operator() takes 2 argument(s)");
+}
+
+#[test]
+fn registration_at_non_callback_parameter_hints_missing_callback_type() {
+    let result = validate_nodes(vec![
+        register("app", "Configure", "cb"),
+        invoke("app", "cb"),
+    ]);
+
+    assert_single_failure(&result, "no callback-typed parameter");
+}
+
+fn two_diagrams(first: Vec<Node>, second: Vec<Node>) -> SequenceDiagramInputs {
+    let mut raw_sequence = sequence_of(callback_participants(), &[]);
+    let mut other = raw_sequence.diagrams[0].clone();
+    raw_sequence.diagrams[0].root.items = first;
+    other.root.items = second;
+    raw_sequence.diagrams.push(other);
+    raw_sequence
+}
+
+fn single_diagram(nodes: Vec<Node>) -> SequenceDiagramInputs {
+    let mut raw_sequence = sequence_of(callback_participants(), &[]);
+    raw_sequence.diagrams[0].root.items = nodes;
+    raw_sequence
+}
+
+#[test]
+fn registration_binds_when_the_callee_provides_only_non_public_interfaces() {
+    let raw_sequence = single_diagram(vec![register("app", "Register", "cb"), invoke("app", "cb")]);
+
+    assert_passes(&validate_callback_unit(
+        &raw_sequence,
+        &["Callback"],
+        &["Internal"],
+    ));
+}
+
+#[test]
+fn callback_invocation_falls_back_when_the_caller_requires_only_non_public_interfaces() {
+    let raw_sequence = single_diagram(vec![register("app", "Register", "cb"), invoke("app", "cb")]);
+
+    assert_passes(&validate_callback_unit(
+        &raw_sequence,
+        &["Internal"],
+        &["Service"],
+    ));
+}
+
+#[test]
+fn misplaced_registration_hint_ignores_other_diagrams() {
+    let raw_sequence = two_diagrams(
+        vec![register("app", "Configure", "cb")],
+        vec![invoke("app", "cb")],
+    );
+
+    let result = validate_callback_sequence(&raw_sequence, &["Callback"]);
+
+    assert_single_failure(&result, "not found in the public API diagram");
+    assert!(
+        !result.failures[0].contains("no callback-typed parameter"),
+        "{:?}",
+        result.failures
+    );
+}
+
+#[test]
+fn registered_value_named_like_an_api_method_is_still_checked() {
+    let wrong_actor = validate_nodes(vec![
+        register("app", "Register", "Register"),
+        invoke("other", "Register"),
+    ]);
+    assert_single_failure(&wrong_actor, "different actor");
+
+    let wrong_arity = validate_nodes(vec![
+        register("app", "Register", "Register"),
+        interaction("u1", "app", "Register(connection)"),
+    ]);
+    assert_single_failure(&wrong_arity, "operator() takes 2 argument(s)");
+
+    assert_passes(&validate_nodes(vec![
+        register("app", "Register", "Register"),
+        invoke("app", "Register"),
+    ]));
+}
+
+#[test]
+fn registration_inside_break_is_not_visible_after_it() {
+    let early_exit = Node::EarlyExit(sequence_logic::EarlyExit {
+        reason: None,
+        block: Block {
+            items: vec![register("app", "Register", "cb")],
+        },
+        source_location: dummy_source_location(),
+    });
+
+    let result = validate_nodes(vec![early_exit, invoke("app", "cb")]);
+
+    assert_single_failure(&result, "not found in the public API diagram");
+}
+
+#[test]
+fn registration_argument_unwraps_move_forward_and_address_of() {
+    for argument in ["std::move(cb)", "&cb", "std::forward<Callback>(cb)"] {
+        assert_passes(&validate_nodes(vec![
+            interaction("app", "u1", &format!("Register({argument})")),
+            invoke("app", "cb"),
+        ]));
+    }
+
+    let result = validate_nodes(vec![
+        interaction("app", "u1", "Register(wrap(cb))"),
+        invoke("app", "cb"),
+    ]);
+    assert_single_failure(&result, "not found in the public API diagram");
 }

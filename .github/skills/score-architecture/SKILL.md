@@ -325,7 +325,12 @@ Full guide: `validation/core/docs/specifications/sequence_design.md`.
   change the kind of the following messages.
 - Actor to SEooC: the method shall be declared on a public API interface the element provides (`)-`).
   Callback (any call from an SEooC element to an actor): the label shall name a public API interface
-  the element requires (`-(`) or one of its methods. Without component context the whole public API
+  the element requires (`-(`), one of its methods, or a callback value name: a public API parameter
+  of a `<<callback>>` interface type, or a value the actor registered earlier in the same diagram
+  (`App -> unit : Register(cb)` then `unit ->> App : cb(a, b)`; same actor, required type, `operator()`
+  argument count; `&cb`, `std::move(cb)`, `std::forward<T>(cb)` also register `cb`; a registered name
+  wins over an interface or method of the same name; registrations stay within one diagram). Without
+  component context the whole public API
   is searched by name. Checked whenever a public API is declared, even without internal API diagrams.
 - A component or SEooC lifeline is a black box: it needs a shared interface with its partner (union of
   its units' interfaces), the method shall be declared on a shared interface, and it never covers the

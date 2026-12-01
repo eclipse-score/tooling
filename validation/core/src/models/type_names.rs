@@ -197,3 +197,59 @@ pub(crate) fn normalize_qualified_name(reference: &str) -> String {
     // TODO: Remove this workaround once class diagram and implementation parser UIDs use the same namespace separator.
     reference.trim().replace('.', "::")
 }
+
+/// Qualified name of a type without cv-qualifiers, `class`/`struct` keywords,
+/// pointers and references: `const ns::T *const &` becomes `ns::T`.
+pub(crate) fn base_type_name(type_name: &str) -> String {
+    let normalized = normalize_type_name(type_name);
+    let mut name = normalized.trim();
+    loop {
+        let stripped = ["const", "volatile", "class", "struct"]
+            .iter()
+            .find_map(|keyword| strip_leading_keyword(name, keyword))
+            .or_else(|| strip_trailing_declarator(name));
+        match stripped {
+            Some(rest) => name = rest.trim(),
+            None => return name.trim_start_matches("::").to_string(),
+        }
+    }
+}
+
+fn strip_leading_keyword<'a>(name: &'a str, keyword: &str) -> Option<&'a str> {
+    name.strip_prefix(keyword)
+        .filter(|rest| rest.starts_with(char::is_whitespace))
+}
+
+fn strip_trailing_declarator(name: &str) -> Option<&str> {
+    if let Some(rest) = name.strip_suffix(['&', '*']) {
+        return Some(rest);
+    }
+    ["const", "volatile"].iter().find_map(|keyword| {
+        name.strip_suffix(keyword)
+            .filter(|rest| !rest.ends_with(|c: char| c.is_alphanumeric() || c == '_'))
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn base_type_name_removes_qualifiers_and_declarators() {
+        for (written, expected) in [
+            ("Callback", "Callback"),
+            ("const Callback&", "Callback"),
+            ("Callback const&", "Callback"),
+            ("Callback *const", "Callback"),
+            ("Callback* const", "Callback"),
+            ("const  volatile Callback &&", "Callback"),
+            ("struct ns::Callback*", "ns::Callback"),
+            ("::ns.Callback", "ns::Callback"),
+            ("std::Callback", "Callback"),
+            ("Callback<int>", "Callback<int>"),
+            ("constant", "constant"),
+        ] {
+            assert_eq!(base_type_name(written), expected, "{written}");
+        }
+    }
+}

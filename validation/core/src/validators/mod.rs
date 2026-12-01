@@ -20,6 +20,7 @@ mod component_anchoring_validator;
 mod component_internal_api_validator;
 mod component_public_api_validator;
 mod component_sequence_validator;
+mod public_api_callback_validator;
 mod sequence_internal_api_validator;
 mod sequence_public_api_boundary_validator;
 mod sequence_refinement_validator;
@@ -36,6 +37,7 @@ pub use component_anchoring_validator::validate_component_anchoring;
 pub use component_internal_api_validator::validate_component_internal_api;
 pub use component_public_api_validator::validate_component_public_api;
 pub use component_sequence_validator::validate_component_sequence;
+pub use public_api_callback_validator::validate_public_api_callbacks;
 pub use sequence_internal_api_validator::validate_sequence_internal_api;
 pub use sequence_public_api_boundary_validator::validate_sequence_public_api_boundary;
 pub use sequence_refinement_validator::{

@@ -18,7 +18,7 @@ use crate::models::{
 use crate::readers::{ClassDiagramReader, ComponentDiagramReader, SequenceDiagramReader};
 use crate::validators::{
     validate_component_anchoring, validate_component_internal_api, validate_component_public_api,
-    validate_component_sequence, validate_sequence_internal_api,
+    validate_component_sequence, validate_public_api_callbacks, validate_sequence_internal_api,
     validate_sequence_public_api_boundary,
 };
 use crate::ValidationResult;
@@ -66,6 +66,7 @@ fn registered_validators<'a>(
                 public_api.as_ref(),
             ))
         }),
+        Box::new(move || Some(validate_public_api_callbacks(public_api.as_ref()?))),
         Box::new(move || {
             let (sequence, public_api) = (sequence.as_ref()?, public_api.as_ref()?);
             Some(validate_sequence_public_api_boundary(

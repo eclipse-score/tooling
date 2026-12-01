@@ -21,6 +21,7 @@ use class_diagram::{
 };
 use source_location::SourceLocation;
 
+use super::callback_models::CallbackIndex;
 use super::type_names::{method_key, normalized_method, render_type_name};
 
 use crate::{ErrorBuilder, ErrorCategory, ValidationResult};
@@ -433,8 +434,17 @@ impl InternalApiIndex {
 }
 
 /// Last dotted segment of an interface id.
-fn id_leaf(id: &str) -> &str {
+pub(crate) fn id_leaf(id: &str) -> &str {
     id.rsplit('.').next().unwrap_or(id)
+}
+
+/// An interface is in `scope` when `scope` is empty (unrestricted) or names it.
+/// Only the last segment of the ids is compared.
+pub fn interface_in_scope(scope: &BTreeSet<String>, interface_id: &str) -> bool {
+    scope.is_empty()
+        || scope
+            .iter()
+            .any(|interface| id_leaf(interface) == id_leaf(interface_id))
 }
 
 /// Indexed public-API data prepared for component/public-API validators.
@@ -442,6 +452,7 @@ pub struct PublicApiIndex {
     api_names: BTreeSet<String>, // interface id leaves
     /// Methods per interface id leaf.
     methods: BTreeMap<String, BTreeSet<String>>,
+    callbacks: CallbackIndex,
 }
 
 impl PublicApiIndex {
@@ -468,7 +479,26 @@ impl PublicApiIndex {
             }
         }
 
-        Self { api_names, methods }
+        Self {
+            api_names,
+            methods,
+            callbacks: CallbackIndex::build(diagrams),
+        }
+    }
+
+    pub fn callbacks(&self) -> &CallbackIndex {
+        &self.callbacks
+    }
+
+    /// The interfaces of `interfaces` the public API declares. An empty result
+    /// means the element binds no public interface, so lookups fall back to the
+    /// whole public API.
+    pub fn public_scope(&self, interfaces: &BTreeSet<String>) -> BTreeSet<String> {
+        interfaces
+            .iter()
+            .filter(|interface_id| self.declares_interface(interface_id))
+            .cloned()
+            .collect()
     }
 
     pub fn api_names(&self) -> impl Iterator<Item = &String> + '_ {
