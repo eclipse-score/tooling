@@ -12,15 +12,33 @@
 # *******************************************************************************
 """TL2 tests of the component traceability config (rules_testing)."""
 
+load("@lobster_capabilities//:capabilities.bzl", "SUPPORTS_DERIVE_GWT_FROM_TEST_NAME")
+load("@rules_cc//cc:defs.bzl", "cc_test")
 load("@rules_testing//lib:analysis_test.bzl", "analysis_test", "test_suite")
-load("//lib:analysis.bzl", "template_substitutions")
+load("@rules_testing//lib:util.bzl", "util")
+load(
+    "@score_tooling//bazel/rules/rules_score:providers.bzl",
+    "ComponentInfo",
+    "ComponentTestCaseCoverageInfo",
+    "SphinxSourcesInfo",
+)
+load("@score_tooling//bazel/rules/rules_score:rules_score.bzl", "unit")
+load("//lib:analysis.bzl", "find_action", "flag_value", "template_substitutions")
 load(
     "//lib:fixtures.bzl",
     "fixture_asr",
     "fixture_component",
     "fixture_component_requirements",
+    "fixture_dependable_element",
     "fixture_feature_requirements",
+    "fixture_unit",
 )
+
+_TEST_SRC = Label("//analysis/unit:fixture_test.cc")
+_COVERAGE_LOCK = Label("//lib:fixtures/test_case_coverage.lock.yaml")
+
+# Actions registered by lobster subrules carry no mnemonic.
+_LOBSTER = "Action"
 
 def _config(env, target):
     return template_substitutions(env, target, target.label.name + "_traceability_config")
@@ -50,12 +68,195 @@ def _asr_direct_impl(env, target):
     config = _config(env, target)
     env.expect.that_str(config["{ASSUMED_SYSTEM_REQ_SOURCES}"]).contains("asr.lobster")
     env.expect.that_str(config["{FEAT_REQ_SOURCES}"]).equals("")
+    report = find_action(env, target, _LOBSTER, target.label.name + "_report.json")
+    if report != None:
+        env.expect.that_collection(_basenames(report.inputs)).contains(_prefix(target) + "_asr.lobster")
 
 def _asr_direct_test(name):
     asr = fixture_asr(name + "_asr")
     comp_req = fixture_component_requirements(name + "_comp_req", deps = [asr])
     subject = fixture_component(name + "_subject", requirements = [comp_req, asr])
     analysis_test(name = name, impl = _asr_direct_impl, target = subject)
+
+def _basenames(files):
+    return [f.basename for f in files.to_list()]
+
+def _prefix(target):
+    """Test name of a `<test>_subject` target."""
+    return target.label.name[:-len("_subject")]
+
+def _fixture(target, suffix):
+    return target.label.same_package_label(_prefix(target) + suffix)
+
+def _unit_with_test(name):
+    """Unit `<name>_unit` with the cc_test `<name>_test`."""
+    util.helper_target(cc_test, name = name + "_test", srcs = [_TEST_SRC])
+    util.helper_target(
+        unit,
+        name = name + "_unit",
+        unit_design = [],
+        implementation = [],
+        tests = [":" + name + "_test"],
+    )
+    return ":" + name + "_unit"
+
+def _gtest_xml(target):
+    """Report of `<test>_test` run by the unit `<test>_unit`."""
+    test = _fixture(target, "_test")
+    return "{}_unit_{}_{}_gtest_report_test.xml".format(_prefix(target), test.package.replace("/", "_"), test.name)
+
+def _provider_impl(env, target):
+    info = target[ComponentInfo]
+    comp_req = _prefix(target) + "_comp_req.lobster"
+    env.expect.that_str(info.name).equals(target.label.name)
+    env.expect.that_str(info.design_name).equals(target.label.name)
+    env.expect.that_collection(_basenames(info.requirements)).contains_exactly([comp_req])
+    env.expect.that_collection(_basenames(info.requirements_transitive)).contains_exactly([comp_req])
+    env.expect.that_collection([f.basename for f in info.requirements_trlc.to_list() if f.extension == "trlc"]).contains_exactly(
+        ["asr.trlc", "comp_req_direct_asr.trlc", "feat.trlc"],
+    )
+    env.expect.that_collection([c.label for c in info.components.to_list()]).contains_exactly([_fixture(target, "_unit")])
+    env.expect.that_collection(_basenames(info.tests)).contains_exactly([target.label.name + ".lobster"])
+    env.expect.that_collection(
+        [(r.test_label, r.xml.basename) for r in info.test_results.to_list()],
+    ).contains_exactly([(_fixture(target, "_test"), _gtest_xml(target))])
+    env.expect.that_collection(_basenames(info.architecture)).contains_exactly(
+        [target.label.name + "_architecture.lobster"],
+    )
+    env.expect.that_collection(
+        [d.unit_label for d in info.dependent_labels.to_list()],
+    ).contains_exactly([_fixture(target, "_unit")])
+
+def _provider_test(name):
+    asr = fixture_asr(name + "_asr")
+    comp_req = fixture_component_requirements(name + "_comp_req", deps = [asr])
+    feat = fixture_feature_requirements(name + "_feat", deps = [asr])
+    subject = fixture_component(
+        name + "_subject",
+        components = [_unit_with_test(name)],
+        requirements = [comp_req, feat],
+    )
+    analysis_test(name = name, impl = _provider_impl, target = subject)
+
+def _sphinx_sources_impl(env, target):
+    comp_req = _prefix(target) + "_comp_req.rst"
+    sphinx = target[SphinxSourcesInfo]
+
+    # Upstream feature/ASR documents are rendered once by the dependable_element.
+    env.expect.that_collection(_basenames(sphinx.srcs)).contains_exactly([comp_req])
+    env.expect.that_collection(_basenames(sphinx.deps)).contains_exactly([comp_req, "validation.log"])
+    env.expect.that_collection(_basenames(sphinx.aux_srcs)).contains_exactly([])
+
+def _sphinx_sources_test(name):
+    asr = fixture_asr(name + "_asr")
+    comp_req = fixture_component_requirements(name + "_comp_req", deps = [asr])
+    feat = fixture_feature_requirements(name + "_feat", deps = [asr])
+    subject = fixture_component(
+        name + "_subject",
+        components = [fixture_unit(name + "_unit")],
+        requirements = [comp_req, feat, asr],
+    )
+    analysis_test(name = name, impl = _sphinx_sources_impl, target = subject)
+
+def _coverage_lock_impl(env, target):
+    env.expect.that_collection(_basenames(target[DefaultInfo].files)).contains_exactly([
+        target.label.name + "_report.json",
+        target.label.name + "_report.html",
+    ])
+    info = target[ComponentTestCaseCoverageInfo]
+    env.expect.that_str(info.test_case_coverage_lock_file.short_path).equals(
+        _COVERAGE_LOCK.package + "/" + _COVERAGE_LOCK.name,
+    )
+    env.expect.that_str(info.gtest_lobster_file.basename).equals(target.label.name + ".lobster")
+
+def _coverage_lock_test(name):
+    subject = fixture_component(name + "_subject", with_coverage_lock = True)
+    analysis_test(name = name, impl = _coverage_lock_impl, target = subject)
+
+def _no_coverage_lock_impl(env, target):
+    env.expect.that_bool(target[ComponentTestCaseCoverageInfo].test_case_coverage_lock_file == None).equals(True)
+
+def _no_coverage_lock_test(name):
+    analysis_test(name = name, impl = _no_coverage_lock_impl, target = fixture_component(name + "_subject"))
+
+def _gtest_lobster_impl(env, target):
+    gtest_lobster = target.label.name + ".lobster"
+    action = find_action(env, target, _LOBSTER, gtest_lobster)
+    if action == None:
+        return
+    env.expect.that_bool("--derive-gwt-from-test-name" in action.argv).equals(SUPPORTS_DERIVE_GWT_FROM_TEST_NAME)
+    env.expect.that_str(flag_value(action.argv, "--out")).equals(target[ComponentInfo].tests.to_list()[0].path)
+    env.expect.that_collection(_basenames(action.inputs)).contains(_gtest_xml(target))
+
+def _gtest_lobster_test(name):
+    subject = fixture_component(name + "_subject", components = [_unit_with_test(name)])
+    analysis_test(name = name, impl = _gtest_lobster_impl, target = subject)
+
+def _requirements_transitive_impl(env, target):
+    own = _prefix(target) + "_comp_req.lobster"
+    nested = _prefix(target) + "_nested_comp_req.lobster"
+    info = target[ComponentInfo]
+    env.expect.that_collection(_basenames(info.requirements)).contains_exactly([own])
+    env.expect.that_collection(_basenames(info.requirements_transitive)).contains_exactly([own, nested])
+
+def _requirements_transitive_test(name):
+    asr = fixture_asr(name + "_asr")
+    nested = fixture_component(
+        name + "_nested",
+        requirements = [fixture_component_requirements(name + "_nested_comp_req", deps = [asr])],
+    )
+    subject = fixture_component(
+        name + "_subject",
+        components = [nested],
+        requirements = [fixture_component_requirements(name + "_comp_req", deps = [asr])],
+    )
+    analysis_test(name = name, impl = _requirements_transitive_impl, target = subject)
+
+def _shared_test_target_impl(env, target):
+    actions = [a for a in target.actions if a.argv and a.argv[0].endswith("lobster-gtest")]
+    env.expect.that_collection(actions).has_size(1)
+    if len(actions) != 1:
+        return
+    reports = [f.basename for f in actions[0].inputs.to_list() if f.basename.endswith(".xml")]
+    env.expect.that_collection(reports).has_size(1)
+
+def _shared_units(name):
+    """Units `<name>_unit_a` and `<name>_unit_b` that share the cc_test `<name>_test`."""
+    util.helper_target(cc_test, name = name + "_test", srcs = [_TEST_SRC])
+    for key in ["a", "b"]:
+        util.helper_target(
+            unit,
+            name = "{}_unit_{}".format(name, key),
+            unit_design = [],
+            implementation = [],
+            tests = [":" + name + "_test"],
+        )
+    return [":{}_unit_{}".format(name, key) for key in ["a", "b"]]
+
+# A test target shared by several units is reported once.
+def _shared_test_target_component_test(name):
+    subject = fixture_component(name + "_subject", components = _shared_units(name))
+    analysis_test(name = name, impl = _shared_test_target_impl, target = subject)
+
+def _shared_test_target_siblings_test(name):
+    unit_a, unit_b = _shared_units(name)
+    subject = fixture_dependable_element(
+        name + "_de",
+        components = [
+            fixture_component(name + "_sibling_a", components = [unit_a]),
+            fixture_component(name + "_sibling_b", components = [unit_b]),
+        ],
+    )
+    analysis_test(name = name, impl = _shared_test_target_impl, target = subject)
+
+def _shared_test_target_nested_test(name):
+    unit_a, unit_b = _shared_units(name)
+    child = fixture_component(name + "_child", components = [unit_b])
+    subject = fixture_dependable_element(
+        name + "_de",
+        components = [fixture_component(name + "_parent", components = [unit_a, child])],
+    )
+    analysis_test(name = name, impl = _shared_test_target_impl, target = subject)
 
 def component_test_suite(name):
     """Registers the component analysis tests as test suite `name`."""
@@ -65,5 +266,14 @@ def component_test_suite(name):
             _asr_via_feature_test,
             _asr_via_nested_feature_test,
             _asr_direct_test,
+            _provider_test,
+            _sphinx_sources_test,
+            _coverage_lock_test,
+            _no_coverage_lock_test,
+            _gtest_lobster_test,
+            _requirements_transitive_test,
+            _shared_test_target_component_test,
+            _shared_test_target_siblings_test,
+            _shared_test_target_nested_test,
         ],
     )

@@ -61,8 +61,9 @@ root workspace, consuming ``score_tooling`` via ``local_path_override``), so the
 are run from their own directory and have their own CI jobs. TL1 runs in the root
 CI step ``//bazel/rules/rules_score/... -//bazel/rules/rules_score/examples/...``;
 the TL0 tools run there (``src/``) and in the ``//plantuml/...`` step (parsers).
-The legacy ``test/BUILD`` stays in place; its tests move into the level
-directories rule by rule. ``analysis/dependable_element`` is the template for
+All TL2 analysis tests live in ``analysis/<rule>/``. The legacy ``test/BUILD``
+keeps fixtures and ``sh_test`` checks; these move to TL3 rule by rule.
+``analysis/dependable_element`` is the template for
 new TL2 tests, ``analysis/rst_to_trlc`` and ``artifacts/rst_to_trlc`` show the
 single-action case, ``artifacts/component`` is the template for new TL3 tests,
 the TL1 tests below are the template for new TL1 tests.
@@ -106,10 +107,6 @@ TL2 conventions
   configuration transition (``config_settings``) and counts the direct edges of
   the test rule (4 for a ``dependable_element`` subject), so the default limit
   is no obstacle.
-* Migrating a legacy skylib ``analysistest`` from ``test/``: port the assertions
-  into the matching ``analysis/<rule>/`` suite, check the old targets with
-  ``bazel query 'rdeps(//..., <old target>)'``, then delete the old rule, its
-  ``BUILD`` targets, suite entries and fixtures in the same change.
 
 TL3 conventions
 ---------------

@@ -11,30 +11,10 @@
 # SPDX-License-Identifier: Apache-2.0
 # *******************************************************************************
 
-load("@score_tooling//bazel/rules/rules_score:rules_score.bzl", "component_requirements")
-load("@trlc//:trlc.bzl", "trlc_specification")
-load(
-    "//:requirements_spec_extras_test.bzl",
-    "requirements_spec_extras_test_suite",
-    "spec_extras_in_provider_test",
+exports_files(
+    [
+        "extra_model.rsl",
+        "project_requirements.trlc",
+    ],
+    visibility = ["//visibility:public"],
 )
-
-package(default_visibility = ["//visibility:public"])
-
-trlc_specification(
-    name = "extra_spec",
-    srcs = ["extra_model.rsl"],
-)
-
-component_requirements(
-    name = "spec_extras_comp_req",
-    srcs = ["project_requirements.trlc"],
-    spec = [":extra_spec"],
-)
-
-spec_extras_in_provider_test(
-    name = "spec_extras_in_provider_test",
-    target_under_test = ":spec_extras_comp_req",
-)
-
-requirements_spec_extras_test_suite(name = "requirements_spec_extras_tests")

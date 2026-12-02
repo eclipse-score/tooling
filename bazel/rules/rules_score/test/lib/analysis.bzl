@@ -67,10 +67,25 @@ def output_path(env, target, mnemonic, output_basename):
         return None
     return [o for o in action.outputs.to_list() if o.basename == output_basename][0].path
 
-def argv_of(env, target, mnemonic):
-    """Returns the argv list of the single `mnemonic` action, or [] if it is missing."""
-    action = find_action(env, target, mnemonic)
+def argv_of(env, target, mnemonic, output_basename = None):
+    """Returns the argv list of the single matching action, or [] if it is missing."""
+    action = find_action(env, target, mnemonic, output_basename)
     return [] if action == None else action.argv
+
+def inputs_of(env, target, mnemonic, output_basename = None):
+    """Returns the input files of the single matching action, or [] if it is missing."""
+    action = find_action(env, target, mnemonic, output_basename)
+    return [] if action == None else action.inputs.to_list()
+
+def outputs_of(env, target, mnemonic, output_basename = None):
+    """Returns the output files of the single matching action, or [] if it is missing."""
+    action = find_action(env, target, mnemonic, output_basename)
+    return [] if action == None else action.outputs.to_list()
+
+def file_content(env, target, output_basename):
+    """Returns the content of the FileWrite action producing `output_basename`, or "" if it is missing."""
+    action = find_action(env, target, "FileWrite", output_basename)
+    return "" if action == None else action.content
 
 def flag_value(argv, flag):
     """Returns the argument following `flag` in `argv`, or None if absent."""

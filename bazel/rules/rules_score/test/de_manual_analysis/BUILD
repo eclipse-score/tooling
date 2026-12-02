@@ -15,98 +15,12 @@ load("@score_tooling//bazel/rules/rules_score:rules_score.bzl", "component", "de
 load(
     "//:dependable_element_manual_analysis_test.bzl",
     "manual_analysis_integration_test",
-    "manual_analysis_missing_output_test",
-    "manual_analysis_report_test",
     "manual_analysis_test_suite",
     "manual_evidence",
-    "received_aou_component_requirements_test",
-    "received_aou_manual_analysis_test",
 )
 load("//:lobster_ci_report_test.bzl", "lobster_ci_report_test")
 
 package(default_visibility = ["//visibility:public"])
-
-manual_evidence(
-    name = "manual_evidence",
-    testonly = True,
-)
-
-manual_evidence(
-    name = "manual_evidence_json",
-    testonly = True,
-    extension = ".json",
-)
-
-manual_evidence(
-    name = "manual_evidence_runfiles",
-    testonly = True,
-    extension = ".json",
-    runfiles_only = True,
-)
-
-dependable_element(
-    name = "test_dependable_element_manual_analysis",
-    architectural_design = ["//:arch_design_elem"],
-    components = ["//:test_component"],
-    dependability_analysis = ["//:dependability_analysis_target"],
-    integrity_level = "B",
-    manual_analysis = [":manual_evidence"],
-    maturity = "development",
-    requirements = ["//:feat_req"],
-    tags = ["manual"],
-    tests = [],
-)
-
-dependable_element(
-    name = "test_dependable_element_manual_analysis_release",
-    architectural_design = ["//:arch_design_elem"],
-    components = ["//:test_component"],
-    dependability_analysis = ["//:dependability_analysis_target"],
-    integrity_level = "B",
-    manual_analysis = [
-        ":manual_evidence",
-        ":manual_evidence_json",
-    ],
-    requirements = ["//:feat_req"],
-    tags = ["manual"],
-    tests = [],
-    deps = ["//:aou_derived_example_lib"],
-)
-
-manual_analysis_report_test(
-    name = "manual_analysis_report_test",
-    target_under_test = ":test_dependable_element_manual_analysis_index",
-)
-
-manual_analysis_report_test(
-    name = "manual_analysis_report_release_test",
-    extra_evidence = ["manual_evidence_json.json"],
-    target_under_test = ":test_dependable_element_manual_analysis_release_index",
-)
-
-manual_analysis_report_test(
-    name = "manual_analysis_report_disabled_test",
-    expect_manual_analysis = False,
-    target_under_test = "//:test_dependable_element_index",
-)
-
-dependable_element(
-    name = "test_dependable_element_manual_analysis_runfiles",
-    architectural_design = ["//:arch_design_elem"],
-    components = ["//:test_component"],
-    dependability_analysis = ["//:dependability_analysis_target"],
-    integrity_level = "B",
-    manual_analysis = [":manual_evidence_runfiles"],
-    maturity = "development",
-    requirements = ["//:feat_req"],
-    tags = ["manual"],
-    tests = [],
-)
-
-manual_analysis_missing_output_test(
-    name = "manual_analysis_missing_output_test",
-    target_under_test = ":test_dependable_element_manual_analysis_runfiles_index",
-)
 
 manual_evidence(
     name = "received_aou_manual_evidence",
@@ -133,20 +47,6 @@ dependable_element(
 )
 
 dependable_element(
-    name = "received_aou_manual_analysis_development",
-    architectural_design = [],
-    components = [],
-    dependability_analysis = [],
-    integrity_level = "B",
-    manual_analysis = [":received_aou_manual_evidence"],
-    maturity = "development",
-    requirements = [],
-    tags = ["manual"],
-    tests = [],
-    deps = ["//:aou_derived_example_lib"],
-)
-
-dependable_element(
     name = "received_aou_manual_analysis_missing",
     architectural_design = [],
     components = [],
@@ -157,17 +57,6 @@ dependable_element(
     tags = ["manual"],
     tests = [],
     deps = ["//:aou_derived_example_lib"],
-)
-
-received_aou_manual_analysis_test(
-    name = "received_aou_manual_analysis_release_test",
-    target_under_test = ":received_aou_manual_analysis_release_index",
-)
-
-received_aou_manual_analysis_test(
-    name = "received_aou_manual_analysis_development_test",
-    coverage_sources = ["Manual Analysis"],
-    target_under_test = ":received_aou_manual_analysis_development_index",
 )
 
 lobster_ci_report_test(
@@ -222,17 +111,6 @@ dependable_element(
     tags = ["manual"],
     tests = [],
     deps = ["//:aou_derived_example_lib"],
-)
-
-received_aou_component_requirements_test(
-    name = "received_aou_component_requirements_only_test",
-    target_under_test = ":received_aou_component_requirements_only_index",
-)
-
-received_aou_component_requirements_test(
-    name = "received_aou_component_requirements_both_test",
-    expect_manual_analysis = True,
-    target_under_test = ":received_aou_component_requirements_both_index",
 )
 
 lobster_ci_report_test(

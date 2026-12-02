@@ -12,7 +12,24 @@
 # *******************************************************************************
 """TL2 tests of the dependable_element analysis contract (rules_testing)."""
 
+load("@lobster//:lobster.bzl", "LobsterProvider")
+load("@rules_cc//cc:defs.bzl", "cc_library")
 load("@rules_testing//lib:analysis_test.bzl", "analysis_test", "test_suite")
+load("@rules_testing//lib:util.bzl", "util")
+load("@score_tooling//bazel/rules/rules_score:providers.bzl", "ForwardedAoUInfo", "SphinxSourcesInfo")
+load(
+    "@score_tooling//bazel/rules/rules_score:rules_score.bzl",
+    "architectural_design",
+    "assumptions_of_use",
+    "component",
+    "component_requirements",
+    "dependability_analysis",
+    "dependable_element",
+    "fault_trees",
+    "safety_analysis",
+    "unit",
+    "unit_design",
+)
 load(
     "//lib:analysis.bzl",
     "argv_of",
@@ -21,6 +38,7 @@ load(
     "file_write_json",
     "find_action",
     "flag_value",
+    "inputs_of",
     "output_path",
     "template_substitutions",
 )
@@ -51,6 +69,8 @@ def _fixture_label(target, subject_suffix, fixture_name):
 
 def _validation_bundle_impl(env, target):
     bundle = file_write_json(env, target, "validation_inputs.json")
+    if bundle == None:
+        return
     env.expect.that_dict(bundle).keys().contains_exactly(
         ["architecture", "component_diagrams", "sequence_diagrams", "link_diagrams"],
     )
@@ -67,12 +87,14 @@ def _validation_bundle_test(name):
 
 def _validation_bundle_diagrams_impl(env, target):
     bundle = file_write_json(env, target, "validation_inputs.json")
+    if bundle == None:
+        return
     diagrams = bundle["component_diagrams"]
     env.expect.that_collection(diagrams).has_size(1)
     if len(diagrams) != 1:
         return
     env.expect.that_str(diagrams[0]).contains("design")
-    inputs = find_action(env, target, _VALIDATE).inputs.to_list()
+    inputs = inputs_of(env, target, _VALIDATE)
     env.expect.that_collection([f.path for f in inputs]).contains(diagrams[0])
 
 def _validation_bundle_diagrams_test(name):
@@ -83,7 +105,10 @@ def _validation_bundle_diagrams_test(name):
     analysis_test(name = name, impl = _validation_bundle_diagrams_impl, target = subject)
 
 def _architecture_json_impl(env, target):
-    architecture = file_write_json(env, target, "architecture.json")["components"]
+    architecture_json = file_write_json(env, target, "architecture.json")
+    if architecture_json == None:
+        return
+    architecture = architecture_json["components"]
     labels = {
         key: _fixture_label(target, "_de_index", "_" + key)
         for key in ["unit_a", "unit_b", "nested", "parent"]
@@ -118,7 +143,7 @@ def _architecture_json_test(name):
     analysis_test(name = name, impl = _architecture_json_impl, target = subject)
 
 def _validate_argv_impl(env, target):
-    argv = find_action(env, target, _VALIDATE).argv
+    argv = argv_of(env, target, _VALIDATE)
     env.expect.that_str(flag_value(argv, "--profile")).equals("dependable-element")
     env.expect.that_str(flag_value(argv, "--log-level")).equals("warn")
     env.expect.that_str(flag_value(argv, "--inputs")).contains("validation_inputs.json")
@@ -149,7 +174,7 @@ def _maturity_development_test(name):
     analysis_test(name = name, impl = _maturity_development_impl, target = _maturity_subject(name, "development"))
 
 def _coverage_lock_input_impl(env, target):
-    inputs = find_action(env, target, "ComponentTestCaseCoverageLockCheck").inputs.to_list()
+    inputs = inputs_of(env, target, "ComponentTestCaseCoverageLockCheck")
     env.expect.that_collection([f.basename for f in inputs]).contains("test_case_coverage.lock.yaml")
 
 def _coverage_lock_input_test(name):
@@ -224,7 +249,6 @@ def _asr_level_test(name):
     comp_req = fixture_component_requirements(name + "_comp_req", deps = [asr, feat])
     subject = fixture_dependable_element(
         name + "_de",
-        maturity = "development",
         requirements = [feat],
         components = [fixture_component(name + "_component", requirements = [comp_req])],
     )
@@ -245,7 +269,6 @@ def _asr_direct_test(name):
     comp_req = fixture_component_requirements(name + "_comp_req", deps = [asr])
     subject = fixture_dependable_element(
         name + "_de",
-        maturity = "development",
         requirements = [asr],
         components = [fixture_component(name + "_component", requirements = [comp_req])],
     )
@@ -277,6 +300,633 @@ def _asr_only_development_test(name):
     )
     analysis_test(name = name, impl = _asr_only_development_impl, target = subject)
 
+_AOU_SRC = Label("//:fixtures/aou_root_cause/aou.trlc")
+_ASSESSMENTS_SRC = Label("//:fixtures/aou_root_cause/assessments.trlc")
+_AOU_FORWARDING = Label("//:fixtures/aou_root_cause/forwarding.yaml")
+_COMP_REQ_MEASURE_SRC = Label("//:fixtures/comp_req_measure/comp_req.trlc")
+
+def _label_path(label):
+    return "_main/{}/{}".format(label.package, label.name)
+
+def _staged(target, section):
+    """Paths of the files `target` stages below `<target>/<section>/`, relative to that directory."""
+    prefix = "{}/{}/{}/".format(target.label.package, target.label.name, section)
+    return sorted([
+        f.short_path[len(prefix):]
+        for f in target[DefaultInfo].files.to_list()
+        if f.short_path.startswith(prefix)
+    ])
+
+def _lobster_block(block):
+    """Splits a LOBSTER config block into its non-source lines and its source basenames."""
+    lines = [line for line in block.split("\n") if line]
+    return struct(
+        lines = [line for line in lines if not line.startswith("  source: ")],
+        sources = sorted([
+            line.removeprefix('  source: "').removesuffix('";').split("/")[-1]
+            for line in lines
+            if line.startswith("  source: ")
+        ]),
+    )
+
+def _expect_block(env, blocks, key, lines, sources = None):
+    block = _lobster_block(blocks[key])
+    env.expect.where(block = key).that_collection(block.lines).contains_exactly(lines).in_order()
+    if sources != None:
+        env.expect.where(block = key).that_collection(block.sources).contains_exactly(sources)
+
+def _element(name, dependability_analysis, maturity = "release", **kwargs):
+    """dependable_element with `dependability_analysis`; returns the `<name>_index` label."""
+    util.helper_target(
+        dependable_element,
+        name = name,
+        architectural_design = [],
+        dependability_analysis = dependability_analysis,
+        components = kwargs.pop("components", []),
+        requirements = kwargs.pop("requirements", []),
+        tests = [],
+        deps = kwargs.pop("deps", []),
+        integrity_level = "B",
+        maturity = maturity,
+        **kwargs
+    )
+    return ":" + name + "_index"
+
+def _aou_analysis(name, aou_measure = True, assessments = False):
+    """dependability_analysis whose safety analysis has the AoU `<name>_aous` as measure."""
+    util.helper_target(assumptions_of_use, name = name + "_aous", srcs = [_AOU_SRC])
+    util.helper_target(fault_trees, name = name + "_fault_trees")
+    util.helper_target(
+        safety_analysis,
+        name = name + "_sa",
+        fault_trees = ":" + name + "_fault_trees",
+        safety_measures = [":" + name + "_aous"] if aou_measure else [],
+        assessments = [_ASSESSMENTS_SRC] if assessments else [],
+    )
+    util.helper_target(dependability_analysis, name = name + "_da", safety_analysis = [":" + name + "_sa"])
+    return ":" + name + "_da"
+
+def _aou_element(name):
+    """Dependable element owning the AoU `<name>_aous`; returns the dependable_element label."""
+    _element(name, dependability_analysis = [_aou_analysis(name)])
+    return ":" + name
+
+def _expect_own_aou(env, target, aou_name):
+    aou = _fixture_label(target, "_de_index", aou_name)
+    env.expect.that_collection(
+        [f.basename for f in target[ForwardedAoUInfo].own_aou_lobster.to_list()],
+    ).contains_exactly([aou.name + ".lobster"])
+    env.expect.that_collection(_staged(target, "assumptions_of_use")).contains_exactly([
+        _label_path(aou) + "/" + aou.name + ".rst",
+    ])
+
+def _aou_derived_impl(env, target):
+    _expect_own_aou(env, target, "_aous")
+
+def _aou_derived_test(name):
+    subject = _element(name + "_de", dependability_analysis = [_aou_analysis(name)])
+    analysis_test(name = name, impl = _aou_derived_impl, target = subject)
+
+def _aou_deduplicated_impl(env, target):
+    _expect_own_aou(env, target, "_aous")
+
+def _aou_deduplicated_test(name):
+    da = _aou_analysis(name)
+    util.helper_target(
+        safety_analysis,
+        name = name + "_sa_dup",
+        fault_trees = ":" + name + "_fault_trees",
+        safety_measures = [":" + name + "_aous"],
+    )
+    util.helper_target(dependability_analysis, name = name + "_da_dup", safety_analysis = [":" + name + "_sa_dup"])
+    subject = _element(name + "_de", dependability_analysis = [da, ":" + name + "_da_dup"])
+    analysis_test(name = name, impl = _aou_deduplicated_impl, target = subject)
+
+def _aou_none_impl(env, target):
+    env.expect.that_collection(target[ForwardedAoUInfo].own_aou_lobster.to_list()).contains_exactly([])
+    env.expect.that_collection(_staged(target, "assumptions_of_use")).contains_exactly([])
+
+def _aou_none_test(name):
+    subject = _element(name + "_de", dependability_analysis = [_aou_analysis(name, aou_measure = False)])
+    analysis_test(name = name, impl = _aou_none_impl, target = subject)
+
+def _aou_merged_impl(env, target):
+    action = find_action(env, target, "MergeLobsterItems", "received_aous.lobster")
+    if action == None:
+        return
+    aou = _fixture_label(target, "_top_index", "_lib_aous")
+    env.expect.that_collection(
+        [f.basename for f in action.inputs.to_list() if f.extension == "lobster"],
+    ).contains_exactly([aou.name + ".lobster", "chain_forwarded_aous.lobster"])
+
+def _aou_merged_test(name):
+    lib = _aou_element(name + "_lib")
+    fixture_dependable_element(name + "_mid", deps = [lib], aou_forwarding = _AOU_FORWARDING)
+    subject = fixture_dependable_element(name + "_top", deps = [lib, ":" + name + "_mid"])
+    analysis_test(name = name, impl = _aou_merged_impl, target = subject)
+
+def _assessment_config_own_aou_impl(env, target):
+    blocks = _traceability_blocks(env, target)
+    _expect_block(
+        env,
+        blocks,
+        "{ASSESSMENT_BLOCK}",
+        ['requirements "Root Cause Assessments" {', '  trace to: "Root Causes";', '  trace to: "Assumptions of Use";', "}"],
+        sources = [_fixture_label(target, "_de_index", "_sa").name + ".lobster"],
+    )
+    _expect_block(
+        env,
+        blocks,
+        "{OWN_AOU_BLOCK}",
+        ['requirements "Assumptions of Use" {', "}"],
+        sources = [_fixture_label(target, "_de_index", "_aous").name + ".lobster"],
+    )
+    _expect_block(env, blocks, "{RC_BLOCK}", ['activity "Root Causes" {', '  trace to: "Failure Modes";', "}"])
+    _expect_block(
+        env,
+        blocks,
+        "{COMP_REQ_BLOCK}",
+        ['requirements "Component Requirements" {', '  trace to: "Assumed System Requirements";', "}"],
+    )
+
+def _assessment_config_own_aou_test(name):
+    asr = fixture_asr(name + "_asr")
+    comp_req = fixture_component_requirements(name + "_comp_req", deps = [asr])
+    subject = _element(
+        name + "_de",
+        dependability_analysis = [_aou_analysis(name, assessments = True)],
+        requirements = [asr],
+        components = [fixture_component(name + "_component", requirements = [comp_req])],
+    )
+    analysis_test(name = name, impl = _assessment_config_own_aou_impl, target = subject)
+
+def _assessment_config_no_aou_impl(env, target):
+    blocks = _traceability_blocks(env, target)
+    _expect_block(
+        env,
+        blocks,
+        "{ASSESSMENT_BLOCK}",
+        ['requirements "Root Cause Assessments" {', '  trace to: "Root Causes";', "}"],
+        sources = [],
+    )
+    env.expect.that_str(blocks["{OWN_AOU_BLOCK}"]).equals("")
+    _expect_block(env, blocks, "{RC_BLOCK}", ['activity "Root Causes" {', '  trace to: "Failure Modes";', "}"])
+
+def _assessment_config_no_aou_test(name):
+    asr = fixture_asr(name + "_asr")
+    comp_req = fixture_component_requirements(name + "_comp_req", deps = [asr])
+    subject = _element(
+        name + "_de",
+        dependability_analysis = [_aou_analysis(name, aou_measure = False)],
+        requirements = [asr],
+        components = [fixture_component(name + "_component", requirements = [comp_req])],
+    )
+    analysis_test(name = name, impl = _assessment_config_no_aou_impl, target = subject)
+
+def _includes_staged_impl(env, target):
+    design = _label_path(_fixture_label(target, "_de_index", "_design")) + "/dynamic/"
+    env.expect.that_collection(_staged(target, "architectural_design")).contains_exactly([
+        design + "includes/frags/a.iuml",
+        design + "includes/frags/b.iuml",
+        design + "includes/index.rst",
+        design + "includes/main.puml",
+        design + "includes/main.rst",
+        design + "index.rst",
+    ])
+
+def _includes_staged_test(name):
+    util.helper_target(
+        architectural_design,
+        name = name + "_design",
+        dynamic = ["includes/main.puml", "includes/frags/a.iuml", "includes/frags/b.iuml"],
+    )
+    subject = fixture_dependable_element(name + "_de", designs = [":" + name + "_design"])
+    analysis_test(name = name, impl = _includes_staged_impl, target = subject)
+
+def _same_label_staged_twice_impl(env, target):
+    checklist = _fixture_label(target, "_de_index", "_checklist")
+    expect_failure_message(
+        env,
+        target,
+        "dependable_element {}: 'checklists/{}/content.rst' would be staged twice from {}; ".format(
+            target.label,
+            _label_path(checklist),
+            checklist,
+        ) + "two of its files resolve to the same relative path -- rename one",
+    )
+
+def _srcs_and_aux_impl(ctx):
+    files = depset([ctx.file.src])
+    return [DefaultInfo(files = files), SphinxSourcesInfo(srcs = files, deps = files, aux_srcs = files)]
+
+# Lists one file both as doc and aux source.
+_srcs_and_aux = rule(
+    implementation = _srcs_and_aux_impl,
+    attrs = {"src": attr.label(allow_single_file = True)},
+)
+
+def _same_label_staged_twice_test(name):
+    util.helper_target(_srcs_and_aux, name = name + "_checklist", src = "staged_twice/content.rst")
+    subject = fixture_dependable_element(name + "_de", checklists = [":" + name + "_checklist"])
+    analysis_test(name = name, impl = _same_label_staged_twice_impl, target = subject, expect_failure = True)
+
+_SAME_NAME_A = "//analysis/dependable_element/same_name/pkg_a"
+_SAME_NAME_B = "//analysis/dependable_element/same_name/pkg_b"
+
+def _same_name_labels_impl(env, target):
+    env.expect.that_collection(_staged(target, "checklists")).contains_exactly([
+        "_main/analysis/dependable_element/same_name/pkg_a/dup/content.rst",
+        "_main/analysis/dependable_element/same_name/pkg_b/dup/content.rst",
+    ])
+
+def _same_name_labels_test(name):
+    subject = fixture_dependable_element(
+        name + "_de",
+        checklists = [_SAME_NAME_A + ":dup", _SAME_NAME_B + ":dup"],
+    )
+    analysis_test(name = name, impl = _same_name_labels_impl, target = subject)
+
+def _same_name_units_impl(env, target):
+    env.expect.that_collection(_staged(target, "units")).contains_exactly([
+        "_main/analysis/dependable_element/same_name/pkg_a/dup_unit/index.rst",
+        "_main/analysis/dependable_element/same_name/pkg_b/dup_unit/index.rst",
+    ])
+
+def _same_name_components_impl(env, target):
+    env.expect.that_collection(_staged(target, "components")).contains_exactly([
+        "_main/analysis/dependable_element/same_name/pkg_a/dup_comp/index.rst",
+        "_main/analysis/dependable_element/same_name/pkg_b/dup_comp/index.rst",
+    ])
+    _same_name_units_impl(env, target)
+
+def _same_name_components_test(name):
+    subject = fixture_dependable_element(
+        name + "_de",
+        components = [_SAME_NAME_A + ":dup_comp", _SAME_NAME_B + ":dup_comp"],
+    )
+    analysis_test(name = name, impl = _same_name_components_impl, target = subject)
+
+def _same_design_names_impl(env, target):
+    units = [_label_path(_fixture_label(target, "_de_index", suffix)) for suffix in ["_unit_a", "_unit_b"]]
+    env.expect.that_collection(_staged(target, "units")).contains_exactly([
+        unit + "/" + f
+        for unit in units
+        for f in ["class_diagram.puml", "design.rst.inc", "index.rst"]
+    ])
+
+def _same_design_names_test(name):
+    units = []
+    for x in ["a", "b"]:
+        util.helper_target(
+            unit_design,
+            name = "{}_unit_{}_design".format(name, x),
+            static = [
+                Label("//:fixtures/unit_same_puml/unit_{}/class_diagram.puml".format(x)),
+                Label("//:fixtures/unit_same_puml/unit_{}/design.rst".format(x)),
+            ],
+        )
+        util.helper_target(
+            unit,
+            name = "{}_unit_{}".format(name, x),
+            unit_design = [":{}_unit_{}_design".format(name, x)],
+            implementation = [],
+            tests = [],
+        )
+        units.append(":{}_unit_{}".format(name, x))
+    subject = fixture_dependable_element(
+        name + "_de",
+        components = [fixture_component(name + "_component", components = units)],
+    )
+    analysis_test(name = name, impl = _same_design_names_impl, target = subject)
+
+def _unit_design_collision_impl(env, target):
+    unit_label = _fixture_label(target, "_de_index", "_unit")
+    expect_failure_message(
+        env,
+        target,
+        "unit {}: 'units/{}/class_diagram.puml' would be staged by both {pkg}/clash/a/class_diagram.puml and {pkg}/clash/b/class_diagram.puml; rename one of the conflicting files".format(
+            unit_label,
+            _label_path(unit_label),
+            pkg = target.label.package,
+        ),
+    )
+
+def _unit_design_collision_test(name):
+    util.helper_target(
+        unit_design,
+        name = name + "_design",
+        static = ["clash/a/class_diagram.puml", "clash/b/class_diagram.puml"],
+    )
+    util.helper_target(
+        unit,
+        name = name + "_unit",
+        unit_design = [":" + name + "_design"],
+        implementation = [],
+        tests = [],
+    )
+    subject = fixture_dependable_element(
+        name + "_de",
+        components = [fixture_component(name + "_component", components = [":" + name + "_unit"])],
+    )
+    analysis_test(name = name, impl = _unit_design_collision_impl, target = subject, expect_failure = True)
+
+def _toplevel_unit_rejected_impl(env, target):
+    unit_label = _fixture_label(target, "_de_index", "_unit")
+    element_label = _fixture_label(target, "_index", "")
+    expect_failure_message(
+        env,
+        target,
+        "dependable_element {}: {} is a unit; wrap it in a component".format(element_label, unit_label),
+    )
+
+def _toplevel_unit_rejected_test(name):
+    subject = fixture_dependable_element(name + "_de", components = [fixture_unit(name + "_unit")])
+    analysis_test(name = name, impl = _toplevel_unit_rejected_impl, target = subject, expect_failure = True)
+
+def _scope_subject(name, maturity):
+    util.helper_target(cc_library, name = name + "_dep")
+    util.helper_target(cc_library, name = name + "_impl", deps = [":" + name + "_dep"])
+    util.helper_target(
+        unit,
+        name = name + "_unit",
+        unit_design = [],
+        implementation = [":" + name + "_impl"],
+        tests = [],
+    )
+    return fixture_dependable_element(
+        name + "_de",
+        maturity = maturity,
+        components = [fixture_component(name + "_component", components = [":" + name + "_unit"])],
+    )
+
+def _unit_scope_release_impl(env, target):
+    unit_label = _fixture_label(target, "_de_index", "_unit")
+    dep = _fixture_label(target, "_de_index", "_dep")
+    expect_failure_message(
+        env,
+        target,
+        "Unit {} depends on {}, but the dependency is not in any certified scope ".format(unit_label, dep) +
+        "(dependency '{}' is not certified in package '{}'; declared certified targets: {}).".format(
+            dep.name,
+            dep.package,
+            _fixture_label(target, "_de_index", "_impl").name,
+        ),
+    )
+
+def _unit_scope_release_test(name):
+    analysis_test(
+        name = name,
+        impl = _unit_scope_release_impl,
+        target = _scope_subject(name, "release"),
+        expect_failure = True,
+    )
+
+def _unit_scope_development_impl(env, target):
+    env.expect.that_target(target).failures().contains_exactly([])
+
+def _unit_scope_development_test(name):
+    analysis_test(
+        name = name,
+        impl = _unit_scope_development_impl,
+        target = _scope_subject(name, "development"),
+    )
+
+def _manual_evidence_impl(ctx):
+    output = ctx.actions.declare_file(ctx.label.name + ctx.attr.extension)
+    ctx.actions.write(output, "")
+    unrelated = ctx.actions.declare_file(ctx.label.name + "_unrelated.lobster")
+    ctx.actions.write(unrelated, "")
+    return [
+        DefaultInfo(
+            files = depset([unrelated] + ([] if ctx.attr.runfiles_only else [output])),
+            runfiles = ctx.runfiles(files = [output]),
+        ),
+        LobsterProvider(lobster_input = {output.basename: output.path}),
+    ]
+
+# Manual analysis evidence: exports `<name><extension>` as LOBSTER input next to an unrelated file.
+_manual_evidence = rule(
+    implementation = _manual_evidence_impl,
+    attrs = {
+        "extension": attr.string(default = ".lobster"),
+        "runfiles_only": attr.bool(default = False),
+    },
+)
+
+def _evidence(name, **kwargs):
+    util.helper_target(_manual_evidence, name = name, **kwargs)
+    return ":" + name
+
+_MANUAL_ANALYSIS = 'activity "Manual Analysis" {'
+_COMP_REQ_TO_ASR = ['requirements "Component Requirements" {', '  trace to: "Assumed System Requirements";', "}"]
+
+def _manual_analysis_subject(name, maturity, manual_analysis, deps = []):
+    asr = fixture_asr(name + "_asr")
+    comp_req = fixture_component_requirements(name + "_comp_req", deps = [asr])
+    return fixture_dependable_element(
+        name + "_de",
+        maturity = maturity,
+        requirements = [asr],
+        components = [fixture_component(name + "_component", requirements = [comp_req])],
+        manual_analysis = manual_analysis,
+        deps = deps,
+    )
+
+def _expect_report_inputs(env, target, evidence):
+    report = find_action(env, target, "Action", target.label.name + "_report.json")
+    if report == None:
+        return
+    lobster_inputs = [f.basename for f in report.inputs.to_list() if f.extension in ["lobster", "json"]]
+    env.expect.that_collection(lobster_inputs).contains_at_least(evidence)
+    env.expect.that_collection([b for b in lobster_inputs if b.endswith("_unrelated.lobster")]).contains_exactly([])
+
+def _manual_analysis_development_impl(env, target):
+    evidence = _fixture_label(target, "_de_index", "_evidence").name + ".lobster"
+    blocks = _traceability_blocks(env, target)
+    _expect_block(env, blocks, "{MANUAL_ANALYSIS_BLOCK}", [_MANUAL_ANALYSIS, "}"], sources = [evidence])
+    env.expect.that_str(blocks["{RECEIVED_AOU_BLOCK}"]).equals("")
+    _expect_block(env, blocks, "{COMP_REQ_BLOCK}", _COMP_REQ_TO_ASR)
+    _expect_report_inputs(env, target, [evidence])
+
+def _manual_analysis_development_test(name):
+    subject = _manual_analysis_subject(name, "development", [_evidence(name + "_evidence")])
+    analysis_test(name = name, impl = _manual_analysis_development_impl, target = subject)
+
+def _manual_analysis_release_impl(env, target):
+    evidence = [
+        _fixture_label(target, "_de_index", "_evidence").name + ".lobster",
+        _fixture_label(target, "_de_index", "_evidence_json").name + ".json",
+    ]
+    blocks = _traceability_blocks(env, target)
+    _expect_block(
+        env,
+        blocks,
+        "{MANUAL_ANALYSIS_BLOCK}",
+        [_MANUAL_ANALYSIS, '  trace to: "Received AoUs";', "}"],
+        sources = evidence,
+    )
+    _expect_block(env, blocks, "{RECEIVED_AOU_BLOCK}", [
+        'requirements "Received AoUs" {',
+        '  requires: "Component Requirements" or "Manual Analysis" or "Forwarded AoUs";',
+        "}",
+    ])
+    _expect_block(env, blocks, "{COMP_REQ_BLOCK}", [
+        'requirements "Component Requirements" {',
+        '  trace to: "Assumed System Requirements";',
+        '  trace to: "Received AoUs";',
+        "}",
+    ])
+    _expect_report_inputs(env, target, evidence)
+
+def _manual_analysis_release_test(name):
+    subject = _manual_analysis_subject(
+        name,
+        "release",
+        [_evidence(name + "_evidence"), _evidence(name + "_evidence_json", extension = ".json")],
+        deps = [_aou_element(name + "_lib")],
+    )
+    analysis_test(name = name, impl = _manual_analysis_release_impl, target = subject)
+
+def _manual_analysis_disabled_impl(env, target):
+    blocks = _traceability_blocks(env, target)
+    env.expect.that_str(blocks["{MANUAL_ANALYSIS_BLOCK}"]).equals("")
+    _expect_block(env, blocks, "{COMP_REQ_BLOCK}", _COMP_REQ_TO_ASR)
+
+def _manual_analysis_disabled_test(name):
+    subject = _manual_analysis_subject(name, "development", [])
+    analysis_test(name = name, impl = _manual_analysis_disabled_impl, target = subject)
+
+def _manual_analysis_feature_layer_impl(env, target):
+    blocks = _traceability_blocks(env, target)
+    _expect_block(env, blocks, "{MANUAL_ANALYSIS_BLOCK}", [_MANUAL_ANALYSIS, "}"])
+    _expect_block(env, blocks, "{FEAT_REQ_BLOCK}", ['requirements "Feature Requirements" {', "  " + _ASR_TRACE + ";", "}"])
+    comp = blocks["{COMP_REQ_BLOCK}"]
+    env.expect.that_str(comp).contains(_FEAT_TRACE)
+    env.expect.that_bool("requires:" in comp).equals(False)
+
+def _manual_analysis_feature_layer_test(name):
+    asr = fixture_asr(name + "_asr")
+    feat = fixture_feature_requirements(name + "_feat", deps = [asr])
+    comp_req = fixture_component_requirements(name + "_comp_req", deps = [asr, feat])
+    subject = fixture_dependable_element(
+        name + "_de",
+        maturity = "development",
+        requirements = [feat],
+        components = [fixture_component(name + "_component", requirements = [comp_req])],
+        manual_analysis = [_evidence(name + "_evidence")],
+    )
+    analysis_test(name = name, impl = _manual_analysis_feature_layer_impl, target = subject)
+
+def _manual_analysis_missing_output_impl(env, target):
+    evidence = _fixture_label(target, "_de_index", "_evidence")
+    expect_failure_message(
+        env,
+        target,
+        "manual_analysis target {} must export LOBSTER input '".format(evidence),
+    )
+    expect_failure_message(
+        env,
+        target,
+        "/{}/{}.json' in DefaultInfo.files".format(evidence.package, evidence.name),
+    )
+
+def _manual_analysis_missing_output_test(name):
+    subject = fixture_dependable_element(
+        name + "_de",
+        manual_analysis = [_evidence(name + "_evidence", extension = ".json", runfiles_only = True)],
+    )
+    analysis_test(name = name, impl = _manual_analysis_missing_output_impl, target = subject, expect_failure = True)
+
+def _received_aou_manual_analysis_impl(env, target, requires):
+    blocks = _traceability_blocks(env, target)
+    _expect_block(env, blocks, "{MANUAL_ANALYSIS_BLOCK}", [_MANUAL_ANALYSIS, '  trace to: "Received AoUs";', "}"])
+    _expect_block(
+        env,
+        blocks,
+        "{RECEIVED_AOU_BLOCK}",
+        ['requirements "Received AoUs" {', "  requires: {};".format(requires), "}"],
+        sources = [_fixture_label(target, "_de_index", "_lib_aous").name + ".lobster"],
+    )
+    env.expect.that_str(blocks["{COMP_REQ_BLOCK}"]).equals("")
+
+def _received_aou_manual_analysis_release_impl(env, target):
+    _received_aou_manual_analysis_impl(env, target, '"Manual Analysis" or "Forwarded AoUs"')
+
+def _received_aou_manual_analysis_release_test(name):
+    subject = fixture_dependable_element(
+        name + "_de",
+        manual_analysis = [_evidence(name + "_evidence")],
+        deps = [_aou_element(name + "_lib")],
+    )
+    analysis_test(name = name, impl = _received_aou_manual_analysis_release_impl, target = subject)
+
+def _received_aou_manual_analysis_development_impl(env, target):
+    _received_aou_manual_analysis_impl(env, target, '"Manual Analysis"')
+
+def _received_aou_manual_analysis_development_test(name):
+    subject = fixture_dependable_element(
+        name + "_de",
+        maturity = "development",
+        manual_analysis = [_evidence(name + "_evidence")],
+        deps = [_aou_element(name + "_lib")],
+    )
+    analysis_test(name = name, impl = _received_aou_manual_analysis_development_impl, target = subject)
+
+def _received_aou_component_requirements_impl(env, target, with_manual_analysis):
+    blocks = _traceability_blocks(env, target)
+    _expect_block(env, blocks, "{COMP_REQ_BLOCK}", [
+        'requirements "Component Requirements" {',
+        '  trace to: "Received AoUs";',
+        "}",
+    ])
+    if with_manual_analysis:
+        _expect_block(env, blocks, "{MANUAL_ANALYSIS_BLOCK}", [_MANUAL_ANALYSIS, '  trace to: "Received AoUs";', "}"])
+    else:
+        env.expect.that_str(blocks["{MANUAL_ANALYSIS_BLOCK}"]).equals("")
+    _expect_block(env, blocks, "{RECEIVED_AOU_BLOCK}", [
+        'requirements "Received AoUs" {',
+        "  requires: {};".format(
+            '"Component Requirements" or "Manual Analysis" or "Forwarded AoUs"' if with_manual_analysis else '"Component Requirements" or "Forwarded AoUs"',
+        ),
+        "}",
+    ])
+
+def _received_aou_component_requirements_subject(name, manual_analysis):
+    lib = _aou_element(name + "_lib")
+    util.helper_target(
+        component_requirements,
+        name = name + "_comp_req",
+        srcs = [_COMP_REQ_MEASURE_SRC],
+        deps = [":" + name + "_lib_aous"],
+    )
+    util.helper_target(
+        component,
+        name = name + "_component",
+        components = [],
+        requirements = [":" + name + "_comp_req"],
+        tests = [],
+    )
+    return fixture_dependable_element(
+        name + "_de",
+        components = [":" + name + "_component"],
+        manual_analysis = manual_analysis,
+        deps = [lib],
+    )
+
+def _received_aou_component_requirements_only_impl(env, target):
+    _received_aou_component_requirements_impl(env, target, False)
+
+def _received_aou_component_requirements_only_test(name):
+    subject = _received_aou_component_requirements_subject(name, [])
+    analysis_test(name = name, impl = _received_aou_component_requirements_only_impl, target = subject)
+
+def _received_aou_component_requirements_both_impl(env, target):
+    _received_aou_component_requirements_impl(env, target, True)
+
+def _received_aou_component_requirements_both_test(name):
+    subject = _received_aou_component_requirements_subject(name, [_evidence(name + "_evidence")])
+    analysis_test(name = name, impl = _received_aou_component_requirements_both_impl, target = subject)
+
 def dependable_element_test_suite(name):
     """Registers the dependable_element analysis tests as test suite `name`."""
     test_suite(
@@ -296,5 +946,29 @@ def dependable_element_test_suite(name):
             _asr_direct_test,
             _asr_only_release_test,
             _asr_only_development_test,
+            _aou_derived_test,
+            _aou_deduplicated_test,
+            _aou_none_test,
+            _aou_merged_test,
+            _assessment_config_own_aou_test,
+            _assessment_config_no_aou_test,
+            _includes_staged_test,
+            _same_label_staged_twice_test,
+            _same_name_labels_test,
+            _same_name_components_test,
+            _same_design_names_test,
+            _unit_design_collision_test,
+            _toplevel_unit_rejected_test,
+            _unit_scope_release_test,
+            _unit_scope_development_test,
+            _manual_analysis_development_test,
+            _manual_analysis_release_test,
+            _manual_analysis_disabled_test,
+            _manual_analysis_feature_layer_test,
+            _manual_analysis_missing_output_test,
+            _received_aou_manual_analysis_release_test,
+            _received_aou_manual_analysis_development_test,
+            _received_aou_component_requirements_only_test,
+            _received_aou_component_requirements_both_test,
         ],
     )
