@@ -25,11 +25,13 @@ filegroup(
         "//validation/core/integration_test/component_model/negative_duplicate_interface_alias_casefolded:case_data",
         "//validation/core/integration_test/component_model/negative_duplicate_unit_alias_casefolded:case_data",
         "//validation/core/integration_test/component_model/negative_top_level_component:case_data",
+        "//validation/core/integration_test/component_model/negative_unit_under_seooc:case_data",
         "//validation/core/integration_test/component_model/negative_unmerged_detail_declaration:case_data",
         "//validation/core/integration_test/component_model/positive_overview_nested_public_interface:case_data",
         "//validation/core/integration_test/component_model/positive_overview_partial_subset:case_data",
         "//validation/core/integration_test/component_model/positive_overview_subset:case_data",
         "//validation/core/integration_test/component_model/positive_three_file_merge:case_data",
+        "//validation/core/integration_test/component_model/positive_unit_interface_case_only:case_data",
         "//validation/core/integration_test/component_model/positive_wrapperless_detail:case_data",
     ],
 )

@@ -82,8 +82,8 @@ group resolution, so it fires when an overview and a detail declaration did
 not resolve onto one id, for example because the detail declaration has no
 body or differs in stereotype or element type. The error carries the source
 location and, when another declaration of the same name exists, that
-declaration. Nesting depth is not constrained: a dependable element may hold
-units directly and components may nest arbitrarily. The check runs in the
+declaration. Components may nest arbitrarily. A `<<unit>>` directly under a
+`<<SEooC>>` is an error; wrap it in a `<<component>>`. The check runs in the
 `architectural_design` profile only.
 
 *(Requirement: {requirement:downstream-ref}`Tools.ComponentModelAnchoring`)*

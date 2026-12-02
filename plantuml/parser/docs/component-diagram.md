@@ -229,7 +229,7 @@ Use the following checklist when submitting a component diagram:
    ambiguous.
 5. Associations use `--` or `..`; dependencies use one directional arrow such as `-->` or `..>`.
 6. Interface bindings put a `component` or qualifying `package` endpoint on the left and an
-  interface on the right; `-` or `--()` means provided and `-(` means required.
+  interface on the right; `-`, `--` or `--()` means provided and `-(` means required.
 7. `portin` is used with required bindings, `portout` with provided bindings, and generic `port`
    only when no port-role restriction is intended.
 8. Architecture needed by downstream tools is represented by modeled elements and relations, not

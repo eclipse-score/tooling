@@ -72,8 +72,8 @@ dependable_element   (SEooC boundary)
         └── unit
 ```
 
-A `unit` must always sit inside a `component`; a `component` may contain units and/or other
-components.
+A `unit` must always sit inside a `component` (a unit directly under `dependable_element` is
+an error); a `component` may contain units and/or other components.
 
 ---
 
@@ -205,8 +205,9 @@ bazel test //...
 bazel run //path/to:MyComponent.update
 ```
 
-`dependable_element(maturity = "development")` downgrades scope- and coverage-violations to
-warnings while a design is in progress; switch to `"release"` before certification.
+`maturity = "development"` turns findings into warnings while a design is in progress. It acts
+per target: set it on each `architectural_design`, `unit`, `dependability_analysis` and
+`dependable_element` concerned; switch to `"release"` before certification.
 
 ---
 

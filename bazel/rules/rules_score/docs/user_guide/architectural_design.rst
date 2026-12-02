@@ -39,15 +39,18 @@ Software in ``rules_score`` is structured in three levels:
 
 Two rules apply:
 
-- ``unit`` targets must always be wrapped in a ``component`` — they cannot be placed directly under ``dependable_element``.
+- ``unit`` targets must always be wrapped in a ``component``. A ``unit`` listed directly in
+  ``dependable_element.components`` (or a ``<<unit>>`` directly under the ``<<SEooC>>``) is an error.
 - ``component`` targets can be nested: a component may contain other components as well as units, allowing arbitrary depth.
 
 Below the different levels there are multiple views which present the architecture from different perspectives:
 
 - **Static** — the structural organisation: which components and units exist, how they nest, and how they depend on each other. Validated against the Bazel model at build time.
-- **Dynamic** — behavioural sequences, state transitions, and activity flows. Documentation only, not validated against Bazel targets.
+- **Dynamic** — behavioural sequences, state transitions, and activity flows. Sequence diagrams are validated against the static design and the public/internal API.
 - **Public API** — the interfaces the SEooC exposes to its environment, linked to safety analysis via ``FailureMode.interface``.
 - **Internal API** — interfaces exposed between components inside the SEooC that are not part of the public boundary.
+
+All views are checked at build time; :doc:`../overview` lists every check with its specification.
 
 
 Determining Components and Units
@@ -366,12 +369,10 @@ See ``examples/seooc/design`` for the full working pair.
 
 - Exactly one file must be the "home" for a given parent's full set of
   children — one diagram declares *all* of a parent's children; the others
-  may only bare-declare that parent (no children) or repeat that same full
-  set. Two files each declaring a different, incomplete subset of the same
-  parent's children is rejected as a merge error — in practice, use one
-  shared overview file plus one or more detail files that each own a
-  disjoint part of the hierarchy, not several files partially detailing the
-  same component.
+  may declare the parent without children or with a subset of them. Two
+  files each declaring a different, incomplete subset of the same parent's
+  children, with no file holding all of them, is rejected as a merge error.
+  Interfaces are exempt.
 - Anchoring only fires for a top-level element with a body that matches
   exactly one other file's nested declaration (same name, element type, and
   stereotype); a bodyless re-declaration stays a separate top-level entity,
@@ -503,7 +504,7 @@ follow a repo-wide naming convention that differs from the architecture diagram:
 Dynamic Architecture
 ----------------------
 
-The dynamic view describes **behavioural aspects** — sequences of interactions, state transitions, and activity flows. Dynamic diagrams document how your software behaves at runtime. They are not validated against the Bazel structure at build time.
+The dynamic view describes **behavioural aspects** — sequences of interactions, state transitions, and activity flows. Dynamic diagrams document how your software behaves at runtime. Sequence diagrams are validated against the static design and the public/internal API (see :doc:`../overview`).
 
 PlantUML
 ~~~~~~~~~
@@ -624,8 +625,9 @@ zoom into it:
 For a zoom the following rules apply:
 
 - The call that zooms shall be the first call of its diagram.
-- Every call the black box makes to its environment (``Log()`` to ``Platform`` above) shall also
-  appear in at least one zooming diagram, so nothing is lost when zooming in.
+- Every call the black box makes to an element outside it or to its environment (``Log()`` to
+  ``Platform`` above) shall also appear in at least one zooming diagram, so nothing is lost when
+  zooming in.
 - A zooming diagram shall not use architecture elements outside the zoomed element, except the
   sender, the partners shown in the overview (``App``, ``Platform``) and the elements those partners
   call, and not the zoomed element itself.

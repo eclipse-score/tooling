@@ -174,8 +174,8 @@ component_example -> Platform : Log()
 component_example --> App : number
 ```
 
-Every call the black box makes to its environment shall also appear in at
-least one detail. A detail shall not use architecture elements outside the
+Every call the black box makes to an element outside it or to its environment
+shall also appear in at least one detail. A detail shall not use architecture elements outside the
 refined element, except partners the overview shows. Reply with `-->` or
 `return` (or `deactivate`) so that the end of the call is clear.
 

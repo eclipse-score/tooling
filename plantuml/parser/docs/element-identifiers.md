@@ -120,7 +120,9 @@ package logging {
 | `Backend` | `logging.Recorder.Backend` |
 
 `<<SEooC>>` package, `<<component>>` and `<<unit>>` names match the Bazel
-target names (case-insensitive).
+target names (case-insensitive), so two of them must not differ only in case.
+Ids of different kinds may differ only in case (unit `runtime` and interface
+`Runtime` may coexist); two ids of the same kind may not.
 
 ### Class diagrams
 

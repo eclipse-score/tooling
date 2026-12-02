@@ -14,10 +14,7 @@
 @startuml component_diagram
 
 package safety_software_seooc_example <<SEooC>> {
-    component component_example <<SEooC>> {
-        component unit_1 <<unit>>
-        component unit_2 <<unit>>
-    }
+    component component_example <<SEooC>>
 }
 
 @enduml

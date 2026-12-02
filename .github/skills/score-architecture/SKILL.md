@@ -118,8 +118,8 @@ dependable_element   (SEooC — complete Safety Element out of Context)
 
 Two rules:
 
-- A `unit` must always be wrapped in a `component` — it cannot sit directly under
-  `dependable_element`.
+- A `unit` must always be wrapped in a `component`. A unit directly under `dependable_element`
+  (or a `<<unit>>` directly under `<<SEooC>>`) is an error.
 - A `component` may nest: it can contain other components as well as units, to arbitrary depth.
 
 ---
@@ -340,7 +340,7 @@ Full guide: `validation/core/docs/specifications/sequence_design.md`.
 - **Zoom**: a call `X -> C : op()` into a SEooC, component or unit is refined by a call from the same
   sender with the same method to a direct child of `C` in another diagram; the call shall be the first
   call of that diagram. No marker is needed. Every
-  call `C` makes to its environment shall appear in at least one refining diagram, which shall not use
+  call `C` makes to an element outside it or to its environment shall appear in at least one refining diagram, which shall not use
   elements outside `C` beyond those partners, nor `C` itself. Close a synchronous zoomed call with
   `-->`, `return` (after `++` or `activate`) or `deactivate`; an asynchronous one (`->>`) needs no
   reply
@@ -662,10 +662,13 @@ Additional element-level checks (see [`docs/user_guide/general.rst`](../../../ba
 | **Integrity level** | a `dependable_element` must not `deps` on one with a lower `integrity_level` (D > C > B > A) | violation fails the build |
 
 > **Only `bazel_component` is case-insensitive** — every other validator matches names
-> case-sensitively. Keep diagram names identical to the code/target names.
+> case-sensitively. Keep diagram names identical to the code/target names. Two `<<SEooC>>`/
+> `<<component>>`/`<<unit>>` ids must not differ only in case, nor two ids of any other kind;
+> ids of different kinds may (unit `runtime` next to interface `Runtime` is fine).
 >
-> `maturity = "development"` downgrades scope and coverage violations to warnings; switch back to
-> `"release"` before certification.
+> `maturity = "development"` turns findings into warnings for that target only; set it per
+> `architectural_design`, `unit`, `dependability_analysis` and `dependable_element`. Switch back
+> to `"release"` before certification.
 
 ---
 

@@ -17,7 +17,7 @@ package(default_visibility = ["//:__pkg__"])
 
 # Deliberately named the same as the targets in //fixtures/same_name_targets/pkg_b;
 # only design_name tells them apart in the architecture diagram.
-# See :same_name_units_lib and :same_name_components_lib in test/BUILD.
+# See :same_name_components_lib in test/BUILD.
 unit(
     name = "dup_unit",
     testonly = True,

@@ -150,3 +150,8 @@ rust_test(
     name = "validation_test",
     crate = ":validation",
 )
+
+rust_test(
+    name = "validation_cli_test",
+    crate = ":validation_cli",
+)

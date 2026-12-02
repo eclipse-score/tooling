@@ -16,9 +16,10 @@
 Step 5 — Build
 ================
 
-During Development you can enable a build with warnings instead of errors for all checks:
-
-``maturity = "development"``
+During development, ``maturity = "development"`` turns check failures into warnings.
+It is set per target and only covers that target's checks: set it on each
+``architectural_design``, ``unit``, ``dependability_analysis`` and
+``dependable_element`` that should not fail the build.
 
 Each example under ``examples/`` (e.g. ``examples/minimal/``) is its own standalone
 Bazel module with its own ``MODULE.bazel``, separate from the main ``rules_score``

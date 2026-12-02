@@ -86,17 +86,28 @@ Supported profiles:
 
 Profile validators:
 
+A validator runs only when all of its inputs are given; missing inputs skip it.
+
 `architectural-design`:
-- `validate_component_sequence`
+- `validate_component_anchoring` (component)
+- `validate_component_sequence` (component, sequence)
+- `validate_component_internal_api` (component, internal API)
+- `validate_component_public_api` (component, public API)
+- `validate_sequence_internal_api` (sequence, internal API)
+- `validate_public_api_callbacks` (public API)
+- `validate_sequence_public_api_boundary` (sequence, public API)
 
 `dependable-element`:
 - `validate_bazel_component`
 - `validate_sequence_refinement` (zoom, same-level detail and `arch-ref`
   fragments across designs)
-- `validate_component_class` (pending)
 
 `unit`:
-- `validate_class_implementation`
+- `validate_class_design_implementation`
+- `validate_class_design_sequence`
+
+Validators may also emit warnings (e.g. deprecations). They are printed and
+appended to the log but never fail the run.
 
 Each profile owns its own input schema.
 
@@ -139,19 +150,20 @@ the element. A call link points from a call to the diagrams that refine it
 {
   "component_diagrams": ["path/to/component.fbs.bin"],
   "sequence_diagrams": ["path/to/sequence.fbs.bin"],
-  "internal_api": ["path/to/internal_api.fbs.bin"],
-  "public_api": ["path/to/public_api.fbs.bin"]
+  "internal_api_diagrams": ["path/to/internal_api.fbs.bin"],
+  "public_api_diagrams": ["path/to/public_api.fbs.bin"]
 }
 ```
+
+All keys are optional; unknown keys are rejected.
 
 `unit`:
 
 ```json
 {
   "design_classes": ["path/to/design_class.fbs.bin"],
-  "design_sequences": ["path/to/design_sequence.fbs.bin"],
-  "implementation_classes": ["path/to/implementation_class.fbs.bin"],
-  "implementation_sequences": ["path/to/implementation_sequence.fbs.bin"]
+  "sequence_diagrams": ["path/to/design_sequence.fbs.bin"],
+  "implementation_classes": ["path/to/implementation_class.fbs.bin"]
 }
 ```
 

@@ -16,10 +16,8 @@ load("//validation/core/integration_test:puml_fixture.bzl", "provider_fbs_fixtur
 
 architectural_design(
     name = "design",
-    static = [
-        "detail_diagram.puml",
-        "overview_diagram.puml",
-    ],
+    maturity = "development",
+    static = ["component_diagram.puml"],
     visibility = ["//visibility:private"],
 )
 
@@ -32,7 +30,6 @@ provider_fbs_fixture_bundle(
 filegroup(
     name = "case_data",
     srcs = [
-        "architecture.json",
         "expected.yaml",
         ":fbs",
     ],

@@ -12,13 +12,14 @@
 // *******************************************************************************
 
 //! Validation: every `<<component>>` and `<<unit>>` of the merged component
-//! diagram is nested directly under a `<<SEooC>>` or a `<<component>>`.
+//! diagram is nested directly under a `<<SEooC>>` or a `<<component>>`;
+//! a `<<unit>>` only under a `<<component>>`.
 //! An unanchored element means an overview and a detail declaration did not
 //! resolve onto one id. Interfaces and unstereotyped elements are exempt.
 
-use std::collections::BTreeMap;
-
-use crate::models::{ComponentDiagramArchitecture, LogicComponent, LogicComponentExt};
+use crate::models::{
+    ComponentDiagramArchitecture, EntityIdIndex, LogicComponent, LogicComponentExt,
+};
 use crate::results::{ErrorBuilder, ErrorCategory};
 use crate::ValidationResult;
 
@@ -27,10 +28,7 @@ pub fn validate_component_anchoring(
     component_diagram: &ComponentDiagramArchitecture,
 ) -> ValidationResult {
     let entities = &component_diagram.entities;
-    let by_id: BTreeMap<String, &LogicComponent> = entities
-        .iter()
-        .map(|entity| (entity.id.to_lowercase(), entity))
-        .collect();
+    let by_id = EntityIdIndex::new(entities);
 
     let mut result = ValidationResult::default();
     for entity in entities {
@@ -47,10 +45,17 @@ pub fn validate_component_anchoring(
             continue;
         };
         // A parent missing from the model is reported when the sets are built.
-        let Some(parent) = by_id.get(&parent_id.to_lowercase()) else {
+        let Some(parent) = by_id.get(parent_id) else {
             continue;
         };
-        if !(parent.is_seooc_package() || parent.is_component()) {
+        if entity.is_unit() && parent.is_seooc_package() {
+            result.add_failure(format_error(
+                entity,
+                entities,
+                "is nested directly under a <<SEooC>>; a unit must be wrapped in a <<component>>",
+                Some(parent),
+            ));
+        } else if !(parent.is_seooc_package() || parent.is_component()) {
             result.add_failure(format_error(
                 entity,
                 entities,
@@ -91,7 +96,9 @@ fn format_error(
     // Nearest other declaration of the same name, in a stable order.
     let similar = entities
         .iter()
-        .filter(|candidate| candidate.id != entity.id && candidate.match_key() == name)
+        .filter(|candidate| {
+            candidate.id != entity.id && !candidate.is_interface() && candidate.match_key() == name
+        })
         .min_by_key(|candidate| candidate.source_location.display());
     if let Some(similar) = similar {
         let (similar_file, similar_line) = similar.source_location.display();
@@ -101,9 +108,14 @@ fn format_error(
             .field("similar source line", similar_line.to_string());
     }
 
+    let anchor = if entity.is_unit() {
+        "a <<component>>"
+    } else {
+        "a <<SEooC>> or <<component>>"
+    };
     error
         .fix(format!(
-            "nest {kind} \"{name}\" under a <<SEooC>> or <<component>>; when it is the detail of a declaration in another static file, give it a body and the same name, element type and stereotype"
+            "nest {kind} \"{name}\" under {anchor}; when it is the detail of a declaration in another static file, give it a body and the same name, element type and stereotype"
         ))
         .build()
 }
@@ -150,9 +162,31 @@ mod tests {
             component("de", "SEooC", "a.puml", 1),
             component("de.comp", "component", "a.puml", 2),
             component("de.comp.unit_a", "unit", "a.puml", 3),
-            component("de.unit_b", "unit", "a.puml", 4),
+            component("de.comp.sub", "component", "a.puml", 4),
         ]);
         assert!(failures.is_empty(), "unexpected failures: {failures:?}");
+    }
+
+    #[test]
+    fn reports_unit_directly_under_seooc() {
+        let failures = run(vec![
+            component("de", "SEooC", "a.puml", 1),
+            component("de.unit_b", "unit", "a.puml", 4),
+        ]);
+        assert_eq!(failures.len(), 1, "got: {failures:?}");
+        assert!(failures[0].contains(
+            "Unit \"unit_b\" is nested directly under a <<SEooC>>; a unit must be wrapped in a <<component>>"
+        ));
+        assert!(failures[0].contains("a.puml"));
+    }
+    #[test]
+    fn similar_declaration_hint_ignores_interfaces() {
+        let failures = run(vec![
+            entity("Runtime", ComponentType::Interface, None, "a.puml", 1),
+            component("runtime", "unit", "b.puml", 2),
+        ]);
+        assert_eq!(failures.len(), 1, "got: {failures:?}");
+        assert!(!failures[0].contains("similar declaration"));
     }
 
     #[test]
@@ -195,8 +229,9 @@ mod tests {
     fn reports_component_under_unit() {
         let failures = run(vec![
             component("de", "SEooC", "a.puml", 1),
-            component("de.unit_a", "unit", "a.puml", 2),
-            component("de.unit_a.comp", "component", "a.puml", 3),
+            component("de.parent", "component", "a.puml", 2),
+            component("de.parent.unit_a", "unit", "a.puml", 3),
+            component("de.parent.unit_a.comp", "component", "a.puml", 4),
         ]);
         assert_eq!(failures.len(), 1, "got: {failures:?}");
         assert!(failures[0].contains("component \"comp\""));

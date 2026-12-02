@@ -72,8 +72,9 @@ Controller -> Repository : FindById(id)
 
 ### Message-Operation Consistency
 
-Every message sent to a participant must correspond to an operation on the
-target class. The validator should match at least the operation name and may
+Every synchronous or asynchronous call sent to a participant must correspond to
+an operation on the target class. Replies, create and delete messages and calls
+to actors or `<<external>>` participants are not checked. The validator should match at least the operation name and may
 optionally compare parameter arity and normalized parameter types when that
 information is available in both diagrams.
 *(Requirement: {requirement:downstream-ref}`Tools.ClassDesignSequenceMessageOperationConsistency`)*

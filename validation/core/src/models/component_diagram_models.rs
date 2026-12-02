@@ -103,26 +103,31 @@ impl ComponentDiagramArchitecture {
     /// benign re-declarations of the exact same entity across multiple
     /// `static` files (see [`Self::build_set`]), which are merged instead.
     fn from_entities(entities: &[LogicComponent], result: &mut ValidationResult) -> Self {
-        // Index by raw id for parent resolution; PlantUML nesting uses id.
-        let mut id_index: BTreeMap<String, &LogicComponent> = BTreeMap::new();
+        let id_index = EntityIdIndex::new(entities);
+        let mut seen: BTreeMap<&str, &LogicComponent> = BTreeMap::new();
+        let mut folded: BTreeMap<String, Vec<&LogicComponent>> = BTreeMap::new();
         for entity in entities {
-            let key = entity.id.to_lowercase();
-            if let Some(prev) = id_index.insert(key.clone(), entity) {
-                // Same id: benign re-declaration (merged in build_set) or a
-                // conflicting one; a different id colliding after lowercasing
-                // is a genuine duplicate-name error instead.
-                if prev.id == entity.id {
-                    if let Some(field) =
-                        component_diagram_merge::conflicting_declaration_field(prev, entity)
-                    {
-                        result.add_failure(
-                            component_diagram_merge::format_conflicting_declaration_error(
-                                prev, entity, field,
-                            ),
-                        );
-                    }
-                    continue;
+            // Same id: benign re-declaration (merged in build_set) or a conflicting one.
+            if let Some(prev) = seen.get(entity.id.as_str()) {
+                if let Some(field) =
+                    component_diagram_merge::conflicting_declaration_field(prev, entity)
+                {
+                    result.add_failure(
+                        component_diagram_merge::format_conflicting_declaration_error(
+                            prev, entity, field,
+                        ),
+                    );
                 }
+                continue;
+            }
+            seen.insert(entity.id.as_str(), entity);
+            let peers = folded.entry(entity.id.to_lowercase()).or_default();
+            let collision = peers
+                .iter()
+                .find(|peer| collision_class(peer) == collision_class(entity))
+                .copied();
+            peers.push(entity);
+            if let Some(prev) = collision {
                 let kind = entity_kind_name(entity);
                 let name = entity.match_key();
                 let parent =
@@ -148,7 +153,7 @@ impl ComponentDiagramArchitecture {
             }
         }
 
-        component_diagram_merge::check_single_home_decomposition(entities, result);
+        component_diagram_merge::check_single_home_decomposition(entities, &id_index, result);
 
         let seoocs: Vec<&LogicComponent> = entities
             .iter()
@@ -175,31 +180,38 @@ impl ComponentDiagramArchitecture {
 
     fn build_set(
         items: &[&LogicComponent],
-        id_index: &BTreeMap<String, &LogicComponent>,
+        id_index: &EntityIdIndex,
         result: &mut ValidationResult,
     ) -> BTreeMap<EntityKey, LogicComponent> {
         let mut set: BTreeMap<EntityKey, LogicComponent> = BTreeMap::new();
         for entity in items {
             let name = entity.match_key();
             let parent_key = match &entity.parent_id {
-                Some(parent_id) => match id_index.get(&parent_id.to_lowercase()) {
-                    Some(parent) => Some(parent.id.to_lowercase()),
-                    None => {
+                Some(parent_id) => match id_index.lookup(parent_id) {
+                    IdLookup::Found(parent) => Some(parent.id.to_lowercase()),
+                    problem => {
                         let kind = entity_kind_name(entity);
                         let name = entity.match_key();
                         let (source_file, source_line) = entity.source_location.display();
+                        let (title_reason, fix) = if matches!(problem, IdLookup::Ambiguous) {
+                            (
+                                "references a parent that matches several entities differing only in letter case",
+                                format!("use the exact id of the parent of {kind} \"{name}\""),
+                            )
+                        } else {
+                            (
+                                "references a parent that is not defined in the component diagram.",
+                                format!("update the parent reference for {kind} \"{name}\", or add the missing parent entity in the component diagram"),
+                            )
+                        };
                         result.add_failure(
                             ErrorBuilder::new(ErrorCategory::Design)
-                                .title(format!(
-                                    "{kind} \"{name}\" references a parent that is not defined in the component diagram."
-                                ))
+                                .title(format!("{kind} \"{name}\" {title_reason}"))
                                 .field(kind, format!("\"{name}\""))
                                 .field("parent", format!("\"{parent_id}\""))
                                 .field("component source file", format!("\"{source_file}\""))
                                 .field("component source line", source_line.to_string())
-                                .fix(format!(
-                                    "update the parent reference for {kind} \"{name}\", or add the missing parent entity in the component diagram"
-                                ))
+                                .fix(fix)
                                 .build(),
                         );
                         None
@@ -216,7 +228,7 @@ impl ComponentDiagramArchitecture {
                 }
             }
             if let Some(prev) = set.insert(key.clone(), (*entity).clone()) {
-                if prev.id.eq_ignore_ascii_case(&entity.id) {
+                if prev.id.to_lowercase() == entity.id.to_lowercase() {
                     continue;
                 }
                 let kind = entity_kind_name(entity);
@@ -262,13 +274,81 @@ fn entity_kind_name(entity: &LogicComponent) -> &'static str {
     }
 }
 
-fn entity_parent_key(
-    entity: &LogicComponent,
-    id_index: &BTreeMap<String, &LogicComponent>,
-) -> Option<String> {
+/// Result of resolving an id reference against an [`EntityIdIndex`].
+pub enum IdLookup<'a> {
+    Found(&'a LogicComponent),
+    /// No exact match and several entities differing only in case.
+    Ambiguous,
+    Missing,
+}
+
+/// Exact id lookup; a case-insensitive match is used only when it is unique.
+pub struct EntityIdIndex<'a> {
+    exact: BTreeMap<&'a str, &'a LogicComponent>,
+    folded: BTreeMap<String, Vec<&'a LogicComponent>>,
+}
+
+impl<'a> EntityIdIndex<'a> {
+    pub fn new(entities: &'a [LogicComponent]) -> Self {
+        let mut exact: BTreeMap<&'a str, &'a LogicComponent> = BTreeMap::new();
+        let mut folded: BTreeMap<String, Vec<&'a LogicComponent>> = BTreeMap::new();
+        for entity in entities {
+            if exact.contains_key(entity.id.as_str()) {
+                continue;
+            }
+            exact.insert(entity.id.as_str(), entity);
+            folded
+                .entry(entity.id.to_lowercase())
+                .or_default()
+                .push(entity);
+        }
+        Self { exact, folded }
+    }
+
+    pub fn lookup(&self, id: &str) -> IdLookup<'a> {
+        if let Some(entity) = self.exact.get(id) {
+            return IdLookup::Found(entity);
+        }
+        match self.folded.get(&id.to_lowercase()).map(Vec::as_slice) {
+            Some([only]) => IdLookup::Found(only),
+            Some([_, _, ..]) => IdLookup::Ambiguous,
+            _ => IdLookup::Missing,
+        }
+    }
+
+    pub fn get(&self, id: &str) -> Option<&'a LogicComponent> {
+        match self.lookup(id) {
+            IdLookup::Found(entity) => Some(entity),
+            IdLookup::Ambiguous | IdLookup::Missing => None,
+        }
+    }
+}
+
+/// Two entities of one class must differ in more than letter case. Architecture
+/// elements (`<<SEooC>>`, `<<component>>`, `<<unit>>`) form one class because
+/// they are matched to Bazel case-insensitively; every other element type is its own class.
+#[derive(PartialEq)]
+enum CollisionClass {
+    Architecture,
+    Other(ComponentType),
+}
+
+fn is_architecture_element(entity: &LogicComponent) -> bool {
+    entity.is_seooc_package() || entity.is_component() || entity.is_unit()
+}
+
+fn collision_class(entity: &LogicComponent) -> CollisionClass {
+    if is_architecture_element(entity) {
+        CollisionClass::Architecture
+    } else {
+        CollisionClass::Other(entity.element_type)
+    }
+}
+
+fn entity_parent_key(entity: &LogicComponent, id_index: &EntityIdIndex) -> Option<String> {
     entity.parent_id.as_deref().map(|parent_id| {
         id_index
-            .get(&parent_id.to_lowercase())
+            .get(parent_id)
             .map(|parent| parent.id.to_lowercase())
             .unwrap_or_else(|| parent_id.to_string())
     })
@@ -528,5 +608,154 @@ mod tests {
             "Expected unresolved parent error, got: {:?}",
             set_result.failures
         );
+    }
+
+    fn case_only_entities(unit_first: bool) -> Vec<LogicComponent> {
+        let unit = entity(
+            "de.comp.runtime",
+            None,
+            Some("de.comp"),
+            ComponentType::Component,
+            Some("unit"),
+            Vec::new(),
+        );
+        let interface = entity(
+            "de.comp.Runtime",
+            None,
+            Some("de.comp"),
+            ComponentType::Interface,
+            None,
+            Vec::new(),
+        );
+        let mut entities = vec![
+            entity(
+                "de",
+                None,
+                None,
+                ComponentType::Package,
+                Some("SEooC"),
+                Vec::new(),
+            ),
+            entity(
+                "de.comp",
+                None,
+                Some("de"),
+                ComponentType::Component,
+                Some("component"),
+                Vec::new(),
+            ),
+        ];
+        if unit_first {
+            entities.extend([unit, interface]);
+        } else {
+            entities.extend([interface, unit]);
+        }
+        entities.push(entity(
+            "de.comp.runtime.inner",
+            None,
+            Some("de.comp.runtime"),
+            ComponentType::Component,
+            Some("component"),
+            Vec::new(),
+        ));
+        entities
+    }
+
+    #[test]
+    fn allows_unit_and_interface_differing_only_in_case() {
+        for unit_first in [true, false] {
+            let inputs = ComponentDiagramInputs {
+                entities: case_only_entities(unit_first),
+            };
+            let mut result = ValidationResult::default();
+            let architecture = inputs.to_diagram_architecture(&mut result);
+
+            assert!(
+                result.is_empty(),
+                "unexpected failures: {:?}",
+                result.failures
+            );
+            assert_eq!(architecture.entities.len(), 5);
+            assert!(architecture
+                .unit_set
+                .contains_key(&("runtime".to_string(), Some("de.comp".to_string()))));
+            assert!(architecture
+                .comp_set
+                .contains_key(&("inner".to_string(), Some("de.comp.runtime".to_string()))));
+        }
+    }
+
+    #[test]
+    fn exact_parent_wins_over_case_folded_peer() {
+        let entities = case_only_entities(false);
+        let index = EntityIdIndex::new(&entities);
+        assert!(index.get("de.comp.runtime").unwrap().is_unit());
+        assert!(index.get("de.comp.Runtime").unwrap().is_interface());
+        assert!(index.get("DE.COMP.RUNTIME").is_none());
+        assert_eq!(index.get("DE.Comp").unwrap().id, "de.comp");
+    }
+
+    #[test]
+    fn reports_ambiguous_case_folded_parent_reference() {
+        let mut entities = case_only_entities(true);
+        entities.push(entity(
+            "orphan",
+            None,
+            Some("DE.COMP.RUNTIME"),
+            ComponentType::Component,
+            Some("component"),
+            Vec::new(),
+        ));
+        let mut result = ValidationResult::default();
+        let _ = ComponentDiagramInputs { entities }.to_diagram_architecture(&mut result);
+
+        assert_eq!(result.failures.len(), 1, "got: {:?}", result.failures);
+        assert!(
+            result.failures[0].contains("matches several entities differing only in letter case")
+        );
+    }
+
+    #[test]
+    fn reports_component_and_unit_differing_only_in_case() {
+        for unit_first in [true, false] {
+            let component = entity(
+                "de.Foo",
+                None,
+                Some("de"),
+                ComponentType::Component,
+                Some("component"),
+                Vec::new(),
+            );
+            let unit = entity(
+                "de.foo",
+                None,
+                Some("de"),
+                ComponentType::Component,
+                Some("unit"),
+                Vec::new(),
+            );
+            let mut entities = vec![entity(
+                "de",
+                None,
+                None,
+                ComponentType::Package,
+                Some("SEooC"),
+                Vec::new(),
+            )];
+            if unit_first {
+                entities.extend([unit, component]);
+            } else {
+                entities.extend([component, unit]);
+            }
+            let mut result = ValidationResult::default();
+            let _ = ComponentDiagramInputs { entities }.to_diagram_architecture(&mut result);
+
+            let duplicates = result
+                .failures
+                .iter()
+                .filter(|message| message.contains("is defined more than once"))
+                .count();
+            assert_eq!(duplicates, 1, "got: {:?}", result.failures);
+        }
     }
 }
