@@ -38,7 +38,7 @@ pub use class_diagram_models::{
 };
 pub use component_diagram_models::{
     ComponentDiagramArchitecture, ComponentDiagramInputs, ComponentRelationType, ComponentType,
-    EndpointRole, LogicComponent, LogicComponentExt, LogicRelation,
+    EndpointRole, EntityIdIndex, LogicComponent, LogicComponentExt, LogicRelation,
 };
 pub use method_name::{
     arguments_conflict, extract_call_arguments, extract_method_name, parse_call_arguments,

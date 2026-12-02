@@ -14,8 +14,10 @@
 @startuml dynamic_component_detail
 
 package dynamic_example_seooc <<SEooC>> {
-    component Dispatcher <<unit>>
-    component Worker <<unit>>
+    component dynamic_example_component <<component>> {
+        component Dispatcher <<unit>>
+        component Worker <<unit>>
+    }
 }
 
 interface TaskInterface

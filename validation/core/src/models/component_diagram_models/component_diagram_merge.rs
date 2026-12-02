@@ -18,8 +18,14 @@
 use std::collections::BTreeMap;
 use std::collections::BTreeSet;
 
-use super::{entity_kind_name, LogicComponent, LogicComponentExt};
+use super::{
+    entity_kind_name, is_architecture_element, EntityIdIndex, LogicComponent, LogicComponentExt,
+};
 use crate::{ErrorBuilder, ErrorCategory, ValidationResult};
+
+/// Child identity within a parent: lowercased id plus whether it is an
+/// architecture element (an interface or other kind never merges with one).
+type ChildKey = (String, bool);
 
 /// Merges relations from a repeated declaration into the already-indexed entity.
 ///
@@ -89,12 +95,13 @@ pub(super) fn format_conflicting_declaration_error(
 /// Interfaces are exempt since they aren't compared against the Bazel build graph.
 pub(super) fn check_single_home_decomposition(
     entities: &[LogicComponent],
+    id_index: &EntityIdIndex,
     result: &mut ValidationResult,
 ) {
-    // parent id (lowercased) -> file -> child id (lowercased) -> sample entity
+    // parent id -> file -> child key -> sample entity
     let mut children_by_parent: BTreeMap<
         String,
-        BTreeMap<String, BTreeMap<String, &LogicComponent>>,
+        BTreeMap<String, BTreeMap<ChildKey, &LogicComponent>>,
     > = BTreeMap::new();
     for entity in entities {
         if entity.is_interface() {
@@ -103,13 +110,20 @@ pub(super) fn check_single_home_decomposition(
         let Some(parent_id) = &entity.parent_id else {
             continue;
         };
+        let parent_key = id_index
+            .get(parent_id)
+            .map(|parent| parent.id.clone())
+            .unwrap_or_else(|| parent_id.to_lowercase());
         let (file, _) = entity.source_location.display();
         children_by_parent
-            .entry(parent_id.to_lowercase())
+            .entry(parent_key)
             .or_default()
             .entry(file)
             .or_default()
-            .insert(entity.id.to_lowercase(), entity);
+            .insert(
+                (entity.id.to_lowercase(), is_architecture_element(entity)),
+                entity,
+            );
     }
 
     for (parent_key, by_file) in &children_by_parent {
@@ -129,9 +143,8 @@ pub(super) fn check_single_home_decomposition(
             continue;
         }
 
-        let parent_name = entities
-            .iter()
-            .find(|entity| entity.id.to_lowercase() == *parent_key)
+        let parent_name = id_index
+            .get(parent_key)
             .map(LogicComponentExt::match_key)
             .unwrap_or_else(|| parent_key.clone());
 
@@ -581,6 +594,52 @@ mod tests {
         assert_eq!(
             forward_result.failures, reversed_result.failures,
             "expected the conflicting-declaration error to be order-independent"
+        );
+    }
+
+    #[test]
+    fn decomposition_does_not_merge_children_of_different_class_differing_in_case() {
+        let parent = |file| {
+            entity_in_file(
+                "de.comp",
+                None,
+                Some("de"),
+                ComponentType::Component,
+                Some("component"),
+                Vec::new(),
+                file,
+            )
+        };
+        let child = |id, stereotype, file| {
+            entity_in_file(
+                id,
+                None,
+                Some("de.comp"),
+                ComponentType::Component,
+                stereotype,
+                Vec::new(),
+                file,
+            )
+        };
+        let inputs = ComponentDiagramInputs {
+            entities: vec![
+                parent("a.puml"),
+                child("de.comp.runtime", Some("unit"), "a.puml"),
+                parent("b.puml"),
+                child("de.comp.Runtime", None, "b.puml"),
+            ],
+        };
+
+        let mut result = ValidationResult::default();
+        let _ = inputs.to_diagram_architecture(&mut result);
+
+        assert!(
+            result
+                .failures
+                .iter()
+                .any(|failure| failure.contains("no single file containing all of them")),
+            "got: {:?}",
+            result.failures
         );
     }
 }

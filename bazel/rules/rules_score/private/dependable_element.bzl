@@ -775,10 +775,6 @@ def _collect_units_recursive(components, visited_units = None):
                     # Add nested component to queue for processing
                     to_process.append(nested)
 
-            # Check if this is directly a unit
-        elif UnitInfo in comp_target:
-            _add_unit(visited_units, comp_target)
-
     return visited_units
 
 def _generate_unit_doc(ctx, unit_target, unit_path):
@@ -996,18 +992,13 @@ def _collect_architecture_components(ctx):
 
     # Build the top-level entry for the dependable element itself
     de_components = []
-    de_units = []
     for comp in ctx.attr.components:
         if ComponentInfo in comp:
             de_components.append({"label": str(comp.label), "design_name": comp[ComponentInfo].design_name})
-        elif UnitInfo in comp:
-            de_units.append({"label": str(comp.label), "design_name": comp[UnitInfo].design_name})
 
     de_entry = {"design_name": ctx.attr.module_name}
     if de_components:
         de_entry["components"] = de_components
-    if de_units:
-        de_entry["units"] = de_units
 
     de_label = str(ctx.label.same_package_label(ctx.attr.module_name))
     all_components[de_label] = de_entry
@@ -1205,6 +1196,13 @@ def _dependable_element_index_impl(ctx):
         DefaultInfo provider with generated index.rst file
     """
 
+    for comp_target in ctx.attr.components:
+        if ComponentInfo not in comp_target:
+            fail("dependable_element {}: {} is a unit; wrap it in a component".format(
+                ctx.label.same_package_label(ctx.attr.module_name),
+                comp_target.label,
+            ))
+
     # =========================================================================
     # Sphinx Documentation: process artifact files and generate RST pages
     # =========================================================================
@@ -1346,8 +1344,6 @@ def _dependable_element_index_impl(ctx):
 
             if comp_info.dependent_labels:
                 collected_dependent_labels.append(comp_info.dependent_labels)
-        elif UnitInfo in comp_target:
-            collected_dependent_labels.append(comp_target[UnitInfo].dependent_labels)
         if CertifiedScope in comp_target:
             collected_certified_scopes.append(comp_target[CertifiedScope].transitive_scopes)
 
@@ -1360,12 +1356,6 @@ def _dependable_element_index_impl(ctx):
     # intermediate components/index.rst that would repeat "Components" in the
     # Sphinx sidebar navigation.
     component_entries = ["components/" + path + "/index" for path in component_refs]
-
-    # Units listed directly in components have no parent component page, so
-    # link their pages from the Components section.
-    for comp_target in ctx.attr.components:
-        if UnitInfo in comp_target and ComponentInfo not in comp_target:
-            component_entries.append("units/" + _label_path(comp_target.label) + "/index")
 
     # Generate submodule links for the index page
     deps_links = _process_deps(ctx)
@@ -2081,7 +2071,8 @@ def _dependable_element_index_attrs():
             mandatory = True,
             providers = [[ComponentInfo], [UnitInfo]],
             aspects = [collect_current_architecture_aspect],
-            doc = "Component targets (aspect is applied here and passed to subrule).",
+            doc = "Component targets (aspect is applied here and passed to subrule). " +
+                  "Unit targets are rejected; wrap them in a component.",
         ),
         "tests": attr.label_list(
             default = [],

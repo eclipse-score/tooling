@@ -55,9 +55,9 @@ load(
     "same_label_collision_fails_test",
 )
 load(
-    ":dependable_element_toplevel_unit_test.bzl",
-    "toplevel_unit_linked_test",
-    "toplevel_unit_scope_fails_test",
+    ":dependable_element_unit_placement_test.bzl",
+    "toplevel_unit_rejected_test",
+    "unit_scope_fails_test",
 )
 load(
     ":dependable_element_unit_staging_test.bzl",
@@ -1171,7 +1171,7 @@ dependable_element(
     deps = [],
 )
 
-# Unit listed directly in components (no parent component).
+# Rejected: unit listed directly in components, no parent component.
 dependable_element(
     name = "toplevel_unit_example_lib",
     testonly = True,
@@ -1181,14 +1181,14 @@ dependable_element(
     integrity_level = "B",
     maturity = "development",
     requirements = [":feat_req"],
+    tags = ["manual"],
     tests = [],
     deps = [],
 )
 
-toplevel_unit_linked_test(
-    name = "toplevel_unit_linked_test",
+toplevel_unit_rejected_test(
+    name = "toplevel_unit_rejected_test",
     target_under_test = ":toplevel_unit_example_lib_index",
-    unit_path = "_main/leaf_unit",
 )
 
 cc_library(
@@ -1203,10 +1203,17 @@ unit(
     implementation = [":bare_scope_impl"],
 )
 
+component(
+    name = "bare_scope_component",
+    components = [":bare_scope_unit"],
+    requirements = [],
+    tests = [],
+)
+
 dependable_element(
     name = "bare_scope_release",
     architectural_design = [],
-    components = [":bare_scope_unit"],
+    components = [":bare_scope_component"],
     dependability_analysis = [],
     integrity_level = "B",
     maturity = "release",
@@ -1215,8 +1222,8 @@ dependable_element(
     tests = [],
 )
 
-toplevel_unit_scope_fails_test(
-    name = "toplevel_unit_scope_release_test",
+unit_scope_fails_test(
+    name = "unit_scope_release_test",
     target_under_test = ":bare_scope_release_index",
 )
 
@@ -1348,11 +1355,23 @@ unit(
     implementation = [":mock_lib1"],
 )
 
+component(
+    name = "same_puml_clash_component",
+    testonly = True,
+    components = [":same_puml_clash_unit"],
+    requirements = [
+        ":comp_req",
+        ":feat_req",
+    ],
+    tags = ["manual"],
+    tests = [],
+)
+
 dependable_element(
     name = "same_puml_clash_repro",
     testonly = True,
     architectural_design = [":arch_design_leaf_unit_example"],
-    components = [":same_puml_clash_unit"],
+    components = [":same_puml_clash_component"],
     dependability_analysis = [":dependability_analysis_target"],
     integrity_level = "B",
     maturity = "development",
@@ -1367,65 +1386,9 @@ unit_design_collision_fails_test(
     target_under_test = ":same_puml_clash_repro_index",
 )
 
-# Two units from different packages share the target name "dup_unit". Each
-# stages and renders under its own label path; only design_name (dup_unit_a /
-# dup_unit_b) tells them apart in the architecture diagram.
-architectural_design(
-    name = "arch_design_same_name_units",
-    static = ["fixtures/same_name_targets/units_overview.puml"],
-)
-
-dependable_element(
-    name = "same_name_units_lib",
-    testonly = True,
-    architectural_design = [":arch_design_same_name_units"],
-    components = [
-        "//fixtures/same_name_targets/pkg_a:dup_unit",
-        "//fixtures/same_name_targets/pkg_b:dup_unit",
-    ],
-    dependability_analysis = [":dependability_analysis_target"],
-    integrity_level = "B",
-    maturity = "development",
-    requirements = [":feat_req"],
-    tests = [],
-    deps = [],
-)
-
-staged_files_test(
-    name = "same_name_units_staged_test",
-    suffixes = [
-        "/units/_main/fixtures/same_name_targets/pkg_a/dup_unit/index.rst",
-        "/units/_main/fixtures/same_name_targets/pkg_b/dup_unit/index.rst",
-    ],
-    target_under_test = ":same_name_units_lib_index",
-)
-
-sh_test(
-    name = "same_name_units_rendered_test",
-    srcs = ["check_pages_exist.sh"],
-    args = [
-        "$(rootpath :same_name_units_lib_doc)",
-        "units/_main/fixtures/same_name_targets/pkg_a/dup_unit/index.html",
-        "units/_main/fixtures/same_name_targets/pkg_b/dup_unit/index.html",
-    ],
-    data = [":same_name_units_lib_doc"],
-)
-
-output_file(
-    name = "same_name_units_validation_log",
-    src = ":same_name_units_lib_index",
-    output_group = "debug",
-    suffix = "dependable_element.same_name_units_lib_index.log",
-)
-
-sh_test(
-    name = "same_name_units_validation_test",
-    srcs = ["check_validation_passes.sh"],
-    args = ["$(rootpath :same_name_units_validation_log)"],
-    data = [":same_name_units_validation_log"],
-)
-
-# Same for two components named "dup_comp" (each wrapping its own "dup_unit").
+# Two components named "dup_comp" from different packages (each wrapping its own
+# "dup_unit") stage and render under their own label paths; only design_name
+# tells them apart in the architecture diagram.
 architectural_design(
     name = "arch_design_same_name_components",
     static = ["fixtures/same_name_targets/components_overview.puml"],
@@ -3176,9 +3139,6 @@ test_suite(
         ":same_name_components_staged_test",
         ":same_name_components_validation_test",
         ":same_name_modules_test",
-        ":same_name_units_rendered_test",
-        ":same_name_units_staged_test",
-        ":same_name_units_validation_test",
         ":seooc_tests",
         ":sphinx_module_tests",
         ":transitive_modules_dedup_test",

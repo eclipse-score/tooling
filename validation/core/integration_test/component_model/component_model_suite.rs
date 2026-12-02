@@ -65,6 +65,11 @@ fn negative_duplicate_dependable_element_alias_casefolded_suite_case() {
 }
 
 #[test]
+fn positive_unit_interface_case_only_suite_case() {
+    assert_case("positive_unit_interface_case_only");
+}
+
+#[test]
 fn positive_overview_subset_suite_case() {
     assert_case("positive_overview_subset");
 }
@@ -107,6 +112,11 @@ fn negative_top_level_component_suite_case() {
 #[test]
 fn negative_component_under_plain_package_suite_case() {
     assert_case("negative_component_under_plain_package");
+}
+
+#[test]
+fn negative_unit_under_seooc_suite_case() {
+    assert_case("negative_unit_under_seooc");
 }
 
 #[test]

@@ -11,18 +11,14 @@
 ' SPDX-License-Identifier: Apache-2.0
 ' *******************************************************************************
 
-' Deliberately wrong: "unit_1" is re-declared here as a direct child of the
-' SEooC package instead of nested under component_example, where
-' detail_diagram.puml (and the Bazel graph in architecture.json) puts it.
-' Since the id encodes the full parent chain, this produces a second,
-' differently-parented "unit_1" entity rather than merging with the correct
-' one -- which Bazel comparison then reports as not found.
+@startuml component_diagram
 
-@startuml overview_diagram
-
-package safety_software_seooc_example <<SEooC>> {
-    component component_example <<component>>
-    component unit_1 <<unit>>
+package package_a <<SEooC>> {
+    component component_a <<component>> {
+        component runtime <<unit>>
+        interface Runtime
+        runtime - Runtime
+    }
 }
 
 @enduml

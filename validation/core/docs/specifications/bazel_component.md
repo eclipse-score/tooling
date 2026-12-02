@@ -146,10 +146,14 @@ The validator detects duplicate names separately from design-path matching:
   Diagnostics name both conflicting labels. A conflicting component design path is excluded from
   subsequent matching and empty-composition checks, including its descendants;
   a parent conflict must not produce cascading unit errors.
-- **In the PlantUML diagram:** entity IDs are matched case-insensitively, so
-  two entities such as `MyDE` and `myDE` collide. A `[Design]` error is
-  reported showing both source file locations, even if their stereotypes
-  differ.
+- **In the PlantUML diagram:** two entities of the same kind whose IDs differ
+  only in letter case collide, because architecture elements are matched to
+  Bazel case-insensitively. Kinds: architecture elements (`<<SEooC>>`,
+  `<<component>>`, `<<unit>>` count as one kind), interfaces, and every other
+  element type. So `MyDE` (`<<SEooC>>`) and `myDE` (`<<component>>`) collide,
+  while unit `runtime` and interface `Runtime` do not. A `[Design]` error
+  shows both source file locations. A parent reference resolves to the exact
+  ID first, case-insensitively only when that match is unique.
 
 ### Parent Reference Validity
 
@@ -189,7 +193,7 @@ component(
 | Extra unit in PlantUML | Unit Consistency |
 | Invalid Bazel label (no target name after `:`) | Bazel Label Format Validation |
 | Duplicate Bazel entity key (same name/parent from different labels) | Duplicate Entity Detection |
-| Duplicate PlantUML entity ID (case-insensitive collision) | Duplicate Entity Detection |
+| Duplicate PlantUML entity ID (case-only difference, same kind) | Duplicate Entity Detection |
 | PlantUML entity references an undefined parent | Parent Reference Validity |
 | Empty dependable element in Bazel build graph | Non-Empty Composition |
 | Empty component in Bazel build graph | Non-Empty Composition |
