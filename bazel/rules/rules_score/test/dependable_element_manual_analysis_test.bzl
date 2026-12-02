@@ -11,7 +11,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # *******************************************************************************
 
-load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("@lobster//:lobster.bzl", "LobsterProvider")
 load("@rules_python//python:defs.bzl", "py_test")
 load("@score_tooling//bazel/rules/rules_score:providers.bzl", "DependableElementLobsterInfo")
@@ -174,137 +173,6 @@ manual_evidence = rule(
     },
 )
 
-def _manual_analysis_report_test_impl(ctx):
-    env = analysistest.begin(ctx)
-    actions = analysistest.target_actions(env)
-    configs = [
-        action
-        for action in actions
-        if any([output.basename == "de_traceability_config" for output in action.outputs.to_list()])
-    ]
-    asserts.equals(env, 1, len(configs))
-    substitutions = configs[0].substitutions
-    manual_block = substitutions["{MANUAL_ANALYSIS_BLOCK}"]
-    component_block = substitutions["{COMP_REQ_BLOCK}"]
-    feature_block = substitutions["{FEAT_REQ_BLOCK}"]
-    received_block = substitutions["{RECEIVED_AOU_BLOCK}"]
-    if ctx.attr.expect_manual_analysis:
-        asserts.true(env, 'activity "Manual Analysis"' in manual_block)
-        asserts.true(env, "manual_evidence.lobster" in manual_block)
-        asserts.false(env, 'trace to: "Component Requirements";' in manual_block)
-        asserts.false(env, 'trace to: "Feature Requirements";' in manual_block)
-        asserts.equals(env, bool(received_block), 'trace to: "Received AoUs";' in manual_block)
-        asserts.false(env, 'trace to: "Assumptions of Use";' in manual_block)
-        if received_block:
-            sources = (['"Component Requirements"'] if component_block else []) + ['"Manual Analysis"', '"Forwarded AoUs"']
-            asserts.true(
-                env,
-                "requires: {};".format(" or ".join(sources)) in received_block,
-            )
-        asserts.equals(
-            env,
-            bool(received_block and component_block),
-            'trace to: "Received AoUs";' in component_block,
-        )
-        asserts.false(env, "requires:" in component_block)
-        asserts.false(env, "requires:" in feature_block)
-        reports = [
-            action
-            for action in actions
-            if any([output.basename.endswith("_report.json") for output in action.outputs.to_list()])
-        ]
-        asserts.equals(env, 1, len(reports))
-        for evidence_name in ["manual_evidence.lobster"] + ctx.attr.extra_evidence:
-            asserts.true(env, evidence_name in manual_block)
-            asserts.true(
-                env,
-                any([file.basename == evidence_name for file in reports[0].inputs.to_list()]),
-                "The aggregated report must consume " + evidence_name,
-            )
-        asserts.false(env, "_unrelated.lobster" in manual_block)
-        asserts.true(
-            env,
-            not any([file.basename.endswith("_unrelated.lobster") for file in reports[0].inputs.to_list()]),
-            "The aggregated report must not consume evidence absent from LobsterProvider",
-        )
-    else:
-        asserts.equals(env, "", manual_block)
-        asserts.false(env, "requires:" in component_block)
-        asserts.false(env, "requires:" in feature_block)
-    return analysistest.end(env)
-
-manual_analysis_report_test = analysistest.make(
-    _manual_analysis_report_test_impl,
-    attrs = {
-        "expect_manual_analysis": attr.bool(default = True),
-        "extra_evidence": attr.string_list(),
-    },
-)
-
-def _manual_analysis_missing_output_test_impl(ctx):
-    env = analysistest.begin(ctx)
-    asserts.expect_failure(env, "must export LOBSTER input")
-    asserts.expect_failure(env, "manual_evidence_runfiles.json' in DefaultInfo.files")
-    return analysistest.end(env)
-
-manual_analysis_missing_output_test = analysistest.make(
-    _manual_analysis_missing_output_test_impl,
-    expect_failure = True,
-)
-
-def _received_aou_manual_analysis_test_impl(ctx):
-    env = analysistest.begin(ctx)
-    configs = [
-        action
-        for action in analysistest.target_actions(env)
-        if any([output.basename == "de_traceability_config" for output in action.outputs.to_list()])
-    ]
-    asserts.equals(env, 1, len(configs))
-    substitutions = configs[0].substitutions
-    manual_block = substitutions["{MANUAL_ANALYSIS_BLOCK}"]
-    received_block = substitutions["{RECEIVED_AOU_BLOCK}"]
-    asserts.true(env, 'trace to: "Received AoUs";' in manual_block)
-    asserts.false(env, 'trace to: "Component Requirements";' in manual_block)
-    asserts.false(env, 'trace to: "Feature Requirements";' in manual_block)
-    asserts.false(env, 'trace to: "Assumptions of Use";' in manual_block)
-    asserts.equals(env, "", substitutions["{COMP_REQ_BLOCK}"])
-    coverage_rule = "  requires: {};".format(" or ".join([
-        '"{}"'.format(source)
-        for source in ctx.attr.coverage_sources
-    ]))
-    asserts.true(env, coverage_rule in received_block)
-    return analysistest.end(env)
-
-received_aou_manual_analysis_test = analysistest.make(
-    _received_aou_manual_analysis_test_impl,
-    attrs = {
-        "coverage_sources": attr.string_list(default = ["Manual Analysis", "Forwarded AoUs"]),
-    },
-)
-
-def _received_aou_component_requirements_test_impl(ctx):
-    env = analysistest.begin(ctx)
-    configs = [
-        action
-        for action in analysistest.target_actions(env)
-        if any([output.basename == "de_traceability_config" for output in action.outputs.to_list()])
-    ]
-    asserts.equals(env, 1, len(configs))
-    substitutions = configs[0].substitutions
-    received_block = substitutions["{RECEIVED_AOU_BLOCK}"]
-    asserts.true(env, 'trace to: "Received AoUs";' in substitutions["{COMP_REQ_BLOCK}"])
-    asserts.equals(env, ctx.attr.expect_manual_analysis, 'trace to: "Received AoUs";' in substitutions["{MANUAL_ANALYSIS_BLOCK}"])
-    sources = ['"Component Requirements"'] + ([] if not ctx.attr.expect_manual_analysis else ['"Manual Analysis"'])
-    asserts.true(env, "  requires: {};".format(" or ".join(sources)) in received_block)
-    return analysistest.end(env)
-
-received_aou_component_requirements_test = analysistest.make(
-    _received_aou_component_requirements_test_impl,
-    attrs = {
-        "expect_manual_analysis": attr.bool(),
-    },
-)
-
 def manual_analysis_test_suite(name):
     native.test_suite(
         name = name,
@@ -312,17 +180,9 @@ def manual_analysis_test_suite(name):
             ":manual_analysis_integration_assertion_failure_test",
             ":manual_analysis_integration_pass_test",
             ":manual_analysis_integration_stale_lock_test",
-            ":manual_analysis_missing_output_test",
-            ":manual_analysis_report_disabled_test",
-            ":manual_analysis_report_release_test",
-            ":manual_analysis_report_test",
-            ":received_aou_manual_analysis_development_test",
             ":received_aou_manual_analysis_missing_test",
             ":received_aou_manual_analysis_pass_test",
-            ":received_aou_manual_analysis_release_test",
             ":received_aou_component_requirements_both_pass_test",
-            ":received_aou_component_requirements_both_test",
             ":received_aou_component_requirements_only_pass_test",
-            ":received_aou_component_requirements_only_test",
         ],
     )

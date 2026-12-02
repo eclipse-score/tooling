@@ -30,8 +30,9 @@ Architecture map: [docs/tooling_architecture.rst](docs/tooling_architecture.rst)
 
 - New or changed rule/attr: implement in `private/`, re-export in `rules_score.bzl`, add the
   provider to `providers.bzl` if data flows to other rules, and update the `README.md` section.
-- Tests: layered by level, see [docs/test_strategy.rst](docs/test_strategy.rst). Existing analysis
-  tests are in `test/` (`*_test.bzl`, registered in `test/BUILD`); reuse the helpers in `test/lib`
+- Tests: layered by level, see [docs/test_strategy.rst](docs/test_strategy.rst). TL2 analysis
+  tests are in `test/analysis/<rule>/`; `test/BUILD` holds legacy fixtures and `sh_test`s that move
+  to TL3. Reuse the helpers in `test/lib`
   (`analysis.bzl` for TL2, `artifacts.bzl` for TL3)
   and fixtures in `test/fixtures`. New tests go into the level directories (`test/analysis/`,
   `test/artifacts/`, `private/tests/`, `integration_test/`).

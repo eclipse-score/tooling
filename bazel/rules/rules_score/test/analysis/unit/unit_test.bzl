@@ -1,0 +1,169 @@
+# *******************************************************************************
+# Copyright (c) 2026 Contributors to the Eclipse Foundation
+#
+# See the NOTICE file(s) distributed with this work for additional
+# information regarding copyright ownership.
+#
+# This program and the accompanying materials are made available under the
+# terms of the Apache License Version 2.0 which is available at
+# https://www.apache.org/licenses/LICENSE-2.0
+#
+# SPDX-License-Identifier: Apache-2.0
+# *******************************************************************************
+"""TL2 tests of the unit analysis contract (rules_testing)."""
+
+load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
+load("@rules_testing//lib:analysis_test.bzl", "analysis_test", "test_suite")
+load("@rules_testing//lib:util.bzl", "util")
+load(
+    "@score_tooling//bazel/rules/rules_score:providers.bzl",
+    "CertifiedScope",
+    "SphinxSourcesInfo",
+    "UnitInfo",
+)
+load(
+    "@score_tooling//bazel/rules/rules_score:rules_score.bzl",
+    "test_specification",
+    "unit",
+    "unit_design",
+)
+load("//lib:analysis.bzl", "output_path")
+
+_LIB_SRC = Label("//analysis/unit:fixture_lib.cc")
+_TEST_SRC = Label("//analysis/unit:fixture_test.cc")
+_DESIGN_SRC = Label("//lib:fixtures/design.puml")
+_SPEC_SRC = Label("//analysis/test_specification:spec.rst")
+
+def _basenames(files):
+    return [f.basename for f in files.to_list()]
+
+def _fixture(target, suffix):
+    """Label of the fixture `<prefix><suffix>` next to the subject `<prefix>_unit`."""
+    return target.label.same_package_label(target.label.name[:-len("_unit")] + suffix)
+
+def _output_prefix(target, dep):
+    return "{}_{}_{}".format(target.label.name, dep.package.replace("/", "_"), dep.name)
+
+def _full_unit(name, **kwargs):
+    """Unit with a parsed cc_library, a cc_test and a unit_design; returns `<name>_unit`."""
+    util.helper_target(cc_library, name = name + "_lib", srcs = [_LIB_SRC])
+    util.helper_target(cc_test, name = name + "_test", srcs = [_TEST_SRC])
+    util.helper_target(unit_design, name = name + "_design", static = [_DESIGN_SRC])
+    util.helper_target(
+        unit,
+        name = name + "_unit",
+        unit_design = [":" + name + "_design"],
+        implementation = [":" + name + "_lib"],
+        tests = [":" + name + "_test"],
+        **kwargs
+    )
+    return ":" + name + "_unit"
+
+def _expected_outputs(target):
+    lib = _fixture(target, "_lib")
+    test = _fixture(target, "_test")
+    return struct(
+        class_fbs = _output_prefix(target, lib) + "_class_diagram.fbs.bin",
+        xml = _output_prefix(target, test) + "_gtest_report_test.xml",
+    )
+
+def _provider_impl(env, target):
+    info = target[UnitInfo]
+    expected = _expected_outputs(target)
+    env.expect.that_str(info.name).equals(target.label.name)
+    env.expect.that_str(info.design_name).equals(target.label.name)
+    env.expect.that_collection(_basenames(info.unit_design)).contains_exactly(["design.puml"])
+    env.expect.that_collection([t.label for t in info.implementation.to_list()]).contains_exactly(
+        [_fixture(target, "_lib")],
+    )
+    env.expect.that_collection(_basenames(info.implementation_class_fbs)).contains_exactly([expected.class_fbs])
+    env.expect.that_collection(_basenames(info.tests)).contains_exactly([expected.xml])
+    env.expect.that_collection(
+        [(r.test_label, r.xml.basename) for r in info.test_results.to_list()],
+    ).contains_exactly([(_fixture(target, "_test"), expected.xml)])
+    env.expect.that_collection(info.test_specs.to_list()).contains_exactly([])
+    env.expect.that_collection(
+        [d.unit_label for d in info.dependent_labels.to_list()],
+    ).contains_exactly([target.label])
+    env.expect.that_str(info.validation_log.file.path).equals(
+        output_path(env, target, "UnitValidate", "validation.log"),
+    )
+
+def _provider_test(name):
+    analysis_test(name = name, impl = _provider_impl, target = _full_unit(name))
+
+def _design_name_impl(env, target):
+    env.expect.that_str(target[UnitInfo].design_name).equals("CustomDesign")
+
+def _design_name_test(name):
+    analysis_test(
+        name = name,
+        impl = _design_name_impl,
+        target = _full_unit(name, design_name = "CustomDesign"),
+    )
+
+def _certified_scope_impl(env, target):
+    env.expect.that_collection(target[CertifiedScope].transitive_scopes.to_list()).contains_exactly([
+        _fixture(target, "_lib"),
+        _fixture(target, "_extra"),
+        Label("//:__pkg__"),
+        Label("//child:__subpackages__"),
+        Label("@score_docs_as_code//x:__pkg__"),
+    ])
+
+def _certified_scope_test(name):
+    subject = _full_unit(
+        name,
+        scope = [
+            ":" + name + "_extra",
+            "//:__pkg__",
+            "//child:__subpackages__",
+            "@score_docs_as_code//x:__pkg__",
+        ],
+    )
+    analysis_test(name = name, impl = _certified_scope_impl, target = subject)
+
+def _sphinx_sources_impl(env, target):
+    expected = _expected_outputs(target)
+    outputs = [expected.xml, expected.class_fbs, "validation.log", "design.puml"]
+    sphinx = target[SphinxSourcesInfo]
+    env.expect.that_collection(_basenames(sphinx.srcs)).contains_exactly(outputs)
+    env.expect.that_collection(_basenames(sphinx.deps)).contains_exactly(outputs)
+    env.expect.that_collection(_basenames(sphinx.aux_srcs)).contains_exactly([])
+    env.expect.that_collection(_basenames(target[DefaultInfo].files)).contains_exactly(outputs)
+
+def _sphinx_sources_test(name):
+    analysis_test(name = name, impl = _sphinx_sources_impl, target = _full_unit(name))
+
+def _test_specs_impl(env, target):
+    spec = _fixture(target, "_spec")
+    env.expect.that_collection(
+        [(s.reference, s.spec_json.basename) for s in target[UnitInfo].test_specs.to_list()],
+    ).contains_exactly([
+        ("//{}:{}".format(spec.package, spec.name), spec.name + ".test_spec.json"),
+    ])
+
+def _test_specs_test(name):
+    util.helper_target(test_specification, name = name + "_spec", src = _SPEC_SRC)
+    util.helper_target(
+        unit,
+        name = name + "_unit",
+        unit_design = [],
+        implementation = [],
+        tests = [],
+        test_specs = [":" + name + "_spec"],
+    )
+    analysis_test(name = name, impl = _test_specs_impl, target = ":" + name + "_unit")
+
+def unit_test_suite(name):
+    """Registers the unit analysis tests as test suite `name`."""
+    test_suite(
+        name = name,
+        tests = [
+            _provider_test,
+            _design_name_test,
+            _certified_scope_test,
+            _sphinx_sources_test,
+            _test_specs_test,
+        ],
+    )
