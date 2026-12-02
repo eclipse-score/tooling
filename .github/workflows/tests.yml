@@ -44,13 +44,10 @@ jobs:
         with:
           level: 2
       - name: Setup Bazel cache
-        uses: eclipse-score/cicd-actions/setup-bazel-cache@d8f1ca7808fe21b755ef3277d3581a1d57dec15f # setup-bazel-cache/v0.2.0
+        uses: ./.github/actions/setup_ci_cache
         with:
-          report-cache-step-summary: true
           disk-cache-key: tooling_tests
-          disk-cache-restore: ${{ inputs.recreate-cache && 'false' || 'auto' }}
-          # nightly_cache.yml saves the repository cache in its fetch job.
-          repository-cache-save: false
+          recreate-cache: ${{ inputs.recreate-cache == true }}
       - name: Configure download mirrors
         uses: ./.github/actions/configure_download_mirrors
         with:
@@ -111,13 +108,11 @@ jobs:
         with:
           level: 2
       - name: Setup Bazel cache
-        uses: eclipse-score/cicd-actions/setup-bazel-cache@d8f1ca7808fe21b755ef3277d3581a1d57dec15f # setup-bazel-cache/v0.2.0
+        uses: ./.github/actions/setup_ci_cache
         with:
-          report-cache-step-summary: true
           disk-cache-key: consumer_tests-${{ matrix.name }}
           working-directory: ${{ matrix.workspace }}
-          disk-cache-restore: ${{ inputs.recreate-cache && 'false' || 'auto' }}
-          repository-cache-save: false
+          recreate-cache: ${{ inputs.recreate-cache == true }}
           # The external cache covers one workspace; the tools job spans three.
           external-cache-restore: ${{ matrix.name != 'tools' }}
           external-cache-save: ${{ matrix.name != 'tools' }}
@@ -173,13 +168,11 @@ jobs:
         with:
           level: 2
       - name: Setup Bazel cache
-        uses: eclipse-score/cicd-actions/setup-bazel-cache@d8f1ca7808fe21b755ef3277d3581a1d57dec15f # setup-bazel-cache/v0.2.0
+        uses: ./.github/actions/setup_ci_cache
         with:
-          report-cache-step-summary: true
           disk-cache-key: rules_score_tests-${{ matrix.name }}
           working-directory: ${{ matrix.workspace }}
-          disk-cache-restore: ${{ inputs.recreate-cache && 'false' || 'auto' }}
-          repository-cache-save: false
+          recreate-cache: ${{ inputs.recreate-cache == true }}
           # TL4 runs Bazel with its own --output_user_root; extracted repos would land in an unused output base.
           external-cache-restore: ${{ !matrix.tl4_targets }}
           external-cache-save: ${{ !matrix.tl4_targets }}

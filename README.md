@@ -41,6 +41,24 @@ See the individual README files for detailed usage instructions and configuratio
 | **tools** | Formatters & Linters | [README](tools/README.md) |
 | **coverage** | Unified LLVM source-based coverage (C++ + Rust) | [README](coverage/README.md) |
 
+## CI caches
+
+CI restores caches; only the nightly workflow on `main` saves them. Cache setup
+uses the released `setup-bazel-cache/v0.2.0` action.
+
+Tests own the extracted-repository manifests for the root, `minimal` and
+`some_other_library` workspaces. Docs own `seooc` and `integrator`; each docs
+workspace builds in its own matrix job. No parallel job overwrites another
+workload's manifest.
+
+Nightly cleanup keeps the newest generation of each cache family.
+
+Repeated Cargo downloads, separate lint/format repository caches, and stable
+external-cache identities are deferred until the upstream action changes are
+released. See [cicd-actions #107](https://github.com/eclipse-score/cicd-actions/pull/107).
+External payload pruning remains disabled because the current action can save
+under a different identity after generating nested module lockfiles.
+
 ## Coverage
 
 The `coverage/` module provides the reusable LLVM source-based coverage pipeline

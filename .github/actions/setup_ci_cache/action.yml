@@ -1,0 +1,55 @@
+# *******************************************************************************
+# Copyright (c) 2026 Contributors to the Eclipse Foundation
+#
+# See the NOTICE file(s) distributed with this work for additional
+# information regarding copyright ownership.
+#
+# This program and the accompanying materials are made available under the
+# terms of the Apache License Version 2.0 which is available at
+# https://www.apache.org/licenses/LICENSE-2.0
+#
+# SPDX-License-Identifier: Apache-2.0
+# *******************************************************************************
+name: Setup tooling CI caches
+description: Configure workload caches using the released Bazel cache action.
+inputs:
+  disk-cache-key:
+    description: Workload identity for action outputs.
+    required: true
+  working-directory:
+    description: Bazel workspace relative to the checkout.
+    default: "."
+  recreate-cache:
+    description: Recreate and save caches on main.
+    default: "false"
+  disk-cache-save:
+    description: Save action outputs during nightly recreation.
+    default: "true"
+  repository-cache-restore:
+    description: Restore downloaded repositories (auto, true or false).
+    default: auto
+  repository-cache-save:
+    description: Save downloaded repositories during nightly recreation.
+    default: "false"
+  external-cache-restore:
+    description: Restore extracted repositories for this workspace.
+    default: "true"
+  external-cache-save:
+    description: This job owns the extracted-repository manifest for its workspace.
+    default: "true"
+runs:
+  using: composite
+  steps:
+    - name: Setup Bazel cache
+      uses: eclipse-score/cicd-actions/setup-bazel-cache@d8f1ca7808fe21b755ef3277d3581a1d57dec15f # setup-bazel-cache/v0.2.0
+      with:
+        disk-cache-key: ${{ inputs.disk-cache-key }}
+        working-directory: ${{ inputs.working-directory }}
+        disk-cache-restore: ${{ inputs.recreate-cache == 'true' && 'false' || 'auto' }}
+        disk-cache-save: ${{ inputs.recreate-cache == 'true' && inputs.disk-cache-save == 'true' }}
+        repository-cache-restore: ${{ inputs.repository-cache-restore }}
+        repository-cache-save: ${{ inputs.recreate-cache == 'true' && inputs.repository-cache-save == 'true' }}
+        external-cache-restore: ${{ inputs.external-cache-restore }}
+        external-cache-save: ${{ inputs.recreate-cache == 'true' && inputs.external-cache-save == 'true' }}
+        bazelisk-cache-save: ${{ inputs.recreate-cache == 'true' }}
+        report-cache-step-summary: true

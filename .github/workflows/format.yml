@@ -36,13 +36,11 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v7.0.1
       - name: Setup Bazel cache
-        uses: eclipse-score/cicd-actions/setup-bazel-cache@d8f1ca7808fe21b755ef3277d3581a1d57dec15f # setup-bazel-cache/v0.2.0
+        uses: ./.github/actions/setup_ci_cache
         with:
-          report-cache-step-summary: true
           disk-cache-key: format
-          disk-cache-restore: ${{ inputs.recreate-cache && 'false' || 'auto' }}
-          # nightly_cache.yml saves the repository cache in its fetch job.
-          repository-cache-save: false
+          recreate-cache: ${{ inputs.recreate-cache == true }}
+          external-cache-save: false
       - name: Run formatting checks
         run: |
           bazel test //:format.check

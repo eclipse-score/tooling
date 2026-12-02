@@ -51,7 +51,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
-          DOCS_PATHS: ^(bazel/rules/rules_score/(docs|examples)/|coverage/|docs/|plantuml/|third_party/docs_runtime/|MODULE\.bazel|\.github/workflows/deploy_docs\.yml$)
+          DOCS_PATHS: ^(bazel/rules/rules_score/(docs|examples)/|coverage/|docs/|plantuml/|third_party/docs_runtime/|MODULE\.bazel|\.github/actions/setup_ci_cache/|\.github/workflows/deploy_docs\.yml$)
         run: |
           set -euo pipefail
           # Everything except pull requests builds the documentation.
@@ -70,6 +70,30 @@ jobs:
     if: needs.changes.outputs.docs == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: root
+            workspace: "."
+            cache-key: docs
+            external-save: false
+          - name: minimal
+            workspace: bazel/rules/rules_score/examples/minimal
+            cache-key: docs-minimal
+            external-save: false
+          - name: some_other_library
+            workspace: bazel/rules/rules_score/examples/some_other_library
+            cache-key: docs-some_other_library
+            external-save: false
+          - name: seooc
+            workspace: bazel/rules/rules_score/examples/seooc
+            cache-key: docs-seooc
+            external-save: true
+          - name: integrator
+            workspace: bazel/rules/rules_score/examples/integrator
+            cache-key: docs-integrator
+            external-save: true
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7.0.1
@@ -78,25 +102,27 @@ jobs:
         with:
           level: 2
       - name: Setup Bazel cache
-        uses: eclipse-score/cicd-actions/setup-bazel-cache@d8f1ca7808fe21b755ef3277d3581a1d57dec15f # setup-bazel-cache/v0.2.0
+        uses: ./.github/actions/setup_ci_cache
         with:
-          report-cache-step-summary: true
-          disk-cache-key: docs
-          disk-cache-restore: ${{ inputs.recreate-cache && 'false' || 'auto' }}
-          # Only nightly_cache.yml saves caches; pushes and tags restore them.
-          disk-cache-save: ${{ inputs.recreate-cache == true }}
-          external-cache-save: ${{ inputs.recreate-cache == true }}
-          bazelisk-cache-save: false
-          repository-cache-save: false
+          disk-cache-key: ${{ matrix.cache-key }}
+          working-directory: ${{ matrix.workspace }}
+          recreate-cache: ${{ inputs.recreate-cache == true }}
+          # Tests own the root, minimal and some_other_library manifests.
+          external-cache-save: ${{ matrix.external-save }}
       - name: Configure download mirrors
         uses: ./.github/actions/configure_download_mirrors
         with:
           ubuntu-snapshot-mirror-url: ${{ secrets.UBUNTU_SNAPSHOT_MIRROR_URL }}
       - name: Build Sphinx documentation
+        if: matrix.name == 'root'
         run: bazel build //bazel/rules/rules_score:rules_score_doc
       - name: Build example dependable element documentation
-        run: bazel/rules/rules_score/examples/build_example_docs.sh example-docs
+        if: matrix.name != 'root'
+        env:
+          EXAMPLE: ${{ matrix.name }}
+        run: bazel/rules/rules_score/examples/build_example_docs.sh docs_output/examples "${EXAMPLE}"
       - name: Stage documentation output
+        if: matrix.name == 'root'
         run: |
           BAZEL_BIN="$(bazel info bazel-bin)"
           HTML_DIR="${BAZEL_BIN}/bazel/rules/rules_score/rules_score_doc/html"
@@ -109,17 +135,10 @@ jobs:
           mkdir -p docs_output
           cp -r "${HTML_DIR}/." docs_output/
           chmod -R u+w docs_output/
-
-          # Standalone example sites go to docs_output/examples/<example>/
-          # (linked from docs/examples.rst)
-          if [[ -d example-docs ]]; then
-            mkdir -p docs_output/examples
-            cp -r example-docs/. docs_output/examples/
-          fi
       - name: Upload documentation artifact
         uses: actions/upload-artifact@v7.0.2
         with:
-          name: docs-html
+          name: docs-html-${{ matrix.name }}
           path: docs_output/
           include-hidden-files: true
           retention-days: 7
@@ -139,15 +158,11 @@ jobs:
         with:
           level: 2
       - name: Setup Bazel cache
-        uses: eclipse-score/cicd-actions/setup-bazel-cache@d8f1ca7808fe21b755ef3277d3581a1d57dec15f # setup-bazel-cache/v0.2.0
+        uses: ./.github/actions/setup_ci_cache
         with:
-          report-cache-step-summary: true
           disk-cache-key: docs-coverage
-          disk-cache-restore: ${{ inputs.recreate-cache && 'false' || 'auto' }}
-          disk-cache-save: ${{ inputs.recreate-cache == true }}
-          external-cache-save: ${{ inputs.recreate-cache == true }}
-          bazelisk-cache-save: false
-          repository-cache-save: false
+          recreate-cache: ${{ inputs.recreate-cache == true }}
+          external-cache-save: false
       - name: Configure download mirrors
         uses: ./.github/actions/configure_download_mirrors
         with:
@@ -241,7 +256,8 @@ jobs:
       - name: Download documentation artifact
         uses: actions/download-artifact@v8.0.2
         with:
-          name: docs-html
+          pattern: docs-html-*
+          merge-multiple: true
           path: docs_output
       # Combined coverage report goes to docs_output/coverage/.
       - name: Download coverage report artifact
