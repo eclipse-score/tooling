@@ -62,49 +62,30 @@ def _committed_index(
     }
 
 
+# Field names of the activity text; tools/lobster_rst_report parses them.
+_TEST_CASE_FIELD = "Test case"
+_STEP_FIELDS = ("precondition", "action", "expected")
+
+
 def _field(name: str, text: str) -> str:
-    """Render an RST field; multi-line text becomes an indented block below the field name."""
-    if "\n" not in text:
-        return f":{name}: {text}"
-    indented = "\n".join(f"   {line}" if line else "" for line in text.splitlines())
-    return f":{name}:\n{indented}"
+    """Render a plain ``:Name: value`` line; further lines of *text* are indented."""
+    first, *rest = text.splitlines() or [""]
+    return "\n".join([f":{name}: {first}".rstrip(), *(f"   {line}".rstrip() for line in rest)])
 
 
-def _cell(text: str) -> str:
-    """Render *text* as the content of a single list-table cell."""
-    return " ".join(text.split()) or "\\-"
-
-
-def _spec_block(spec: TestSpec) -> str:
-    """Render a formal test specification as RST (fields plus a step table)."""
-    lines = [_field("Test specification", f"``{spec.ref}``"), _field("Test goal", spec.goal)]
+def _spec_fields(spec: TestSpec) -> list[str]:
+    fields = [_field("Test specification", spec.ref), _field("Test goal", spec.goal)]
     if spec.focus:
-        lines.append(_field("Test focus", spec.focus))
-    lines += [
-        "",
-        ".. list-table:: Test steps",
-        "   :header-rows: 1",
-        "",
-        "   * - #",
-        "     - Precondition",
-        "     - Action",
-        "     - Expected",
-    ]
+        fields.append(_field("Test focus", spec.focus))
     for number, step in enumerate(spec.steps, start=1):
-        lines += [
-            f"   * - {number}",
-            f"     - {_cell(step.precondition)}",
-            f"     - {_cell(step.action)}",
-            f"     - {_cell(step.expected)}",
-        ]
-    return "\n".join(lines)
+        fields += [_field(f"Step {number} {k}", getattr(step, k)) for k in _STEP_FIELDS if getattr(step, k)]
+    return fields
 
 
-def _test_case_block(tc: TestCase) -> str:
+def _test_case_fields(tc: TestCase) -> list[str]:
     if tc.spec is not None:
-        return _spec_block(tc.spec)
-    parts = [f":{k.capitalize()}: {v}" for k, v in (("given", tc.given), ("when", tc.when), ("then", tc.then)) if v]
-    return "\n".join(parts)
+        return _spec_fields(tc.spec)
+    return [_field(k.capitalize(), v) for k, v in (("given", tc.given), ("when", tc.when), ("then", tc.then)) if v]
 
 
 def _make_activity(
@@ -119,8 +100,9 @@ def _make_activity(
 
     ``covered`` is True only when the committed version matches, every test
     case matches the committed GWT or test specification, and no committed
-    test has been removed. Text concatenates the GWT or test specification
-    block of each test case, separated by a horizontal rule.
+    test has been removed. Text is plain ``:Name: value`` lines: per test
+    case a ``:Test case:`` line, then its GWT or test specification
+    (reference, goal, focus, ``:Step <n> <part>:`` lines).
 
     The item's own location is always void: this Activity aggregates
     multiple test cases (with potentially different source locations), so
@@ -133,16 +115,10 @@ def _make_activity(
 
     blocks = []
     for tc in test_cases:
-        block = _test_case_block(tc)
-        if block:
-            # Prefix each block with the test case uid as a bold heading so that
-            # multiple test cases for one requirement stay visually distinct in
-            # the rendered report, instead of blurring into one GWT list.
-            blocks.append(f"**{tc.uid}**\n\n" + block)
-    # Separate multiple test case blocks with a horizontal rule; a single block
-    # needs no separator, so the join is a no-op in that case.
-    separator = "\n\n.. raw:: html\n\n   <hr>\n\n"
-    text = separator.join(blocks) if blocks else None
+        fields = _test_case_fields(tc)
+        if fields:
+            blocks.append("\n".join([_field(_TEST_CASE_FIELD, tc.uid), *fields]))
+    text = "\n".join(blocks) or None
 
     computed_uids = {tc.uid for tc in test_cases}
     covered = (

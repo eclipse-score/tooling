@@ -23,6 +23,7 @@ py_library(
         "rst_report.py",
     ],
     imports = [".."],
+    visibility = ["//bazel/rules/rules_score/src/test_case_coverage:__pkg__"],
     deps = ["@lobster//lobster/common"],
 )
 

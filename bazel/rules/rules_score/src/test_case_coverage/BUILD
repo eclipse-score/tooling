@@ -194,6 +194,18 @@ py_test(
 )
 
 py_test(
+    name = "lobster_report_contract_test",
+    srcs = ["lobster_report_contract_test.py"],
+    imports = [".."],
+    deps = [
+        ":lobster_generator",
+        "//tools/lobster_rst_report:lobster_rst_report_lib",
+        rules_score_requirement("docutils"),
+        tooling_requirement("pytest"),
+    ],
+)
+
+py_test(
     name = "update_runner_test",
     srcs = [
         "conftest.py",
