@@ -66,6 +66,7 @@ jobs:
         run: |
           set -euo pipefail
           # fetch <workspace> "<command> <args...>"...
+          # "bazel test/coverage --nobuild" exits 1, so everything is fetched with build.
           fetch() {
             local workspace="$1" args
             local -a argv
@@ -80,24 +81,23 @@ jobs:
             echo "::endgroup::"
           }
           fetch . \
-            "test -- //... -//bazel/rules/rules_score/examples/..." \
-            "test //:format.check" \
+            "build -- //... -//bazel/rules/rules_score/examples/..." \
+            "build //:format.check" \
             "build --config=clippy //plantuml/... //validation/... //tools/... //cpp/libclang/..." \
-            "build --config=lint //..." \
-            "coverage --config=coverage //plantuml/... //validation/... //manual_analysis/..."
-          fetch python_basics/integration_tests "test //..."
-          fetch starpls/integration_tests "test //..."
-          fetch cr_checker/tests "test //..."
+            "build --config=lint //..."
+          fetch python_basics/integration_tests "build //..."
+          fetch starpls/integration_tests "build //..."
+          fetch cr_checker/tests "build //..."
           fetch coverage/integration_tests \
-            "coverage --config=llvm_cov --build_tests_only //..." \
+            "build //..." \
             "build @score_tooling//coverage:generate_coverage_html"
-          fetch bazel/rules/rules_score/test "test //... //:no_unknown_needs_test //:module_d_dedup_test"
-          fetch bazel/rules/rules_score/integration_test "test //..."
+          fetch bazel/rules/rules_score/test "build //... //:no_unknown_needs_test //:module_d_dedup_test"
+          fetch bazel/rules/rules_score/integration_test "build //..."
           # Has no .bazelversion; the TL4 runner uses the root version. Other packages fail analysis by design.
           USE_BAZEL_VERSION="$(<.bazelversion)" fetch bazel/rules/rules_score/integration_test/failure_cases \
             "build //release_green/..."
-          fetch bazel/rules/rules_score/examples/seooc "test //..."
-          fetch bazel/rules/rules_score/examples/some_other_library "test //..."
+          fetch bazel/rules/rules_score/examples/seooc "build //..."
+          fetch bazel/rules/rules_score/examples/some_other_library "build //..."
           fetch bazel/rules/rules_score/examples/minimal "build //:my_element_doc"
           fetch bazel/rules/rules_score/examples/integrator "build //:integrator_seooc_doc"
   tests:
