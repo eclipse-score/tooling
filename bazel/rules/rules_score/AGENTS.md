@@ -54,7 +54,8 @@ bazel test -- //bazel/rules/rules_score/... -//bazel/rules/rules_score/examples/
 ```
 
 For TL4 timing or cache reuse, set `TL4_CACHE_DIR` to a writable directory; the runner uses its `repo/`
-and `disk/` subdirectories and leaves them intact between runs. The caches save downloads and
+and `disk/` subdirectories and leaves them intact between runs. `TL4_REPOSITORY_CACHE` replaces `repo/`
+with an existing repository cache. The caches save downloads and
 actions; each nested Bazel still re-evaluates module extensions (about 5 min on 4 cores).
 `integration_test/.bazelrc` runs 2 TL4 tests at a time (about 5 GB each); raise
 `--local_test_jobs` on larger machines.

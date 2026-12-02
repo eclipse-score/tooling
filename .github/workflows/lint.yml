@@ -10,25 +10,46 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 # *******************************************************************************
-name: Python lint
+name: Lint
 on:
   pull_request:
     types: [opened, reopened, synchronize]
   merge_group:
     types: [checks_requested]
+  # Caches are recreated only by nightly_cache.yml; all other runs restore them.
+  workflow_call:
+    inputs:
+      recreate-cache:
+        description: Start from an empty disk cache and save it.
+        type: boolean
+        default: false
+concurrency:
+  group: lint-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   lint:
-    name: ruff + ty
+    name: lint
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7.0.1
-      - name: Setup Bazel with cache
-        uses: bazel-contrib/setup-bazel@0.19.2
+      - name: Setup Bazel cache
+        uses: eclipse-score/cicd-actions/setup-bazel-cache@d8f1ca7808fe21b755ef3277d3581a1d57dec15f # setup-bazel-cache/v0.2.0
         with:
-          disk-cache: true
-          repository-cache: true
-          bazelisk-cache: true
+          report-cache-step-summary: true
+          disk-cache-key: lint
+          disk-cache-restore: ${{ inputs.recreate-cache && 'false' || 'auto' }}
+          # nightly_cache.yml saves the repository cache in its fetch job.
+          repository-cache-save: false
+      - name: Check copyright headers
+        run: |
+          bazel run //:copyright.check
+      - name: Lint GitHub workflows
+        run: |
+          bazel run //tools:actionlint
       - name: Run ruff and ty (blocking)
         run: |
           bazel build --config=lint --@aspect_rules_lint//lint:fail_on_violation //bazel/rules/rules_score/src/tests/...

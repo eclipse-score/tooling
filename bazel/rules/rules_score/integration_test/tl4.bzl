@@ -29,6 +29,7 @@ _INHERITED_ENV = [
     "ALL_PROXY",
     "FTP_PROXY",
     "TL4_CACHE_DIR",
+    "TL4_REPOSITORY_CACHE",
     "TL4_DOWNLOADER_CONFIG",
 ]
 
@@ -82,7 +83,7 @@ def tl4_test(
         bazel_binaries = bazel_binaries,
         bazel_version = bazel_binaries.versions.current,
         test_runner = Label("//:run_child"),
-        # Canonical runfiles directory of a bzlmod module repository.
+        # Canonical runfiles directory of a bzlmod module repository (Bazel 8 naming: <module>+).
         workspace_path = module + "+",
         workspace_files = ["@{}//:MODULE.bazel".format(module)],
         data = data,

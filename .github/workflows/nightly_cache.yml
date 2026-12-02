@@ -1,0 +1,161 @@
+# *******************************************************************************
+# Copyright (c) 2026 Contributors to the Eclipse Foundation
+#
+# See the NOTICE file(s) distributed with this work for additional
+# information regarding copyright ownership.
+#
+# This program and the accompanying materials are made available under the
+# terms of the Apache License Version 2.0 which is available at
+# https://www.apache.org/licenses/LICENSE-2.0
+#
+# SPDX-License-Identifier: Apache-2.0
+# *******************************************************************************
+# Recreates all Bazel caches from scratch. Pull request, merge queue and push
+# runs only restore them.
+#
+# 1. repository_cache: one job fetches the dependencies of every workspace
+#    (--nobuild) into a fresh repository cache, so no parallel writers race.
+# 2. tests/lint/format/docs: rerun the CI workflows with recreate-cache; each
+#    job starts from an empty disk cache and saves it.
+# 3. cleanup: deletes superseded cache generations.
+#
+# Caches are only saved when running on main.
+name: Nightly cache recreation
+on:
+  schedule:
+    - cron: "0 0 * * *" # midnight UTC
+  workflow_dispatch:
+concurrency:
+  group: nightly-cache
+  cancel-in-progress: false
+permissions:
+  contents: read
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+jobs:
+  repository_cache:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7.0.1
+      - name: Free Disk Space (Ubuntu)
+        uses: eclipse-score/more-disk-space@v1
+        with:
+          level: 2
+      - name: Setup Bazel cache
+        uses: eclipse-score/cicd-actions/setup-bazel-cache@d8f1ca7808fe21b755ef3277d3581a1d57dec15f # setup-bazel-cache/v0.2.0
+        with:
+          disk-cache-key: repository_cache
+          disk-cache-restore: false
+          disk-cache-save: false
+          external-cache-restore: false
+          external-cache-save: false
+          repository-cache-restore: false
+          repository-cache-save: true
+      - name: Configure download mirrors
+        uses: ./.github/actions/configure_download_mirrors
+        with:
+          ubuntu-snapshot-mirror-url: ${{ secrets.UBUNTU_SNAPSHOT_MIRROR_URL }}
+      # Keep in sync with the Bazel commands in tests.yml, lint.yml, format.yml
+      # and deploy_docs.yml; anything missed is downloaded again by every run.
+      - name: Fetch dependencies of all workspaces
+        run: |
+          set -euo pipefail
+          # fetch <workspace> "<command> <args...>"...
+          fetch() {
+            local workspace="$1" args
+            local -a argv
+            shift
+            echo "::group::Fetch ${workspace}"
+            for args in "$@"; do
+              read -ra argv <<<"${args}"
+              (cd "${workspace}" && bazel "${argv[0]}" --nobuild "${argv[@]:1}")
+            done
+            # Frees disk and memory before the next workspace starts its own server.
+            (cd "${workspace}" && bazel clean --expunge)
+            echo "::endgroup::"
+          }
+          fetch . \
+            "test -- //... -//bazel/rules/rules_score/examples/..." \
+            "test //:format.check" \
+            "build --config=clippy //plantuml/... //validation/... //tools/... //cpp/libclang/..." \
+            "build --config=lint //..." \
+            "coverage --config=coverage //plantuml/... //validation/... //manual_analysis/..."
+          fetch python_basics/integration_tests "test //..."
+          fetch starpls/integration_tests "test //..."
+          fetch cr_checker/tests "test //..."
+          fetch coverage/integration_tests \
+            "coverage --config=llvm_cov --build_tests_only //..." \
+            "build @score_tooling//coverage:generate_coverage_html"
+          fetch bazel/rules/rules_score/test "test //... //:no_unknown_needs_test //:module_d_dedup_test"
+          fetch bazel/rules/rules_score/integration_test "test //..."
+          # Has no .bazelversion; the TL4 runner uses the root version. Other packages fail analysis by design.
+          USE_BAZEL_VERSION="$(<.bazelversion)" fetch bazel/rules/rules_score/integration_test/failure_cases \
+            "build //release_green/..."
+          fetch bazel/rules/rules_score/examples/seooc "test //..."
+          fetch bazel/rules/rules_score/examples/some_other_library "test //..."
+          fetch bazel/rules/rules_score/examples/minimal "build //:my_element_doc"
+          fetch bazel/rules/rules_score/examples/integrator "build //:integrator_seooc_doc"
+  tests:
+    needs: repository_cache
+    uses: ./.github/workflows/tests.yml
+    with:
+      recreate-cache: true
+    secrets: inherit
+    permissions:
+      contents: read
+  lint:
+    needs: repository_cache
+    uses: ./.github/workflows/lint.yml
+    with:
+      recreate-cache: true
+    permissions:
+      contents: read
+  format:
+    needs: repository_cache
+    uses: ./.github/workflows/format.yml
+    with:
+      recreate-cache: true
+    permissions:
+      contents: read
+  docs:
+    needs: repository_cache
+    uses: ./.github/workflows/deploy_docs.yml
+    with:
+      recreate-cache: true
+    secrets: inherit
+    # Must cover the permissions of every job in deploy_docs.yml, including the skipped publish and Pages jobs.
+    permissions:
+      contents: write
+      pages: write
+      id-token: write
+      pull-requests: write
+  cleanup:
+    needs: [tests, lint, format, docs]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: write
+    steps:
+      # Keeps the newest generation of every cache family on main. Jobs that
+      # failed did not save, so their previous generation stays the newest.
+      - name: Delete superseded cache generations
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          gh cache list --ref refs/heads/main --limit 1000 --json id,key,createdAt \
+            | jq -r '
+                map(select(.key | test("/generation-[0-9]+$")))
+                | group_by(.key | sub("[0-9]+$"; ""))
+                | map(sort_by(.createdAt) | .[:-1][])
+                | .[] | "\(.id) \(.key)"' \
+            | while read -r id key; do
+                echo "Deleting ${key}"
+                gh cache delete "${id}"
+              done
