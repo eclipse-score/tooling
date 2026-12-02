@@ -11,7 +11,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # *******************************************************************************
 
-"""L1 tests of the documentation path helpers in label_path.bzl."""
+"""TL1 tests of the documentation path helpers in label_path.bzl."""
 
 load("@bazel_skylib//lib:unittest.bzl", "loadingtest")
 load("//bazel/rules/rules_score/private:label_path.bzl", "label_path", "repo_segment")

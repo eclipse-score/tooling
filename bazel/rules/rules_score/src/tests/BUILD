@@ -12,7 +12,7 @@
 # *******************************************************************************
 load(":pytest_test.bzl", "pytest_test")
 
-# L0 tool unit tests of //bazel/rules/rules_score:* (see docs/test_strategy.rst).
+# TL0 tool unit tests of //bazel/rules/rules_score:* (see docs/test_strategy.rst).
 
 exports_files(["pytest_main.py"])
 

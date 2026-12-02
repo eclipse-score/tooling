@@ -13,5 +13,5 @@
 
 load(":component_test.bzl", "component_test_suite")
 
-# L2: analysis-contract tests (providers, action arguments, expected analysis failures).
+# TL2: analysis-contract tests (providers, action arguments, expected analysis failures).
 component_test_suite(name = "component_analysis")

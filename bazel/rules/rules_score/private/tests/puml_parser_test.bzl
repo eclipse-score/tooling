@@ -13,7 +13,7 @@
 """Loading-phase tests of disambiguated_stems() in puml_parser.bzl.
 
 Files are faked with `struct(path, short_path, basename, extension, owner)`; the
-residual-collision `fail()` path is covered at L2 (puml_stem_collision_test).
+residual-collision `fail()` path is covered at TL2 (puml_stem_collision_test).
 """
 
 load("@bazel_skylib//lib:unittest.bzl", "loadingtest")

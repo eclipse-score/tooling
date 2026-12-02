@@ -10,7 +10,7 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 # *******************************************************************************
-"""L2 tests of the dependable_element analysis contract (rules_testing)."""
+"""TL2 tests of the dependable_element analysis contract (rules_testing)."""
 
 load("@rules_testing//lib:analysis_test.bzl", "analysis_test", "test_suite")
 load(

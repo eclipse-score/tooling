@@ -30,27 +30,27 @@ Levels
      - Module
      - Framework
      - Run
-   * - L0 tool unit
+   * - TL0 tool unit
      - ``bazel/rules/rules_score/src/tests/``, ``bazel/rules/rules_score/src/test_case_coverage/``, ``plantuml/parser/``
      - root
      - ``py_test`` (pytest), ``rust_test``
      - ``bazel test //bazel/rules/rules_score/src/... //plantuml/parser/...``
-   * - L1 Starlark logic
+   * - TL1 Starlark logic
      - ``bazel/rules/rules_score/private/tests/``
      - root
      - skylib ``unittest`` / ``loadingtest``
      - ``bazel test //bazel/rules/rules_score/private/tests/...``
-   * - L2 analysis contract
+   * - TL2 analysis contract
      - ``bazel/rules/rules_score/test/analysis/<rule>/``
      - ``test/``
      - skylib ``analysistest`` (existing), ``rules_testing`` (new)
      - ``cd bazel/rules/rules_score/test && bazel test //analysis/...``
-   * - L3 artifacts
+   * - TL3 artifacts
      - ``bazel/rules/rules_score/test/artifacts/<rule>/``
      - ``test/``
      - golden files (``write_source_files``), assertions on action outputs
      - ``cd bazel/rules/rules_score/test && bazel test //artifacts/...``
-   * - L4 end-to-end
+   * - TL4 end-to-end
      - ``bazel/rules/rules_score/integration_test/``
      - own module
      - ``rules_bazel_integration_test`` (nested Bazel)
@@ -58,17 +58,24 @@ Levels
 
 ``test/`` and ``integration_test/`` are separate Bazel modules (ignored by the
 root workspace, consuming ``score_tooling`` via ``local_path_override``), so they
-are run from their own directory and have their own CI jobs. L1 runs in the root
+are run from their own directory and have their own CI jobs. TL1 runs in the root
 CI step ``//bazel/rules/rules_score/... -//bazel/rules/rules_score/examples/...``;
-the L0 tools run there (``src/``) and in the ``//plantuml/...`` step (parsers).
+the TL0 tools run there (``src/``) and in the ``//plantuml/...`` step (parsers).
 The legacy ``test/BUILD`` stays in place; its tests move into the level
 directories rule by rule. ``analysis/dependable_element`` is the template for
-new L2 tests, ``analysis/rst_to_trlc`` and ``artifacts/rst_to_trlc`` show the
-single-action case, ``artifacts/component`` is the template for new L3 tests,
-the L1 tests below are the template for new L1 tests.
+new TL2 tests, ``analysis/rst_to_trlc`` and ``artifacts/rst_to_trlc`` show the
+single-action case, ``artifacts/component`` is the template for new TL3 tests,
+the TL1 tests below are the template for new TL1 tests.
 
-L2 conventions
---------------
+TL4 covers the two consumer use cases: ``seooc`` (a SEooC validated by
+rules_score that consumes ``some_other_library``) and ``integrator``
+(composition of SEooCs from other modules, including the alternate library
+variant). TL4 does not run tests of dependency modules. CI runs
+``some_other_library`` and ``minimal`` (the tutorial source) as standalone
+module-root checks.
+
+TL2 conventions
+---------------
 
 * One ``<rule>_test.bzl`` per rule in ``test/analysis/<rule>/``, exposing a
   ``<rule>_test_suite(name)`` macro that is instantiated in that directory's
@@ -91,7 +98,7 @@ L2 conventions
   analysis time; a ``development`` fixture asserts that the same input does not
   fail (the warning itself is not observable). Execution-time failures
   (validation CLI, lobster, coverage lock check) are not observable here; they
-  belong to L0 and L4.
+  belong to TL0 and TL4.
 * Fixtures may violate release gates if the tested contract is analysis-only.
   This is allowed because they are ``manual`` helper targets that are never
   built.
@@ -104,8 +111,8 @@ L2 conventions
   ``bazel query 'rdeps(//..., <old target>)'``, then delete the old rule, its
   ``BUILD`` targets, suite entries and fixtures in the same change.
 
-L3 conventions
---------------
+TL3 conventions
+---------------
 
 * One package per rule in ``test/artifacts/<rule>/``. Its ``BUILD`` builds a
   real chain (requirements → rule) and diffs the output against a checked-in
@@ -126,8 +133,8 @@ L3 conventions
   ``output_file`` from the ``debug`` output group and checked by a small
   ``sh_test``; they are not goldens.
 
-L1 conventions
---------------
+TL1 conventions
+---------------
 
 * One ``<module>_test.bzl`` per tested ``private/<module>.bzl`` in
   ``private/tests/``, exposing a ``<module>_test_suite(name)`` macro that is
@@ -138,10 +145,10 @@ L1 conventions
 * ``@score_tooling`` is the main repository in the root module. For
   external-repository cases use a dependency label such as ``@bazel_skylib//lib:...``
   and assert that its ``workspace_name`` is not empty.
-* ``fail()`` paths and anything observing providers or actions are tested at L2.
+* ``fail()`` paths and anything observing providers or actions are tested at TL2.
 
-L0 Python conventions
----------------------
+TL0 Python conventions
+----------------------
 
 * One ``<tool>_test.py`` per tool in ``src/tests/``, declared with the
   ``pytest_test`` macro (``src/tests/pytest_test.bzl``), which runs pytest on
@@ -171,40 +178,90 @@ Level responsibilities
      - Observes
      - Asserts
      - Does not assert
-   * - L0
+   * - TL0
      - Tool process with hand-written inputs
      - Parser/checker logic, exit codes, messages on broken input
      - Rule wiring
-   * - L1
+   * - TL1
      - Pure ``.bzl`` functions
      - Label keys, scope calculation, config building, view layout, provenance
      - Providers, actions
-   * - L2
+   * - TL2
      - Providers, actions, ``FileWrite`` content, analysis errors
      - Action arguments (maturity flags), ``validation_inputs.json`` and
        ``architecture.json`` content, ``expect_failure`` messages
      - Anything an action produces at execution time
-   * - L3
+   * - TL3
      - Real action outputs of one in-process build
      - Goldens for contract outputs, targeted assertions for the rest
      - User workflows, bzlmod consumption
-   * - L4
+   * - TL4
      - A consumer's ``bazel build`` / ``bazel test``
      - Outcome (pass/fail) and stderr pattern per case, ``.update`` workflows,
-       lockfile, toolchain/extension consumption
-     - Output content (covered by L3)
+       bzlmod resolution with local overrides, toolchain/extension consumption
+     - Output content (covered by TL3)
 
-Example, "release gate fails the build": L0 checks that the tool exits non-zero
-on broken input, L2 checks that no ``--warn-on-errors`` is passed under
-``maturity = "release"``, L4 checks that one broken fixture fails with the
+Example, "release gate fails the build": TL0 checks that the tool exits non-zero
+on broken input, TL2 checks that no ``--warn-on-errors`` is passed under
+``maturity = "release"``, TL4 checks that one broken fixture fails with the
 expected message. Each level covers a different link of the chain.
+
+TL4 conventions
+---------------
+
+``integration_test/`` runs each consumer in a copied child workspace and
+starts a nested Bazel process. The runner overrides ``score_tooling`` and any
+sibling modules with their source checkouts. It fails early when a consumer's
+``local_path_override`` is missing from ``tl4_test(overrides = ...)`` or points
+to a different checkout than the override. It does not modify example
+workspaces or require a checked-in module lockfile. The outer Bazel test
+inherits proxy variables, optional ``TL4_CACHE_DIR`` and optional
+``TL4_DOWNLOADER_CONFIG``. When ``TL4_CACHE_DIR`` is set, Bazel uses
+``$TL4_CACHE_DIR/repo`` and ``$TL4_CACHE_DIR/disk``, and Bazelisk uses
+``$TL4_CACHE_DIR/bazelisk``; these caches persist across test runs. Each nested
+Bazel has a separate output base, independent of the outer Bazel's user config.
+``TL4_DOWNLOADER_CONFIG`` is the CI download mirror, passed as
+``--downloader_config`` because ``user.bazelrc`` is not copied. CI restores and
+saves a pull-request-scoped cache and sets the mirror.
+
+Nested Bazel processes are independent and share only the content-addressed
+caches, so TL4 tests run in parallel. Test results are never cached by Bazel
+(``external``): the runner reads the consumer sources outside the declared
+inputs. ``integration_test/.bazelrc`` limits concurrency with
+``--local_test_jobs``, because each nested Bazel needs about 5 GB. CI streams
+TL4 output, caps the job at 45 minutes, and uploads Bazel test logs on failure.
+
+Example-mode tests first run ``bazel mod deps --check_direct_dependencies=error``,
+so a dependency that score_tooling raises above the consumer's pin fails. They
+report ``TL4 STAGE`` boundaries for each stage with
+their duration. Case-mode tests validate the case file, then report each
+``TL4 CASE`` command and its verdict. A failure skips later lines with the same
+case ID but does not stop other cases. The final summary names each failed case
+and command. Nested Bazel output is streamed, so
+``bazel test //:<target> --test_output=streamed`` follows one nested test live.
+
+``failure_cases/cases.tsv`` is tab-separated, with one command per row and five
+non-empty fields. It includes both failure scenarios and the coverage-lock
+update workflow::
+
+   case_id<TAB>build|test|run<TAB>target<TAB>pass|fail<TAB>ERE-or--
+
+Lines for a case stay together and run in order. ``test`` adds
+``--test_output=errors``; ``-`` skips the output-pattern check and is not
+allowed for ``fail`` rows. A ``pass`` row with a pattern expects a warning and
+bypasses caches (``--noremote_accept_cached``; for ``test``,
+``--test_output=all --nocache_test_results``). Add one isolated fixture package
+for each failure and assert its stage and stable diagnostic pattern. Each gate
+case ``<case>`` has a twin ``<case>_dev`` with ``maturity = "development"`` and
+the same input: release fails, development passes and reports the same
+finding. Keep positive, negative, and workflow fixtures out of ``examples/``.
 
 Golden policy
 -------------
 
-Diff tests are used only at L3 and only for structured, execution-time contract
+Diff tests are used only at TL3 and only for structured, execution-time contract
 outputs (for example ``*_architecture.lobster``). They are not used for
-pass/fail logs, HTML, or content already readable at L2
+pass/fail logs, HTML, or content already readable at TL2
 (``validation_inputs.json``, ``architecture.json``). Goldens are declared with
 ``write_source_files`` (``aspect_bazel_lib``): ``bazel run`` of the ``<name>``
 target refreshes the golden, ``<name>_test`` diffs it. The ``.golden`` suffix
@@ -216,7 +273,7 @@ Fixture policy
 * Positive fixtures use ``maturity = "release"``: any finding fails their
   verdict, so previously hidden errors surface.
 * Negative fixtures use ``maturity = "development"`` (findings stay warnings)
-  or are L4 expected-failure cases.
+  or are TL4 expected-failure cases.
 * Examples under ``examples/`` are positive end-to-end fixtures. Negative and
   workflow fixtures live only in ``integration_test/``, never in examples.
 

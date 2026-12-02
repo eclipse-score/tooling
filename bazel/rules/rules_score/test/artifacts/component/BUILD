@@ -19,7 +19,7 @@ load(
 )
 load("//lib:artifacts.bzl", "component_architecture_lobster", "golden_test")
 
-# L3: architecture lobster of a component with two component requirements.
+# TL3: architecture lobster of a component with two component requirements.
 assumed_system_requirements(
     name = "asr",
     srcs = ["//lib:fixtures/asr.trlc"],
