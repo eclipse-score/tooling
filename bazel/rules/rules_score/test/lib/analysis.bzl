@@ -22,8 +22,9 @@ MATURITY_FLAGS = {
 }
 
 def find_action(env, target, mnemonic, output_basename = None):
-    """Returns the single action of `target` matching mnemonic and output basename.
+    """Returns the single action of `target` matching mnemonic and output.
 
+    `output_basename` is a file name or a trailing path of an output, for example `static/index.rst`.
     Fails the test if zero or several actions match.
     """
     matches = [
@@ -31,7 +32,10 @@ def find_action(env, target, mnemonic, output_basename = None):
         for action in target.actions
         if action.mnemonic == mnemonic and
            (output_basename == None or
-            any([out.basename == output_basename for out in action.outputs.to_list()]))
+            any([
+                out.short_path == output_basename or out.short_path.endswith("/" + output_basename)
+                for out in action.outputs.to_list()
+            ]))
     ]
     if len(matches) != 1:
         env.fail("expected exactly 1 {} action{}, found {}: {}".format(

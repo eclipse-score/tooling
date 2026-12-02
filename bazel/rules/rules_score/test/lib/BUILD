@@ -14,5 +14,11 @@
 package(default_visibility = ["//visibility:public"])
 
 exports_files(
-    glob(["fixtures/*"]),
+    glob([
+        "fixtures/*",
+        "fixtures/unit_same_puml/*/*",
+    ]) + [
+        "check_pages_exist.sh",
+        "check_validation_passes.sh",
+    ],
 )

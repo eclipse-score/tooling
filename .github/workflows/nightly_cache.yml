@@ -91,7 +91,7 @@ jobs:
           fetch coverage/integration_tests \
             "build //..." \
             "build @score_tooling//coverage:generate_coverage_html"
-          fetch bazel/rules/rules_score/test "build //... //:no_unknown_needs_test //:module_d_dedup_test"
+          fetch bazel/rules/rules_score/test "build //..."
           fetch bazel/rules/rules_score/integration_test "build //..."
           # Has no .bazelversion; the TL4 runner uses the root version. Other packages fail analysis by design.
           USE_BAZEL_VERSION="$(<.bazelversion)" fetch bazel/rules/rules_score/integration_test/failure_cases \
