@@ -346,8 +346,9 @@ section "Tool Requirements" {
                 shall report an error when the callback stereotype is applied
                 to an entity that is not an interface, when a callback
                 interface does not declare exactly one public operator(),
-                when no public API interface method takes the callback
-                interface as a parameter, or when a parameter type names
+                when no public API method of an interface, class or struct
+                takes the callback interface as a parameter, or when a
+                parameter type names
                 several callback interfaces.'''
                 derived_from = [UseCases.Validate_Architecture_Specification_Documents]
                 satisfied_by = Verifier

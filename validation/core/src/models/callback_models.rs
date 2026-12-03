@@ -92,7 +92,7 @@ pub enum CallbackDeclarationIssue {
     /// No public API method takes the interface as a parameter.
     Unused,
     /// A parameter type names several callback interfaces. `entity_id` is the
-    /// interface that declares the method.
+    /// public API entity that declares the method.
     AmbiguousParameterType {
         method: String,
         parameter: String,
@@ -130,18 +130,16 @@ impl CallbackIndex {
 
         let mut index = Self::default();
         let mut callback_declarations: Vec<(&str, &SimpleEntity)> = Vec::new();
-        let mut api_interfaces: Vec<(&str, &Vec<&SimpleEntity>)> = Vec::new();
+        let mut api_entities: Vec<(&str, &Vec<&SimpleEntity>, bool)> = Vec::new();
         for (&id, entities) in &declarations {
             let Some(&declared) = entities
                 .iter()
                 .find(|entity| has_callback_stereotype(entity))
             else {
-                if entities
+                let is_interface = entities
                     .iter()
-                    .any(|entity| entity.entity_type == EntityType::Interface)
-                {
-                    api_interfaces.push((id, entities));
-                }
+                    .any(|entity| entity.entity_type == EntityType::Interface);
+                api_entities.push((id, entities, is_interface));
                 continue;
             };
             if let Some(misplaced) = entities.iter().find(|entity| {
@@ -190,7 +188,9 @@ impl CallbackIndex {
         }
 
         let mut used_callbacks = BTreeSet::new();
-        for (interface_id, entities) in api_interfaces {
+        // Methods of any API entity use a callback; only interface methods
+        // register callbacks for sequence checks.
+        for (entity_id, entities, is_interface) in api_entities {
             for method in unique_methods(entities)
                 .into_iter()
                 .filter(|method| method.visibility == Visibility::Public)
@@ -205,7 +205,7 @@ impl CallbackIndex {
                     used_callbacks.extend(matches.iter().cloned());
                     if matches.len() > 1 {
                         index.report_at(
-                            interface_id,
+                            entity_id,
                             &method.source_location,
                             CallbackDeclarationIssue::AmbiguousParameterType {
                                 method: method.name.clone(),
@@ -220,12 +220,16 @@ impl CallbackIndex {
                     });
                 }
 
+                if !is_interface {
+                    continue;
+                }
+
                 for (parameter, callback_type_id) in method.parameters.iter().zip(&parameter_types)
                 {
                     if let Some(callback_type_id) = callback_type_id {
                         if !parameter.name.is_empty() {
                             index.parameters.push(CallbackParameter {
-                                interface_id: interface_id.to_string(),
+                                interface_id: entity_id.to_string(),
                                 name: parameter.name.clone(),
                                 callback_type_id: callback_type_id.clone(),
                             });
@@ -234,7 +238,7 @@ impl CallbackIndex {
                 }
 
                 index.api_methods.push(ApiMethod {
-                    interface_id: interface_id.to_string(),
+                    interface_id: entity_id.to_string(),
                     name: method.name.clone(),
                     variadic: method.parameters.last().is_some_and(|parameter| {
                         parameter.is_variadic || parameter.is_pack_expansion
@@ -733,6 +737,45 @@ mod tests {
                     if candidates.len() == 2
             ),
             "{issues:?}"
+        );
+    }
+
+    #[test]
+    fn class_method_ambiguous_parameter_type_is_reported() {
+        let mut first = callback("Callback", Some("a"));
+        first.methods.push(method("operator()"));
+        let mut second = callback("Callback", Some("b"));
+        second.methods.push(method("operator()"));
+        let mut service = api_taking("Callback");
+        service.entity_type = EntityType::Class;
+
+        let issues = declaration_issues(vec![first, second, service]);
+
+        assert!(
+            matches!(
+                issues.as_slice(),
+                [CallbackDeclarationIssue::AmbiguousParameterType { candidates, .. }]
+                    if candidates.len() == 2
+            ),
+            "{issues:?}"
+        );
+    }
+
+    #[test]
+    fn class_method_does_not_register_callback_values() {
+        let mut service = api_taking("Callback");
+        service.entity_type = EntityType::Class;
+        let index = CallbackIndex::build(&[ClassDiagram {
+            name: "api".to_string(),
+            entities: vec![operator_callback("Callback"), service],
+            ..ClassDiagram::default()
+        }]);
+
+        assert!(index.declaration_issues().is_empty());
+        assert!(handler_types(&index).is_empty());
+        assert_eq!(
+            index.registration_callback_type(&BTreeSet::new(), "Register", 1, 0),
+            None
         );
     }
 
