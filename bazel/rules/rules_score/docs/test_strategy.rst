@@ -61,8 +61,10 @@ root workspace, consuming ``score_tooling`` via ``local_path_override``), so the
 are run from their own directory and have their own CI jobs. TL1 runs in the root
 CI step ``//bazel/rules/rules_score/... -//bazel/rules/rules_score/examples/...``;
 the TL0 tools run there (``src/``) and in the ``//plantuml/...`` step (parsers).
-All TL2 analysis tests live in ``analysis/<rule>/``. The legacy ``test/BUILD``
-keeps fixtures and ``sh_test`` checks; these move to TL3 rule by rule.
+All TL2 analysis tests live in ``analysis/<rule>/``. TL3 checks of rendered
+sites live in ``artifacts/{dependable_element,unit,architectural_design,sphinx_module}``;
+the legacy ``test/BUILD`` keeps the remaining fixtures, ``lobster_ci_report`` and
+manual-analysis checks. Shared buildable TL3 fixtures live in ``lib/tl3``.
 ``analysis/dependable_element`` is the template for
 new TL2 tests, ``analysis/rst_to_trlc`` and ``artifacts/rst_to_trlc`` show the
 single-action case, ``artifacts/component`` is the template for new TL3 tests,
@@ -113,8 +115,14 @@ TL3 conventions
 
 * One package per rule in ``test/artifacts/<rule>/``. Its ``BUILD`` builds a
   real chain (requirements → rule) and diffs the output against a checked-in
-  golden. ``component`` and ``dependable_element`` are test rules: tag them
-  ``manual`` so ``bazel test //...`` only runs the golden and log checks.
+  golden. ``component``, ``dependable_element`` and ``dependability_analysis``
+  fixtures are test rules: tag them ``manual`` so ``bazel test //...`` only runs
+  the golden and log checks. They stay ``maturity = "development"``; checks of
+  their validation log replace the release gate, which the maturity fixtures in
+  ``test/BUILD`` and TL4 cover.
+* Inputs that only exist as analysis-time actions (``FileWrite``, symlinks,
+  ``expand_template``) are asserted at TL2, not read back from a build.
+  Reuse the buildable fixtures in ``//lib/tl3`` instead of root ``//:`` targets.
 * Helpers live in ``test/lib/artifacts.bzl``: ``golden_test`` (wraps
   ``write_source_files``; its ``<name>`` target refreshes the golden, it is not
   a test itself), ``output_file`` (exposes the one file whose path ends in
@@ -271,8 +279,9 @@ keeps formatters and header checks off generated content.
 Fixture policy
 --------------
 
-* Positive fixtures use ``maturity = "release"``: any finding fails their
-  verdict, so previously hidden errors surface.
+* TL4 and ``examples/`` positive fixtures use ``maturity = "release"``: any
+  finding fails their verdict, so previously hidden errors surface. TL3
+  fixtures are the exception (see TL3 conventions).
 * Negative fixtures use ``maturity = "development"`` (findings stay warnings)
   or are TL4 expected-failure cases.
 * Examples under ``examples/`` are positive end-to-end fixtures. Negative and

@@ -1,0 +1,50 @@
+{
+  "version": 1,
+  "element_links": [
+    {
+      "source": "artifacts/dependable_element/diagram_links/get_detail.puml",
+      "alias": "comp",
+      "target": "artifacts/dependable_element/diagram_links/component_diagram.puml"
+    },
+    {
+      "source": "artifacts/dependable_element/diagram_links/overview.puml",
+      "alias": "sl",
+      "target": "artifacts/dependable_element/diagram_links/component_diagram.puml"
+    },
+    {
+      "source": "artifacts/dependable_element/diagram_links/ping_detail.puml",
+      "alias": "comp",
+      "target": "artifacts/dependable_element/diagram_links/component_diagram.puml"
+    },
+    {
+      "source": "artifacts/dependable_element/diagram_links/put_first.puml",
+      "alias": "comp",
+      "target": "artifacts/dependable_element/diagram_links/component_diagram.puml"
+    },
+    {
+      "source": "artifacts/dependable_element/diagram_links/put_second.puml",
+      "alias": "comp",
+      "target": "artifacts/dependable_element/diagram_links/component_diagram.puml"
+    }
+  ],
+  "call_links": [
+    {
+      "source": "artifacts/dependable_element/diagram_links/overview.puml",
+      "line": 19,
+      "method": "Get",
+      "targets": [
+        "artifacts/dependable_element/diagram_links/get_detail.puml"
+      ]
+    },
+    {
+      "source": "artifacts/dependable_element/diagram_links/overview.puml",
+      "line": 21,
+      "method": "Put",
+      "targets": [
+        "artifacts/dependable_element/diagram_links/put_first.puml",
+        "artifacts/dependable_element/diagram_links/put_second.puml"
+      ]
+    }
+  ],
+  "ref_links": []
+}

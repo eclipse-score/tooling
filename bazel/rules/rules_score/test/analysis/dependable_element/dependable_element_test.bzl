@@ -581,8 +581,8 @@ def _same_design_names_test(name):
             unit_design,
             name = "{}_unit_{}_design".format(name, x),
             static = [
-                Label("//:fixtures/unit_same_puml/unit_{}/class_diagram.puml".format(x)),
-                Label("//:fixtures/unit_same_puml/unit_{}/design.rst".format(x)),
+                Label("//lib:fixtures/unit_same_puml/unit_{}/class_diagram.puml".format(x)),
+                Label("//lib:fixtures/unit_same_puml/unit_{}/design.rst".format(x)),
             ],
         )
         util.helper_target(

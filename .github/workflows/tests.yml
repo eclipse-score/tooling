@@ -141,8 +141,7 @@ jobs:
             workspace: bazel/rules/rules_score/test
             run: |
               cd bazel/rules/rules_score/test
-              # The two regression tests are tagged manual, so //... skips them.
-              bazel test //... //:no_unknown_needs_test //:module_d_dedup_test
+              bazel test //...
           # TL4 tests each run a nested Bazel; one job per test runs them in parallel.
           - name: seooc_example
             workspace: bazel/rules/rules_score/integration_test
