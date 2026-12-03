@@ -11,6 +11,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # *******************************************************************************
 
+load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
 load(
     "@score_tooling//bazel/rules/rules_score:rules_score.bzl",
@@ -24,6 +25,7 @@ load(
     "unit",
     "unit_design",
 )
+load("//:lobster_ci_report_test.bzl", "lobster_ci_report_test")
 load("//lib:artifacts.bzl", "golden_test", "output_file")
 
 # TL3: diagram_links.json and dependency links of real dependable_element
@@ -834,6 +836,12 @@ dependable_element(
     deps = [":dep_seooc_lib"],  # dependency to other seoocs/score_components
 )
 
+# The AoU reaches this element directly and through chain-forwarding.
+build_test(
+    name = "aou_diamond_builds",
+    targets = ["//:aou_diamond_top_index"],
+)
+
 # The generated link to the dependency, <repo>/<package>/<dep>_doc/index.html, is
 # asserted at TL2 (docs_test); here the page exists in the merged HTML.
 sh_test(
@@ -844,4 +852,101 @@ sh_test(
         "_main/artifacts/dependable_element/dep_seooc_lib_doc/index.html",
     ],
     data = [":seooc_test_lib_doc"],
+)
+
+architectural_design(
+    name = "arch_design_design_name_example",
+    static = ["design_name_example.puml"],
+)
+
+unit(
+    name = "design_name_unit_bazel_target",
+    testonly = True,
+    design_name = "design_name_unit",
+    scope = ["//lib/tl3:mock_lib1"],
+    tests = [],
+    unit_design = ["//lib/tl3:test_unit_design"],
+    implementation = ["//lib/tl3:mock_lib1"],
+)
+
+component(
+    name = "design_name_component_bazel_target",
+    testonly = True,
+    components = [":design_name_unit_bazel_target"],
+    design_name = "design_name_component",
+    requirements = [
+        "//lib/tl3:comp_req",
+        "//lib/tl3:feat_req",
+    ],
+    tags = ["manual"],
+    tests = [],
+)
+
+# The explicit design names must match the PlantUML aliases.
+dependable_element(
+    name = "design_name_example_lib",
+    architectural_design = [":arch_design_design_name_example"],
+    components = [":design_name_component_bazel_target"],
+    dependability_analysis = ["//lib/tl3:dependability_analysis_target"],
+    integrity_level = "B",
+    maturity = "development",
+    requirements = ["//lib/tl3:feat_req"],
+    tags = ["manual"],
+    tests = [],
+    deps = [],
+)
+
+output_file(
+    name = "design_name_validation_log",
+    src = ":design_name_example_lib_index",
+    output_group = "debug",
+    suffix = "dependable_element.artifacts_dependable_element.design_name_example_lib_index.log",
+)
+
+sh_test(
+    name = "design_name_validation_test",
+    srcs = ["//lib:check_validation_passes.sh"],
+    args = ["$(rootpath :design_name_validation_log)"],
+    data = [":design_name_validation_log"],
+)
+
+unit(
+    name = "comp_req_root_cause_unit",
+    testonly = True,
+    tests = ["//lib/tl3:test_unit_tests"],
+    unit_design = ["//lib/tl3:test_unit_design"],
+    implementation = ["//lib/tl3:mock_lib1"],
+)
+
+component(
+    name = "comp_req_root_cause_component",
+    testonly = True,
+    components = [":comp_req_root_cause_unit"],
+    requirements = [
+        "//lib/tl3:comp_req",
+        "//lib/tl3:feat_req",
+    ],
+    tags = ["manual"],
+    tests = [],
+)
+
+# Component requirements and root causes in one element: the lobster config lets
+# "Root Cause Assessments" trace to "Root Causes", so "Root Causes" must be declared first.
+dependable_element(
+    name = "comp_req_root_cause_example_lib",
+    testonly = True,
+    architectural_design = [":arch_design_public_api_example"],
+    components = [":comp_req_root_cause_component"],
+    dependability_analysis = [":public_api_example_dependability_analysis"],
+    integrity_level = "B",
+    maturity = "development",
+    requirements = ["//lib/tl3:feat_req"],
+    tags = ["manual"],
+    tests = [],
+)
+
+lobster_ci_report_test(
+    name = "comp_req_root_cause_ci_report_test",
+    expect_ci_success = True,
+    index = ":comp_req_root_cause_example_lib_index",
 )

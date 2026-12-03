@@ -11,14 +11,18 @@
 # SPDX-License-Identifier: Apache-2.0
 # *******************************************************************************
 
-load("@score_tooling//bazel/rules/rules_score:rules_score.bzl", "component", "dependable_element")
 load(
-    "//:dependable_element_manual_analysis_test.bzl",
+    "@score_tooling//bazel/rules/rules_score:rules_score.bzl",
+    "component",
+    "dependable_element",
+)
+load("//:lobster_ci_report_test.bzl", "lobster_ci_report_test")
+load(
+    ":dependable_element_manual_analysis_test.bzl",
     "manual_analysis_integration_test",
     "manual_analysis_test_suite",
     "manual_evidence",
 )
-load("//:lobster_ci_report_test.bzl", "lobster_ci_report_test")
 
 package(default_visibility = ["//visibility:public"])
 

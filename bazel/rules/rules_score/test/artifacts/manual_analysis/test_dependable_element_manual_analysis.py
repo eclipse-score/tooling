@@ -11,7 +11,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # *******************************************************************************
 
-"""Integration tests for manual analysis evidence in dependable elements."""
+"""Checks manual-analysis evidence generation and dependable-element report aggregation."""
 
 import contextlib
 import io

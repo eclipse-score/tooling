@@ -5,6 +5,10 @@
 common --registry=https://raw.githubusercontent.com/eclipse-score/bazel_registry/main/
 common --registry=https://bcr.bazel.build
 
+# Prebuilt cargo-bazel (Linux x86_64) instead of compiling it from source; keep in sync with the root .bazelrc.
+common --repo_env=CARGO_BAZEL_GENERATOR_URL=https://github.com/bazelbuild/rules_rust/releases/download/0.68.1/cargo-bazel-x86_64-unknown-linux-gnu
+common --repo_env=CARGO_BAZEL_GENERATOR_SHA256=bdb591a260e552ca6accc34b2073ad503c2d30a634ed2baf5938a1022f9b8cd2
+
 # Tolerate flaky downloads (e.g. nested Bazel binaries)
 common --experimental_repository_downloader_retries=10
 common --experimental_scale_timeouts=2.0

@@ -61,10 +61,13 @@ root workspace, consuming ``score_tooling`` via ``local_path_override``), so the
 are run from their own directory and have their own CI jobs. TL1 runs in the root
 CI step ``//bazel/rules/rules_score/... -//bazel/rules/rules_score/examples/...``;
 the TL0 tools run there (``src/``) and in the ``//plantuml/...`` step (parsers).
-All TL2 analysis tests live in ``analysis/<rule>/``. TL3 checks of rendered
-sites live in ``artifacts/{dependable_element,unit,architectural_design,sphinx_module}``;
-the legacy ``test/BUILD`` keeps the remaining fixtures, ``lobster_ci_report`` and
-manual-analysis checks. Shared buildable TL3 fixtures live in ``lib/tl3``.
+All TL2 analysis tests live in ``analysis/<rule>/``. TL3 checks live in
+``artifacts/<rule>/``: rendered sites in
+``{dependable_element,unit,architectural_design,sphinx_module}``, safety-analysis
+reports in ``safety_analysis/``, TRLC multi-spec checks in ``requirements/``,
+and manual-analysis report checks in ``manual_analysis/``. The legacy
+``test/BUILD`` keeps shared fixtures and the Bazel-version check. Shared
+buildable TL3 fixtures live in ``lib/tl3``.
 ``analysis/dependable_element`` is the template for
 new TL2 tests, ``analysis/requirements_spn`` and ``artifacts/requirements_spn``
 show the single-action case, ``artifacts/component`` is the template for new
@@ -114,8 +117,8 @@ TL3 conventions
 ---------------
 
 * One package per rule in ``test/artifacts/<rule>/``. Its ``BUILD`` builds a
-  real chain (requirements → rule) and diffs the output against a checked-in
-  golden. ``component``, ``dependable_element`` and ``dependability_analysis``
+  real chain (requirements → rule) and checks the output with a golden or a
+  focused artifact assertion. ``component``, ``dependable_element`` and ``dependability_analysis``
   fixtures are test rules: tag them ``manual`` so ``bazel test //...`` only runs
   the golden and log checks. They stay ``maturity = "development"``; checks of
   their validation log replace the release gate, which the maturity fixtures in
