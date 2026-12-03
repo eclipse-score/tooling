@@ -70,6 +70,15 @@ pytest_test(
 )
 
 pytest_test(
+    name = "lobster_sphinx_needs_test",
+    src = "lobster_sphinx_needs_test.py",
+    deps = [
+        "//bazel/rules/rules_score:lobster_sphinx_needs",
+        "@lobster//lobster/common",
+    ],
+)
+
+pytest_test(
     name = "rst_to_trlc_test",
     src = "rst_to_trlc_test.py",
     deps = ["//bazel/rules/rules_score:rst_to_trlc_lib"],

@@ -11,18 +11,17 @@
 # SPDX-License-Identifier: Apache-2.0
 # *******************************************************************************
 
-load("@score_tooling//bazel/rules/rules_score:rules_score.bzl", "rst_to_trlc")
-load("//lib:artifacts.bzl", "golden_test")
+load(":requirements_spn_test.bzl", "requirements_spn_test_suite")
 
-# TL3: tests of real action outputs (golden diffs, assertions on generated artifacts).
-rst_to_trlc(
-    name = "aou_trlc",
-    srcs = ["aou.rst"],
+filegroup(
+    name = "docs",
+    srcs = ["//lib:fixtures/needs.json"],
 )
 
-# Refresh with: bazel run //artifacts/rst_to_trlc:aou_golden
-golden_test(
-    name = "aou_golden",
-    src = ":aou_trlc",
-    golden = "aou.trlc.golden",
+filegroup(
+    name = "needs_json",
+    srcs = ["//lib:fixtures/needs.json"],
 )
+
+# TL2: analysis-contract tests (providers, action arguments, expected analysis failures).
+requirements_spn_test_suite(name = "requirements_spn_analysis")

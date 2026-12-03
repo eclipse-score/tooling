@@ -313,7 +313,7 @@ Conditions that the *integrating project* must fulfil when using this SEooC.
    * - ``srcs``
      - label list
      - yes
-     - ``.trlc`` files (containing ``AoU`` records), targets generating them (e.g. :ref:`rst_to_trlc <rule-rst-to-trlc>`), or labels to existing ``TrlcProviderInfo``-providing targets
+     - ``.trlc`` files (containing ``AoU`` records), targets generating them, or labels to existing ``TrlcProviderInfo``-providing targets
    * - ``deps``
      - label list
      - no
@@ -329,28 +329,52 @@ Conditions that the *integrating project* must fulfil when using this SEooC.
 
 **Generated targets:** ``<name>`` (documentation), ``<name>_test`` (TRLC validation)
 
-.. _rule-rst-to-trlc:
+.. _rule-requirements-spn:
 
-rst_to_trlc
-~~~~~~~~~~~
+Requirements from Sphinx-Needs (``*_spn``)
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-Converts sphinx-needs RST requirement directives (``assumed_system_req``,
-``feat_req``, ``comp_req``, ``aou_req``) to ``.trlc`` files, so requirements
-authored in RST can feed the requirement rules above.
+Counterparts of the requirement rules above that read Sphinx-Needs ``needs.json``
+instead of TRLC. ``lobster_sphinx_needs`` converts the needs into the same LOBSTER
+items as ``lobster-trlc``, so ``component`` and ``dependable_element`` accept the
+targets.
 
 .. code-block:: python
 
-   rst_to_trlc(
-       name = "features_trlc",
-       srcs = ["docs/features.rst"],
-       ref_package = "AssumedSystemRequirements",
+   assumed_system_requirements_spn(
+       name = "asr",
+       needs = ["//docs:needs_json"],  # tailored stkh_req of this repo
    )
 
-   feature_requirements(
+   feature_requirements_spn(
        name = "features",
-       srcs = [":features_trlc"],
-       deps = [":sys_req"],
+       feat_id = "feat__my_feature",
+       needs = ["//docs:needs_json"],
+       deps = [":asr"],
    )
+
+   component_requirements_spn(
+       name = "comp_reqs",
+       comp_id = "comp__my_component",
+       needs = ["//my/component:needs_json"],
+   )
+
+.. list-table::
+   :header-rows: 1
+   :widths: 34 16 50
+
+   * - Macro
+     - Need type
+     - Provides
+   * - ``feature_requirements_spn``
+     - ``feat_req``
+     - ``FeatureRequirementsInfo``, ``SphinxSourcesInfo``
+   * - ``component_requirements_spn``
+     - ``comp_req``
+     - ``ComponentRequirementsInfo``, ``SphinxSourcesInfo``
+   * - ``assumed_system_requirements_spn``
+     - ``stkh_req``
+     - ``AssumedSystemRequirementsInfo``, ``SphinxSourcesInfo``
 
 .. list-table::
    :header-rows: 1
@@ -364,24 +388,52 @@ authored in RST can feed the requirement rules above.
      - string
      - yes
      - Target name
-   * - ``srcs``
+   * - ``needs``
      - label list
-     - yes
-     - ``.rst`` files containing the directives; each yields one ``.trlc`` file
-   * - ``package``
+     - one of ``needs`` / ``sphinx_modules`` / ``docs_bundles``
+     - JSON files or tree artifacts containing ``needs.json`` (score_docs_as_code exports ``//pkg:needs_json``)
+   * - ``sphinx_modules``
+     - label list
+     - one of ``needs`` / ``sphinx_modules``
+     - ``sphinx_module`` targets whose own ``needs.json`` is converted
+   * - ``deps``
+     - label list
+     - no (``feature_requirements_spn`` only)
+     - ``assumed_system_requirements_spn`` targets the feature requirements derive from; keeps their ASRs reachable as with TRLC
+   * - ``feat_id`` / ``comp_id``
+     - string
+     - yes (``feature_requirements_spn`` / ``component_requirements_spn`` only)
+     - Only needs whose ``satisfied_by`` link names this feature/component are converted; must not be empty
+   * - ``image_srcs``
+     - label list
+     - no
+     - Image/diagram files referenced by need descriptions and staged for Sphinx
+   * - ``source_root``
      - string
      - no
-     - TRLC package of the generated files (default: CamelCased source stem, e.g. ``index.rst`` -> ``Index``)
-   * - ``ref_package``
-     - string
+     - Prefix for source locations in exported docnames (default ``docs``)
+   * - ``visibility``
+     - —
      - no
-     - TRLC package of the records referenced by ``:satisfies:`` / ``:derived_from:``. A single package applies to all references of all ``srcs``; use one ``rst_to_trlc`` target per referenced package
+     - Bazel visibility
 
-Reference fields hold plain requirement ids; ``version==N`` filters pin the
-referenced version (default ``1``). Sphinx-needs-only filters without an id are
-rejected.
+Conversion (``lobster/config/lobster_sphinx_needs.yaml``): the need ``id`` and
+``version`` form the LOBSTER tag (``req <id>@<version>``), ``content`` becomes the
+text, ``derived_from`` of ``feat_req`` / ``comp_req`` becomes a tracing target
+(``id[version==N]`` -> ``id@N``; any other link filter fails the build), and needs
+with ``status: invalid`` are skipped. ``covers`` links are not traced. Selecting no
+need fails the build. The RST page lists id, title, content, version and safety
+of the needs; title and content are the unchanged RST source.
 
-**Provides:** ``DefaultInfo`` with the generated ``.trlc`` files; pass the target in ``srcs`` of ``assumed_system_requirements``, ``feature_requirements``, ``component_requirements`` or ``assumptions_of_use``.
+The needs are expected to be validated by Sphinx-Needs (score_docs_as_code
+metamodel). No TRLC checks run on them: the ``dependable_element`` ASIL coverage
+and version-pin checks skip them. The targets do not emit ``TrlcProviderInfo``, so
+they cannot be ``deps`` of TRLC requirement targets nor ``safety_measures`` of a
+``safety_analysis``, and TRLC records cannot trace to them or vice versa. AoUs
+stay TRLC (``assumptions_of_use``). The legacy ``rst_to_trlc`` macro remains
+available with a deprecation warning until the next major release.
+
+**Generated targets:** ``<name>`` (LOBSTER file and RST table)
 
 .. _rule-glossary:
 
@@ -799,7 +851,7 @@ records of the root causes and the measures they list.
    * - ``safety_measures``
      - label list
      - no
-     - Measures the assessments list (default ``[]``): ``assumptions_of_use`` / ``component_requirements`` targets. Only the records of these targets are rendered and traced; the targets in their ``deps`` are used to resolve references only. The ``assumptions_of_use`` targets listed here are the *own* AoUs of the ``dependable_element`` whose ``dependability_analysis`` includes this target: they are rendered in the safety analysis, forwarded to dependees, and shown once however many safety analyses list them. An ``assumptions_of_use`` target that no ``safety_analysis`` lists here is neither rendered nor forwarded.
+     - Measures the assessments list (default ``[]``): TRLC ``assumptions_of_use`` / ``component_requirements`` targets (``*_spn`` targets are rejected). Only the records of these targets are rendered and traced; the targets in their ``deps`` are used to resolve references only. The ``assumptions_of_use`` targets listed here are the *own* AoUs of the ``dependable_element`` whose ``dependability_analysis`` includes this target: they are rendered in the safety analysis, forwarded to dependees, and shown once however many safety analyses list them. An ``assumptions_of_use`` target that no ``safety_analysis`` lists here is neither rendered nor forwarded.
    * - ``visibility``
      - —
      - no

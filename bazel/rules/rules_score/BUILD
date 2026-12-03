@@ -63,7 +63,7 @@ exports_files([
     ]
 ]
 
-# RST-to-TRLC converter: converts RST requirement directives to TRLC format
+# Deprecated RST requirement converter retained for compatibility.
 py_library(
     name = "rst_to_trlc_lib",
     srcs = ["src/rst_to_trlc.py"],
@@ -133,6 +133,19 @@ py_binary(
     srcs = ["src/aou_forwarding_to_lobster.py"],
     imports = ["src"],
     main = "src/aou_forwarding_to_lobster.py",
+    visibility = ["//visibility:public"],
+    deps = [
+        "@lobster//lobster/common",
+        requirement("pyyaml"),
+    ],
+)
+
+# Counterpart of lobster-trlc for requirements exported by Sphinx-Needs (needs.json)
+py_binary(
+    name = "lobster_sphinx_needs",
+    srcs = ["src/lobster_sphinx_needs.py"],
+    imports = ["src"],
+    main = "src/lobster_sphinx_needs.py",
     visibility = ["//visibility:public"],
     deps = [
         "@lobster//lobster/common",

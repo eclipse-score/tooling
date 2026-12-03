@@ -11,15 +11,13 @@
 # SPDX-License-Identifier: Apache-2.0
 # *******************************************************************************
 
-"""Bazel rule converting RST requirement directives to TRLC files."""
+"""Deprecated compatibility macro converting RST requirement directives to TRLC."""
 
 load("//bazel/rules/rules_score/private:verbosity.bzl", "VERBOSITY_ATTR", "get_log_level")
 
 def _rst_to_trlc_impl(ctx):
-    """Convert each .rst source file to a .trlc file via the Python converter."""
     outs = []
     for i, src in enumerate(ctx.files.srcs):
-        # The index keeps equally named sources of different directories apart.
         out = ctx.actions.declare_file("{}/{}/{}.trlc".format(ctx.label.name, i, src.basename.removesuffix(".rst")))
         outs.append(out)
 
@@ -27,13 +25,10 @@ def _rst_to_trlc_impl(ctx):
         args.add(src.path)
         args.add("--output", out)
         if ctx.attr.ref_package:
-            args.add("--ref-package")
-            args.add(ctx.attr.ref_package)
+            args.add("--ref-package", ctx.attr.ref_package)
         if ctx.attr.package:
-            args.add("--package")
-            args.add(ctx.attr.package)
-        args.add("--log-level")
-        args.add(get_log_level(ctx))
+            args.add("--package", ctx.attr.package)
+        args.add("--log-level", get_log_level(ctx))
 
         ctx.actions.run(
             executable = ctx.executable._converter,
@@ -46,15 +41,9 @@ def _rst_to_trlc_impl(ctx):
 
     return [DefaultInfo(files = depset(outs))]
 
-rst_to_trlc = rule(
+_rst_to_trlc_rule = rule(
     implementation = _rst_to_trlc_impl,
-    doc = """Converts sphinx-needs RST requirement directives to TRLC source files.
-
-    Supported directives: ``assumed_system_req``, ``feat_req``, ``comp_req`` and
-    ``aou_req``. Emits one ``.trlc`` file per ``.rst`` source; list the target in the
-    ``srcs`` of ``assumed_system_requirements``, ``feature_requirements``,
-    ``component_requirements`` or ``assumptions_of_use``.
-    """,
+    doc = "Converts legacy RST requirement directives to TRLC files.",
     attrs = dict(
         {
             "srcs": attr.label_list(
@@ -70,13 +59,27 @@ rst_to_trlc = rule(
             ),
             "ref_package": attr.string(
                 default = "",
-                doc = "TRLC package of the records that ``satisfies`` / ``derived_from`` refer to; every reference of every source is resolved in this package.",
+                doc = "TRLC package of records referenced by the source files.",
             ),
             "package": attr.string(
                 default = "",
-                doc = "TRLC package of the generated files; defaults to the CamelCased stem of each source (``index.rst`` -> ``Index``).",
+                doc = "TRLC package of generated files.",
             ),
         },
         **VERBOSITY_ATTR
     ),
 )
+
+def rst_to_trlc(name, srcs, ref_package = "", package = "", **kwargs):
+    """Deprecated; use Sphinx-Needs requirements and the *_spn macros instead.
+
+    Retained for compatibility until the next major release.
+    """
+    print("WARNING: rst_to_trlc is deprecated and will be removed in the next major release; use Sphinx-Needs and *_spn macros.")
+    _rst_to_trlc_rule(
+        name = name,
+        srcs = srcs,
+        ref_package = ref_package,
+        package = package,
+        **kwargs
+    )

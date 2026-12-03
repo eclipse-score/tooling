@@ -19,8 +19,8 @@ S-CORE process guidelines. Assumptions of Use define the safety-relevant
 operating conditions and constraints for a Safety Element out of Context (SEooC).
 
 Implemented as the "aou" kind of the shared score_requirements_rule (see
-requirements.bzl), so raw .trlc files, targets generating them (e.g.
-rst_to_trlc), and existing TrlcProviderInfo-emitting targets (e.g.
+requirements.bzl), so raw .trlc files, targets generating them, and
+existing TrlcProviderInfo-emitting targets (e.g.
 trlc_requirements) may all be passed as srcs, matching the conventions of
 feature_requirements, component_requirements, and assumed_system_requirements.
 
@@ -54,8 +54,7 @@ def assumptions_of_use(
         name: The name of the assumptions of use target. Used as the base
             name for all generated targets.
         srcs: List of TRLC/label sources defining the Assumptions of Use.
-            Accepts raw ``.trlc`` files, targets generating them (e.g.
-            ``rst_to_trlc`` over ``aou_req`` directives), and/or labels to
+            Accepts raw ``.trlc`` files, targets generating them, and/or labels to
             existing targets that already provide TrlcProviderInfo (e.g.
             ``trlc_requirements`` targets).
         deps: Optional list of requirement targets (providing TrlcProviderInfo)
@@ -73,19 +72,6 @@ def assumptions_of_use(
         assumptions_of_use(
             name = "my_assumptions_of_use",
             srcs = ["assumptions_of_use.trlc"],
-        )
-        ```
-
-    Example using an RST source:
-        ```starlark
-        rst_to_trlc(
-            name = "my_assumptions_of_use_trlc",
-            srcs = ["docs/assumptions_of_use.rst"],
-        )
-
-        assumptions_of_use(
-            name = "my_assumptions_of_use",
-            srcs = [":my_assumptions_of_use_trlc"],
         )
         ```
     """

@@ -22,7 +22,7 @@ load(
     "ComponentTestCaseCoverageInfo",
     "SphinxSourcesInfo",
 )
-load("@score_tooling//bazel/rules/rules_score:rules_score.bzl", "unit")
+load("@score_tooling//bazel/rules/rules_score:rules_score.bzl", "component_requirements_spn", "unit")
 load("//lib:analysis.bzl", "find_action", "flag_value", "template_substitutions")
 load(
     "//lib:fixtures.bzl",
@@ -212,6 +212,29 @@ def _requirements_transitive_test(name):
     )
     analysis_test(name = name, impl = _requirements_transitive_impl, target = subject)
 
+def _spn_requirements_transitive_impl(env, target):
+    own = _prefix(target) + "_comp_req.lobster"
+    nested = _prefix(target) + "_nested_comp_req_needs.lobster"
+    info = target[ComponentInfo]
+    env.expect.that_collection(_basenames(info.requirements)).contains_exactly([own])
+    env.expect.that_collection(_basenames(info.requirements_transitive)).contains_exactly([own, nested])
+
+def _spn_requirements_transitive_test(name):
+    asr = fixture_asr(name + "_asr")
+    util.helper_target(
+        component_requirements_spn,
+        name = name + "_nested_comp_req",
+        comp_id = "comp__other",
+        needs = ["//lib:fixtures/needs.json"],
+    )
+    nested = fixture_component(name + "_nested", requirements = [":" + name + "_nested_comp_req"])
+    subject = fixture_component(
+        name + "_subject",
+        components = [nested],
+        requirements = [fixture_component_requirements(name + "_comp_req", deps = [asr])],
+    )
+    analysis_test(name = name, impl = _spn_requirements_transitive_impl, target = subject)
+
 def _shared_test_target_impl(env, target):
     actions = [a for a in target.actions if a.argv and a.argv[0].endswith("lobster-gtest")]
     env.expect.that_collection(actions).has_size(1)
@@ -272,6 +295,7 @@ def component_test_suite(name):
             _no_coverage_lock_test,
             _gtest_lobster_test,
             _requirements_transitive_test,
+            _spn_requirements_transitive_test,
             _shared_test_target_component_test,
             _shared_test_target_siblings_test,
             _shared_test_target_nested_test,

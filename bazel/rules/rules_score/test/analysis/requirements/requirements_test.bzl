@@ -37,13 +37,8 @@ load(
 load("@trlc//:trlc.bzl", "TrlcProviderInfo", "trlc_specification")
 load("//lib:analysis.bzl", "argv_of", "flag_value", "output_path")
 
-_RST = {
-    "aou": Label("//:fixtures/rst_requirements/assumptions_of_use.rst"),
-    "asr": Label("//:fixtures/rst_requirements/assumed_system_requirements.rst"),
-    "comp": Label("//:fixtures/rst_requirements/component_requirements.rst"),
-    "feat": Label("//:fixtures/rst_requirements/feature_requirements.rst"),
-}
 _TRLC = {
+    "aou": Label("//:fixtures/aou_root_cause/aou.trlc"),
     "asr": Label("//:fixtures/multi_spec/assumed_system_requirements.trlc"),
     "comp": Label("//:fixtures/multi_spec/component_requirements.trlc"),
     "feat": Label("//:fixtures/multi_spec/feature_requirements.trlc"),
@@ -62,22 +57,11 @@ def _sibling(target, subject_suffix, fixture_suffix):
     prefix = target.label.name[:-len(subject_suffix)]
     return target.label.same_package_label(prefix + fixture_suffix)
 
-def _converted(label, stem):
-    """short_path of the single .trlc file converted by the rst_to_trlc target `label`."""
-    return "{}/{}/0/{}.trlc".format(label.package, label.name, stem)
-
 def _rendered(label):
     return "{}/{}.rst".format(label.package, label.name)
 
-def _rst_fixture(name, macro, kind, ref_package = "", deps = []):
-    """`macro` target `name` with srcs converted from the shared `kind` RST file by `<name>_trlc`."""
-    util.helper_target(
-        rst_to_trlc,
-        name = name + "_trlc",
-        srcs = [_RST[kind]],
-        ref_package = ref_package,
-    )
-    util.helper_target(macro, name = name, srcs = [":" + name + "_trlc"], deps = deps)
+def _trlc_fixture(name, macro, kind, deps = []):
+    util.helper_target(macro, name = name, srcs = [_TRLC[kind]], deps = deps)
     return ":" + name
 
 def _expect_trlc_info(env, target, reqs, deps):
@@ -120,26 +104,24 @@ def _expect_lobster(env, target, config_basename):
     env.expect.that_str(flag_value(argv, "--out")).equals(output_path(env, target, "Action", lobster))
 
 # ============================================================================
-# One test per requirements kind, fed with rst_to_trlc output
+# One test per requirements kind
 # ============================================================================
 
-def _asr_from_rst_impl(env, target):
-    converter = _sibling(target, "_asr", "_asr_trlc")
+def _asr_impl(env, target):
     info = target[AssumedSystemRequirementsInfo]
     env.expect.that_str(info.name).equals(target.label.name)
     env.expect.that_collection(_basenames(info.srcs)).contains_exactly([target.label.name + ".lobster"])
-    _expect_trlc_info(env, target, reqs = [_converted(converter, "assumed_system_requirements")], deps = [])
+    _expect_trlc_info(env, target, reqs = [_TRLC["asr"].name], deps = [])
     _expect_sphinx(env, target, deps = [])
     _expect_render(env, target, "Assumed System Requirements", [_SCORE_RSL])
     _expect_lobster(env, target, "lobster_assumed_system_req.yaml")
 
-def _asr_from_rst_test(name):
-    subject = _rst_fixture(name + "_asr", assumed_system_requirements, "asr")
-    analysis_test(name = name, impl = _asr_from_rst_impl, target = subject)
+def _asr_test(name):
+    subject = _trlc_fixture(name + "_asr", assumed_system_requirements, "asr")
+    analysis_test(name = name, impl = _asr_impl, target = subject)
 
-def _feat_from_rst_impl(env, target):
+def _feat_impl(env, target):
     asr = _sibling(target, "_feat", "_asr")
-    asr_trlc = _converted(_sibling(target, "_feat", "_asr_trlc"), "assumed_system_requirements")
     info = target[FeatureRequirementsInfo]
     env.expect.that_str(info.name).equals(target.label.name)
     env.expect.that_collection(_basenames(info.srcs)).contains_exactly([target.label.name + ".lobster"])
@@ -147,25 +129,24 @@ def _feat_from_rst_impl(env, target):
     _expect_trlc_info(
         env,
         target,
-        reqs = [_converted(_sibling(target, "_feat", "_feat_trlc"), "feature_requirements")],
-        deps = [asr_trlc],
+        reqs = [_TRLC["feat"].name],
+        deps = [_TRLC["asr"].name],
     )
     _expect_sphinx(env, target, deps = [asr])
     _expect_render(env, target, "Feature Requirements", [_SCORE_RSL, "assumed_system_requirements.trlc"])
     _expect_lobster(env, target, "lobster_feat_req.yaml")
 
-def _feat_from_rst_test(name):
-    asr = _rst_fixture(name + "_asr", assumed_system_requirements, "asr")
-    subject = _rst_fixture(
+def _feat_test(name):
+    asr = _trlc_fixture(name + "_asr", assumed_system_requirements, "asr")
+    subject = _trlc_fixture(
         name + "_feat",
         feature_requirements,
         "feat",
-        ref_package = "AssumedSystemRequirements",
         deps = [asr],
     )
-    analysis_test(name = name, impl = _feat_from_rst_impl, target = subject)
+    analysis_test(name = name, impl = _feat_impl, target = subject)
 
-def _comp_from_rst_impl(env, target):
+def _comp_impl(env, target):
     asr = _sibling(target, "_comp", "_asr")
     feat = _sibling(target, "_comp", "_feat")
     info = target[ComponentRequirementsInfo]
@@ -174,10 +155,10 @@ def _comp_from_rst_impl(env, target):
     _expect_trlc_info(
         env,
         target,
-        reqs = [_converted(_sibling(target, "_comp", "_comp_trlc"), "component_requirements")],
+        reqs = [_TRLC["comp"].name],
         deps = [
-            _converted(_sibling(target, "_comp", "_asr_trlc"), "assumed_system_requirements"),
-            _converted(_sibling(target, "_comp", "_feat_trlc"), "feature_requirements"),
+            _TRLC["asr"].name,
+            _TRLC["feat"].name,
         ],
     )
     _expect_sphinx(env, target, deps = [asr, feat])
@@ -189,37 +170,34 @@ def _comp_from_rst_impl(env, target):
     )
     _expect_lobster(env, target, "lobster_comp_req.yaml")
 
-def _comp_from_rst_test(name):
-    asr = _rst_fixture(name + "_asr", assumed_system_requirements, "asr")
-    feat = _rst_fixture(
+def _comp_test(name):
+    asr = _trlc_fixture(name + "_asr", assumed_system_requirements, "asr")
+    feat = _trlc_fixture(
         name + "_feat",
         feature_requirements,
         "feat",
-        ref_package = "AssumedSystemRequirements",
         deps = [asr],
     )
-    subject = _rst_fixture(
+    subject = _trlc_fixture(
         name + "_comp",
         component_requirements,
         "comp",
-        ref_package = "FeatureRequirements",
         deps = [asr, feat],
     )
-    analysis_test(name = name, impl = _comp_from_rst_impl, target = subject)
+    analysis_test(name = name, impl = _comp_impl, target = subject)
 
-def _aou_from_rst_impl(env, target):
-    converter = _sibling(target, "_aou", "_aou_trlc")
+def _aou_impl(env, target):
     info = target[AssumptionsOfUseInfo]
     env.expect.that_str(info.name).equals(target.label.name)
     env.expect.that_collection(_basenames(info.aou_lobster)).contains_exactly([target.label.name + ".lobster"])
-    _expect_trlc_info(env, target, reqs = [_converted(converter, "assumptions_of_use")], deps = [])
+    _expect_trlc_info(env, target, reqs = [_TRLC["aou"].name], deps = [])
     _expect_sphinx(env, target, deps = [])
     _expect_render(env, target, "Assumptions of Use", [_SCORE_RSL])
     _expect_lobster(env, target, "lobster_aou.yaml")
 
-def _aou_from_rst_test(name):
-    subject = _rst_fixture(name + "_aou", assumptions_of_use, "aou")
-    analysis_test(name = name, impl = _aou_from_rst_impl, target = subject)
+def _aou_test(name):
+    subject = _trlc_fixture(name + "_aou", assumptions_of_use, "aou")
+    analysis_test(name = name, impl = _aou_impl, target = subject)
 
 # ============================================================================
 # srcs routing
@@ -230,8 +208,8 @@ def _provider_srcs_routed_to_deps_impl(env, target):
     _expect_trlc_info(
         env,
         target,
-        reqs = [_converted(_sibling(target, "_feat", "_feat_trlc"), "feature_requirements")],
-        deps = [_converted(_sibling(target, "_feat", "_asr_trlc"), "assumed_system_requirements")],
+        reqs = [_TRLC["feat"].name],
+        deps = [_TRLC["asr"].name],
     )
     env.expect.that_collection(
         _basenames(target[FeatureRequirementsInfo].assumed_system_srcs),
@@ -239,19 +217,49 @@ def _provider_srcs_routed_to_deps_impl(env, target):
     _expect_sphinx(env, target, deps = [asr])
 
 def _provider_srcs_routed_to_deps_test(name):
-    asr = _rst_fixture(name + "_asr", assumed_system_requirements, "asr")
-    util.helper_target(
-        rst_to_trlc,
-        name = name + "_feat_trlc",
-        srcs = [_RST["feat"]],
-        ref_package = "AssumedSystemRequirements",
-    )
+    asr = _trlc_fixture(name + "_asr", assumed_system_requirements, "asr")
     util.helper_target(
         feature_requirements,
         name = name + "_feat",
-        srcs = [asr, ":" + name + "_feat_trlc"],
+        srcs = [asr, _TRLC["feat"]],
     )
     analysis_test(name = name, impl = _provider_srcs_routed_to_deps_impl, target = name + "_feat")
+
+def _generated_src_impl(env, target):
+    env.expect.that_collection(
+        _basenames(target[TrlcProviderInfo].reqs),
+    ).contains_exactly([_sibling(target, "_subject", "_generated").name + ".trlc"])
+
+def _generated_src_test(name):
+    generated = name + "_generated"
+    util.helper_target(
+        native.genrule,
+        name = generated,
+        outs = [generated + ".trlc"],
+        cmd = "touch $@",
+    )
+    util.helper_target(
+        feature_requirements,
+        name = name + "_subject",
+        srcs = [":" + generated],
+    )
+    analysis_test(name = name, impl = _generated_src_impl, target = name + "_subject")
+
+def _rst_to_trlc_impl(env, target):
+    action = env.expect.that_target(target).action_named("RstToTrlc")
+    action.contains_at_least_args(["--ref-package", "CustomPackage"])
+    env.expect.that_collection([f.basename for f in target[DefaultInfo].files.to_list()]).contains_exactly(
+        ["legacy.trlc"],
+    )
+
+def _rst_to_trlc_test(name):
+    util.helper_target(
+        rst_to_trlc,
+        name = name + "_subject",
+        srcs = ["legacy.rst"],
+        ref_package = "CustomPackage",
+    )
+    analysis_test(name = name, impl = _rst_to_trlc_impl, target = name + "_subject")
 
 # ============================================================================
 # image_srcs
@@ -340,11 +348,13 @@ def requirements_test_suite(name):
     test_suite(
         name = name,
         tests = [
-            _asr_from_rst_test,
-            _feat_from_rst_test,
-            _comp_from_rst_test,
-            _aou_from_rst_test,
+            _asr_test,
+            _feat_test,
+            _comp_test,
+            _aou_test,
             _provider_srcs_routed_to_deps_test,
+            _generated_src_test,
+            _rst_to_trlc_test,
             _image_srcs_test,
             _asr_spec_list_test,
             _feat_spec_list_test,

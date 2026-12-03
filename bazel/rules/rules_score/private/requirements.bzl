@@ -28,7 +28,7 @@ _DEFAULT_SPEC = Label("//bazel/rules/rules_score/trlc/config:score_requirements_
 # Distinct RST heading per requirement kind; trlc_rst's own default ("Requirements")
 # is identical for every kind, which makes sibling docs (e.g. Assumed System
 # Requirements and Assumptions of Use) indistinguishable in the Sphinx sidebar.
-_REQ_KIND_TITLES = {
+REQ_KIND_TITLES = {
     "feature": "Feature Requirements",
     "component": "Component Requirements",
     "assumed_system": "Assumed System Requirements",
@@ -95,7 +95,7 @@ def _requirements_impl(ctx):
 
     render_args = ctx.actions.args()
     render_args.add("--output", rendered_file.path)
-    render_args.add("--title", _REQ_KIND_TITLES[ctx.attr.req_kind])
+    render_args.add("--title", REQ_KIND_TITLES[ctx.attr.req_kind])
     render_args.add_all("--source-files", own_srcs)
     render_args.add_all("--dep-files", dep_files_depset)
 
@@ -239,7 +239,7 @@ def score_requirements_rule(
     """Macro wrapper around _score_requirements_rule that merges the spec.
 
     Args:
-        srcs: Raw TRLC files, targets producing TRLC files (e.g. rst_to_trlc),
+        srcs: Raw TRLC files, targets producing TRLC files,
             and/or targets providing TrlcProviderInfo (treated as deps).
         spec: Additional TRLC specification target(s) (single label or list)
             to merge in on top of the S-CORE requirements model, which is

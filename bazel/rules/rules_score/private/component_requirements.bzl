@@ -45,8 +45,8 @@ def component_requirements(
     Args:
         name: The name of the target.
         srcs: List of .trlc source files containing CompReq records as defined
-            in the S-CORE requirements model. Targets generating .trlc files,
-            e.g. ``rst_to_trlc``, are accepted as well.
+            in the S-CORE requirements model. Targets generating .trlc files
+            are accepted as well.
         deps: Optional list of requirement targets (e.g. assumed_system_requirements,
             feature_requirements) whose TRLC records are needed for cross-reference
             parsing. Also list the assumptions_of_use target of an AoU
