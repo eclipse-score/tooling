@@ -14,6 +14,12 @@ common --http_timeout_scaling=2.0
 
 common --extra_toolchains=@score_gcc_x86_64_toolchain//:x86_64-linux
 
+# Prebuilt cargo-bazel (Linux x86_64) instead of compiling it from source on every
+# fresh output base. Keep the version in sync with rules_rust in MODULE.bazel and
+# take the sha256 from the same release asset. Repeated in the nested workspaces.
+common --repo_env=CARGO_BAZEL_GENERATOR_URL=https://github.com/bazelbuild/rules_rust/releases/download/0.68.1/cargo-bazel-x86_64-unknown-linux-gnu
+common --repo_env=CARGO_BAZEL_GENERATOR_SHA256=bdb591a260e552ca6accc34b2073ad503c2d30a634ed2baf5938a1022f9b8cd2
+
 # libclang toolchain for the C/C++ parser used by the score rules. Registered
 # only for score_tooling's own build (its LLVM is a dev dependency); integrating
 # repositories register their own libclang toolchain instead.
