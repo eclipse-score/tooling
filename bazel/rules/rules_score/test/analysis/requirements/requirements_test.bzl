@@ -39,9 +39,9 @@ load("//lib:analysis.bzl", "argv_of", "flag_value", "output_path")
 
 _TRLC = {
     "aou": Label("//:fixtures/aou_root_cause/aou.trlc"),
-    "asr": Label("//:fixtures/multi_spec/assumed_system_requirements.trlc"),
-    "comp": Label("//:fixtures/multi_spec/component_requirements.trlc"),
-    "feat": Label("//:fixtures/multi_spec/feature_requirements.trlc"),
+    "asr": Label("//artifacts/requirements:multi_spec/assumed_system_requirements.trlc"),
+    "comp": Label("//artifacts/requirements:multi_spec/component_requirements.trlc"),
+    "feat": Label("//artifacts/requirements:multi_spec/feature_requirements.trlc"),
 }
 _EXTRA_RSL = Label("//fixtures/spec_extras:extra_model.rsl")
 _SCORE_RSL = "score_requirements_model.rsl"
@@ -51,6 +51,10 @@ def _basenames(files):
 
 def _short_paths(files):
     return [f.short_path for f in files.to_list()]
+
+def _fixture_path(kind):
+    label = _TRLC[kind]
+    return label.package + "/" + label.name if label.package else label.name
 
 def _sibling(target, subject_suffix, fixture_suffix):
     """Label of the fixture `<prefix><fixture_suffix>` next to the subject `<prefix><subject_suffix>`."""
@@ -111,7 +115,7 @@ def _asr_impl(env, target):
     info = target[AssumedSystemRequirementsInfo]
     env.expect.that_str(info.name).equals(target.label.name)
     env.expect.that_collection(_basenames(info.srcs)).contains_exactly([target.label.name + ".lobster"])
-    _expect_trlc_info(env, target, reqs = [_TRLC["asr"].name], deps = [])
+    _expect_trlc_info(env, target, reqs = [_fixture_path("asr")], deps = [])
     _expect_sphinx(env, target, deps = [])
     _expect_render(env, target, "Assumed System Requirements", [_SCORE_RSL])
     _expect_lobster(env, target, "lobster_assumed_system_req.yaml")
@@ -129,8 +133,8 @@ def _feat_impl(env, target):
     _expect_trlc_info(
         env,
         target,
-        reqs = [_TRLC["feat"].name],
-        deps = [_TRLC["asr"].name],
+        reqs = [_fixture_path("feat")],
+        deps = [_fixture_path("asr")],
     )
     _expect_sphinx(env, target, deps = [asr])
     _expect_render(env, target, "Feature Requirements", [_SCORE_RSL, "assumed_system_requirements.trlc"])
@@ -155,10 +159,10 @@ def _comp_impl(env, target):
     _expect_trlc_info(
         env,
         target,
-        reqs = [_TRLC["comp"].name],
+        reqs = [_fixture_path("comp")],
         deps = [
-            _TRLC["asr"].name,
-            _TRLC["feat"].name,
+            _fixture_path("asr"),
+            _fixture_path("feat"),
         ],
     )
     _expect_sphinx(env, target, deps = [asr, feat])
@@ -190,7 +194,7 @@ def _aou_impl(env, target):
     info = target[AssumptionsOfUseInfo]
     env.expect.that_str(info.name).equals(target.label.name)
     env.expect.that_collection(_basenames(info.aou_lobster)).contains_exactly([target.label.name + ".lobster"])
-    _expect_trlc_info(env, target, reqs = [_TRLC["aou"].name], deps = [])
+    _expect_trlc_info(env, target, reqs = [_fixture_path("aou")], deps = [])
     _expect_sphinx(env, target, deps = [])
     _expect_render(env, target, "Assumptions of Use", [_SCORE_RSL])
     _expect_lobster(env, target, "lobster_aou.yaml")
@@ -208,8 +212,8 @@ def _provider_srcs_routed_to_deps_impl(env, target):
     _expect_trlc_info(
         env,
         target,
-        reqs = [_TRLC["feat"].name],
-        deps = [_TRLC["asr"].name],
+        reqs = [_fixture_path("feat")],
+        deps = [_fixture_path("asr")],
     )
     env.expect.that_collection(
         _basenames(target[FeatureRequirementsInfo].assumed_system_srcs),

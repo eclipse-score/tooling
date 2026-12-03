@@ -128,8 +128,8 @@ def manual_analysis_integration_test(name, passed = True, stale_lock = False, ex
     py_test(
         name = name,
         size = "small",
-        srcs = [Label("//:test_dependable_element_manual_analysis.py")],
-        main = Label("//:test_dependable_element_manual_analysis.py"),
+        srcs = [Label("//artifacts/manual_analysis:test_dependable_element_manual_analysis.py")],
+        main = Label("//artifacts/manual_analysis:test_dependable_element_manual_analysis.py"),
         data = [":" + name + "_config"],
         env = {"MANUAL_ANALYSIS_CONFIG": "$(rootpath :{}_config)".format(name)},
         deps = ["@score_tooling//manual_analysis:manual_analysis_test_runner_lib"],

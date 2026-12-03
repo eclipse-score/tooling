@@ -11,10 +11,9 @@
 # SPDX-License-Identifier: Apache-2.0
 # *******************************************************************************
 
-load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@bazel_skylib//rules:diff_test.bzl", "diff_test")
 load("@pip_tooling_test//:requirements.bzl", "requirement")
-load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library", "cc_test")
+load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
 load(
     "@score_tooling//bazel/rules/rules_score:rules_score.bzl",
     "architectural_design",
@@ -34,8 +33,6 @@ load(
 )
 load("@score_tooling//bazel/rules/rules_score:sphinx_toolchain.bzl", "score_sphinx_toolchain")
 load("@score_tooling//cpp/libclang:libclang_toolchain.bzl", "libclang_toolchain")
-load("@trlc//:trlc.bzl", "trlc_requirements", "trlc_requirements_test", "trlc_specification")
-load(":lobster_ci_report_test.bzl", "lobster_ci_report_test")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -45,7 +42,6 @@ package(default_visibility = ["//visibility:public"])
 
 exports_files([
     "template/conf.template.py",
-    "test_dependable_element_manual_analysis.py",
 ])
 
 score_sphinx_toolchain(
@@ -88,11 +84,13 @@ toolchain(
 assumed_system_requirements(
     name = "asr_trlc",
     srcs = ["fixtures/seooc_test/assumed_system_requirements.trlc"],
+    tags = ["manual"],
 )
 
 feature_requirements(
     name = "feat_req",
     srcs = ["fixtures/seooc_test/feature_requirements.trlc"],
+    tags = ["manual"],
     deps = [":asr_trlc"],
 )
 
@@ -100,6 +98,7 @@ feature_requirements(
 component_requirements(
     name = "comp_req",
     srcs = ["fixtures/seooc_test/component_requirements.trlc"],
+    tags = ["manual"],
     deps = [
         ":asr_trlc",
         ":feat_req",
@@ -120,11 +119,6 @@ architectural_design(
     ],
 )
 
-architectural_design(
-    name = "arch_design_elem",
-    static = ["fixtures/test_dependable_element.puml"],
-)
-
 # - Safety Analysis (DFA):    wp__sw_component_dfa
 # - Safety Analysis (FMEA):   wp__sw_component_safety_analysis
 dependability_analysis(
@@ -132,6 +126,7 @@ dependability_analysis(
     arch_design = ":arch_design",
     dfa = ["fixtures/seooc_test/dfa.rst"],
     safety_analysis = [":samplelibrary_safety_analysis"],
+    tags = ["manual"],
 )
 
 fault_trees(
@@ -173,6 +168,7 @@ architectural_design(
 failure_modes(
     name = "public_api_example_failure_modes",
     srcs = ["fixtures/clickable_example/public_api_failure_modes.trlc"],
+    tags = ["manual"],
     deps = [":arch_design_public_api_example"],
 )
 
@@ -192,36 +188,7 @@ dependability_analysis(
     name = "public_api_example_dependability_analysis",
     arch_design = ":arch_design_public_api_example",
     safety_analysis = [":public_api_example_safety_analysis"],
-)
-
-# Regression fixture for the `$FailureMode(name, fm1, fm2, fm3)` multi-argument
-# link syntax: one $FailureMode covers three failure modes via three fm
-# arguments (N:1), proving puml_fta resolves and de-duplicates the links and
-# lobster-trlc accepts the resulting RootCause.failure_modes fan-out. Reuses
-# :arch_design_public_api_example so the failure modes' `interface` field has
-# a real public_api item to trace up to (see :public_api_example_safety_analysis above).
-failure_modes(
-    name = "multi_failure_mode_example_failure_modes",
-    srcs = ["fixtures/clickable_example/multi_failure_mode_failure_modes.trlc"],
-    deps = [":arch_design_public_api_example"],
-)
-
-fault_trees(
-    name = "multi_failure_mode_example_fault_trees",
-    srcs = ["fixtures/clickable_example/multi_failure_mode_fta.puml"],
-    deps = [":multi_failure_mode_example_failure_modes"],
-)
-
-safety_analysis(
-    name = "multi_failure_mode_example_safety_analysis",
-    failure_modes = [":multi_failure_mode_example_failure_modes"],
-    fault_trees = ":multi_failure_mode_example_fault_trees",
-)
-
-dependability_analysis(
-    name = "multi_failure_mode_example_dependability_analysis",
-    arch_design = ":arch_design_public_api_example",
-    safety_analysis = [":multi_failure_mode_example_safety_analysis"],
+    tags = ["manual"],
 )
 
 # Regression fixture: an own AoU assessing a generated fault-tree root cause
@@ -231,6 +198,7 @@ dependability_analysis(
 failure_modes(
     name = "aou_root_cause_failure_modes",
     srcs = ["fixtures/aou_root_cause/failure_modes.trlc"],
+    tags = ["manual"],
     deps = [":arch_design_public_api_example"],
 )
 
@@ -244,6 +212,7 @@ fault_trees(
 assumptions_of_use(
     name = "aou_root_cause_aous",
     srcs = ["fixtures/aou_root_cause/aou.trlc"],
+    tags = ["manual"],
 )
 
 safety_analysis(
@@ -258,6 +227,7 @@ dependability_analysis(
     name = "aou_root_cause_dependability_analysis",
     arch_design = ":arch_design_public_api_example",
     safety_analysis = [":aou_root_cause_safety_analysis"],
+    tags = ["manual"],
 )
 
 # A component requirement measure derives from the received AoU held in its
@@ -266,6 +236,7 @@ dependability_analysis(
 component_requirements(
     name = "comp_req_measure_reqs",
     srcs = ["fixtures/comp_req_measure/comp_req.trlc"],
+    tags = ["manual"],
     deps = [":aou_root_cause_aous"],
 )
 
@@ -275,69 +246,6 @@ safety_analysis(
     failure_modes = [":aou_root_cause_failure_modes"],
     fault_trees = ":aou_root_cause_fault_trees",
     safety_measures = [":comp_req_measure_reqs"],
-)
-
-build_test(
-    name = "comp_req_measure_builds",
-    targets = [":comp_req_measure_safety_analysis"],
-)
-
-# Regression fixture: component requirements and root causes in one element.
-# The DE lobster config lets "Root Cause Assessments" trace to "Root Causes";
-# lobster rejects that unless "Root Causes" is declared first.
-dependable_element(
-    name = "comp_req_root_cause_example_lib",
-    testonly = True,
-    architectural_design = [":arch_design_public_api_example"],
-    components = [":test_component"],
-    dependability_analysis = [":public_api_example_dependability_analysis"],
-    integrity_level = "B",
-    maturity = "development",
-    requirements = [":feat_req"],
-    tests = [],
-)
-
-# Regression test for design_name: the unit's Bazel target name
-# ("design_name_unit_bazel_target") differs from the alias matched against
-# the PlantUML component diagram ("design_name_unit"), decoupled via the
-# design_name attribute.
-architectural_design(
-    name = "arch_design_design_name_example",
-    static = ["fixtures/design_name_example.puml"],
-)
-
-unit(
-    name = "design_name_unit_bazel_target",
-    testonly = True,
-    design_name = "design_name_unit",
-    scope = ["//:mock_lib1"],
-    tests = [],
-    unit_design = [":test_unit_design"],
-    implementation = [":mock_lib1"],
-)
-
-component(
-    name = "design_name_component_bazel_target",
-    testonly = True,
-    components = [":design_name_unit_bazel_target"],
-    design_name = "design_name_component",
-    requirements = [
-        ":comp_req",
-        ":feat_req",
-    ],
-    tests = [],
-)
-
-dependable_element(
-    name = "design_name_example_lib",
-    architectural_design = [":arch_design_design_name_example"],
-    components = [":design_name_component_bazel_target"],
-    dependability_analysis = [":dependability_analysis_target"],
-    integrity_level = "B",
-    maturity = "development",
-    requirements = [":feat_req"],
-    tests = [],
-    deps = [],
 )
 
 # ============================================================================
@@ -353,15 +261,6 @@ cc_library(
 cc_library(
     name = "mock_lib2",
     srcs = ["fixtures/mock_lib2.cc"],
-)
-
-cc_binary(
-    name = "test_component_binary",
-    srcs = ["fixtures/test_component_main.cc"],
-    deps = [
-        ":mock_lib1",
-        ":mock_lib2",
-    ],
 )
 
 cc_test(
@@ -438,23 +337,7 @@ component(
         ":comp_req",
         ":feat_req",
     ],
-    tests = [],  # Empty for testing
-)
-
-# Test Dependable Element.
-# maturity = "development": this fixture intentionally omits a
-# test_case_coverage.lock.yaml, so under the release traceability gate its
-# empty "Test Case Coverage" level would be reported as a missing element.
-# Development maturity relaxes that gate.
-dependable_element(
-    name = "test_dependable_element",
-    testonly = True,
-    architectural_design = [":arch_design_elem"],
-    components = [":test_component"],
-    dependability_analysis = [":dependability_analysis_target"],
-    integrity_level = "B",
-    maturity = "development",
-    requirements = [":feat_req"],
+    tags = ["manual"],
     tests = [],  # Empty for testing
 )
 
@@ -469,44 +352,9 @@ dependable_element(
     # which the validator reports as a duplicate id.
     maturity = "development",
     requirements = [":feat_req"],
-    tests = [],
-    deps = [],
-)
-
-# Two safety analyses (under two dependability analyses) consuming the same
-# AoU target contribute it once; only the first assesses the root cause.
-safety_analysis(
-    name = "aou_root_cause_safety_analysis_dup",
-    failure_modes = [":aou_root_cause_failure_modes"],
-    fault_trees = ":aou_root_cause_fault_trees",
-    safety_measures = [":aou_root_cause_aous"],
-)
-
-dependability_analysis(
-    name = "aou_root_cause_dependability_analysis_dup",
-    arch_design = ":arch_design_public_api_example",
-    safety_analysis = [":aou_root_cause_safety_analysis_dup"],
-)
-
-dependable_element(
-    name = "aou_deduplicated_example_lib",
-    architectural_design = [":arch_design_public_api_example"],
-    components = [],
-    dependability_analysis = [
-        ":aou_root_cause_dependability_analysis",
-        ":aou_root_cause_dependability_analysis_dup",
-    ],
-    integrity_level = "B",
-    maturity = "development",
-    requirements = [":feat_req"],
     tags = ["manual"],
     tests = [],
     deps = [],
-)
-
-build_test(
-    name = "aou_deduplicated_builds",
-    targets = [":aou_deduplicated_example_lib_index"],
 )
 
 # Diamond: the AoU of aou_derived_example_lib reaches aou_diamond_top directly
@@ -541,11 +389,6 @@ dependable_element(
     ],
 )
 
-build_test(
-    name = "aou_diamond_builds",
-    targets = [":aou_diamond_top_index"],
-)
-
 # ============================================================================
 # Dependable Element Fixtures and CI Report Tests
 # ============================================================================
@@ -565,14 +408,6 @@ dependable_element(
     tests = [],
 )
 
-# lobster-ci-report on release elements: each way an assessment can be
-# incomplete or stale is reported, the assessed element is not.
-lobster_ci_report_test(
-    name = "assessed_root_cause_ci_report_test",
-    index = ":assessment_release_example_lib_index",
-    lacks = ["missing reference to Root Cause Assessments"],
-)
-
 safety_analysis(
     name = "unassessed_root_cause_safety_analysis",
     failure_modes = [":aou_root_cause_failure_modes"],
@@ -583,6 +418,7 @@ dependability_analysis(
     name = "unassessed_root_cause_dependability_analysis",
     arch_design = ":arch_design_public_api_example",
     safety_analysis = [":unassessed_root_cause_safety_analysis"],
+    tags = ["manual"],
 )
 
 dependable_element(
@@ -598,16 +434,6 @@ dependable_element(
     tests = [],
 )
 
-lobster_ci_report_test(
-    name = "unassessed_root_cause_ci_report_test",
-    contains = [
-        "fta_events.trlc",
-        "missing reference to Root Cause Assessments",
-    ],
-    expect_ci_failure = True,
-    index = ":unassessed_root_cause_example_lib_index",
-)
-
 safety_analysis(
     name = "unused_aou_safety_analysis",
     assessments = ["fixtures/aou_root_cause/assessments_unused_aou.trlc"],
@@ -620,6 +446,7 @@ dependability_analysis(
     name = "unused_aou_dependability_analysis",
     arch_design = ":arch_design_public_api_example",
     safety_analysis = [":unused_aou_safety_analysis"],
+    tags = ["manual"],
 )
 
 dependable_element(
@@ -635,16 +462,6 @@ dependable_element(
     tests = [],
 )
 
-lobster_ci_report_test(
-    name = "unused_aou_ci_report_test",
-    contains = [
-        "aou.trlc",
-        "missing reference to Root Cause Assessments",
-    ],
-    expect_ci_failure = True,
-    index = ":unused_aou_example_lib_index",
-)
-
 safety_analysis(
     name = "stale_measure_version_safety_analysis",
     assessments = ["fixtures/aou_root_cause/assessments_stale_version.trlc"],
@@ -657,6 +474,7 @@ dependability_analysis(
     name = "stale_measure_version_dependability_analysis",
     arch_design = ":arch_design_public_api_example",
     safety_analysis = [":stale_measure_version_safety_analysis"],
+    tags = ["manual"],
 )
 
 dependable_element(
@@ -670,85 +488,6 @@ dependable_element(
     requirements = [":feat_req"],
     tags = ["manual"],
     tests = [],
-)
-
-lobster_ci_report_test(
-    name = "stale_measure_version_ci_report_test",
-    contains = [
-        "assessments_stale_version.trlc",
-        "has version 1 (expected 2)",
-    ],
-    expect_ci_failure = True,
-    index = ":stale_measure_version_example_lib_index",
-)
-
-# ============================================================================
-# Multi-spec Requirements Tests
-# ============================================================================
-
-trlc_specification(
-    name = "extra_spec_fixture",
-    srcs = ["fixtures/multi_spec/extra_model.rsl"],
-)
-
-assumed_system_requirements(
-    name = "asr_multi_spec",
-    srcs = ["fixtures/multi_spec/assumed_system_requirements.trlc"],
-    spec = [":extra_spec_fixture"],
-)
-
-feature_requirements(
-    name = "feat_req_multi_spec",
-    srcs = ["fixtures/multi_spec/feature_requirements.trlc"],
-    spec = [":extra_spec_fixture"],
-    deps = [":asr_multi_spec"],
-)
-
-component_requirements(
-    name = "comp_req_multi_spec",
-    srcs = ["fixtures/multi_spec/component_requirements.trlc"],
-    spec = [":extra_spec_fixture"],
-    deps = [
-        ":asr_multi_spec",
-        ":feat_req_multi_spec",
-    ],
-)
-
-# Integration target: TRLC file using types from both specs; trlc --verify
-# runs on build, confirming both RSL files are reachable at parse time.
-assumed_system_requirements(
-    name = "asr_multi_spec_inttest",
-    srcs = ["fixtures/multi_spec/multi_spec.trlc"],
-    spec = [":extra_spec_fixture"],
-)
-
-# ============================================================================
-# Safety Analysis Tools Unit Tests
-# ============================================================================
-
-# Validates the RootCauseAssessment type: an assessment lists the AoUs or
-# CompReqs addressing its root causes, or none when they do not apply.
-trlc_requirements(
-    name = "root_cause_assessment_fixtures",
-    srcs = ["fixtures/seooc_test/root_cause_assessment_fixtures.trlc"],
-    spec = ["@score_tooling//bazel/rules/rules_score/trlc/config:score_requirements_model"],
-)
-
-trlc_requirements_test(
-    name = "root_cause_assessment_types_test",
-    reqs = [":root_cause_assessment_fixtures"],
-)
-
-# Combined test suite for all tests
-test_suite(
-    name = "all_tests",
-    tests = [
-        ":aou_deduplicated_builds",
-        ":aou_diamond_builds",
-        ":asr_multi_spec_inttest_test",
-        ":comp_req_measure_builds",
-        "//de_manual_analysis:manual_analysis_tests",
-    ],
 )
 
 # Outer Bazel of this module must match the root workspace.
