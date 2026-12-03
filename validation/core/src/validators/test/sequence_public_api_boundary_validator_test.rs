@@ -214,6 +214,41 @@ fn assert_single_failure(result: &ValidationResult, expected: &str) {
 }
 
 #[test]
+fn qualified_actor_call_resolves_against_the_named_interface() {
+    for label in [
+        "Service::Run()",
+        "Service<T>::Run(Handle)",
+        "ns::Service<a::B, C>::Run(x)",
+        "::Service::Run",
+    ] {
+        let result = validate(&[(Some("app"), Some("u1"), label, MessageKind::SynchCall)]);
+        assert!(result.failures.is_empty(), "{label}: {:?}", result.failures);
+        let result = validate_scoped(&[(Some("app"), Some("u1"), label, MessageKind::SynchCall)]);
+        assert!(result.failures.is_empty(), "{label}: {:?}", result.failures);
+    }
+}
+
+#[test]
+fn reports_qualified_actor_call_to_a_method_of_another_interface() {
+    let result = validate(&[(
+        Some("app"),
+        Some("u1"),
+        "Other<T>::Run()",
+        MessageKind::SynchCall,
+    )]);
+
+    assert_single_failure(&result, "\"Other<T>::Run\" from actor call");
+    let result = validate_scoped(&[(
+        Some("app"),
+        Some("u1"),
+        "Other::Run()",
+        MessageKind::SynchCall,
+    )]);
+
+    assert_single_failure(&result, "\"Other::Run\" from actor call");
+}
+
+#[test]
 fn actor_call_to_declared_public_api_operation_passes() {
     let validation_result = validate(&[(Some("app"), Some("u1"), "Run()", MessageKind::SynchCall)]);
 

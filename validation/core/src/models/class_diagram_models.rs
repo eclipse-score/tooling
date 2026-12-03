@@ -520,6 +520,18 @@ impl PublicApiIndex {
         self.methods.values().any(|methods| methods.contains(name))
     }
 
+    /// `name` is declared on some public API interface; with a `qualifier`
+    /// (an interface name), on that interface.
+    pub fn declares_method_qualified(&self, qualifier: Option<&str>, name: &str) -> bool {
+        match qualifier {
+            Some(interface) => self
+                .methods
+                .get(interface)
+                .is_some_and(|methods| methods.contains(name)),
+            None => self.declares_method(name),
+        }
+    }
+
     /// `interface` is an interface id; only its last segment is compared.
     pub fn interface_declares_method(&self, interface: &str, method: &str) -> bool {
         self.methods
