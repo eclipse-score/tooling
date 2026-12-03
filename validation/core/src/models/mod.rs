@@ -41,7 +41,8 @@ pub use component_diagram_models::{
     EndpointRole, EntityIdIndex, LogicComponent, LogicComponentExt, LogicRelation,
 };
 pub use method_name::{
-    arguments_conflict, extract_call_arguments, extract_method_name, parse_call_arguments,
+    arguments_conflict, extract_call_arguments, extract_method_name, extract_method_qualifier,
+    extract_qualified_method_name, parse_call_arguments, qualifier_interface_name,
 };
 pub use sequence_diagram_models::{
     CallFlow, Environment, ObservedSequenceCall, SequenceDiagramIndex, SequenceDiagramInputs,

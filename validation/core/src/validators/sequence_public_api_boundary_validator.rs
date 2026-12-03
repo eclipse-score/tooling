@@ -29,7 +29,8 @@ use super::shared::{
     SequenceCallContext, UnitBindings,
 };
 use crate::models::{
-    extract_method_name, id_leaf, interface_in_scope, parse_call_arguments, CallbackIndex,
+    extract_method_name, extract_method_qualifier, extract_qualified_method_name, id_leaf,
+    interface_in_scope, parse_call_arguments, qualifier_interface_name, CallbackIndex,
     ComponentDiagramArchitecture, Environment, PublicApiIndex, SequenceDiagramIndex,
 };
 use crate::results::{ErrorBuilder, ErrorCategory};
@@ -100,7 +101,7 @@ pub fn validate_sequence_public_api_boundary(
                         Ok(()) => continue,
                         Err(error) => (callback_key(call, label, call_bindings), error),
                     }
-                } else if is_declared(public_api, direction, &scope, label) {
+                } else if is_declared(public_api, direction, &scope, label, None) {
                     continue;
                 } else {
                     let provided_scope = public_api.public_scope(&call.caller_provided_interfaces);
@@ -119,6 +120,7 @@ pub fn validate_sequence_public_api_boundary(
                                     public_api,
                                     call,
                                     label,
+                                    label,
                                     direction,
                                     &scope,
                                     hint.as_deref(),
@@ -129,12 +131,15 @@ pub fn validate_sequence_public_api_boundary(
                 }
             }
             BoundaryDirection::Incoming => {
-                if is_declared(public_api, direction, &scope, label) {
+                let qualifier =
+                    extract_method_qualifier(&call.method).map(qualifier_interface_name);
+                if is_declared(public_api, direction, &scope, label, qualifier) {
                     continue;
                 }
+                let written = extract_qualified_method_name(&call.method);
                 (
-                    boundary_key(call, label),
-                    boundary_error(public_api, call, label, direction, &scope, None),
+                    boundary_key(call, written),
+                    boundary_error(public_api, call, label, written, direction, &scope, None),
                 )
             }
         };
@@ -174,10 +179,13 @@ fn callback_key(
     )
 }
 
+/// `label` is the method name used for suggestions, `written` the name as
+/// shown in the message (with its qualifier).
 fn boundary_error(
     public_api: &PublicApiIndex,
     call: &SequenceCallContext,
     label: &str,
+    written: &str,
     direction: BoundaryDirection,
     scope: &BTreeSet<String>,
     hint: Option<&str>,
@@ -185,7 +193,7 @@ fn boundary_error(
     let candidates = boundary_candidates(public_api, direction, scope);
     format_boundary_call_error(
         call,
-        label,
+        written,
         direction,
         scope,
         best_string_suggestion(label, candidates.iter().map(String::as_str)).as_deref(),
@@ -335,18 +343,21 @@ fn is_declared(
     direction: BoundaryDirection,
     scope: &BTreeSet<String>,
     label: &str,
+    qualifier: Option<&str>,
 ) -> bool {
     if scope.is_empty() {
         return match direction {
-            BoundaryDirection::Incoming => public_api.declares_method(label),
+            BoundaryDirection::Incoming => public_api.declares_method_qualified(qualifier, label),
             BoundaryDirection::Callback => {
-                public_api.declares_interface(label) || public_api.declares_method(label)
+                public_api.declares_interface(label)
+                    || public_api.declares_method_qualified(qualifier, label)
             }
         };
     }
 
     scope.iter().any(|interface_id| {
-        public_api.interface_declares_method(interface_id, label)
+        (qualifier.is_none_or(|name| id_leaf(interface_id) == name)
+            && public_api.interface_declares_method(interface_id, label))
             || (matches!(direction, BoundaryDirection::Callback)
                 && public_api.is_interface_named(interface_id, label))
     })

@@ -53,6 +53,11 @@ component diagram is provided, or the element binds no public interface, the
 call is checked against the whole public API by name. A scoped error names the
 interfaces that were searched.
 
+An actor call may write the method with its interface as qualifier, such as
+`Proxy<Interface>::Create(Handle)`. The qualifier is the last `::` segment
+before the method, without template arguments (`Proxy`); the method shall then
+be declared on that public API interface. Without a qualifier, any interface in
+scope may declare it.
 ```text
 ' sequence diagram
 actor User

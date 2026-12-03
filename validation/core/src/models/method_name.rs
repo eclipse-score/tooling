@@ -15,23 +15,107 @@
 
 const CALL_OPERATOR: &str = "operator()";
 
-/// Method name of a sequence message label, without the argument list.
-/// The call operator keeps its parentheses, as in the class diagrams.
-pub fn extract_method_name(method: &str) -> &str {
-    let method = method.trim();
-    if method.starts_with(CALL_OPERATOR) {
-        return CALL_OPERATOR;
+/// A sequence message label split into `Qualifier::name(arguments)`.
+struct LabelParts<'a> {
+    /// Text before the last top-level `::`, e.g. `Proxy<Interface>`.
+    qualifier: Option<&'a str>,
+    name: &'a str,
+    /// Argument list and anything after the name.
+    rest: &'a str,
+}
+
+fn is_operator_name(text: &str) -> bool {
+    text.strip_prefix("operator").is_some_and(|after| {
+        !after.starts_with(|character: char| character.is_alphanumeric() || character == '_')
+    })
+}
+
+fn split_label(label: &str) -> LabelParts<'_> {
+    let label = label.trim();
+    let mut name_start = 0;
+    let mut qualifier_end = None;
+    let mut depth = 0usize;
+    let mut skip_until = 0;
+    for (index, character) in label.char_indices() {
+        if index < skip_until {
+            continue;
+        }
+        if depth == 0 && index == name_start && is_operator_name(&label[index..]) {
+            break;
+        }
+        match character {
+            '<' => depth += 1,
+            '>' => depth = depth.saturating_sub(1),
+            '(' if depth == 0 => break,
+            ':' if depth == 0 && label[index..].starts_with("::") => {
+                qualifier_end = Some(index);
+                name_start = index + 2;
+                skip_until = name_start;
+            }
+            _ => {}
+        }
     }
 
-    method.split('(').next().unwrap_or(method).trim()
+    let tail = &label[name_start..];
+    let name_length = if tail.trim_start().starts_with(CALL_OPERATOR) {
+        tail.len() - tail.trim_start().len() + CALL_OPERATOR.len()
+    } else {
+        tail.find('(').unwrap_or(tail.len())
+    };
+    LabelParts {
+        qualifier: qualifier_end
+            .map(|end| label[..end].trim())
+            .filter(|qualifier| !qualifier.is_empty()),
+        name: tail[..name_length].trim(),
+        rest: &tail[name_length..],
+    }
+}
+
+/// Method name of a sequence message label, without qualifier and argument
+/// list. The call operator keeps its parentheses, as in the class diagrams.
+pub fn extract_method_name(method: &str) -> &str {
+    split_label(method).name
+}
+
+/// Written qualifier of a sequence message label (`Proxy<Interface>` in
+/// `Proxy<Interface>::Create(Handle)`), if any.
+pub fn extract_method_qualifier(method: &str) -> Option<&str> {
+    split_label(method).qualifier
+}
+
+/// The label as written, without the argument list.
+pub fn extract_qualified_method_name(method: &str) -> &str {
+    let label = method.trim();
+    let parts = split_label(label);
+    label[..label.len() - parts.rest.len()].trim_end()
+}
+
+/// Name an interface is known by: the last segment of `qualifier` without
+/// template arguments, so `ns::Proxy<Interface>` names `Proxy`.
+pub fn qualifier_interface_name(qualifier: &str) -> &str {
+    let mut name = qualifier.trim();
+    while let Some(inner) = name.strip_suffix('>') {
+        let mut depth = 1usize;
+        let open = inner.char_indices().rev().find_map(|(index, character)| {
+            match character {
+                '>' => depth += 1,
+                '<' => depth -= 1,
+                _ => {}
+            }
+            (depth == 0).then_some(index)
+        });
+        match open {
+            Some(index) => name = inner[..index].trim_end(),
+            None => break,
+        }
+    }
+    name.rsplit([':', '.']).next().unwrap_or(name)
 }
 
 /// Normalized arguments of a sequence message label. `None` when the label
 /// has no argument list, an empty one (`()`) or an unbalanced one.
 pub fn extract_call_arguments(label: &str) -> Option<Vec<String>> {
-    let label = label.trim();
-    let rest = label[extract_method_name(label).len()..].trim_start();
-    let inner = rest.strip_prefix('(')?;
+    let inner = split_label(label).rest.trim_start().strip_prefix('(')?;
     let mut depth = 0usize;
     let mut quote: Option<char> = None;
     let mut arguments = Vec::new();
@@ -203,6 +287,48 @@ mod tests {
         assert_eq!(extract_method_name("operator()"), "operator()");
         assert_eq!(extract_method_name("operator()(int x)"), "operator()");
         assert_eq!(extract_method_name("operator<(int x)"), "operator<");
+    }
+
+    #[test]
+    fn extract_method_name_drops_the_qualifier() {
+        assert_eq!(extract_method_name("Proxy::Create(Handle)"), "Create");
+        assert_eq!(
+            extract_method_name("Proxy<Interface>::Create(Handle)"),
+            "Create"
+        );
+        assert_eq!(
+            extract_method_name("ns::Proxy<a::B, void(int)>::Create"),
+            "Create"
+        );
+        assert_eq!(extract_method_name("::Create()"), "Create");
+        assert_eq!(extract_method_name("Foo::operator()(int x)"), "operator()");
+        assert_eq!(extract_method_name("Foo::operator<(int x)"), "operator<");
+        assert_eq!(extract_method_name("Register(std::move(cb))"), "Register");
+    }
+
+    #[test]
+    fn qualifier_and_written_name_are_kept_apart() {
+        assert_eq!(
+            extract_method_qualifier("ns::Proxy<Interface>::Create(Handle)"),
+            Some("ns::Proxy<Interface>")
+        );
+        assert_eq!(extract_method_qualifier("Create(Handle)"), None);
+        assert_eq!(extract_method_qualifier("::Create()"), None);
+        assert_eq!(
+            extract_qualified_method_name("Proxy<Interface>::Create(Handle)"),
+            "Proxy<Interface>::Create"
+        );
+        assert_eq!(qualifier_interface_name("ns::Proxy<Interface>"), "Proxy");
+        assert_eq!(qualifier_interface_name("a<b>::C<d<e>>"), "C");
+        assert_eq!(qualifier_interface_name("Proxy"), "Proxy");
+    }
+
+    #[test]
+    fn extract_call_arguments_ignores_the_qualifier() {
+        assert_eq!(
+            arguments("Proxy<Interface>::Create(HandleType, Map<A, B>)"),
+            Some(vec!["HandleType".to_string(), "Map<A,B>".to_string()])
+        );
     }
 
     fn arguments(label: &str) -> Option<Vec<String>> {
