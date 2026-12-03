@@ -46,8 +46,8 @@ def feature_requirements(
     Args:
         name: The name of the target.
         srcs: List of .trlc source files containing FeatReq records as defined
-            in the S-CORE requirements model. Targets generating .trlc files,
-            e.g. ``rst_to_trlc``, are accepted as well.
+            in the S-CORE requirements model. Targets generating .trlc files
+            are accepted as well.
         deps: Optional list of requirement targets (e.g. assumed_system_requirements)
             whose TRLC records are needed for cross-reference parsing.  These
             targets must provide TrlcProviderInfo.

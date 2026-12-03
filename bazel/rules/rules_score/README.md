@@ -25,6 +25,7 @@ for safety related automotive software.
 | `feature_requirements` | `FeatureRequirementsInfo` |
 | `component_requirements` | `ComponentRequirementsInfo` |
 | `assumptions_of_use` | `AssumptionsOfUseInfo` |
+| `*_requirements_spn` | same as the TRLC counterpart |
 | `architectural_design` | `ArchitecturalDesignInfo` |
 | `unit` | `UnitInfo`, `CertifiedScope` |
 | `test_specification` | `TestSpecificationInfo` |
@@ -82,26 +83,69 @@ Tracing to feature/assumed-system requirements is established at the
 
 ---
 
-## `rst_to_trlc`
+## Requirements from Sphinx-Needs (`*_spn`)
 
 ```starlark
-rst_to_trlc(
-    name = "my_feat_reqs_trlc",
-    srcs = ["feature_requirements.rst"],
-    ref_package = "AssumedSystemRequirements",
+load(
+    "//bazel/rules/rules_score:rules_score.bzl",
+    "assumed_system_requirements_spn",
+    "component_requirements_spn",
+    "feature_requirements_spn",
 )
 
-feature_requirements(
-    name = "my_feat_reqs",
-    srcs = [":my_feat_reqs_trlc"],
-    deps = [":my_asr"],
+assumed_system_requirements_spn(
+    name = "asr",
+    needs = ["//docs:needs_json"],  # tailored stkh_req of this repo
+)
+
+feature_requirements_spn(
+    name = "feat_reqs",
+    feat_id = "feat__my_feature",
+    needs = ["//docs:needs_json"],
+    deps = [":asr"],
+)
+
+component_requirements_spn(
+    name = "comp_reqs",
+    comp_id = "comp__my_component",
+    needs = ["//my/component:needs_json"],
 )
 ```
 
-**`bazel build`** — converts sphinx-needs `assumed_system_req`, `feat_req`,
-`comp_req` and `aou_req` directives to one `.trlc` file per `.rst` source. List
-the target in `srcs` of a requirement rule. `ref_package` names the TRLC package
-that `:satisfies:` / `:derived_from:` resolve in.
+**`bazel build`** — converts the `stkh_req`, `feat_req` and `comp_req` needs of the
+stakeholder, feature and component requirements kept in this repository with
+`lobster_sphinx_needs` into the same LOBSTER items as `lobster-trlc` produces for
+TRLC records, and renders a plain RST table. Each macro emits the domain
+provider of its TRLC counterpart, so `component` and `dependable_element` accept
+it. `feat_id` / `comp_id` keep the needs whose `satisfied_by` link names that
+feature/component. Every converted `stkh_req` is an ASR the element must cover, so
+the needs of `assumed_system_requirements_spn` must hold only the stakeholder
+requirements tailored to the repository. Needs imported from other projects
+(`is_external`, as in a full Needs export) are skipped. Selecting no need fails the build.
+`derived_from` links become traces (version filter `[version==N]` only); `covers`
+links are not traced. The conversion rules live in
+`lobster/config/lobster_sphinx_needs.yaml`.
+
+`needs` takes JSON files or tree artifacts containing `needs.json` (for score_docs_as_code,
+use the public `//pkg:needs_json` target); `docs_bundles` takes public `docs()` or `docs_bundle` targets
+and converts each bundle's own Needs inventory. `sphinx_modules` takes the generated
+`_needs` targets from `sphinx_module` and converts their own `needs.json`. `deps` of
+`feature_requirements_spn` names the `assumed_system_requirements_spn` it derives
+from, which keeps the ASRs reachable from the feature requirements as with TRLC.
+Use `image_srcs` for diagrams referenced by need descriptions. `source_root` prefixes source
+locations exported by Sphinx (default `docs`).
+
+Use `docs_bundles = ["//docs:my_bundle"]` rather than naming the bundle's private
+`.__internal__.needs_local` target. This does not change `needs` label handling.
+
+The needs are expected to be validated by Sphinx-Needs (score_docs_as_code
+metamodel); no TRLC checks run on them, so the `dependable_element` ASIL coverage
+and version-pin checks skip them. The targets do not emit `TrlcProviderInfo`: they
+cannot be `deps` of TRLC requirement targets nor `safety_measures`, and TRLC
+records cannot trace to them or vice versa. AoUs stay TRLC (`assumptions_of_use`).
+
+`rst_to_trlc` remains as deprecated compatibility API and prints a warning; removal is planned for
+the next major release. Use `*_spn` for requirements authored in Sphinx-Needs.
 
 ---
 

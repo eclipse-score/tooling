@@ -393,9 +393,9 @@ _safety_analysis = rule(
                 doc = "``fault_trees`` target providing the root causes.",
             ),
             "safety_measures": attr.label_list(
-                providers = [[AssumptionsOfUseInfo], [ComponentRequirementsInfo]],
+                providers = [[AssumptionsOfUseInfo, TrlcProviderInfo], [ComponentRequirementsInfo, TrlcProviderInfo]],
                 mandatory = False,
-                doc = "Measures addressing the root causes: ``assumptions_of_use`` / ``component_requirements`` " +
+                doc = "Measures addressing the root causes: TRLC ``assumptions_of_use`` / ``component_requirements`` " +
                       "targets. Only the own records of a target are rendered; the targets in its ``deps`` are used to resolve references only.",
             ),
             "assessments": attr.label_list(
@@ -510,7 +510,7 @@ def safety_analysis(
         fault_trees: ``fault_trees`` target providing the root causes.
         failure_modes: ``failure_modes`` targets whose records are rendered and
             traced. Every failure mode a root cause references must be listed.
-        safety_measures: ``assumptions_of_use`` / ``component_requirements``
+        safety_measures: TRLC ``assumptions_of_use`` / ``component_requirements``
             targets whose records the assessments list as measures. Only the
             own records of a target are rendered; the targets in its ``deps``
             are used to resolve references.

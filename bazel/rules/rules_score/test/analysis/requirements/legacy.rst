@@ -12,12 +12,8 @@
    # SPDX-License-Identifier: Apache-2.0
    # *******************************************************************************
 
-Assumed System Requirements (RST)
-==================================
-
-.. assumed_system_req:: Minimal Interface
-   :id: asr_req__rst_test__001
+.. feat_req:: Read value
+   :id: FEAT_READ
    :safety: ASIL_B
-   :status: valid
 
-   The system shall provide a minimal interface for RST-based test fixture validation.
+   The component shall return the stored value.

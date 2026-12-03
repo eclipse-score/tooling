@@ -39,7 +39,7 @@ build wires layers 2 and 3 automatically.
    :doc:`overview` for the provider-flow diagram.
 #. **Tools** — the executables each action runs. Some are vendored third-party
    tools (TRLC, Lobster, the PlantUML parser, Sphinx); some are local helpers
-   under ``src/`` (``rst_to_trlc.py``, ``safety_analysis_assembler.py``,
+   under ``src/`` (``lobster_sphinx_needs.py``, ``safety_analysis_assembler.py``,
    ``sphinx_html_merge.py``). The FMEA fault-tree processing lives in the Rust
    ``puml_cli`` (FTA mode, backed by the ``puml_fta`` crate).
 
@@ -87,11 +87,13 @@ are rendered under :doc:`tool_reference/index`.
        reusable ``TRLCRST`` library that ``safety_analysis_assembler`` links directly to
        build the FMEA page from a single in-process parse (no per-record
        ``.inc`` files).
-   * - **rst_to_trlc**
-     - ``src/rst_to_trlc.py`` (local)
-     - ``rst_to_trlc`` rule
-     - Converts RST requirement directives (``feat_req``, ``comp_req``, …) into
-       ``.trlc`` records so requirements can be authored in either RST or TRLC.
+   * - **lobster_sphinx_needs**
+     - ``src/lobster_sphinx_needs.py`` (local)
+     - ``feature_requirements_spn``, ``component_requirements_spn``,
+       ``assumed_system_requirements_spn``
+     - Counterpart of ``lobster-trlc``: converts Sphinx-Needs ``needs.json``
+       requirements, already validated by Sphinx-Needs, into the same LOBSTER
+       requirement items.
    * - **parse_test_spec**
      - ``src/test_case_coverage/parse_test_spec.py`` (local)
      - ``test_specification`` rule

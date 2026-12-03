@@ -1,0 +1,25 @@
+{
+  "_comment": [
+    "Copyright (c) 2026 Contributors to the Eclipse Foundation",
+    "SPDX-License-Identifier: Apache-2.0"
+  ],
+  "current_version": "1.0",
+  "versions": {
+    "1.0": {
+      "needs": {
+        "comp_req__bits__diagram": {
+          "id": "comp_req__bits__diagram",
+          "type": "comp_req",
+          "title": "Architecture diagram",
+          "content": "The component shall expose its architecture.\n\n.. image:: diagrams/arch.svg",
+          "version": 1,
+          "status": "valid",
+          "safety": "QM",
+          "docname": "requirements/index",
+          "lineno": 1,
+          "satisfied_by": ["comp__bits[version==1]"]
+        }
+      }
+    }
+  }
+}

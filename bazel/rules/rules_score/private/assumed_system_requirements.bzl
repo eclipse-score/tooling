@@ -47,7 +47,7 @@ def assumed_system_requirements(
         name: The name of the target.
         srcs: List of .trlc source files containing AssumedSystemReq records as
             defined in the S-CORE requirements model. Targets generating .trlc
-            files, e.g. ``rst_to_trlc``, are accepted as well.
+            files are accepted as well.
         deps: Optional list of requirement targets whose TRLC records are needed
             for cross-reference parsing.  These targets must provide
             TrlcProviderInfo.  Typically empty for top-level system requirements.

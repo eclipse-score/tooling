@@ -27,7 +27,6 @@ load(
     "failure_modes",
     "fault_trees",
     "feature_requirements",
-    "rst_to_trlc",
     "safety_analysis",
     "test_specification",
     "unit",
@@ -681,74 +680,6 @@ lobster_ci_report_test(
     ],
     expect_ci_failure = True,
     index = ":stale_measure_version_example_lib_index",
-)
-
-# ============================================================================
-# RST-based Requirements Tests
-# ============================================================================
-
-# Fixture: assumed_system_requirements from RST
-rst_to_trlc(
-    name = "asr_rst_trlc",
-    srcs = ["fixtures/rst_requirements/assumed_system_requirements.rst"],
-)
-
-assumed_system_requirements(
-    name = "asr_rst",
-    srcs = [":asr_rst_trlc"],
-)
-
-# Fixture: feature_requirements from RST (depends on asr_rst for derived_from resolution)
-rst_to_trlc(
-    name = "feat_req_rst_trlc",
-    srcs = ["fixtures/rst_requirements/feature_requirements.rst"],
-    ref_package = "AssumedSystemRequirements",
-)
-
-feature_requirements(
-    name = "feat_req_rst",
-    srcs = [":feat_req_rst_trlc"],
-    deps = [":asr_rst"],
-)
-
-# Fixture: component_requirements from RST
-rst_to_trlc(
-    name = "comp_req_rst_trlc",
-    srcs = ["fixtures/rst_requirements/component_requirements.rst"],
-    ref_package = "FeatureRequirements",
-)
-
-component_requirements(
-    name = "comp_req_rst",
-    srcs = [":comp_req_rst_trlc"],
-    deps = [
-        ":asr_rst",
-        ":feat_req_rst",
-    ],
-)
-
-# Fixture: assumptions_of_use from RST
-rst_to_trlc(
-    name = "aous_rst_trlc",
-    srcs = ["fixtures/rst_requirements/assumptions_of_use.rst"],
-)
-
-assumptions_of_use(
-    name = "aous_rst",
-    srcs = [":aous_rst_trlc"],
-)
-
-# ============================================================================
-# rst_to_trlc rule tests
-# ============================================================================
-
-# Fixture: a requirement target in srcs is routed to deps, converted files stay own sources.
-feature_requirements(
-    name = "feat_req_mixed_srcs",
-    srcs = [
-        ":asr_rst",
-        ":feat_req_rst_trlc",
-    ],
 )
 
 # ============================================================================

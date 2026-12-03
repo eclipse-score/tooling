@@ -66,9 +66,9 @@ sites live in ``artifacts/{dependable_element,unit,architectural_design,sphinx_m
 the legacy ``test/BUILD`` keeps the remaining fixtures, ``lobster_ci_report`` and
 manual-analysis checks. Shared buildable TL3 fixtures live in ``lib/tl3``.
 ``analysis/dependable_element`` is the template for
-new TL2 tests, ``analysis/rst_to_trlc`` and ``artifacts/rst_to_trlc`` show the
-single-action case, ``artifacts/component`` is the template for new TL3 tests,
-the TL1 tests below are the template for new TL1 tests.
+new TL2 tests, ``analysis/requirements_spn`` and ``artifacts/requirements_spn``
+show the single-action case, ``artifacts/component`` is the template for new
+TL3 tests, the TL1 tests below are the template for new TL1 tests.
 
 TL4 covers the two consumer use cases: ``seooc`` (a SEooC validated by
 rules_score that consumes ``some_other_library``) and ``integrator``
