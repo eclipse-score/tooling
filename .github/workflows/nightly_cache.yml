@@ -15,9 +15,8 @@
 #
 # 1. repository_cache: one job fetches the dependencies of every workspace
 #    (--nobuild) into a fresh repository cache, so no parallel writers race.
-# 2. tests/lint/format/docs: rerun the CI workflows with recreate-cache; each
-#    job starts from an empty disk cache and saves it.
-# 3. cleanup: deletes superseded cache generations.
+# 2. tests/lint/format/docs: recreate workload action caches.
+# 3. cleanup: deletes superseded generations.
 #
 # Caches are only saved when running on main.
 name: Nightly cache recreation
@@ -47,10 +46,10 @@ jobs:
         with:
           level: 2
       - name: Setup Bazel cache
-        uses: eclipse-score/cicd-actions/setup-bazel-cache@d8f1ca7808fe21b755ef3277d3581a1d57dec15f # setup-bazel-cache/v0.2.0
+        uses: ./.github/actions/setup_ci_cache
         with:
           disk-cache-key: repository_cache
-          disk-cache-restore: false
+          recreate-cache: true
           disk-cache-save: false
           external-cache-restore: false
           external-cache-save: false
@@ -136,26 +135,19 @@ jobs:
       pull-requests: write
   cleanup:
     needs: [tests, lint, format, docs]
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-24.04
     permissions:
       actions: write
+      contents: read
     steps:
-      # Keeps the newest generation of every cache family on main. Jobs that
-      # failed did not save, so their previous generation stays the newest.
-      - name: Delete superseded cache generations
+      - name: Checkout repository
+        uses: actions/checkout@v7.0.1
+      - name: Delete superseded caches
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          # Pruning requires stable setup/save identities in the released action.
+          CLEAN_EXTERNAL: "false"
         run: |
-          set -euo pipefail
-          gh cache list --ref refs/heads/main --limit 1000 --json id,key,createdAt \
-            | jq -r '
-                map(select(.key | test("/generation-[0-9]+$")))
-                | group_by(.key | sub("[0-9]+$"; ""))
-                | map(sort_by(.createdAt) | .[:-1][])
-                | .[] | "\(.id) \(.key)"' \
-            | while read -r id key; do
-                echo "Deleting ${key}"
-                gh cache delete "${id}"
-              done
+          node .github/scripts/cache_cleanup.mjs

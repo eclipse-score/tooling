@@ -12,8 +12,8 @@
 # SPDX-License-Identifier: Apache-2.0
 # *******************************************************************************
 #
-# Builds the dependable_element documentation of every example and stages the
-# resulting HTML under <out-dir>/<example>/.
+# Builds the dependable_element documentation of every example (or only the
+# one named) and stages the resulting HTML under <out-dir>/<example>/.
 #
 # Every example is a standalone Bazel module that reaches back into this repo
 # via local_path_override. The root module therefore cannot depend on them --
@@ -22,7 +22,7 @@
 # //bazel/rules/rules_score:rules_score_doc.
 #
 # Usage:
-#   bazel/rules/rules_score/examples/build_example_docs.sh <out-dir>
+#   bazel/rules/rules_score/examples/build_example_docs.sh <out-dir> [example]
 set -euo pipefail
 
 # "<example dir>:<dependable_element doc target>"
@@ -33,9 +33,23 @@ EXAMPLES=(
   "integrator:integrator_seooc_doc"
 )
 
-if [[ $# -ne 1 ]]; then
-  echo "usage: $(basename "$0") <out-dir>" >&2
+if [[ $# -lt 1 || $# -gt 2 ]]; then
+  echo "usage: $(basename "$0") <out-dir> [example]" >&2
   exit 2
+fi
+
+if [[ $# -eq 2 ]]; then
+  selected=()
+  for entry in "${EXAMPLES[@]}"; do
+    if [[ "${entry%%:*}" == "$2" ]]; then
+      selected+=("${entry}")
+    fi
+  done
+  if [[ "${#selected[@]}" -ne 1 ]]; then
+    echo "error: unknown example '$2'" >&2
+    exit 2
+  fi
+  EXAMPLES=("${selected[@]}")
 fi
 
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
