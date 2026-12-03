@@ -522,6 +522,10 @@ and `volatile`, and the pointer/reference decorators `*`/`&`, are preserved
 accounts for the implementation parser printing a const pointer as
 `uint8_t *const`, which is compared against the design form `uint8_t* const`.
 
+Matching an unqualified implementation type against its fully qualified design
+spelling (`CommandResult` inside namespace `ns` against `ns::CommandResult`) is
+not supported yet; the types are compared as written.
+
 #### Top-level `const` on parameters
 
 Top-level `const` on a by-value parameter is not part of the C++ signature, so

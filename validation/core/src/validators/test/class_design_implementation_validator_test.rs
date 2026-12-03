@@ -15,7 +15,8 @@ use super::*;
 use crate::models::ClassDiagramInputs;
 use class_diagram::{
     ClassDiagram, EntityType, FreeFunctionDecl, FunctionArgument, MemberVariable, Method,
-    MethodModifier, RelationType, Relationship, SimpleEntity, Visibility,
+    MethodModifier, QualifiedTypeName, RelationType, Relationship, SimpleEntity, TypeDescription,
+    TypeExpr, Visibility,
 };
 use source_location::SourceLocation;
 use std::sync::Once;
@@ -1059,6 +1060,59 @@ fn class_implementation_validation_ignores_std_prefix_for_method_return_type() {
         "Expected pass, got: {:?}",
         result.failures
     );
+}
+
+fn resolved(raw_text: &str, segments: &[&str]) -> TypeDescription {
+    TypeDescription {
+        raw_text: raw_text.to_string(),
+        expression: Some(TypeExpr::NamedType(QualifiedTypeName {
+            segments: segments.iter().map(|&segment| segment.into()).collect(),
+            is_global: false,
+        })),
+    }
+}
+
+fn resolved_validation(design_type: &str) -> ValidationResult {
+    let mut design_entity = entity("ns.Sample", vec![]);
+    let mut design_method =
+        method_with_parameter_types("Apply", &[&format!("const {design_type}&")]);
+    design_method.return_type = Some(design_type.into());
+    design_entity.methods = vec![design_method];
+
+    let mut implementation_entity = entity("ns.Sample", vec![]);
+    let mut implementation_method = method_with_parameter_types("Apply", &["const Result&"]);
+    implementation_method.return_type = Some(resolved("Result", &["ns", "Result"]));
+    implementation_method.parameters[0].param_type = Some(TypeDescription {
+        raw_text: "const Result&".to_string(),
+        expression: Some(TypeExpr::Reference(Box::new(TypeExpr::Const(Box::new(
+            resolved("Result", &["ns", "Result"]).expression.unwrap(),
+        ))))),
+    });
+    implementation_entity.methods = vec![implementation_method];
+
+    validate_class_design_implementation(
+        &index(vec![design_entity]),
+        &index(vec![implementation_entity]),
+    )
+}
+
+#[test]
+#[ignore = "resolved qualified-name matching is disabled"]
+fn class_implementation_validation_matches_resolved_qualified_type() {
+    let result = resolved_validation("ns::Result");
+
+    assert!(
+        result.is_empty(),
+        "Expected pass, got: {:?}",
+        result.failures
+    );
+}
+
+#[test]
+fn class_implementation_validation_reports_other_qualified_type() {
+    let result = resolved_validation("other::Result");
+
+    assert!(!result.is_empty(), "Expected mismatch for other::Result");
 }
 
 #[test]

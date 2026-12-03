@@ -182,9 +182,10 @@ shall be usable as a callback type:
 - The interface declares exactly one public `operator()`. Without one the
   argument count is unknown; overloads would give a callback several
   signatures.
-- At least one public method of a non-callback public API interface takes the
-  interface as a parameter type, resolved as described above. An unused
-  callback cannot be registered.
+- At least one public method of a non-callback public API entity (interface,
+  class or struct) takes the interface as a parameter type, resolved as
+  described above. An unused callback cannot be registered. Only methods of
+  interfaces register callback values for sequence checks.
 - A parameter type names exactly one callback interface. A type that matches
   several (for example `Callback` with `a::Callback` and `b::Callback`) is
   reported at the API method; qualify the type or rename an interface.

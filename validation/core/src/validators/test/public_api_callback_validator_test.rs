@@ -99,6 +99,16 @@ fn callback_with_overloaded_operator_fails() {
 }
 
 #[test]
+fn callback_used_by_class_method_passes() {
+    let mut service = taking("Handler");
+    service.entity_type = EntityType::Class;
+
+    let result = validate(vec![callback("Handler", 1), service]);
+
+    assert!(result.failures.is_empty(), "{:?}", result.failures);
+}
+
+#[test]
 fn unused_callback_fails() {
     let result = validate(vec![
         callback("Handler", 1),

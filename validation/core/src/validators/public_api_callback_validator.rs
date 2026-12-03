@@ -62,7 +62,7 @@ pub fn validate_public_api_callbacks(public_api: &PublicApiIndex) -> ValidationR
             CallbackDeclarationIssue::Unused => (
                 "callback interface is not used by any public API method",
                 format!(
-                    "no public API interface method takes \"{}\" as a parameter",
+                    "no public API method takes \"{}\" as a parameter",
                     declaration.entity_id
                 ),
                 "add a public API method with a parameter of this callback type, or remove the interface",

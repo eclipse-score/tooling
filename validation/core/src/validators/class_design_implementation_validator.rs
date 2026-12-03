@@ -28,7 +28,8 @@ use crate::results::{ErrorBuilder, ErrorCategory, ErrorSection};
 use crate::ValidationResult;
 use class_diagram::{
     ClassTemplateKind, EnumLiteral, FreeFunctionDecl, MemberVariable, Method, MethodModifier,
-    Relationship, SimpleEntity, TemplateParameter, TypeAlias, TypeDescription,
+    QualifiedTypeName, Relationship, SimpleEntity, TemplateParameter, TypeAlias, TypeArgument,
+    TypeDescription, TypeExpr, TypeNameSegment,
 };
 use source_location::SourceLocation;
 use std::collections::BTreeMap;
@@ -1886,14 +1887,81 @@ fn optional_types_match(
     design: &Option<TypeDescription>,
     implementation: &Option<TypeDescription>,
 ) -> bool {
-    match (
-        design.as_ref().map(|ty| ty.raw_text.as_str()),
-        implementation.as_ref().map(|ty| ty.raw_text.as_str()),
-    ) {
+    match (design, implementation) {
         (None, None) => true,
-        (Some(design), Some(implementation)) => comparison_types_match(design, implementation),
+        (Some(design), Some(implementation)) => implementation_spellings(implementation)
+            .any(|spelling| comparison_types_match(&design.raw_text, &spelling)),
         _ => false,
     }
+}
+
+/// Implementation type spellings to compare. Resolved qualified names are
+/// disabled: the resolver also expands aliases and defaulted template
+/// arguments, which this validator must not accept.
+fn implementation_spellings(ty: &TypeDescription) -> impl Iterator<Item = String> {
+    std::iter::once(ty.raw_text.clone())
+    // .chain(ty.expression.as_ref().and_then(render_type_expr))
+}
+
+/// C++ spelling of a resolved type; `None` for function types.
+#[allow(dead_code)]
+fn render_type_expr(expression: &TypeExpr) -> Option<String> {
+    Some(match expression {
+        TypeExpr::Builtin(name) => name.clone(),
+        TypeExpr::NamedType(name) => render_qualified_type_name(name)?,
+        TypeExpr::Template { name, arguments } => format!(
+            "{}<{}>",
+            render_qualified_type_name(name)?,
+            render_type_arguments(arguments)?
+        ),
+        TypeExpr::Array { element, size } => {
+            format!(
+                "{}[{}]",
+                render_type_expr(element)?,
+                size.as_deref().unwrap_or("")
+            )
+        }
+        TypeExpr::Function { .. } => return None,
+        TypeExpr::Pointer(inner) => format!("{}*", render_type_expr(inner)?),
+        TypeExpr::Reference(inner) => format!("{}&", render_type_expr(inner)?),
+        TypeExpr::RValueReference(inner) => format!("{}&&", render_type_expr(inner)?),
+        TypeExpr::Const(inner) => render_cv("const", inner)?,
+        TypeExpr::Volatile(inner) => render_cv("volatile", inner)?,
+    })
+}
+
+fn render_cv(qualifier: &str, inner: &TypeExpr) -> Option<String> {
+    let rendered = render_type_expr(inner)?;
+    Some(if matches!(inner, TypeExpr::Pointer(_)) {
+        format!("{rendered} {qualifier}")
+    } else {
+        format!("{qualifier} {rendered}")
+    })
+}
+
+fn render_qualified_type_name(name: &QualifiedTypeName) -> Option<String> {
+    let segments = name
+        .segments
+        .iter()
+        .map(|segment| match segment {
+            TypeNameSegment::Identifier(identifier) => Some(identifier.clone()),
+            TypeNameSegment::Template { name, arguments } => {
+                Some(format!("{name}<{}>", render_type_arguments(arguments)?))
+            }
+        })
+        .collect::<Option<Vec<_>>>()?;
+    Some(segments.join("::"))
+}
+
+fn render_type_arguments(arguments: &[TypeArgument]) -> Option<String> {
+    let rendered = arguments
+        .iter()
+        .map(|argument| match argument {
+            TypeArgument::Type(ty) => render_type_expr(ty),
+            TypeArgument::Value(value) => Some(value.clone()),
+        })
+        .collect::<Option<Vec<_>>>()?;
+    Some(rendered.join(", "))
 }
 
 fn comparison_types_match(design: &str, implementation: &str) -> bool {
@@ -1910,17 +1978,17 @@ fn optional_parameter_types_match(
     design: &Option<TypeDescription>,
     implementation: &Option<TypeDescription>,
 ) -> bool {
-    match (
-        design.as_ref().map(|ty| ty.raw_text.as_str()),
-        implementation.as_ref().map(|ty| ty.raw_text.as_str()),
-    ) {
+    match (design, implementation) {
         (None, None) => true,
         (Some(design), Some(implementation)) => {
-            if contains_literal(design) || contains_literal(implementation) {
-                design == implementation
-            } else {
-                normalize_parameter_type(design) == normalize_parameter_type(implementation)
-            }
+            let design = design.raw_text.as_str();
+            implementation_spellings(implementation).any(|implementation| {
+                if contains_literal(design) || contains_literal(&implementation) {
+                    design == implementation
+                } else {
+                    normalize_parameter_type(design) == normalize_parameter_type(&implementation)
+                }
+            })
         }
         _ => false,
     }
