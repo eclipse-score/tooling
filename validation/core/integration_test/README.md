@@ -60,6 +60,9 @@ The `provider_fbs_fixture_bundle` rule reads the provider fields from its `deps`
 and creates a predictable directory layout that the Rust test binary can
 navigate at runtime:
 
+Fixture bundles and `case_data` filegroups are test-only; they are inputs to
+integration tests, not build outputs.
+
 | Category | Source provider field |
 |----------|-----------------------|
 | `component/` | `ArchitecturalDesignInfo.static` |

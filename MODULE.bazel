@@ -115,7 +115,10 @@ crate.spec(
     version = "~2.8.3",
 )
 crate.spec(
-    features = ["derive"],
+    features = [
+        "derive",
+        "env",
+    ],
     package = "clap",
     version = "~4.5.0",
 )

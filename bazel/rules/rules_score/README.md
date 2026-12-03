@@ -197,11 +197,27 @@ unit(
 )
 ```
 
-**`bazel build`** — wraps implementation targets and collects design + test
-references into `UnitInfo`. Also runs unit tests via `gtest_report` and
-produces `.lobster` traceability items for LOBSTER.
+**`bazel build`** — parses implementation targets and provides design + test
+references through `UnitInfo`. When a component or docs target consumes unit
+evidence, attached tests run through `gtest_report` to produce XML. Validation
+findings do not fail the build; C++ parse errors still do in `release`.
 
-**`bazel test`** — executes the wrapped test targets.
+**`bazel test`** — runs the unit's design-vs-implementation validation.
+`release` fails on findings; `development` reports warnings and passes. This
+does not run the attached test targets; Bazel runs those when selected directly.
+Building or testing a `dependable_element` does not run its units' verdicts, but a
+`release` element rejects `development` units. Run
+`bazel test //...` (or the unit labels) before release.
+
+**Breaking changes:**
+
+- `unit` is a test rule (kind `_unit_test`) and always testonly. The `testonly`
+  argument is deprecated and ignored; it is removed in 4.0.0.
+- `bazel build //pkg:<unit>` now yields only the validation test executable.
+  The gtest XML and class FlatBuffers are produced for consumers (component,
+  docs), not as outputs of the unit target.
+- `UnitInfo.validation_log` is deprecated and always `None`; it is removed in
+  4.0.0. Read findings from `bazel test` output.
 
 ---
 

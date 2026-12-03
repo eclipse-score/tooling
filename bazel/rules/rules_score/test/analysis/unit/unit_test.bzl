@@ -27,7 +27,6 @@ load(
     "unit",
     "unit_design",
 )
-load("//lib:analysis.bzl", "output_path")
 
 _LIB_SRC = Label("//analysis/unit:fixture_lib.cc")
 _TEST_SRC = Label("//analysis/unit:fixture_test.cc")
@@ -65,6 +64,7 @@ def _expected_outputs(target):
     return struct(
         class_fbs = _output_prefix(target, lib) + "_class_diagram.fbs.bin",
         xml = _output_prefix(target, test) + "_gtest_report_test.xml",
+        validation_executable = target.label.name + "_validation_test",
     )
 
 def _provider_impl(env, target):
@@ -85,9 +85,21 @@ def _provider_impl(env, target):
     env.expect.that_collection(
         [d.unit_label for d in info.dependent_labels.to_list()],
     ).contains_exactly([target.label])
-    env.expect.that_str(info.validation_log.file.path).equals(
-        output_path(env, target, "UnitValidate", "validation.log"),
+    env.expect.that_str(info.maturity).equals("release")
+    env.expect.that_bool(info.validation_log == None).equals(True)
+    env.expect.that_collection(
+        [action.mnemonic for action in target.actions if action.mnemonic == "UnitValidate"],
+    ).contains_exactly([])
+    env.expect.that_str(
+        target[DefaultInfo].files_to_run.executable.basename,
+    ).equals(expected.validation_executable)
+    env.expect.that_str(target[RunEnvironmentInfo].environment["SCORE_VALIDATION_PROFILE"]).equals("unit")
+    env.expect.that_collection(target[RunEnvironmentInfo].environment.keys()).contains_none_of(
+        ["SCORE_VALIDATION_WARN_ON_ERRORS"],
     )
+    env.expect.that_str(
+        target[RunEnvironmentInfo].environment["SCORE_VALIDATION_INPUTS"],
+    ).contains("validation_inputs.json")
 
 def _provider_test(name):
     analysis_test(name = name, impl = _provider_impl, target = _full_unit(name))
@@ -125,12 +137,14 @@ def _certified_scope_test(name):
 
 def _sphinx_sources_impl(env, target):
     expected = _expected_outputs(target)
-    outputs = [expected.xml, expected.class_fbs, "validation.log", "design.puml"]
+    outputs = [expected.xml, expected.class_fbs, "design.puml"]
     sphinx = target[SphinxSourcesInfo]
     env.expect.that_collection(_basenames(sphinx.srcs)).contains_exactly(outputs)
     env.expect.that_collection(_basenames(sphinx.deps)).contains_exactly(outputs)
     env.expect.that_collection(_basenames(sphinx.aux_srcs)).contains_exactly([])
-    env.expect.that_collection(_basenames(target[DefaultInfo].files)).contains_exactly(outputs)
+    env.expect.that_collection(
+        _basenames(target[DefaultInfo].files),
+    ).contains_exactly([expected.validation_executable])
 
 def _sphinx_sources_test(name):
     analysis_test(name = name, impl = _sphinx_sources_impl, target = _full_unit(name))
@@ -155,6 +169,30 @@ def _test_specs_test(name):
     )
     analysis_test(name = name, impl = _test_specs_impl, target = ":" + name + "_unit")
 
+def _development_maturity_impl(env, target):
+    env.expect.that_str(target[UnitInfo].maturity).equals("development")
+    env.expect.that_str(
+        target[RunEnvironmentInfo].environment["SCORE_VALIDATION_WARN_ON_ERRORS"],
+    ).equals("true")
+
+def _development_maturity_test(name):
+    analysis_test(
+        name = name,
+        impl = _development_maturity_impl,
+        target = _full_unit(name, maturity = "development"),
+    )
+
+def _deprecated_testonly_impl(env, target):
+    env.expect.that_str(target[UnitInfo].maturity).equals("release")
+    env.expect.that_str(target[RunEnvironmentInfo].environment["SCORE_VALIDATION_PROFILE"]).equals("unit")
+
+def _deprecated_testonly_test(name):
+    analysis_test(
+        name = name,
+        impl = _deprecated_testonly_impl,
+        target = _full_unit(name, testonly = False),
+    )
+
 def unit_test_suite(name):
     """Registers the unit analysis tests as test suite `name`."""
     test_suite(
@@ -165,5 +203,7 @@ def unit_test_suite(name):
             _certified_scope_test,
             _sphinx_sources_test,
             _test_specs_test,
+            _development_maturity_test,
+            _deprecated_testonly_test,
         ],
     )

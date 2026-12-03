@@ -1,5 +1,5 @@
 {
-  "checksum": "c2597c5747e30cb4c8758c28ad80db87bcfc09a3d60cf6f6926469a978546ed7",
+  "checksum": "5f63e8975dd0c99c43d9f4b9e4e397eada0d9df11047bca7099e83078785a075",
   "crates": {
     "aho-corasick 1.1.5": {
       "name": "aho-corasick",
@@ -688,6 +688,7 @@
             "color",
             "default",
             "derive",
+            "env",
             "error-context",
             "help",
             "std",
@@ -756,6 +757,7 @@
         "crate_features": {
           "common": [
             "color",
+            "env",
             "error-context",
             "help",
             "std",

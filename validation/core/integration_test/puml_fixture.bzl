@@ -102,7 +102,7 @@ def _provider_fbs_fixture_bundle_impl(ctx):
 
     return [DefaultInfo(files = depset(generated))]
 
-provider_fbs_fixture_bundle = rule(
+_provider_fbs_fixture_bundle = rule(
     implementation = _provider_fbs_fixture_bundle_impl,
     attrs = {
         "deps": attr.label_list(
@@ -113,3 +113,10 @@ provider_fbs_fixture_bundle = rule(
         ),
     },
 )
+
+def provider_fbs_fixture_bundle(name, testonly = True, **kwargs):
+    _provider_fbs_fixture_bundle(
+        name = name,
+        testonly = testonly,
+        **kwargs
+    )

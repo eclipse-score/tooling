@@ -58,6 +58,10 @@ test scope to the level:
 | `component` | `component(tests = [...])` | Integration tests across the component's units |
 | `dependable_element` | `dependable_element(tests = [...])` | System / integration tests for the whole SEooC |
 
+The `unit` target is also a verdict test: `bazel test //pkg:<unit>` checks
+design/implementation consistency. Attached test labels remain separate Bazel
+tests; their build-phase evidence run produces gtest XML for traceability.
+
 `rules_score` does **not** require a separate test-specification document. Test intent is captured
 as a **Given-When-Then** description right next to the code, then rendered in the traceability
 report together with the test results and coverage. For complex or higher-order tests, a test case

@@ -28,6 +28,15 @@ VALIDATION_ATTRS = {
     ),
 }
 
+VALIDATION_TEST_ATTRS = {
+    "_validation_cli": attr.label(
+        default = Label("//validation/core:validation_cli"),
+        executable = True,
+        cfg = config.exec(exec_group = "test"),
+        doc = "Validation CLI executable for test execution.",
+    ),
+}
+
 def _validation_log_name(ctx, profile):
     profile_name = profile.replace("-", "_")
     package_name = ctx.label.package.replace("/", "_")
@@ -89,4 +98,44 @@ def run_validation(
     return struct(
         file = validation_log,
         name = _validation_log_name(ctx, profile),
+    )
+
+def run_validation_test(
+        ctx,
+        *,
+        profile,
+        input_bundle,
+        inputs,
+        maturity,
+        log_level):
+    """Create a direct-executable validation test with runfiles-relative inputs."""
+
+    validation_inputs = ctx.actions.declare_file(ctx.label.name + "/validation_inputs.json")
+    ctx.actions.write(
+        output = validation_inputs,
+        content = json.encode_indent(input_bundle, indent = "  "),
+    )
+
+    executable = ctx.actions.declare_file(ctx.label.name + "_validation_test")
+    ctx.actions.symlink(
+        output = executable,
+        target_file = ctx.executable._validation_cli,
+        is_executable = True,
+    )
+
+    runfiles = ctx.runfiles(files = [validation_inputs] + inputs)
+    runfiles = runfiles.merge(ctx.attr._validation_cli[DefaultInfo].default_runfiles)
+
+    environment = {
+        "SCORE_VALIDATION_PROFILE": profile,
+        "SCORE_VALIDATION_INPUTS": validation_inputs.short_path,
+        "SCORE_VALIDATION_LOG_LEVEL": log_level,
+    }
+    if maturity == "development":
+        environment["SCORE_VALIDATION_WARN_ON_ERRORS"] = "true"
+
+    return struct(
+        executable = executable,
+        runfiles = runfiles,
+        environment = environment,
     )

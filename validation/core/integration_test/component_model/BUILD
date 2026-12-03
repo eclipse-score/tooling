@@ -15,6 +15,7 @@ load("@rules_rust//rust:defs.bzl", "rust_test")
 
 filegroup(
     name = "component_model_test_data",
+    testonly = True,
     srcs = [
         "//validation/core/integration_test/component_model/negative_children_split_across_files:case_data",
         "//validation/core/integration_test/component_model/negative_component_under_plain_package:case_data",

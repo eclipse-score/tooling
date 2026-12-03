@@ -108,6 +108,13 @@ When ``maturity = "development"`` is set, scope violations are printed as
 warnings instead of failing the build. Switch back to ``"release"`` before
 certification.
 
+Unit maturity
+~~~~~~~~~~~~~
+
+A ``release`` dependable element must not contain ``unit`` targets with
+``maturity = "development"``: their verdict only warns, so they would bypass the
+gate. The build fails; in a ``development`` element it is a warning.
+
 Integrity level
 ~~~~~~~~~~~~~~~
 

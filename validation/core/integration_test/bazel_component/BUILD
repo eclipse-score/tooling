@@ -15,6 +15,7 @@ load("@rules_rust//rust:defs.bzl", "rust_test")
 
 filegroup(
     name = "bazel_component_test_data",
+    testonly = True,
     srcs = [
         "//validation/core/integration_test/bazel_component/negative_duplicate_component_key:case_data",
         "//validation/core/integration_test/bazel_component/negative_duplicate_dependable_element_key:case_data",

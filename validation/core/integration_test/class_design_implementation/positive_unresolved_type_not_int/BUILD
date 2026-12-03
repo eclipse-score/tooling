@@ -34,7 +34,6 @@ cc_library(
 # recovered type is NOT flagged as a mismatch.
 unit(
     name = "unit",
-    testonly = False,
     allow_parse_errors = True,
     tests = [],
     unit_design = [":unit_design"],
@@ -53,6 +52,7 @@ provider_fbs_fixture_bundle(
 
 filegroup(
     name = "case_data",
+    testonly = True,
     srcs = [
         "expected.yaml",
         ":fbs",

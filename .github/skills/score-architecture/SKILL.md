@@ -637,9 +637,11 @@ For the smallest possible SEooC wired end-to-end in a single BUILD file, see
 
 ---
 
-## Active Validations (build time)
+## Active Validations
 
-`rules_score` runs a set of consistency validators at `bazel build`/`bazel test` time. Their
+`rules_score` runs a set of consistency validators at `bazel build`/`bazel test` time. The
+**Class design ↔ implementation** check of a `unit` runs at `bazel test //pkg:<unit>` time only
+(it fails in `release`, warns in `development`); all others run at build time. Their
 normative behaviour is specified in
 [`validation/core/docs/specifications/`](../../../validation/core/docs/specifications) — **this is
 the source of truth for what is checked and which notation is valid**.

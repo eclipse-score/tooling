@@ -15,6 +15,7 @@ load("@rules_rust//rust:defs.bzl", "rust_test")
 
 filegroup(
     name = "sequence_design_test_data",
+    testonly = True,
     srcs = [
         "//validation/core/integration_test/sequence_design/negative_actor_call_other_units_interface:case_data",
         "//validation/core/integration_test/sequence_design/negative_actor_call_undeclared_method:case_data",
