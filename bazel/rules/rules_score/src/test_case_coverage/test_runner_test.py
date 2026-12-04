@@ -261,6 +261,24 @@ def test_test_spec_content_drift_fails(tmp_path, monkeypatch, capsys):
     assert "test-spec goal changed" in capsys.readouterr().err
 
 
+def test_integration_test_lobster_counts_as_coverage(tmp_path, monkeypatch):
+    lm, gtest, lock, lobster_out = _setup(tmp_path, ["P.R"])
+    integration = tmp_path / "integration.lobster"
+    write_gtest_lobster(integration, _UID, "P.R", spec=_SPEC)
+    write_gtest_lobster(gtest, "Unit:Other", "Other.Req", spec=_SPEC)
+    monkeypatch.setenv("TEST_CASE_COVERAGE_LOBSTER_MANIFEST", str(lm))
+    monkeypatch.setenv("TEST_CASE_COVERAGE_GTEST_LOBSTER", str(gtest))
+    monkeypatch.setenv("TEST_CASE_COVERAGE_LOCK_FILE", str(lock))
+    monkeypatch.setenv("TEST_CASE_COVERAGE_LABEL", _LABEL)
+    monkeypatch.setenv("TEST_CASE_COVERAGE_PACKAGE", _PACKAGE)
+    monkeypatch.setenv("TEST_CASE_COVERAGE_LOBSTER_OUTPUT", str(lobster_out))
+    with pytest.raises(SystemExit):
+        runner_main([])
+
+    monkeypatch.setenv("TEST_CASE_COVERAGE_INTEGRATION_TEST_LOBSTER", str(integration))
+    runner_main([])  # must not raise
+
+
 if __name__ == "__main__":
     import sys
 

@@ -1069,7 +1069,19 @@ diagram.
    * - ``tests``
      - label list
      - yes
-     - Integration test targets for the component as a whole (may be ``[]``)
+     - GoogleTest targets for the component as a whole (may be ``[]``). They run as build actions and are
+       traced as the "Integration Test" level (component tests). A test belongs to one level only: listing it
+       also as a unit test or under a second component fails the analysis. A target without an executable
+       (e.g. a ``filegroup``) fails the build; at ``maturity = "development"`` it is skipped with a warning
+   * - ``test_specs``
+     - label list
+     - no
+     - ``test_specification`` targets for the component tests (default ``[]``)
+   * - ``maturity``
+     - string
+     - no
+     - ``"release"`` (default) or ``"development"``; a failing traceability check only prints a warning in
+       development
    * - ``testonly``
      - bool
      - no
@@ -1079,7 +1091,9 @@ diagram.
      - no
      - Bazel visibility
 
-**Generated targets:** ``<name>`` (provides ``ComponentInfo``; no standalone test — the listed ``tests`` run via ``bazel test //pkg:...`` directly)
+**Generated targets:** ``<name>`` (provides ``ComponentInfo``), ``<name>.integration_tests`` (runs the
+component tests and converts their reports) and the LOBSTER CI report test. A Component Requirement is
+covered by a "Unit Test" or an "Integration Test".
 
 As for ``unit``, the full label identifies a component in the generated
 documentation and ``design_name`` only matches the static architecture diagram.

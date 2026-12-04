@@ -18,6 +18,8 @@ TEST_CASE_COVERAGE_LOBSTER_MANIFEST
     Path to a newline-delimited file listing lobster-req-trace JSON paths.
 TEST_CASE_COVERAGE_GTEST_LOBSTER
     Path to the gtest.lobster file produced by subrule_lobster_gtest.
+TEST_CASE_COVERAGE_INTEGRATION_TEST_LOBSTER
+    Optional. Path to the gtest.lobster file of the component's own tests.
 TEST_CASE_COVERAGE_LOCK_FILE
     Path to the committed lock YAML (short_path in runfiles).
 TEST_CASE_COVERAGE_SPEC_MANIFEST
@@ -40,7 +42,12 @@ from test_case_coverage.check_lock import compare_lock_files, validate_specs
 from test_case_coverage.compute_lock import load_lock_file
 from test_case_coverage.lobster_generator import generate_lobster
 from test_case_coverage.read_gtest_lobster import resolve_path
-from test_case_coverage.runner_common import optional_spec_manifest, require_env, scan_and_compute
+from test_case_coverage.runner_common import (
+    optional_integration_test_lobster,
+    optional_spec_manifest,
+    require_env,
+    scan_and_compute,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -72,6 +79,7 @@ def main(argv: list[str] | None = None) -> None:
         package=package,
         label=label,
         spec_manifest=optional_spec_manifest(),
+        integration_test_lobster_path=optional_integration_test_lobster(),
     )
 
     # Step 3b: validate GWT / test-spec (collect, don't exit yet — artifact must be written first)

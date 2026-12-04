@@ -51,17 +51,26 @@ def optional_spec_manifest() -> Path | None:
     return resolve_path(raw) if raw else None
 
 
+def optional_integration_test_lobster() -> Path | None:
+    """Return the resolved ``TEST_CASE_COVERAGE_INTEGRATION_TEST_LOBSTER`` path, or None if unset."""
+    raw = os.environ.get("TEST_CASE_COVERAGE_INTEGRATION_TEST_LOBSTER")
+    return resolve_path(raw) if raw else None
+
+
 def scan_and_compute(
     lobster_manifest: Path,
     gtest_lobster_path: Path,
     package: str,
     label: str,
     spec_manifest: Path | None = None,
+    integration_test_lobster_path: Path | None = None,
 ) -> tuple[list[RequirementMeta], LockFile]:
     """Extract requirement metadata, scan gtest.lobster, and compute the lock.
 
     *spec_manifest* lists the ``.test_spec.json`` files of the
     ``test_specification`` targets that test cases may reference.
+    *integration_test_lobster_path* holds the component's own tests; they count
+    like unit tests.
 
     Emits a ``WARNING`` to stderr for every requirement with zero linked test
     cases found in the scanned XML files.
@@ -73,6 +82,10 @@ def scan_and_compute(
     req_ids = [m.id for m in req_metadata]
 
     by_req = scan_gtest_lobster(gtest_lobster_path, req_ids, package=package, label=label)
+    if integration_test_lobster_path is not None:
+        integration = scan_gtest_lobster(integration_test_lobster_path, req_ids, package=package, label=label)
+        for req_id, records in integration.items():
+            by_req[req_id].extend(records)
 
     for req_id, records in by_req.items():
         if not records:

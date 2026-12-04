@@ -18,7 +18,9 @@ Test Case Coverage (test_case_coverage)
 ``test_case_coverage`` verifies that a declared set of requirements is **completely**
 covered by automated test cases. Coverage is locked and confirmed by a committed YAML file;
 
-Requirement IDs are extracted automatically and test records are read from the ``gtest.lobster`` file.
+Requirement IDs are extracted automatically and test records are read from the ``gtest.lobster`` file
+of the unit tests and, for ``component(tests = ...)``, of the component tests (env var
+``TEST_CASE_COVERAGE_INTEGRATION_TEST_LOBSTER``).
 
 A test case is specified either by Given/When/Then or by a formal test
 specification in RST that it references with ``RecordProperty("test-spec", "<label>")``
@@ -95,7 +97,7 @@ Data flow
 .. code-block:: text
 
    Requirements targets (.lobster) ──► extract requirement IDs
-   subrule_lobster_gtest ───────────► gtest.lobster
+   subrule_lobster_gtest ───────────► gtest.lobster (unit tests, component tests)
    test_specification (RST) ─► parse_test_spec ─► <name>.test_spec.json
                                               │                 │
                                     read_gtest_lobster      test_spec

@@ -108,3 +108,30 @@ sh_test(
     ],
     data = [":shared_parent_report"],
 )
+
+# Component tests are traced as the "Integration Test" level, accepted by lobster.
+component(
+    name = "tests_comp",
+    testonly = True,
+    maturity = "development",
+    requirements = ["//lib/tl3:comp_req"],
+    tags = ["manual"],
+    tests = ["//lib/tl3:test_unit_tests"],
+)
+
+output_file(
+    name = "tests_comp_report",
+    src = ":tests_comp",
+    suffix = "tests_comp_report.json",
+)
+
+sh_test(
+    name = "component_tests_traced_test",
+    srcs = ["check_unit_test_items.sh"],
+    args = [
+        "$(rootpath :tests_comp_report)",
+        "2",
+        "'Integration Test'",
+    ],
+    data = [":tests_comp_report"],
+)

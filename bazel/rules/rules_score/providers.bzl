@@ -183,6 +183,8 @@ ComponentInfo = provider(
         "components": "Depset of nested component and/or unit Targets that comprise this component.",
         "tests": "Depset of test traceability files (.lobster) generated from unit test results, collected transitively from all nested components and units.",
         "test_results": "Depset of struct(test_label, xml) of the unit test reports of this component's units and all nested components. Lets dependable_element report a test target shared by units of different components only once.",
+        "integration_tests": "Depset of test traceability files (.lobster) of the component tests (`tests` attribute), collected transitively from this component and all nested components.",
+        "integration_test_results": "Depset of struct(test_label, xml) of the component test reports of this component and all nested components.",
         "architecture": "Depset of architecture traceability files (.lobster) generated from unit architectural designs, collected transitively from all nested components and units.",
         "dependent_labels": "Depset of per-unit structs containing each unit label and its transitive implementation dependency depset, collected from nested units and components for certification scope validation.",
     },
@@ -191,14 +193,15 @@ ComponentInfo = provider(
 ComponentTestCaseCoverageInfo = provider(
     doc = """Internal provider carrying test-case-coverage-lock data for a component.
 
-    Returned alongside ComponentInfo when ``test_case_coverage_lock`` is set on a
-    ``component()`` target.  Consumed by ``dependable_element`` to run the
+    Returned alongside ComponentInfo by every ``component()`` target; the lock
+    check runs only when ``test_case_coverage_lock_file`` is set.  Consumed by ``dependable_element`` to run the
     per-component ``ComponentTestCaseCoverageLockCheck`` build action.  This is an
     implementation detail of the ``component`` / ``dependable_element``
     interaction; do not depend on it from external rules.
     """,
     fields = {
         "gtest_lobster_file": "The component's own gtest.lobster File produced by lobster-gtest. Used by the dependable_element to run the coverage lock check.",
+        "integration_test_lobster_file": "The gtest.lobster File of the component's own tests (`tests` attribute), or None without component tests. Counts towards the coverage lock like gtest_lobster_file.",
         "test_case_coverage_lock_file": "The committed test_case_coverage.lock.yaml File, or None if no test_case_coverage_lock is declared on the component.",
         "test_specs": "Depset of struct(reference, spec_json) of the test_specification targets that the component's test cases may reference via RecordProperty('test-spec', ...); see UnitInfo.test_specs.",
     },

@@ -55,8 +55,15 @@ test scope to the level:
 | Level | Attribute | Test focus |
 |-------|-----------|------------|
 | `unit` | `unit(tests = [...])` | Unit tests — the smallest verifiable element |
-| `component` | `component(tests = [...])` | Integration tests across the component's units |
-| `dependable_element` | `dependable_element(tests = [...])` | System / integration tests for the whole SEooC |
+| `component` | `component(tests = [...])` | Component tests across the component's units |
+| `dependable_element` | `dependable_element(tests = [...])` | System / integration tests for the whole SEooC (not executed or traced) |
+
+`unit` and `component` tests must be GoogleTest targets: they run as build actions and are traced
+as the "Unit Test" and "Integration Test" levels. A Component Requirement is covered by either; the
+component's coverage lock counts both. A test belongs to one level only: listing it as a unit test
+and a component test, or under two components, fails the analysis. A target without an executable
+(e.g. a `filegroup`) in `component(tests = ...)` fails the build, or is skipped with a warning at
+`maturity = "development"`. Use `component(test_specs = ...)` for the component tests' specifications.
 
 The `unit` target is also a verdict test: `bazel test //pkg:<unit>` checks
 design/implementation consistency. Attached test labels remain separate Bazel
@@ -302,7 +309,8 @@ Useful options: `--test_output=errors` (default), `--test_output=all`,
 CompReq (requirements target, .lobster)
      ▲  lobster-tracing "Package.CompReq"
 GoogleTest case (RecordProperty)  ──test-spec──►  test_specification (RST → validated JSON)
-     │  subrule_lobster_gtest → gtest.lobster         │  unit(test_specs) → component
+     │  subrule_lobster_gtest → gtest.lobster         │  unit/component(test_specs) → component
+     │  (unit tests: "Unit Test"; component(tests): "Integration Test")
 component(test_case_coverage_lock=…)
      │  compute_lock  ── compared against committed lock (bazel test)
      └─ rendered in the dependable_element traceability report

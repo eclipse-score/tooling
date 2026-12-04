@@ -87,14 +87,16 @@ def fixture_unit(name, maturity = "release"):
     )
     return ":" + name
 
-def fixture_component(name, components = [], requirements = [], with_coverage_lock = False):
-    """Component of `components` and `requirements`, optionally with a test case coverage lock."""
+def fixture_component(name, components = [], requirements = [], with_coverage_lock = False, tests = [], test_specs = [], maturity = "release"):
+    """Component of `components`, `requirements`, `tests` and `test_specs`, optionally with a test case coverage lock."""
     util.helper_target(
         component,
         name = name,
         components = components,
         requirements = requirements,
-        tests = [],
+        tests = tests,
+        test_specs = test_specs,
+        maturity = maturity,
         test_case_coverage_lock = _COVERAGE_LOCK if with_coverage_lock else None,
     )
     return ":" + name
