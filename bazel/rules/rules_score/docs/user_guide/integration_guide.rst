@@ -160,6 +160,10 @@ custom template opts in the same way:
 Values set in ``conf.py`` take precedence, and selecting another ``html_theme``
 disables the styling.
 
+With ``sphinxcontrib.plantuml`` loaded, each diagram rendered as ``svg_obj`` or
+``svg`` gets a toolbar to zoom, show it fullscreen or open it in a new tab. Wide
+diagrams start shrunk to the page width.
+
 ``score_theme`` replaces the Sphinx search (``searchindex.js``,
 ``search.html``) with `Pagefind <https://pagefind.app>`_. The merge step of
 ``sphinx_module`` indexes the merged site, dependencies included, into

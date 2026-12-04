@@ -76,6 +76,7 @@ pytest_test(
     deps = [
         "//bazel/rules/rules_score:score_theme",
         requirement("sphinx_needs"),
+        requirement("sphinxcontrib-plantuml"),
     ],
 )
 

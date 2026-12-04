@@ -1,0 +1,100 @@
+/* *******************************************************************************
+ * Copyright (c) 2026 Contributors to the Eclipse Foundation
+ *
+ * See the NOTICE file(s) distributed with this work for additional
+ * information regarding copyright ownership.
+ *
+ * This program and the accompanying materials are made available under the
+ * terms of the Apache License Version 2.0 which is available at
+ * https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ * ******************************************************************************* */
+/* Diagram viewer built by js/score_plantuml.js. */
+.score-uml {
+  align-self: stretch;
+  width: 100%;
+  min-width: 0;
+  margin-bottom: 1rem;
+}
+
+.score-uml__toolbar {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 0.25rem;
+  margin-bottom: 0.25rem;
+  opacity: 0.6;
+}
+
+.score-uml:hover .score-uml__toolbar,
+.score-uml:focus-within .score-uml__toolbar {
+  opacity: 1;
+}
+
+.score-uml__control {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  min-width: 2rem;
+  height: 2rem;
+  padding: 0 0.4rem;
+  border: 1px solid var(--pst-color-border);
+  border-radius: 0.25rem;
+  background: var(--pst-color-surface);
+  color: var(--pst-color-on-surface);
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+
+.score-uml__control:hover {
+  border-color: var(--pst-color-primary);
+  color: var(--pst-color-primary);
+}
+
+.score-uml__level {
+  min-width: 3.5em;
+  text-align: center;
+  font-size: 0.8rem;
+}
+
+.score-uml__viewport {
+  overflow: auto;
+}
+
+.score-uml__viewport > p.plantuml {
+  margin: 0;
+}
+
+/* Inline-block, so that the alignment of the paragraph still applies. */
+.score-uml__canvas {
+  display: inline-block;
+  overflow: hidden;
+  vertical-align: top;
+  text-align: left;
+}
+
+.score-uml__canvas > object {
+  display: block;
+  max-width: none;
+  transform-origin: 0 0;
+}
+
+.score-uml:fullscreen {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0.5rem;
+  background: var(--pst-color-background);
+}
+
+.score-uml:fullscreen .score-uml__viewport {
+  flex: 1;
+  min-height: 0;
+}
+
+@media print {
+  .score-uml__toolbar {
+    display: none;
+  }
+}

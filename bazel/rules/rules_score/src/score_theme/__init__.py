@@ -36,6 +36,8 @@ LOGOS = Path(__file__).parent / "logos"
 CSS_FILES = ("css/score.css", "css/score_needs.css", "css/score_design.css", "css/score_search.css")
 TEMPLATES = Path(__file__).parent / "templates"
 SEARCH_JS = "js/score_search.js"
+PLANTUML_CSS = "css/score_plantuml.css"
+PLANTUML_JS = "js/score_plantuml.js"
 GITHUB_URL = "https://github.com/eclipse-score"
 
 # sphinx-needs globs these, so their registration order depends on the filesystem:
@@ -105,6 +107,9 @@ def apply_defaults(app: Sphinx, config: Config) -> None:
         app.add_css_file(css_file, priority=500)
     merge_indexes = ",".join(path.strip() for path in config.score_search_merge_indexes if path.strip())
     app.add_js_file(SEARCH_JS, priority=500, defer="defer", **{"data-merge-indexes": merge_indexes})
+    if "sphinxcontrib.plantuml" in app.extensions:
+        app.add_css_file(PLANTUML_CSS, priority=500)
+        app.add_js_file(PLANTUML_JS, priority=500, loading_method="defer")
 
     if "sphinx_needs" in app.extensions:
         config.needs_layouts = {**NEEDS_LAYOUTS, **config.needs_layouts}

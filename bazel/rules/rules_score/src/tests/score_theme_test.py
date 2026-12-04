@@ -67,6 +67,21 @@ class TestScoreTheme(unittest.TestCase):
         for logo in ("Eclipse-S-CORE-colour-horizontal.png", "Eclipse-S-CORE-dark.png"):
             self.assertEqual(list((output / "_static").rglob(logo)), [output / "_static" / logo])
 
+    def test_plantuml_viewer(self) -> None:
+        _, output = self._build('extensions.append("sphinxcontrib.plantuml")\n')
+
+        index = (output / "index.html").read_text(encoding="utf-8")
+        for asset in (score_theme.PLANTUML_CSS, score_theme.PLANTUML_JS):
+            self.assertIn(asset, index)
+            self.assertTrue((output / "_static" / asset).is_file())
+
+    def test_no_plantuml_viewer_without_plantuml(self) -> None:
+        _, output = self._build()
+
+        index = (output / "index.html").read_text(encoding="utf-8")
+        self.assertNotIn(score_theme.PLANTUML_CSS, index)
+        self.assertNotIn(score_theme.PLANTUML_JS, index)
+
     def test_conf_values_take_precedence(self) -> None:
         app, _ = self._build(
             'html_theme_options = {"navbar_align": "left"}\nneeds_default_layout = "clean"\n',
