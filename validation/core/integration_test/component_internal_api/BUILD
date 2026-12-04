@@ -15,6 +15,7 @@ load("@rules_rust//rust:defs.bzl", "rust_test")
 
 filegroup(
     name = "component_internal_api_test_data",
+    testonly = True,
     srcs = [
         "//validation/core/integration_test/component_internal_api/negative_interface_missing_from_internal_api:case_data",
         "//validation/core/integration_test/component_internal_api/negative_interface_missing_from_internal_api_with_suggestion:case_data",

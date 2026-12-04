@@ -15,6 +15,7 @@ load("@rules_rust//rust:defs.bzl", "rust_test")
 
 filegroup(
     name = "component_public_api_test_data",
+    testonly = True,
     srcs = [
         "//validation/core/integration_test/component_public_api/negative_case_sensitive:case_data",
         "//validation/core/integration_test/component_public_api/negative_public_api_lack_of_relationship:case_data",

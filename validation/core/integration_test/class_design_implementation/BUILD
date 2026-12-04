@@ -15,6 +15,7 @@ load("@rules_rust//rust:defs.bzl", "rust_test")
 
 filegroup(
     name = "class_design_implementation_test_data",
+    testonly = True,
     srcs = [
         "//validation/core/integration_test/class_design_implementation/negative_ambiguous_callable_field_differences:case_data",
         "//validation/core/integration_test/class_design_implementation/negative_ambiguous_field_consistent_contention:case_data",

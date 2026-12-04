@@ -87,7 +87,8 @@ UnitInfo = provider(
         "test_results": "Depset of struct(test_label, xml): the gtest XML report of each attached test target with the label of that target. Lets a component report a test target shared by several units only once.",
         "test_specs": "Depset of struct(reference, spec_json): each test_specification of the unit, with the label as written in the unit's test_specs (how test cases reference it) and its normalized JSON File.",
         "dependent_labels": "Depset containing one struct for this unit with its label and a depset of transitive implementation dependency labels.",
-        "validation_log": "Struct with file and name fields describing the UnitValidate (design-vs-implementation) log entry produced by this unit target.",
+        "maturity": "Unit verdict maturity: `release` fails the unit test on findings; `development` reports findings as warnings.",
+        "validation_log": "Deprecated, always None: unit validation runs as a test. Will be removed in 4.0.0.",
     },
 )
 

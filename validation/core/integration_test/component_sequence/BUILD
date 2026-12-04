@@ -15,6 +15,7 @@ load("@rules_rust//rust:defs.bzl", "rust_test")
 
 filegroup(
     name = "component_sequence_test_data",
+    testonly = True,
     srcs = [
         "//validation/core/integration_test/component_sequence/negative_ambiguous_leaf_reference:case_data",
         "//validation/core/integration_test/component_sequence/negative_missing_interface_connection_for_sequence_connected_units:case_data",

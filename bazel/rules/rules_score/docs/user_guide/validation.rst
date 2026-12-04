@@ -15,6 +15,23 @@
 Validation
 ==========
 
+Unit Verdict
+------------
+
+Each ``unit`` target is also a test target. Run
+``bazel test //pkg:<unit>`` to check consistency between the unit design and
+implementation FlatBuffers. Findings fail in ``release`` maturity and are
+reported as warnings in ``development`` maturity. Builds that consume unit
+evidence (for example component or documentation builds) still produce gtest
+XML for traceability; they do not run this verdict. Building or testing a
+``dependable_element`` does not run its units' verdicts, but a ``release`` element
+rejects ``development`` units. Run
+``bazel test //...`` (or the unit labels) before release.
+
+The unit's attached ``tests`` remain separate Bazel test targets. They are run
+as build-phase evidence to produce gtest XML; run the test labels directly to
+execute them with native ``bazel test`` semantics.
+
 Unit Tests
 ----------
 

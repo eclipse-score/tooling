@@ -44,6 +44,7 @@ provider_fbs_fixture_bundle(
 
 filegroup(
     name = "case_data",
+    testonly = True,
     srcs = [
         "expected.yaml",
         ":fbs",

@@ -15,6 +15,7 @@ load("@rules_rust//rust:defs.bzl", "rust_test")
 
 filegroup(
     name = "sequence_internal_api_test_data",
+    testonly = True,
     srcs = [
         "//validation/core/integration_test/sequence_internal_api/negative_interface_function_not_exercised:case_data",
         "//validation/core/integration_test/sequence_internal_api/negative_invalid_consumer_provider_direction:case_data",

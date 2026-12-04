@@ -15,6 +15,7 @@ load("@rules_rust//rust:defs.bzl", "rust_test")
 
 filegroup(
     name = "dependable_element_zoom_test_data",
+    testonly = True,
     srcs = [
         "//validation/core/integration_test/dependable_element_zoom/arch_ref:case_data",
         "//validation/core/integration_test/dependable_element_zoom/negative_cross_design_exit_missing:case_data",

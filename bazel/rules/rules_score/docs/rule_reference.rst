@@ -1006,17 +1006,17 @@ diagram.
    * - ``maturity``
      - string
      - no
-     - ``"release"`` (default) treats scope violations as errors; ``"development"`` emits warnings and continues
+     - ``"release"`` (default) fails ``bazel test`` on design-vs-implementation findings and the build on implementation parse errors, and treats scope violations as errors; ``"development"`` emits warnings and continues
    * - ``testonly``
      - bool
      - no
-     - If ``True``, only testonly targets may depend on this unit (default ``True``)
+     - Deprecated and ignored; units are always testonly. Removed in 4.0.0
    * - ``visibility``
      - —
      - no
      - Bazel visibility
 
-**Generated targets:** ``<name>`` (provides ``UnitInfo``; no standalone test — the listed ``tests`` run via ``bazel test //pkg:...`` directly)
+**Generated targets:** ``<name>`` (provides ``UnitInfo``; a test running the design-vs-implementation validation via ``bazel test //pkg:<name>``; the listed ``tests`` run separately via ``bazel test //pkg:...``)
 
 In the generated documentation a unit is identified by its full label, so units
 from different packages may share a ``name``. ``design_name`` (default ``name``)

@@ -1452,12 +1452,6 @@ def _dependable_element_index_impl(ctx):
     output_files.append(arch_json)
     output_files.extend(validation_output_files)
 
-    unit_validation_output_files = []
-    for unit_target in all_units.values():
-        unit_validation_output_files.append(
-            _symlink_validation_log(ctx, unit_target[UnitInfo].validation_log),
-        )
-
     # =========================================================================
     # Safety Certification Validation: certified scope and integrity level checks
     # =========================================================================
@@ -1470,6 +1464,17 @@ def _dependable_element_index_impl(ctx):
     _apply_certification_violations(
         ctx.attr.maturity,
         collect_scope_violations(scope_index, dependencies),
+    )
+
+    # A development unit only warns in its verdict test; it must not be part of
+    # a release element.
+    _apply_certification_violations(
+        ctx.attr.maturity,
+        [
+            "Unit '{}' has maturity = \"development\" inside release dependable element '{}'.".format(unit.label, ctx.label)
+            for unit in all_units.values()
+            if unit[UnitInfo].maturity == "development"
+        ],
     )
 
     # Integrity-level check: a dependable element must not depend on elements
@@ -2045,7 +2050,7 @@ def _dependable_element_index_impl(ctx):
             own_aou_lobster = own_aou_lobster_depset,
             chain_forwarded_lobster = chain_forwarded_lobster_depset,
         ),
-        OutputGroupInfo(debug = depset(validation_output_files + unit_validation_output_files)),
+        OutputGroupInfo(debug = depset(validation_output_files)),
     ]
 
 def _dependable_element_index_attrs():
@@ -2249,12 +2254,9 @@ def _dependable_element_impl(ctx):
     if lobster_info.lobster_html_report:
         lobster_default_files.append(lobster_info.lobster_html_report)
 
-    # Force this element's own units' design-vs-implementation validation to
-    # run whenever "<name>" itself is built/tested — kept out of the index's
-    # sphinx_module srcs (see _dependable_element_index_impl) so that
-    # downstream modules merely consuming "<name>_doc" via `deps` for HTML
-    # merging don't also re-trigger it under their own build configuration.
-    unit_validation_files = index_dep[OutputGroupInfo].debug.to_list()
+    # Architecture validation logs: built with "<name>" but kept out of the
+    # index sphinx_module srcs, so modules merging "<name>_doc" don't re-run them.
+    validation_files = index_dep[OutputGroupInfo].debug.to_list()
 
     return [
         # DefaultInfo: lobster report file(s) + Sphinx HTML docs so that
@@ -2262,7 +2264,7 @@ def _dependable_element_impl(ctx):
         DefaultInfo(
             executable = test_executable,
             files = depset(
-                lobster_default_files + unit_validation_files,
+                lobster_default_files + validation_files,
                 transitive = [sphinx_dep[DefaultInfo].files],
             ),
             runfiles = runfiles,

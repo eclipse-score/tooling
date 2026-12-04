@@ -144,7 +144,7 @@ def _sphinx_sources_impl(env, target):
 
     # Upstream feature/ASR documents are rendered once by the dependable_element.
     env.expect.that_collection(_basenames(sphinx.srcs)).contains_exactly([comp_req])
-    env.expect.that_collection(_basenames(sphinx.deps)).contains_exactly([comp_req, "validation.log"])
+    env.expect.that_collection(_basenames(sphinx.deps)).contains_exactly([comp_req])
     env.expect.that_collection(_basenames(sphinx.aux_srcs)).contains_exactly([])
 
 def _sphinx_sources_test(name):

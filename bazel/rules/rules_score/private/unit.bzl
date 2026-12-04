@@ -26,7 +26,7 @@ load("@rules_rust//rust:defs.bzl", "rust_common")
 load("//bazel/rules/rules_score:providers.bzl", "CcDependencyInfo", "CertifiedScope", "SphinxSourcesInfo", "TestSpecificationInfo", "UnitDesignInfo", "UnitInfo")
 load("//cpp/libclang:cpp_parser.bzl", "cpp_parser_action_internal_attrs", "cpp_parser_action_toolchains", "cpp_parser_target_aspects", "has_cpp_parser_inputs", "run_cpp_parser_action")
 load(":cc_dependency_aspect.bzl", "cc_dependencies_aspect")
-load(":validation.bzl", "PROFILES", "VALIDATION_ATTRS", "run_validation")
+load(":validation.bzl", "PROFILES", "VALIDATION_TEST_ATTRS", "run_validation_test")
 load(":verbosity.bzl", "VERBOSITY_ATTR", "get_log_level")
 
 def _run_implementation_cpp_parser(ctx, impl, output_prefix):
@@ -52,17 +52,15 @@ def _target_output_prefix(ctx, target):
     target_name = target.label.name.replace("/", "_")
     return "{}_{}_{}".format(ctx.label.name, package_name, target_name)
 
-def _run_validation(ctx, design_class_fbs, implementation_class_fbs):
-    return run_validation(
+def _validation_test(ctx, design_class_fbs, implementation_class_fbs):
+    return run_validation_test(
         ctx = ctx,
-        validation_cli = ctx.executable._validation_cli,
         profile = PROFILES.UNIT,
         input_bundle = {
-            "design_classes": [f.path for f in design_class_fbs],
-            "implementation_classes": [f.path for f in implementation_class_fbs],
+            "design_classes": [f.short_path for f in design_class_fbs],
+            "implementation_classes": [f.short_path for f in implementation_class_fbs],
         },
         inputs = design_class_fbs + implementation_class_fbs,
-        mnemonic = "UnitValidate",
         maturity = ctx.attr.maturity,
         log_level = get_log_level(ctx),
     )
@@ -132,22 +130,27 @@ def _unit_impl(ctx):
 
     tests_depset = depset(xml_files)
 
-    validation_log = _run_validation(
+    validation_test = _validation_test(
         ctx,
         design_static_fbs_depset.to_list(),
         implementation_class_fbs,
     )
 
-    # Combine all files for DefaultInfo
-    all_files = depset(
-        xml_files + implementation_class_fbs + [validation_log.file],
+    # These files are evidence for consumers; the unit's own test only needs
+    # the validation CLI inputs.
+    evidence_files = depset(
+        xml_files + implementation_class_fbs,
         transitive = [design_depset],
     )
     certified_scopes = [impl.label for impl in ctx.attr.implementation]
     certified_scopes.extend([Label(scope) for scope in ctx.attr.scope])
 
     return [
-        DefaultInfo(files = all_files),
+        DefaultInfo(
+            executable = validation_test.executable,
+            runfiles = validation_test.runfiles,
+        ),
+        RunEnvironmentInfo(environment = validation_test.environment),
         CertifiedScope(transitive_scopes = depset(certified_scopes)),
         UnitInfo(
             name = ctx.label.name,
@@ -168,11 +171,12 @@ def _unit_impl(ctx):
                 unit_label = ctx.label,
                 dependencies = depset(transitive = collected_dependent_labels),
             )]),
-            validation_log = validation_log,
+            maturity = ctx.attr.maturity,
+            validation_log = None,
         ),
         SphinxSourcesInfo(
-            srcs = all_files,
-            deps = depset(transitive = [all_files] + sphinx_design_deps),
+            srcs = evidence_files,
+            deps = depset(transitive = [evidence_files] + sphinx_design_deps),
             aux_srcs = depset(),
         ),
     ]
@@ -223,16 +227,17 @@ _unit_attrs = {
 }
 
 _unit_attrs.update(cpp_parser_action_internal_attrs())
-_unit_attrs.update(VALIDATION_ATTRS)
+_unit_attrs.update(VALIDATION_TEST_ATTRS)
 _unit_attrs.update(VERBOSITY_ATTR)
 
-_unit = rule(
+_unit_test = rule(
     implementation = _unit_impl,
     doc = "Defines a software unit with design, implementation, and tests for S-CORE process compliance",
     subrules = [subrule_gtest_report],
     attrs = _unit_attrs,
     toolchains = cpp_parser_action_toolchains(),
     fragments = ["cpp"],
+    test = True,
 )
 
 # ============================================================================
@@ -263,7 +268,7 @@ def unit(
         test_specs = [],
         scope = [],
         design_name = None,
-        testonly = True,
+        testonly = None,
         **kwargs):
     """Define a software unit following S-CORE process guidelines.
 
@@ -291,12 +296,12 @@ def unit(
         design_name: Optional name matched against the PlantUML component-diagram
             alias, decoupled from the Bazel target name (analogous to py_binary's
             `main`). Defaults to name.
-        testonly: If true, only testonly targets can depend on this unit. Set to true
-            when the unit depends on testonly targets like tests.
+        testonly: Deprecated, removed in 4.0.0. Unit targets are always testonly; omit this argument.
         visibility: Bazel visibility specification for the unit target.
         maturity: 'release' (default) or 'development'. 'development' emits validation
-            findings as warnings and tolerates implementation parse errors (e.g. an
-            unresolved #include); 'release' treats both as hard errors.
+            findings as warnings in `bazel test` and tolerates implementation parse errors
+            (e.g. an unresolved #include); 'release' fails the test on findings and the
+            build on parse errors.
         allow_parse_errors: Opt in to tolerating implementation parse errors for a
             'release' maturity unit, without downgrading its validation findings to
             warnings. Default False. Ignored (always lenient) for 'development' maturity.
@@ -316,7 +321,10 @@ def unit(
         )
         ```
     """
-    _unit(
+    if testonly != None:
+        print("unit(testonly = ...) is deprecated; unit targets are always testonly. Remove the argument; it will be removed in 4.0.0.")
+
+    _unit_test(
         name = name,
         unit_design = unit_design,
         implementation = implementation,
@@ -324,6 +332,5 @@ def unit(
         tests = tests,
         test_specs = {spec: _test_spec_reference(spec) for spec in test_specs},
         design_name = design_name or "",
-        testonly = testonly,
         **kwargs
     )

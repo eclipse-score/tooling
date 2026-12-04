@@ -207,6 +207,39 @@ def _integrity_violation_test(name):
         expect_failure = True,
     )
 
+def _development_unit_release_impl(env, target):
+    unit_label = _fixture_label(target, "_de_index", "_unit")
+    expect_failure_message(
+        env,
+        target,
+        "Unit '{}' has maturity = \"development\" inside release dependable element '{}'.".format(unit_label, target.label),
+    )
+
+def _development_unit_release_test(name):
+    unit_target = fixture_unit(name + "_unit", maturity = "development")
+    subject = fixture_dependable_element(
+        name + "_de",
+        components = [fixture_component(name + "_component", components = [unit_target])],
+    )
+    analysis_test(
+        name = name,
+        impl = _development_unit_release_impl,
+        target = subject,
+        expect_failure = True,
+    )
+
+def _development_unit_development_impl(env, target):
+    env.expect.that_target(target).failures().contains_exactly([])
+
+def _development_unit_development_test(name):
+    unit_target = fixture_unit(name + "_unit", maturity = "development")
+    subject = fixture_dependable_element(
+        name + "_de",
+        maturity = "development",
+        components = [fixture_component(name + "_component", components = [unit_target])],
+    )
+    analysis_test(name = name, impl = _development_unit_development_impl, target = subject)
+
 def _integrity_violation_development_impl(env, target):
     env.expect.that_target(target).failures().contains_exactly([])
 
@@ -941,6 +974,8 @@ def dependable_element_test_suite(name):
             _coverage_lock_input_test,
             _integrity_violation_test,
             _integrity_violation_development_test,
+            _development_unit_release_test,
+            _development_unit_development_test,
             _verbosity_test,
             _asr_level_test,
             _asr_direct_test,
