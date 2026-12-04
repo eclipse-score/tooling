@@ -10,8 +10,6 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 # *******************************************************************************
-load("@rules_shell//shell:sh_binary.bzl", "sh_binary")
-
 def setup_starpls(name, visibility = ["//visibility:public"]):
     native.genrule(
         name = name,

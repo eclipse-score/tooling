@@ -348,7 +348,7 @@ def run_cpp_parser_action(
         ]
 
     if allow_parse_errors:
-        args += ["--allow-parse-errors"]
+        args.append("--allow-parse-errors")
 
     target_compilation_flags_list = target[CompilationFlagsInfo].flags.to_list()
 
