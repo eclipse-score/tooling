@@ -230,5 +230,5 @@ and `dependable_element` concerned; switch to `"release"` before certification.
 - [`examples/minimal/`](../../../bazel/rules/rules_score/examples/minimal) — smallest end-to-end SEooC
 - [`examples/seooc/`](../../../bazel/rules/rules_score/examples/seooc) — full-featured SEooC
 - [`rules_score.bzl`](../../../bazel/rules/rules_score/rules_score.bzl) — the rule aggregator (all public symbols)
-- [`docs/user_guide/general.rst`](../../../bazel/rules/rules_score/docs/user_guide/general.rst) — dependable-element concept + validations
+- [`docs/getting_started/general.rst`](../../../bazel/rules/rules_score/docs/getting_started/general.rst) — dependable-element concept + validations
 - [`validation/core/docs/specifications/`](../../../validation/core/docs/specifications) — normative validator specs

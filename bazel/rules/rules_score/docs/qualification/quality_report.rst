@@ -26,4 +26,4 @@ The combined Rust + Python HTML coverage report is generated using:
 
    bazel run //coverage:combined_report
 
-`View Coverage Report <coverage/index.html>`_
+`View Coverage Report <../coverage/index.html>`_

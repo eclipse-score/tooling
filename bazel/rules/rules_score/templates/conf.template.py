@@ -159,7 +159,7 @@ needs_id_regex = _needs_schema["needs_id_regex"]
 # rationale, hermeticity requirements, the FTA include-path JVM flag, etc.)
 # is centralised there so every conf.py -- this default template and any
 # custom conf_template that also loads sphinx_module_ext -- shares one
-# implementation. See docs/tooling_architecture.rst §"Hermetic tool path
+# implementation. See docs/development/tooling_architecture.rst §"Hermetic tool path
 # resolution".
 #
 # The two lines below are fixed literals, not tool-path dependent, so they

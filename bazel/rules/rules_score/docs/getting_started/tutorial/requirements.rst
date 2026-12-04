@@ -79,4 +79,4 @@ Bazel targets exposes via a macro already a test target, which can be run from t
 of the example itself (`bazel/rules/rules_score/examples/seooc`) via e.g.:
 ``bazel test //:assumed_system_requirements_test``.
 
-→ Full guide: :doc:`../requirements`
+→ Full guide: :doc:`../../user_guide/requirements`

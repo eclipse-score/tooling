@@ -80,4 +80,4 @@ object diagrams); use ``dynamic`` for sequence and activity diagrams.
 that appear in the transitive implementation closure fail the scope check at
 build time.
 
-→ Full guide: :doc:`../unit_design`
+→ Full guide: :doc:`../../user_guide/unit_design`

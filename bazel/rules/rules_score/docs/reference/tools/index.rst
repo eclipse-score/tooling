@@ -15,7 +15,7 @@
 Tool Reference
 ==============
 
-Per-tool documentation for the executables that :doc:`../tooling_architecture`
+Per-tool documentation for the executables that :doc:`../../development/tooling_architecture`
 wires together. Each page below is the tool's own ``README.md`` rendered into
 this documentation — the README next to the tool source stays the single source
 of truth.

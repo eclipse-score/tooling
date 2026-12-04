@@ -28,13 +28,18 @@ requirements specify what the tool shall do to mitigate potential errors,
 and are traced to source code (via lobster-trace tags) and test cases
 (via record properties).
 
-Requirements
-------------
+.. toctree::
+   :maxdepth: 1
+   :caption: Requirements
+
+   Use Cases <../requirements/use_cases_rst>
+   Potential Errors <../requirements/potential_errors_rst>
+   Tool Requirements <../requirements/tool_requirements_rst>
+   Validation Core Requirements <../requirements/validation_core_requirements_rst>
 
 .. toctree::
    :maxdepth: 1
+   :caption: Evidence
 
-   Use Cases <requirements/use_cases_rst>
-   Potential Errors <requirements/potential_errors_rst>
-   Tool Requirements <requirements/tool_requirements_rst>
-   Validation Core Requirements <requirements/validation_core_requirements_rst>
+   Traceability Report <../requirements/traceability_rst/index>
+   quality_report

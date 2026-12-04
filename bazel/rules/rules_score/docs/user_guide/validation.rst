@@ -266,7 +266,7 @@ is stored as an empty string when absent. A test case without a Given or a Then 
 without a ``test-spec`` is reported as an error. With
 ``maturity = "release"`` on the ``dependable_element`` the error fails the build, with
 ``"development"`` it is downgraded to a warning (see
-:doc:`../tool_reference/test_case_coverage`).
+:doc:`../reference/tools/test_case_coverage`).
 
 In Bazel the yaml file can be linked to the ``component`` macro via the ``test_case_coverage_lock`` attribute:
 
@@ -330,4 +330,4 @@ its entry holds a ``spec`` instead of ``given``/``when``/``then``:
            then: it still returns 42
 
 For the full tool description — lock file format, update workflow, design
-decisions — see :doc:`../tool_reference/test_case_coverage`.
+decisions — see :doc:`../reference/tools/test_case_coverage`.

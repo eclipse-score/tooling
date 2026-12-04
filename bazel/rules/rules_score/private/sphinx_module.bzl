@@ -241,7 +241,7 @@ def _hermetic_tool_env(ctx):
     Returns both the execroot-relative path (for `os.path.abspath()` at process
     start, while cwd is still the execroot) and an analysis-time-stable
     rlocation key (no exec-config hash) for diagnostic logging. See
-    docs/tooling_architecture.rst §"Hermetic tool path resolution".
+    docs/development/tooling_architecture.rst §"Hermetic tool path resolution".
 
     The returned files list (first return value) must be added to the calling
     action's `inputs` -- it covers both the FTA metamodel include and the

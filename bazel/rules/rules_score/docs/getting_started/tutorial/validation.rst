@@ -49,7 +49,7 @@ without a Given-When-Then specification.
 
 Instead of the properties, a test can be named
 ``[<Prefix>_]Given<X>[_When<Y>]_(Expect|Then)<Z>`` so that its name provides the
-specification. See :doc:`../validation` for the rules.
+specification. See :doc:`../../user_guide/validation` for the rules.
 
 BUILD
 ------
@@ -135,6 +135,6 @@ reference its label from the test instead of ``given``/``when``/``then``:
        ...
    }
 
-``bazel build`` checks the RST format; see :doc:`../validation` for all rules.
+``bazel build`` checks the RST format; see :doc:`../../user_guide/validation` for all rules.
 
-→ Full guide: :doc:`../validation`
+→ Full guide: :doc:`../../user_guide/validation`

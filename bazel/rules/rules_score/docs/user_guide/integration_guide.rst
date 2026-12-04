@@ -21,7 +21,7 @@ Build Flow
 The diagram below shows how input files flow through the Bazel rules to
 produce the final outputs.
 
-.. uml:: _assets/seooc_flow.puml
+.. uml:: ../_assets/seooc_flow.puml
    :align: center
    :alt: SEooC build flow
    :width: 90%
@@ -435,7 +435,7 @@ the process working directory during the build, it would break if used as-is.
 ``conf.template.py`` converts it to a stable absolute path with a single
 ``os.path.abspath()`` call at **module import time**, when Bazel guarantees the
 action's cwd still equals the execroot (before Sphinx performs any
-``os.chdir()``).  See :doc:`tooling_architecture` §"Hermetic tool path
+``os.chdir()``).  See :doc:`../development/tooling_architecture` §"Hermetic tool path
 resolution" for the full rationale.
 
 PlantUML

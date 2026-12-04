@@ -18,7 +18,7 @@ Architecture
 This page is the developer-facing map of ``rules_score``: how the Bazel
 rules/macros are wired together, **which tool each rule invokes**, how the
 tools interrelate, and what every tool does. It complements the user-facing
-:doc:`overview` (rule catalogue) and :doc:`integration_guide` (how to consume
+:doc:`../overview` (rule catalogue) and :doc:`../user_guide/integration_guide` (how to consume
 the rules).
 
 Three layers
@@ -36,7 +36,7 @@ build wires layers 2 and 3 automatically.
    between rules (e.g. ``ArchitecturalDesignInfo``, ``AnalysisInfo``,
    ``FailureModesInfo``, ``FaultTreesInfo``,
    ``SphinxSourcesInfo``). The provider graph is the "API" between rules; see
-   :doc:`overview` for the provider-flow diagram.
+   :doc:`../overview` for the provider-flow diagram.
 #. **Tools** — the executables each action runs. Some are vendored third-party
    tools (TRLC, Lobster, the PlantUML parser, Sphinx); some are local helpers
    under ``src/`` (``lobster_sphinx_needs.py``, ``safety_analysis_assembler.py``,
@@ -50,7 +50,7 @@ The figure below shows, for each rule, the tool(s) it drives during
 ``bazel build`` / ``bazel test``. Green boxes are local helpers shipped in this
 repository; blue boxes are external tools.
 
-.. uml:: _assets/tooling_chain.puml
+.. uml:: ../_assets/tooling_chain.puml
    :align: center
    :alt: Which tool each rules_score rule invokes
    :width: 100%
@@ -60,8 +60,8 @@ Tool inventory
 
 Every tool below is also registered as a ``ToolQualification.Tool`` record in
 ``trlc/config/tools.trlc`` so it can be referenced from use cases, potential
-errors and tool requirements (see :doc:`tool_qualification`). Per-tool READMEs
-are rendered under :doc:`tool_reference/index`.
+errors and tool requirements (see :doc:`../qualification/index`). Per-tool READMEs
+are rendered under :doc:`../reference/tools/index`.
 
 .. list-table::
    :header-rows: 1
@@ -204,7 +204,7 @@ The unifying idea is that **every artefact is reduced to a ``.lobster`` file**,
 and all ``.lobster`` files are aggregated and gated by Lobster. Different tools
 feed that pipeline:
 
-.. uml:: _assets/traceability_dataflow.puml
+.. uml:: ../_assets/traceability_dataflow.puml
    :align: center
    :alt: Traceability data flow from artefacts to the lobster gate
    :width: 100%
@@ -293,7 +293,7 @@ Stages A–D turn the collected ``.lobster`` inputs into the aggregated report;
 stages E–G render it as Sphinx documentation and expose it to the pass/fail
 test and to other rules.
 
-.. uml:: _assets/lobster_report_assembly.puml
+.. uml:: ../_assets/lobster_report_assembly.puml
    :align: center
    :alt: How dependable_element assembles and publishes the lobster report
    :width: 100%
@@ -414,7 +414,7 @@ green components are the tool actions, orange boxes are generated files, yellow
 boxes are the provider payloads, and the purple box is the staging directory
 consumed by Sphinx.
 
-.. uml:: _assets/safety_analysis_doc_pipeline.puml
+.. uml:: ../_assets/safety_analysis_doc_pipeline.puml
    :align: center
    :alt: Safety analysis document pipeline
    :width: 100%

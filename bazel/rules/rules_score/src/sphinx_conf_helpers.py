@@ -25,7 +25,7 @@ theme, etc.):
   in sphinx_module.bzl for every SphinxNeedsBuild/SphinxHtmlBuild action,
   regardless of which toolchain or conf_template is in effect - so this
   works for any consumer without extra Bazel wiring. See
-  docs/tooling_architecture.rst §"Hermetic tool path resolution".
+  docs/development/tooling_architecture.rst §"Hermetic tool path resolution".
 - sphinx-needs external-needs loading, re-exported from bazel_sphinx_needs
   rather than re-derived (see that module's docstring for the JSON format).
 - The sphinx-needs type/option/link schema loaded from the upstream S-CORE

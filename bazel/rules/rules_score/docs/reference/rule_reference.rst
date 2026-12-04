@@ -281,7 +281,7 @@ The element's own AoUs must not be a ``derived_from`` source (not enforced by
 the TRLC model). Referencing an AoU requires
 importing the AoU's package and listing the
 ``assumptions_of_use`` target that defines it directly in this target's
-``deps`` — see :doc:`user_guide/assumptions_of_use`. A received AoU can also be
+``deps`` — see :doc:`../user_guide/assumptions_of_use`. A received AoU can also be
 covered by manual analysis or chain-forwarding instead.
 
 .. _rule-assumptions-of-use:
@@ -912,7 +912,7 @@ with ``RecordProperty("test-spec", "<label>")`` instead of Given/When/Then. The 
 holds one title section with the subsections ``Test Goal`` (mandatory),
 ``Test Focus`` (optional) and ``Test Steps`` (mandatory; one subsection per step
 with the fields ``:Precondition:`` (optional), ``:Action:`` and ``:Expected:``).
-See :doc:`user_guide/validation` for the format.
+See :doc:`../user_guide/validation` for the format.
 
 .. code-block:: python
 

@@ -22,7 +22,7 @@ Declared vs. Implemented Architecture
 
 - **Implemented architecture** — the actual Bazel targets that get compiled and tested: ``unit(implementation = [...])`` wraps the real source files, ``component(components = [...])`` groups those units, and ``dependable_element(components = [...])`` assembles the complete SEooC. This is what your architecture *actually* is.
 
-Because these two views are authored independently, they can drift apart. Therefore ``rules_score`` implements an automatic **architecture consistency** check that runs at ``bazel build``/``bazel test`` time: every component or unit that appears in ``dependable_element.components`` must also appear, under the same name, in the static PlantUML diagram declared via ``architectural_design.static`` — and vice versa. A mismatch fails the build. See :doc:`general` for the full list of automatic validations ``rules_score`` performs.
+Because these two views are authored independently, they can drift apart. Therefore ``rules_score`` implements an automatic **architecture consistency** check that runs at ``bazel build``/``bazel test`` time: every component or unit that appears in ``dependable_element.components`` must also appear, under the same name, in the static PlantUML diagram declared via ``architectural_design.static`` — and vice versa. A mismatch fails the build. See :doc:`../getting_started/general` for the full list of automatic validations ``rules_score`` performs.
 
 Overview and Hierarchy
 ------------------------
@@ -567,7 +567,7 @@ name is always checked this way, even if it equals an interface or method name. 
     server ->> App : sent_callback(connection, message)
 
 Labelling the callback with the interface name or one of its methods stays valid. Use ``(...)`` to
-leave the arguments unspecified. See :doc:`../tool_reference/specs/sequence_public_api` for how
+leave the arguments unspecified. See :doc:`../reference/tools/specs/sequence_public_api` for how
 registrations merge across ``alt``, ``opt``, ``loop``, ``break`` and ``par``; registrations do not
 cross sequence diagrams.
 
