@@ -4,14 +4,28 @@
 #
 #    bazel run //bazel/rules/rules_score:requirements_3_11.update
 #
+accessible-pygments==0.0.5 \
+    --hash=sha256:40918d3e6a2b619ad424cb91e556bd3bd8865443d9f22f1dcdf79e33c8046872 \
+    --hash=sha256:88ae3211e68a1d0b011504b2ffc1691feafce124b845bd072ab6f9f66f34d4b7
+    # via pydata-sphinx-theme
 alabaster==1.0.0 \
     --hash=sha256:c00dca57bca26fa62a6d7d0a9fcce65f3e026e9bfe33e9c538fd3fbb2144fd9e \
     --hash=sha256:fc6786402dc3fcb2de3cabd5fe455a2db534b371124f1f21de8731783dec828b
     # via sphinx
+atsphinx-pagefind==0.1.2 \
+    --hash=sha256:0a4529907b3eaa0bf91b7e53fd70756cb1a0f0e8fb2d0a5e5586ee87cb3da482 \
+    --hash=sha256:7f1dc7bdd5a6b4da30c274aa09d6dc970150fb37dc3ea63ed25326f6e9a85054
+    # via -r bazel/rules/rules_score/requirements.in
 babel==2.18.0 \
     --hash=sha256:b80b99a14bd085fcacfa15c9165f651fbb3406e66cc603abf11c5750937c992d \
     --hash=sha256:e2b422b277c2b9a9630c1d7903c2a00d0830c409c59ac8cae9081c92f1aeba35
-    # via sphinx
+    # via
+    #   pydata-sphinx-theme
+    #   sphinx
+beautifulsoup4==4.15.0 \
+    --hash=sha256:288e3ca7d54b06f2ac191970bc275c1939cb46d450b255bf6718b04aa37ab4f7 \
+    --hash=sha256:d6f88de62e1d4e38ecb1077eb9724cd0eff29d2a08ca16a401e9b9e93f117cf9
+    # via pydata-sphinx-theme
 certifi==2026.10.19 \
     --hash=sha256:035c1e85572b141bf1c3a3eff0e33a8eb74917522f2559075ff8d2fea780a1ae \
     --hash=sha256:42d35340cc5b9ba78e818ddbff0c5b1c2b779de448a340fd1b989f5fa8670e1b
@@ -152,8 +166,9 @@ docutils==0.22.4 \
     --hash=sha256:d0013f540772d1420576855455d050a2180186c91c15779301ac2ccb3eeb68de
     # via
     #   myst-parser
+    #   pydata-sphinx-theme
     #   sphinx
-    #   sphinx-rtd-theme
+    #   sphinx-markdown-builder
 idna==3.15 \
     --hash=sha256:048adeaf8c2d788c40fee287673ccaa74c24ffd8dcf09ffa555a2fbb59f10ac8 \
     --hash=sha256:ca962446ea538f7092a95e057da437618e886f4d349216d2b1e294abfdb65fdc
@@ -167,6 +182,7 @@ jinja2==3.1.6 \
     --hash=sha256:85ece4451f492d0c13c5dd7c13a64681a86afae63a5f347908daf103ce6d2f67
     # via
     #   myst-parser
+    #   pydata-sphinx-theme
     #   readthedocs-sphinx-ext
     #   sphinx
 jsonschema-rs==0.37.4 \
@@ -189,6 +205,7 @@ markdown-it-py==4.0.0 \
     # via
     #   mdit-py-plugins
     #   myst-parser
+    #   sphinx-llm
 markupsafe==3.0.3 \
     --hash=sha256:0303439a41979d9e74d18ff5e2dd8c43ed6c6001fd40e5bf2e43f7bd9bbc523f \
     --hash=sha256:068f375c472b3e7acbe2d5318dea141359e6900156b5b2ba06a30b169086b91a \
@@ -312,10 +329,29 @@ packaging==25.0 \
     # via
     #   readthedocs-sphinx-ext
     #   sphinx
+pagefind[bin]==1.6.0 \
+    --hash=sha256:744864df19d4dc0d75873ec9117e67328a1aaa208151c7acfca5fab03dcc41d8 \
+    --hash=sha256:c1ab35dd3573f95a8d8f25f9ffac30db8829577b5945641d1bdbf60620a3bd5c
+    # via atsphinx-pagefind
+pagefind-bin==1.6.0 \
+    --hash=sha256:1adb6bf9b9ddce2a28983c8abb85211efdc7ac2d7945a3b55a95561f49f1f185 \
+    --hash=sha256:4210638ca4eeaa26ec337d1903e4de0eae71d842feb1b1fa01055b1787504569 \
+    --hash=sha256:5622ef851ae4cdd65a15cf62657348c6d490acf92417e772ad27e77b21ad301f \
+    --hash=sha256:5f55c560e75431f40b0b89ed1d1c89df74dc7e8a90782ce9385ce495fbfba5a2 \
+    --hash=sha256:9d8f127fa574bf3d06a08ca437f45ade03f9ddfafe08dcb1c804b0145b8cb37b \
+    --hash=sha256:d2928909f37645ba44ff344bbef8b0083e45166a4d8d813101385d5b3f66d698
+    # via pagefind
+pydata-sphinx-theme==0.24.0 \
+    --hash=sha256:195bc167ab1dcf0b31037e26f145f60461dc9cbb1eb2011283565567ee4fb6e5 \
+    --hash=sha256:bc9050daac696ab62c817e324ef29ee43720c2e6068fde809c76a52d4c788ac2
+    # via -r bazel/rules/rules_score/requirements.in
 pygments==2.20.0 \
     --hash=sha256:6757cd03768053ff99f3039c1a36d6c0aa0b263438fcab17520b30a303a82b5f \
     --hash=sha256:81a9e26dd42fd28a23a2d169d86d7ac03b46e2f8b59ed4698fb4785f946d0176
-    # via sphinx
+    # via
+    #   accessible-pygments
+    #   pydata-sphinx-theme
+    #   sphinx
 pyyaml==6.0.3 \
     --hash=sha256:00c4bdeba853cc34e7dd471f16b4114f4162dc03e6b7afcc2128711f0eca823c \
     --hash=sha256:0150219816b6a1fa26fb4699fb7daa9caf09eb1999f3b70fb6e786805e80375a \
@@ -401,6 +437,7 @@ requests==2.33.1 \
     --hash=sha256:18817f8c57c6263968bc123d237e3b8b08ac046f5456bd1e307ee8f4250d3517 \
     --hash=sha256:4e6d1ef462f3626a1f0a0a9c42dd93c63bad33f9f1c1937509b8c5c8718ab56a
     # via
+    #   pydata-sphinx-theme
     #   readthedocs-sphinx-ext
     #   requests-file
     #   sphinx
@@ -417,16 +454,23 @@ snowballstemmer==3.0.1 \
     --hash=sha256:6cd7b3897da8d6c9ffb968a6781fa6532dce9c3618a4b127d920dab764a19064 \
     --hash=sha256:6d5eeeec8e9f84d4d56b847692bacf79bc2c8e90c7f80ca4444ff8b6f2e52895
     # via sphinx
+soupsieve==4.1.4 \
+    --hash=sha256:03bbb16915c1e13a4746fdc84a97e5999888aae3208516604d7bfc786aba0aef \
+    --hash=sha256:9f12cb9fabef3bbde8eea07539412512960fe2320d67834b3c5be71d9aea522f
+    # via beautifulsoup4
 sphinx==9.0.4 \
     --hash=sha256:594ef59d042972abbc581d8baa577404abe4e6c3b04ef61bd7fc2acbd51f3fa3 \
     --hash=sha256:5bebc595a5e943ea248b99c13814c1c5e10b3ece718976824ffa7959ff95fffb
     # via
     #   -r bazel/rules/rules_score/requirements.in
+    #   atsphinx-pagefind
     #   myst-parser
+    #   pydata-sphinx-theme
     #   sphinx-data-viewer
     #   sphinx-design
+    #   sphinx-llm
+    #   sphinx-markdown-builder
     #   sphinx-needs
-    #   sphinx-rtd-theme
     #   sphinxcontrib-jquery
     #   sphinxcontrib-plantuml
     #   sphinxcontrib-umlet
@@ -438,13 +482,17 @@ sphinx-design==0.7.0 \
     --hash=sha256:d2a3f5b19c24b916adb52f97c5f00efab4009ca337812001109084a740ec9b7a \
     --hash=sha256:f82bf179951d58f55dca78ab3706aeafa496b741a91b1911d371441127d64282
     # via -r bazel/rules/rules_score/requirements.in
+sphinx-llm==1.1.0 \
+    --hash=sha256:40cfadbfeb4483f4fd5b6c1c0b1a48152847f30febfa94fc413bbbe09c137953 \
+    --hash=sha256:5f3b41c0d7888c75a6fe9f92b1a965c50ee233eaf38673c0ef3501072599c617
+    # via -r bazel/rules/rules_score/requirements.in
+sphinx-markdown-builder==0.6.11 \
+    --hash=sha256:acfb94d6ee66c7a47da0ca0420578fa16f115812af25b8fd21755d5909aacf51 \
+    --hash=sha256:ba3bf33e0e42ff30ae686ac73957a95e6d045790dcfbaca012dd8ae01794e577
+    # via sphinx-llm
 sphinx-needs==8.0.0 \
     --hash=sha256:540c380c074d4088a557ea353e91513bfc1cb7712b10925c13ac9e5ebb7be091 \
     --hash=sha256:c4336ee0e3c949eff9eb11a14910f7b6b68cb8284d731cfddf97694037337674
-    # via -r bazel/rules/rules_score/requirements.in
-sphinx-rtd-theme==3.1.0 \
-    --hash=sha256:1785824ae8e6632060490f67cf3a72d404a85d2d9fc26bce3619944de5682b89 \
-    --hash=sha256:b44276f2c276e909239a4f6c955aa667aaafeb78597923b1c60babc76db78e4c
     # via -r bazel/rules/rules_score/requirements.in
 sphinxcontrib-applehelp==2.0.0 \
     --hash=sha256:2f29ef331735ce958efa4734873f084941970894c6090408b079c61b2e1c06d1 \
@@ -461,9 +509,7 @@ sphinxcontrib-htmlhelp==2.1.0 \
 sphinxcontrib-jquery==4.1 \
     --hash=sha256:1620739f04e36a2c779f1a131a2dfd49b2fd07351bf1968ced074365933abc7a \
     --hash=sha256:f936030d7d0147dd026a4f2b5a57343d233f1fc7b363f68b3d4f1cb0993878ae
-    # via
-    #   sphinx-needs
-    #   sphinx-rtd-theme
+    # via sphinx-needs
 sphinxcontrib-jsmath==1.0.1 \
     --hash=sha256:2ec2eaebfb78f3f2078e73666b1415417a116cc848b72e5172e596c871103178 \
     --hash=sha256:a9925e4a4587247ed2191a22df5f6970656cb8ca2bd6284309578f2153e0c4b8
@@ -483,10 +529,16 @@ sphinxcontrib-umlet==1.0.2 \
     --hash=sha256:0b028e2be46a8312b497cae3370ffb0b5b3c1470dae75a3ad33aa32bf7af45f0 \
     --hash=sha256:c342c2506675f135baafc19f44fa0375d6d508655b12f33cdc8b7b91c20c62a3
     # via -r bazel/rules/rules_score/requirements.in
+tabulate==0.10.0 \
+    --hash=sha256:e2cfde8f79420f6deeffdeda9aaec3b6bc5abce947655d17ac662b126e48a60d \
+    --hash=sha256:f0b0622e567335c8fabaaa659f1b33bcb6ddfe2e496071b743aa113f8774f2d3
+    # via sphinx-markdown-builder
 typing-extensions==4.15.0 \
     --hash=sha256:0cea48d173cc12fa28ecabc3b837ea3cf6f38c6d1136f85cbaaf598984861466 \
     --hash=sha256:f0fa19c6845758ab08074a0cfa8b7aecb71c999ca73d62883bc25cc018c4e548
-    # via sphinx-needs
+    # via
+    #   beautifulsoup4
+    #   sphinx-needs
 urllib3==2.8.0 \
     --hash=sha256:0cf3cae568d36aa9576b28dfb35f11328f1cb974ca7647d9475ebb86c75ac6e3 \
     --hash=sha256:63bf2ead4c879426ebf22ef2a781eeb4aa3b4ae798a0435506f8687fd5bb9b63

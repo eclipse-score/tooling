@@ -18,6 +18,7 @@ This file is auto-generated from a template and should not be edited directly.
 Template variables like {PROJECT_NAME} are replaced during Bazel build.
 """
 
+import importlib.util
 import json
 import os
 import sys
@@ -55,6 +56,41 @@ extensions = [
     "clickable_plantuml",
     "sphinx.ext.graphviz",
 ]
+
+
+def _importable(module: str) -> bool:
+    try:
+        return importlib.util.find_spec(module) is not None
+    except ImportError:
+        return False
+
+
+# Toolchains with their own `deps` may lack these; build without them then.
+_optional_extensions = ["score_theme"]
+# Search index and llms.txt are made from the HTML pass only. The Markdown
+# sub-build of sphinx-llm (tag sphinx_llm_markdown) reads this file again and
+# needs sphinx_llm.txt for its builder, but no search index.
+if "{BUILDER}" == "html":
+    _optional_extensions.append("sphinx_llm.txt")
+    if not tags.has("sphinx_llm_markdown"):  # tags: set by Sphinx
+        _optional_extensions.append("atsphinx.pagefind")
+for _extension in _optional_extensions:
+    if _importable(_extension):
+        extensions.append(_extension)
+    else:
+        logger.warning("Sphinx extension %s not found in the toolchain deps; skipped", _extension)
+
+# Own lists: extensions extend these in place, which would change Sphinx's
+# shared defaults for later builds in the same (worker) process.
+templates_path = []
+html_static_path = []
+
+# Enable Markdown exports only for targets that explicitly opt in.
+if "sphinx_llm.txt" in extensions:
+    llms_txt_enabled = False
+
+# Diagrams and navigation have no Markdown form; other unknown nodes still warn.
+llms_txt_suppress_unknown_node_warnings = ["plantuml", "graphviz", "toctree"]
 
 # MyST parser extensions
 myst_enable_extensions = sphinx_conf_helpers.DEFAULT_MYST_ENABLE_EXTENSIONS
@@ -130,17 +166,6 @@ needs_id_regex = _needs_schema["needs_id_regex"]
 # stay as ordinary module-level conf.py assignments.
 graphviz_output_format = "svg"
 plantuml_output_format = "svg_obj"
-
-# HTML theme
-html_theme = "sphinx_rtd_theme"
-
-# architectural_design views nest diagram pages arbitrarily deep by directory;
-# the theme's defaults (collapse_navigation=True, navigation_depth=4) hide
-# deeper levels behind an extra click and truncate very deep trees.
-html_theme_options = {
-    "collapse_navigation": False,
-    "navigation_depth": -1,
-}
 
 # Note: version_flyout.css and version_flyout.js are injected by the
 # deploy workflow via _shared/ paths so they load once across all versions.

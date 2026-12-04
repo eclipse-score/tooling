@@ -1,0 +1,45 @@
+{#
+# *******************************************************************************
+# Copyright (c) 2026 Contributors to the Eclipse Foundation
+#
+# See the NOTICE file(s) distributed with this work for additional
+# information regarding copyright ownership.
+#
+# This program and the accompanying materials are made available under the
+# terms of the Apache License Version 2.0 which is available at
+# https://www.apache.org/licenses/LICENSE-2.0
+#
+# SPDX-License-Identifier: Apache-2.0
+# *******************************************************************************
+#}
+{#- Pagefind in the search dialog, and the extrahead block of pydata without
+    searchindex.js, which only Sphinx's own search writes. Copy of
+    pydata-sphinx-theme 0.24; recheck on upgrade. #}
+{%- extends "!layout.html" %}
+
+{%- block extrahead %}
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<meta name="color-scheme" content="light dark"/>
+<meta name="docsearch:language" content="{{ language }}"/>
+<meta name="docsearch:version" content="{{ version }}"/>
+{%- if last_updated %}
+<meta name="docbuild:last-update" content="{{ last_updated | e }}"/>
+{%- endif %}
+<link rel="stylesheet" href="{{ pathto(pagefind.directory ~ '/pagefind-ui.css', 1) }}">
+<script src="{{ pathto(pagefind.directory ~ '/pagefind-ui.js', 1) }}"></script>
+{%- endblock extrahead %}
+
+{%- block search_dialog %}
+{%- if not theme_disable_search | tobool %}
+<dialog id="pst-search-dialog">
+  {#- The script of pydata only opens a dialog that holds a form.bd-search. #}
+  <form class="bd-search d-none"><input type="search"></form>
+  <div id="score-search-dialog"></div>
+</dialog>
+<script>
+  window.addEventListener("DOMContentLoaded", () => {
+    new PagefindUI({ element: "#score-search-dialog", showImages: false });
+  });
+</script>
+{%- endif %}
+{%- endblock search_dialog %}

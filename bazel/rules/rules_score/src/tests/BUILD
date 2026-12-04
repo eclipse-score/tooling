@@ -10,6 +10,7 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 # *******************************************************************************
+load("@pip_rules_score//:requirements.bzl", "requirement")
 load(":pytest_test.bzl", "pytest_test")
 
 # TL0 tool unit tests of //bazel/rules/rules_score:* (see docs/test_strategy.rst).
@@ -67,6 +68,27 @@ pytest_test(
     name = "sphinx_module_ext_test",
     src = "sphinx_module_ext_test.py",
     deps = ["//bazel/rules/rules_score:sphinx_module_ext"],
+)
+
+pytest_test(
+    name = "score_theme_test",
+    src = "score_theme_test.py",
+    deps = [
+        "//bazel/rules/rules_score:score_theme",
+        requirement("sphinx_needs"),
+        requirement("atsphinx_pagefind"),
+    ],
+)
+
+pytest_test(
+    name = "conf_template_test",
+    src = "conf_template_test.py",
+    data = ["//bazel/rules/rules_score:templates/conf.template.py"],
+    env = {"CONF_TEMPLATE": "$(rlocationpath //bazel/rules/rules_score:templates/conf.template.py)"},
+    deps = [
+        requirement("sphinx"),
+        "@rules_python//python/runfiles",
+    ],
 )
 
 pytest_test(

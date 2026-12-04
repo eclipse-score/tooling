@@ -191,6 +191,22 @@ py_library(
 )
 
 py_library(
+    name = "score_theme",
+    srcs = glob(["src/score_theme/*.py"]),
+    data = glob([
+        "src/score_theme/assets/**",
+        "src/score_theme/logos/**",
+        "src/score_theme/templates/**",
+    ]),
+    imports = ["src"],
+    visibility = ["//visibility:public"],
+    deps = [
+        requirement("pydata_sphinx_theme"),
+        requirement("sphinx"),
+    ],
+)
+
+py_library(
     name = "bazel_sphinx_needs",
     srcs = ["src/bazel_sphinx_needs.py"],
     imports = ["src"],
@@ -280,6 +296,10 @@ sphinx_module(
         ":validation_specs",
         ":clickable_plantuml_doc_assets",
     ],
+    extra_opts = [
+        "-Dhtml_theme_options.github_url=https://github.com/eclipse-score/tooling",
+        "-Dllms_txt_enabled=1",
+    ],
     index = "docs/index.rst",
     renamed_srcs = {
         "//plantuml/parser:readme_md": "docs/tool_reference/plantuml_parser.md",
@@ -301,15 +321,17 @@ py_library(
     name = "sphinx_base_deps",
     visibility = ["//visibility:public"],
     deps = [
+        ":score_theme",
         ":sphinx_conf_helpers",
         ":sphinx_module_ext",
         "@lobster//sphinx_lobster:sphinx_lobster_builder",
         "@score_tooling//plantuml/sphinx/clickable_plantuml",
         "@trlc//tools/sphinx/extensions/trlc",
+        requirement("atsphinx_pagefind"),
         requirement("sphinx"),
-        requirement("sphinx_rtd_theme"),
         requirement("sphinx_needs"),
         requirement("sphinx_design"),
+        requirement("sphinx_llm"),
         requirement("myst_parser"),
         requirement("readthedocs_sphinx_ext"),
         requirement("sphinxcontrib-umlet"),

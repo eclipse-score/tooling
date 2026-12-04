@@ -121,6 +121,7 @@ the full list yourself:
        name = "my_toolchain",
        conf_template = "//:my_conf.template.py",
        deps = [
+           "@score_tooling//bazel/rules/rules_score:score_theme",
            "@score_tooling//bazel/rules/rules_score:sphinx_module_ext",
            "@my_pip_hub//sphinx:pkg",
            "@my_pip_hub//my_custom_extension:pkg",
@@ -131,6 +132,10 @@ the full list yourself:
 ``extra_deps`` and ``deps`` are mutually exclusive — passing both fails at
 load time.
 
+With the default template, a ``deps`` list without ``score_theme``,
+``atsphinx_pagefind`` or ``sphinx_llm`` builds without the theme, the search or
+``llms.txt`` and logs a warning for each.
+
 **score_sphinx_toolchain parameters:**
 
 - ``name`` — name of the emitted ``toolchain()`` target (mandatory)
@@ -140,6 +145,49 @@ load time.
 - ``conf_template`` — Label to ``conf.py`` template (optional; default: ``@score_tooling//bazel/rules/rules_score:templates/conf.template.py``)
 - ``package_collisions`` — forwarded to the generated ``py_binary`` (optional; default: ``"warning"``)
 - any other keyword argument (e.g. ``visibility``, ``exec_compatible_with``, ``target_compatible_with``) is forwarded to the ``toolchain()`` target
+
+HTML theme
+~~~~~~~~~~
+
+The default ``conf.py`` template loads the ``score_theme`` extension
+(``pydata-sphinx-theme`` with the S-CORE styling and sphinx-needs layouts). A
+custom template opts in the same way:
+
+.. code-block:: python
+
+   extensions = ["sphinx_needs", "score_theme"]
+
+Values set in ``conf.py`` take precedence, and selecting another ``html_theme``
+disables the styling.
+
+The default template also loads ``atsphinx.pagefind`` for the HTML pass, which
+replaces the Sphinx search with `Pagefind <https://pagefind.app>`_. The search
+needs the site to be served over HTTP and covers the pages of one module. Results
+show up while typing in the search dialog (Ctrl+K). A build without a search
+index fails.
+
+``sphinx_llm.txt`` is loaded for the HTML pass, with Markdown export disabled
+by default. ``-Dllms_txt_enabled=1`` enables it and publishes ``llms.txt`` and a
+Markdown copy of every page, without diagrams. A failed Markdown build fails the
+HTML build. The GitHub icon links to the S-CORE organization;
+``html_theme_options.github_url`` points it to the module's repository:
+
+.. code-block:: python
+
+   sphinx_module(
+       name = "docs",
+       srcs = glob(["**/*.rst"]),
+       index = "index.rst",
+       extra_opts = [
+           "-Dllms_txt_enabled=1",
+           "-Dhtml_theme_options.github_url=https://github.com/eclipse-score/<repository>",
+       ],
+   )
+
+A ``deps`` toolchain using the default template needs
+``@score_tooling//bazel/rules/rules_score:score_theme``,
+``requirement("atsphinx_pagefind")`` and ``requirement("sphinx_llm")``. ``sphinx_rtd_theme`` is
+not part of ``sphinx_base_deps``; a template selecting it must add it itself.
 
 Assembling a toolchain by hand
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
