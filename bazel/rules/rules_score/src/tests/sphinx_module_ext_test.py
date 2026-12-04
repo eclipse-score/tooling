@@ -14,92 +14,78 @@
 
 import json
 import os
-import subprocess
-import sys
 import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
-from docutils import nodes
-from docutils.utils import new_document
 from sphinx.errors import ExtensionError
-
-from sphinx_module_ext import (
-    check_llms_txt,
-    drop_markdown_comments,
-    export_python_path,
-    init_external_needs,
-)
+from sphinx_module_ext import enable_llms_txt, finish_llms_txt, init_external_needs
 
 
-class TestCheckLlmsTxt(unittest.TestCase):
-    """Tests for check_llms_txt's "build-finished" listener."""
-
-    def _check(self, outdir: str, enabled: bool = True) -> None:
-        app = SimpleNamespace(
-            extensions={"sphinx_llm.txt": None},
-            config=SimpleNamespace(llms_txt_enabled=enabled),
-            builder=SimpleNamespace(name="html"),
-            outdir=outdir,
-        )
-        check_llms_txt(app, None)
-
-    def test_fails_without_llms_txt(self) -> None:
-        with tempfile.TemporaryDirectory() as outdir:
-            with self.assertRaises(ExtensionError):
-                self._check(outdir)
-
-    def test_passes_with_llms_txt(self) -> None:
-        with tempfile.TemporaryDirectory() as outdir:
-            (Path(outdir) / "llms.txt").write_text("", encoding="utf-8")
-
-            self._check(outdir)
-
-    def test_skips_when_disabled(self) -> None:
-        with tempfile.TemporaryDirectory() as outdir:
-            self._check(outdir, enabled=False)
-
-
-class TestExportPythonPath(unittest.TestCase):
-    """Tests for export_python_path's "config-inited" listener."""
+class TestEnableLlmsTxt(unittest.TestCase):
+    """Tests for enable_llms_txt's "config-inited" listener."""
 
     @staticmethod
-    def _export(enabled: bool) -> None:
-        app = SimpleNamespace(extensions={"sphinx_llm.txt": None})
-        export_python_path(app, SimpleNamespace(llms_txt_enabled=enabled))
+    def _enable(enabled: bool, raw_config: dict | None = None, overrides: dict | None = None) -> tuple:
+        app = mock.Mock()
+        config = SimpleNamespace(score_llms_txt=enabled, _raw_config=raw_config or {}, overrides=overrides or {})
+        enable_llms_txt(app, config)
+        return app, config
 
-    def test_child_interpreter_finds_packages_of_the_parent(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            (Path(tmp) / "only_on_parent_path.py").write_text("", encoding="utf-8")
-            with mock.patch.dict(os.environ), mock.patch.object(sys, "path", [*sys.path, tmp]):
-                self._export(enabled=True)
+    def test_loads_plugin_with_relative_links(self) -> None:
+        app, config = self._enable(True)
 
-                subprocess.run([sys.executable, "-c", "import only_on_parent_path"], check=True)
+        app.setup_extension.assert_called_once_with("sphinx_llms_txt")
+        self.assertFalse(config.llms_txt_uri_template.startswith(("/", "{base_url}")))
 
-    def test_environment_untouched_without_markdown_export(self) -> None:
-        with mock.patch.dict(os.environ, {"PYTHONPATH": "unchanged"}):
-            self._export(enabled=False)
+    def test_not_loaded_unless_requested(self) -> None:
+        app, _ = self._enable(False)
 
-            self.assertEqual(os.environ["PYTHONPATH"], "unchanged")
+        app.setup_extension.assert_not_called()
+
+    def test_uri_template_of_conf_or_command_line_is_kept(self) -> None:
+        for kwargs in ({"raw_config": {"llms_txt_uri_template": "x"}}, {"overrides": {"llms_txt_uri_template": "x"}}):
+            _, config = self._enable(True, **kwargs)
+
+            self.assertFalse(hasattr(config, "llms_txt_uri_template"))
 
 
-class TestDropMarkdownComments(unittest.TestCase):
-    """Tests for drop_markdown_comments's "doctree-resolved" listener."""
+class TestFinishLlmsTxt(unittest.TestCase):
+    """Tests for finish_llms_txt's "build-finished" listener."""
 
-    def _comments_left(self, builder_format: str) -> int:
-        doctree = new_document("index")
-        doctree += nodes.comment("", "# license")
-        app = SimpleNamespace(builder=SimpleNamespace(format=builder_format))
+    @staticmethod
+    def _finish(outdir: str, loaded: bool = True, exception: Exception | None = None, builder: str = "html") -> None:
+        app = SimpleNamespace(
+            extensions={"sphinx_llms_txt": None} if loaded else {},
+            builder=SimpleNamespace(name=builder),
+            outdir=outdir,
+        )
+        finish_llms_txt(app, exception)
 
-        drop_markdown_comments(app, doctree, "index")
+    def test_fails_without_llms_txt(self) -> None:
+        with tempfile.TemporaryDirectory() as outdir, self.assertRaises(ExtensionError):
+            self._finish(outdir)
 
-        return len(list(doctree.findall(nodes.comment)))
+    def test_image_links_made_relative(self) -> None:
+        with tempfile.TemporaryDirectory() as outdir:
+            (Path(outdir) / "llms.txt").write_text("", encoding="utf-8")
+            full = Path(outdir) / "llms-full.txt"
+            full.write_text(".. image:: /_images/a.png\n(/_images/b.png) see docs/_images/c.png\n", encoding="utf-8")
 
-    def test_removed_from_markdown_only(self) -> None:
-        self.assertEqual(self._comments_left("markdown"), 0)
-        self.assertEqual(self._comments_left("html"), 1)
+            self._finish(outdir)
+
+            self.assertEqual(
+                full.read_text(encoding="utf-8"),
+                ".. image:: _images/a.png\n(_images/b.png) see docs/_images/c.png\n",
+            )
+
+    def test_skipped_without_plugin_or_after_failure(self) -> None:
+        with tempfile.TemporaryDirectory() as outdir:
+            self._finish(outdir, loaded=False)
+            self._finish(outdir, exception=RuntimeError())
+            self._finish(outdir, builder="needs")
 
 
 class TestInitExternalNeeds(unittest.TestCase):

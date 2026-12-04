@@ -132,9 +132,9 @@ the full list yourself:
 ``extra_deps`` and ``deps`` are mutually exclusive — passing both fails at
 load time.
 
-With the default template, a ``deps`` list without ``score_theme`` or
-``sphinx_llm`` builds without the theme (and search) or ``llms.txt`` and logs a
-warning for each.
+With the default template, a ``deps`` list without ``score_theme`` builds with
+the Read the Docs theme and the Sphinx search; ``sphinx_rtd_theme`` must be in
+the list then. ``score_llms_txt`` needs ``sphinx_llms_txt`` in the list.
 
 **score_sphinx_toolchain parameters:**
 
@@ -157,8 +157,10 @@ custom template opts in the same way:
 
    extensions = ["sphinx_needs", "score_theme"]
 
-Values set in ``conf.py`` take precedence, and selecting another ``html_theme``
-disables the styling.
+Values set in ``conf.py`` take precedence. ``-Dhtml_theme=sphinx_rtd_theme``
+selects the Read the Docs theme instead: it keeps the Sphinx search and gets
+the navigation defaults and the diagram viewer, but not the S-CORE styling or
+Pagefind. Any other ``html_theme`` disables the styling.
 
 With ``sphinxcontrib.plantuml`` loaded, each diagram rendered as ``svg_obj`` or
 ``svg`` gets a toolbar to zoom, show it fullscreen or open it in a new tab. Wide
@@ -177,11 +179,12 @@ well when listed in ``score_search_merge_indexes``; missing ones are skipped:
 
    extra_opts = ["-Dscore_search_merge_indexes=examples/a,examples/b"]
 
-``sphinx_llm.txt`` is loaded for the HTML pass, with Markdown export disabled
-by default. ``-Dllms_txt_enabled=1`` enables it and publishes ``llms.txt`` and a
-Markdown copy of every page, without diagrams. A failed Markdown build fails the
-HTML build. The GitHub icon links to the S-CORE organization;
-``html_theme_options.github_url`` points it to the module's repository:
+``-Dscore_llms_txt=1`` loads ``sphinx_llms_txt`` for the HTML pass and
+publishes ``llms.txt`` (page index) and ``llms-full.txt`` (all sources) with
+relative links to the copied page sources (``html_copy_source`` must stay on);
+it is off by default. The GitHub icon links to the S-CORE
+organization; ``html_theme_options.github_url`` points it to the module's
+repository:
 
 .. code-block:: python
 
@@ -190,15 +193,15 @@ HTML build. The GitHub icon links to the S-CORE organization;
        srcs = glob(["**/*.rst"]),
        index = "index.rst",
        extra_opts = [
-           "-Dllms_txt_enabled=1",
+           "-Dscore_llms_txt=1",
            "-Dhtml_theme_options.github_url=https://github.com/eclipse-score/<repository>",
        ],
    )
 
 A ``deps`` toolchain using the default template needs
-``@score_tooling//bazel/rules/rules_score:score_theme`` and
-``requirement("sphinx_llm")``. ``sphinx_rtd_theme`` is
-not part of ``sphinx_base_deps``; a template selecting it must add it itself.
+``@score_tooling//bazel/rules/rules_score:score_theme`` for the theme and
+``requirement("sphinx_llms_txt")`` for ``score_llms_txt``; both are part of
+``sphinx_base_deps``.
 
 Assembling a toolchain by hand
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~

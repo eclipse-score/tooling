@@ -58,35 +58,23 @@ extensions = [
 ]
 
 
-def _importable(module: str) -> bool:
-    try:
-        return importlib.util.find_spec(module) is not None
-    except ImportError:
-        return False
+try:
+    _has_score_theme = importlib.util.find_spec("score_theme") is not None
+except ImportError:
+    _has_score_theme = False
 
-
-# Toolchains with their own `deps` may lack these; build without them then.
-_optional_extensions = ["score_theme"]
-# llms.txt is made from the HTML pass only.
-if "{BUILDER}" == "html":
-    _optional_extensions.append("sphinx_llm.txt")
-for _extension in _optional_extensions:
-    if _importable(_extension):
-        extensions.append(_extension)
-    else:
-        logger.warning("Sphinx extension %s not found in the toolchain deps; skipped", _extension)
+if _has_score_theme:
+    extensions.append("score_theme")
+else:
+    # Toolchains with their own `deps` may lack score_theme; they get the Read the Docs theme.
+    html_theme = "sphinx_rtd_theme"
+    # architectural_design views nest diagram pages arbitrarily deep.
+    html_theme_options = {"collapse_navigation": False, "navigation_depth": -1}
 
 # Own lists: extensions extend these in place, which would change Sphinx's
 # shared defaults for later builds in the same (worker) process.
 templates_path = []
 html_static_path = []
-
-# Enable Markdown exports only for targets that explicitly opt in.
-if "sphinx_llm.txt" in extensions:
-    llms_txt_enabled = False
-
-# Diagrams and navigation have no Markdown form; other unknown nodes still warn.
-llms_txt_suppress_unknown_node_warnings = ["plantuml", "graphviz", "toctree"]
 
 # MyST parser extensions
 myst_enable_extensions = sphinx_conf_helpers.DEFAULT_MYST_ENABLE_EXTENSIONS

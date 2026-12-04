@@ -13,7 +13,9 @@
 """S-CORE look of the HTML documentation, based on pydata-sphinx-theme.
 
 List ``score_theme`` in ``extensions``. Values set in conf.py or with ``-D``
-take precedence. Selecting another ``html_theme`` disables the styling.
+take precedence. ``-Dhtml_theme=sphinx_rtd_theme`` selects the Read the Docs
+theme: it keeps Sphinx's search and gets only the navigation defaults and the
+diagram viewer. Any other ``html_theme`` disables the styling.
 
 Search uses Pagefind instead of Sphinx's ``searchindex.js``; the index is
 built after the HTML build (see ``sphinx_html_merge``). Further Pagefind
@@ -31,6 +33,7 @@ from sphinx.config import Config
 from score_theme.needs_layouts import DEFAULT_LAYOUT, NEEDS_LAYOUTS
 
 HTML_THEME = "pydata_sphinx_theme"
+RTD_THEME = "sphinx_rtd_theme"
 ASSETS = Path(__file__).parent / "assets"
 LOGOS = Path(__file__).parent / "logos"
 CSS_FILES = ("css/score.css", "css/score_needs.css", "css/score_design.css", "css/score_search.css")
@@ -46,6 +49,10 @@ _NEEDS_CSS_ORDER = {
     f"sphinx-needs/common_css/{name}.css": position
     for position, name in enumerate(("needstable", "need_core", "need_style", "need_toggle", "need_links"))
 }
+
+
+# Generated pages nest deeply and must stay reachable from the sidebar.
+RTD_OPTIONS = {"collapse_navigation": False, "navigation_depth": -1}
 
 
 def theme_options(github_url: str = GITHUB_URL) -> Dict[str, Any]:
@@ -67,9 +74,7 @@ def theme_options(github_url: str = GITHUB_URL) -> Dict[str, Any]:
                 "type": "fontawesome",
             }
         ],
-        # Generated pages nest deeply and must stay reachable from the sidebar.
-        "collapse_navigation": False,
-        "navigation_depth": -1,
+        **RTD_OPTIONS,
         "logo": {
             "image_light": str(LOGOS / "Eclipse-S-CORE-colour-horizontal.png"),
             "image_dark": str(LOGOS / "Eclipse-S-CORE-dark.png"),
@@ -84,12 +89,7 @@ def _set_default(config: Config, name: str, value: Any) -> None:
         setattr(config, name, value)
 
 
-def apply_defaults(app: Sphinx, config: Config) -> None:
-    """Select the theme and fill in everything conf.py leaves unset."""
-    _set_default(config, "html_theme", HTML_THEME)
-    if config.html_theme != HTML_THEME:
-        return
-
+def _apply_pydata(app: Sphinx, config: Config) -> None:
     options = dict(config.html_theme_options)
     github_url = GITHUB_URL
     if "icon_links" not in options:
@@ -99,21 +99,33 @@ def apply_defaults(app: Sphinx, config: Config) -> None:
     if isinstance(options.get("logo"), dict):
         options["logo"] = {**defaults["logo"], **options["logo"]}
     config.html_theme_options = {**defaults, **options}
-    # Prepended, so that a conf.py static path can replace individual files.
-    config.html_static_path = [str(ASSETS), *config.html_static_path]
     # Appended, so that conf.py templates take precedence.
     config.templates_path = [*config.templates_path, str(TEMPLATES)]
     for css_file in CSS_FILES:
         app.add_css_file(css_file, priority=500)
     merge_indexes = ",".join(path.strip() for path in config.score_search_merge_indexes if path.strip())
     app.add_js_file(SEARCH_JS, priority=500, defer="defer", **{"data-merge-indexes": merge_indexes})
-    if "sphinxcontrib.plantuml" in app.extensions:
-        app.add_css_file(PLANTUML_CSS, priority=500)
-        app.add_js_file(PLANTUML_JS, priority=500, loading_method="defer")
 
     if "sphinx_needs" in app.extensions:
         config.needs_layouts = {**NEEDS_LAYOUTS, **config.needs_layouts}
         _set_default(config, "needs_default_layout", DEFAULT_LAYOUT)
+
+
+def apply_defaults(app: Sphinx, config: Config) -> None:
+    """Select the theme and fill in everything conf.py leaves unset."""
+    _set_default(config, "html_theme", HTML_THEME)
+    if config.html_theme not in (HTML_THEME, RTD_THEME):
+        return
+
+    # Prepended, so that a conf.py static path can replace individual files.
+    config.html_static_path = [str(ASSETS), *config.html_static_path]
+    if config.html_theme == HTML_THEME:
+        _apply_pydata(app, config)
+    else:
+        config.html_theme_options = {**RTD_OPTIONS, **config.html_theme_options}
+    if "sphinxcontrib.plantuml" in app.extensions:
+        app.add_css_file(PLANTUML_CSS, priority=500)
+        app.add_js_file(PLANTUML_JS, priority=500, loading_method="defer")
 
 
 def disable_sphinx_search(app: Sphinx) -> None:

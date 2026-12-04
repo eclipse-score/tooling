@@ -300,7 +300,7 @@ sphinx_module(
     ],
     extra_opts = [
         "-Dhtml_theme_options.github_url=https://github.com/eclipse-score/tooling",
-        "-Dllms_txt_enabled=1",
+        "-Dscore_llms_txt=1",
         # Published next to this site by examples/build_example_docs.sh.
         "-Dscore_search_merge_indexes=examples/minimal,examples/some_other_library,examples/seooc,examples/integrator",
     ],
@@ -334,7 +334,8 @@ py_library(
         requirement("sphinx"),
         requirement("sphinx_needs"),
         requirement("sphinx_design"),
-        requirement("sphinx_llm"),
+        requirement("sphinx_llms_txt"),
+        requirement("sphinx_rtd_theme"),
         requirement("myst_parser"),
         requirement("readthedocs_sphinx_ext"),
         requirement("sphinxcontrib-umlet"),

@@ -22,13 +22,11 @@ prefer to import and wire it up explicitly instead of registering an
 extension. See bazel_sphinx_needs.py's module docstring for that alternative.
 """
 
-import os
-import sys
+import re
 from pathlib import Path
 from typing import Any, Dict
 
 from bazel_sphinx_needs import load_external_needs
-from docutils import nodes
 from sphinx.errors import ExtensionError
 from sphinx_conf_helpers import init_hermetic_tools
 
@@ -50,41 +48,35 @@ def init_external_needs(app: Any, config: Any) -> None:
     config.needs_external_needs = load_external_needs(Path(app.confdir))
 
 
-def export_python_path(app: Any, config: Any) -> None:
-    """Hand sys.path to the Markdown sub-build of sphinx-llm.
+def enable_llms_txt(app: Any, config: Any) -> None:
+    """Load sphinx-llms-txt when `score_llms_txt` is set.
 
-    sphinx-llm starts a second Sphinx build with sys.executable, which under
-    Bazel finds no packages by itself.
+    The plugin has no off switch, so it is only loaded on request. It does
+    nothing for builders other than html and dirhtml. Links point to the page
+    sources copied into `_sources/`, unless conf.py or `-D` sets a template.
     """
-    if "sphinx_llm.txt" not in app.extensions or not config.llms_txt_enabled:
+    if not config.score_llms_txt:
         return
-    os.environ["PYTHONPATH"] = os.pathsep.join(os.path.abspath(path) for path in sys.path if path)
+    if "llms_txt_uri_template" not in config._raw_config and "llms_txt_uri_template" not in config.overrides:
+        config.llms_txt_uri_template = "_sources/{docname}{suffix}{sourcelink_suffix}"
+    app.setup_extension("sphinx_llms_txt")
 
 
-def drop_markdown_comments(app: Any, doctree: nodes.document, _docname: str) -> None:
-    """Leave comments out of the Markdown pages.
-
-    The "#" lines of a license header would be read as the page title.
-    """
-    if app.builder.format == "markdown":
-        for comment in list(doctree.findall(nodes.comment)):
-            comment.parent.remove(comment)
+_ABSOLUTE_IMAGE_LINK = re.compile(r"(?<![\w.\-/])/_images/")
 
 
-def check_llms_txt(app: Any, exception: Exception | None) -> None:
-    """Fail the build when sphinx-llm produced no llms.txt.
-
-    sphinx-llm only logs a failed Markdown sub-build.
-    """
-    if (
-        exception is not None
-        or "sphinx_llm.txt" not in app.extensions
-        or not app.config.llms_txt_enabled
-        or app.builder.name not in ("html", "dirhtml")
-    ):
+def finish_llms_txt(app: Any, exception: Exception | None) -> None:
+    """Check llms.txt exists and make the image links of llms-full.txt relative."""
+    if exception is not None or "sphinx_llms_txt" not in app.extensions:
         return
-    if not (Path(app.outdir) / "llms.txt").is_file():
-        raise ExtensionError("sphinx-llm did not produce llms.txt; see the Markdown sub-build errors above")
+    if app.builder.name not in ("html", "dirhtml"):
+        return
+    outdir = Path(app.outdir)
+    if not (outdir / "llms.txt").is_file():
+        raise ExtensionError("sphinx_llms_txt did not produce llms.txt")
+    full = outdir / "llms-full.txt"
+    if full.is_file():
+        full.write_text(_ABSOLUTE_IMAGE_LINK.sub("_images/", full.read_text(encoding="utf-8")), encoding="utf-8")
 
 
 def setup(app: Any) -> Dict[str, Any]:
@@ -99,10 +91,10 @@ def setup(app: Any) -> Dict[str, Any]:
     """
     app.connect("config-inited", init_external_needs)
     app.connect("config-inited", init_hermetic_tools)
-    app.connect("config-inited", export_python_path)
-    app.connect("doctree-resolved", drop_markdown_comments)
-    # After sphinx-llm combines its builds (priority 101).
-    app.connect("build-finished", check_llms_txt, priority=900)
+    app.add_config_value("score_llms_txt", False, "env", bool)
+    app.connect("config-inited", enable_llms_txt)
+    # After sphinx_llms_txt writes its files (default priority 500).
+    app.connect("build-finished", finish_llms_txt, priority=900)
 
     return {
         "version": "1.0",

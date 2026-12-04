@@ -18,44 +18,55 @@ import sys
 import unittest
 from pathlib import Path
 from types import ModuleType
-from typing import Any, Dict, Iterable
+from typing import Any
 from unittest import mock
 
 from python.runfiles import runfiles
 from sphinx.util.tags import Tags
 
-_OPTIONAL = ["score_theme", "sphinx_llm.txt"]
+_THEME = "score_theme"
 
 
-def _helpers_stub() -> ModuleType:
-    stub = ModuleType("sphinx_conf_helpers")
-    stub.DEFAULT_MYST_ENABLE_EXTENSIONS = []
-    stub.DEFAULT_EXCLUDE_PATTERNS = []
-    stub.suppress_warnings_for_builder = lambda _builder: []
-    stub.load_metamodel_needs_schema = lambda: {
-        "needs_types": [],
-        "needs_extra_options": [],
-        "needs_extra_links": [],
-        "needs_id_regex": "",
-    }
-    return stub
+class _HelpersStub(ModuleType):
+    def __init__(self) -> None:
+        super().__init__("sphinx_conf_helpers")
+        self.DEFAULT_MYST_ENABLE_EXTENSIONS: list[str] = []
+        self.DEFAULT_EXCLUDE_PATTERNS: list[str] = []
+
+    @staticmethod
+    def suppress_warnings_for_builder(_builder: str) -> list[str]:
+        return []
+
+    @staticmethod
+    def load_metamodel_needs_schema() -> dict[str, Any]:
+        return {
+            "needs_types": [],
+            "needs_extra_options": [],
+            "needs_extra_links": [],
+            "needs_id_regex": "",
+        }
 
 
-def _load_conf(builder: str, missing: Iterable[str] = ()) -> Dict[str, Any]:
-    path = runfiles.Create().Rlocation(os.environ["CONF_TEMPLATE"])
+def _load_conf(builder: str, theme_installed: bool = True) -> dict[str, Any]:
+    files = runfiles.Create()
+    if files is None:
+        raise RuntimeError("Bazel runfiles are unavailable")
+    path = files.Rlocation(os.environ["CONF_TEMPLATE"])
+    if path is None:
+        raise FileNotFoundError(f"Runfile not found: {os.environ['CONF_TEMPLATE']}")
     source = Path(path).read_text(encoding="utf-8").replace("{BUILDER}", builder)
     real_find_spec = importlib.util.find_spec
 
     def find_spec(name: str, *args: Any) -> Any:
-        if name in missing:
-            raise ModuleNotFoundError(name)
-        if name in _OPTIONAL:
+        if name == _THEME:
+            if not theme_installed:
+                raise ModuleNotFoundError(name)
             return object()
         return real_find_spec(name, *args)
 
-    namespace: Dict[str, Any] = {"__name__": "conf", "tags": Tags()}
+    namespace: dict[str, Any] = {"__name__": "conf", "tags": Tags()}
     with (
-        mock.patch.dict(sys.modules, {"sphinx_conf_helpers": _helpers_stub()}),
+        mock.patch.dict(sys.modules, {"sphinx_conf_helpers": _HelpersStub()}),
         mock.patch("importlib.util.find_spec", find_spec),
     ):
         exec(compile(source, path, "exec"), namespace)
@@ -63,13 +74,11 @@ def _load_conf(builder: str, missing: Iterable[str] = ()) -> Dict[str, Any]:
 
 
 class TestConfTemplateExtensions(unittest.TestCase):
-    def test_html_loads_all_optional_extensions(self) -> None:
+    def test_html_loads_score_theme(self) -> None:
         namespace = _load_conf("html")
-        extensions = namespace["extensions"]
 
-        for name in _OPTIONAL:
-            self.assertIn(name, extensions)
-        self.assertFalse(namespace["llms_txt_enabled"])
+        self.assertIn(_THEME, namespace["extensions"])
+        self.assertNotIn("html_theme", namespace)
 
     def test_defines_own_extension_lists(self) -> None:
         namespace = _load_conf("html")
@@ -77,22 +86,13 @@ class TestConfTemplateExtensions(unittest.TestCase):
         for name in ("templates_path", "html_static_path"):
             self.assertEqual(namespace[name], [])
 
-    def test_needs_pass_skips_llms(self) -> None:
-        extensions = _load_conf("needs")["extensions"]
+    def test_missing_score_theme_falls_back_to_rtd_theme(self) -> None:
+        namespace = _load_conf("html", theme_installed=False)
 
-        self.assertIn("score_theme", extensions)
-        self.assertNotIn("sphinx_llm.txt", extensions)
-
-    def test_missing_packages_are_skipped(self) -> None:
-        with self.assertLogs("sphinx.conf", level="WARNING") as logs:
-            namespace = _load_conf("html", missing=_OPTIONAL)
-        extensions = namespace["extensions"]
-
-        for name in _OPTIONAL:
-            self.assertNotIn(name, extensions)
-            self.assertTrue(any(name in line for line in logs.output))
-        self.assertIn("sphinx_needs", extensions)
-        self.assertNotIn("llms_txt_enabled", namespace)
+        self.assertNotIn(_THEME, namespace["extensions"])
+        self.assertIn("sphinx_needs", namespace["extensions"])
+        self.assertEqual(namespace["html_theme"], "sphinx_rtd_theme")
+        self.assertEqual(namespace["html_theme_options"], {"collapse_navigation": False, "navigation_depth": -1})
 
 
 if __name__ == "__main__":

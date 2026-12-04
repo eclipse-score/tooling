@@ -6,6 +6,8 @@ readthedocs-sphinx-ext>=2,<3
 sphinx>=9,<10
 sphinx-needs>=8,<9
 sphinx-design>=0.7,<0.8
-sphinx-llm>=1.1,<2
+# Exact pin: sphinx_module_ext post-processes its output format.
+sphinx-llms-txt==0.7.1
+sphinx-rtd-theme>=3,<4
 sphinxcontrib-plantuml>=0.31,<0.32
 sphinxcontrib-umlet>=1,<2

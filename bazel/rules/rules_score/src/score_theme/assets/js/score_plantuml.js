@@ -37,29 +37,24 @@
     return node;
   };
 
-  const control = (tag, label, icon, text) => {
+  // Text glyphs instead of an icon font, which not every theme loads.
+  const control = (tag, label, text) => {
     const node = element(tag, "score-uml__control");
     node.title = label;
     node.setAttribute("aria-label", label);
-    if (icon) {
-      const glyph = element("i", `fa-solid ${icon}`);
-      glyph.setAttribute("aria-hidden", "true");
-      node.append(glyph);
-    } else {
-      node.textContent = text;
-    }
+    node.textContent = text;
     return node;
   };
 
-  const button = (label, onClick, icon, text) => {
-    const node = control("button", label, icon, text);
+  const button = (label, onClick, text) => {
+    const node = control("button", label, text);
     node.type = "button";
     node.addEventListener("click", onClick);
     return node;
   };
 
   const newTabLink = (object) => {
-    const node = control("a", "Open in new tab", "fa-up-right-from-square");
+    const node = control("a", "Open in new tab", "\u2197");
     node.href = object.getAttribute("data");
     node.target = "_blank";
     node.rel = "noopener";
@@ -283,21 +278,23 @@
     };
 
     toolbar.append(
-      button("Zoom out", zoomOut, "fa-minus"),
+      button("Zoom out", zoomOut, "\u2212"),
       level,
-      button("Zoom in", zoomIn, "fa-plus"),
-      button("Fit to width", fit, "fa-arrows-left-right-to-line"),
-      button("Original size", () => zoomTo(1), null, "1:1"),
+      button("Zoom in", zoomIn, "+"),
+      button("Fit to width", fit, "\u2194"),
+      button("Original size", () => zoomTo(1), "1:1"),
     );
     if (document.fullscreenEnabled) {
       const toggle = () =>
         document.fullscreenElement === wrapper ? document.exitFullscreen() : wrapper.requestFullscreen();
-      toolbar.append(button("Toggle fullscreen", toggle, "fa-expand"));
+      toolbar.append(button("Toggle fullscreen", toggle, "\u26F6"));
       wrapper.addEventListener("fullscreenchange", fit);
     }
     toolbar.append(newTabLink(object));
 
     wrapper.tabIndex = 0;
+    wrapper.setAttribute("role", "group");
+    wrapper.setAttribute("aria-label", "Diagram");
     wrapper.addEventListener("keydown", onKey);
 
     canvas.append(object);

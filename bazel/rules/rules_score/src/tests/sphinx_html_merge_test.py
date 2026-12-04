@@ -14,6 +14,7 @@
 
 import filecmp
 import json
+import os
 import shutil
 import tempfile
 import unittest
@@ -424,3 +425,12 @@ class TestBuildSearchIndex(unittest.TestCase):
 
         with self.assertRaises(RuntimeError):
             build_search_index(self.output, pagefind="false")
+
+    def test_fails_when_pagefind_hangs(self) -> None:
+        self._merge()
+        hang = self.root / "hang"
+        _write(hang, "#!/bin/sh\nexec sleep 60\n")
+        os.chmod(hang, 0o755)
+
+        with self.assertRaisesRegex(RuntimeError, "did not answer"):
+            build_search_index(self.output, pagefind=hang, timeout=0.5)

@@ -51,7 +51,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
-          DOCS_PATHS: ^(bazel/rules/rules_score/(docs|examples)/|coverage/|docs/|plantuml/|third_party/docs_runtime/|MODULE\.bazel|\.github/actions/setup_ci_cache/|\.github/workflows/deploy_docs\.yml$)
+          DOCS_PATHS: ^(bazel/rules/rules_score/|coverage/|docs/|plantuml/|third_party/docs_runtime/|MODULE\.bazel|\.github/actions/setup_ci_cache/|\.github/workflows/deploy_docs\.yml$)
         run: |
           set -euo pipefail
           # Everything except pull requests builds the documentation.

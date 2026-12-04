@@ -173,7 +173,8 @@ are rendered under :doc:`../reference/tools/index`.
        for cross-module ``sphinx-needs`` links.
        ``src/sphinx_html_merge.py`` then merges dependency HTML directories
        into the final output site and indexes it with Pagefind
-       (``pagefind-bin``) when ``score_theme`` is used.
+       (``pagefind-bin``) when the default ``score_theme`` is used (not with
+       ``sphinx_rtd_theme``).
        See :ref:`two-phase-sphinx-build` for details.
    * - **Lobster Bazel**
      - ``//lobster_bazel:lobster_linker`` (``parse_source_files.py``)

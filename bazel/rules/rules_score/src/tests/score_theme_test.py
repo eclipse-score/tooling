@@ -18,17 +18,17 @@ import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any, Dict, Optional, Tuple
+from typing import Any
+from unittest import mock
 
 import pydata_sphinx_theme
+import score_theme
 from sphinx.application import Sphinx
 from sphinx.util.docutils import docutils_namespace
 
-import score_theme
-
 
 class TestScoreTheme(unittest.TestCase):
-    def _build(self, conf: str = "", overrides: Optional[Dict[str, Any]] = None) -> Tuple[Sphinx, Path]:
+    def _build(self, conf: str = "", overrides: dict[str, Any] | None = None) -> tuple[Sphinx, Path]:
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         root = Path(tmp.name)
@@ -112,6 +112,18 @@ class TestScoreTheme(unittest.TestCase):
 
         self.assertNotIn("css/score.css", (output / "index.html").read_text(encoding="utf-8"))
 
+    def test_rtd_theme_keeps_sphinx_search_and_gets_the_viewer(self) -> None:
+        app, output = self._build('extensions.append("sphinxcontrib.plantuml")\n', {"html_theme": "sphinx_rtd_theme"})
+
+        self.assertEqual(app.config.html_theme_options["navigation_depth"], -1)
+        self.assertFalse(app.config.html_theme_options["collapse_navigation"])
+        index = (output / "index.html").read_text(encoding="utf-8")
+        self.assertIn(score_theme.PLANTUML_JS, index)
+        for absent in (score_theme.SEARCH_JS, "pagefind", "css/score.css", "data-pagefind-body"):
+            self.assertNotIn(absent, index)
+        self.assertTrue((output / "searchindex.js").is_file())
+        self.assertTrue((output / "search.html").is_file())
+
     def test_github_icon_links_to_github_url(self) -> None:
         repository = "https://github.com/eclipse-score/tooling"
 
@@ -135,6 +147,12 @@ class TestScoreTheme(unittest.TestCase):
         self.assertFalse((output / "searchindex.js").exists())
         self.assertFalse((output / "search.html").exists())
 
+    def test_general_index_is_not_searchable(self) -> None:
+        _, output = self._build()
+
+        self.assertIn("<div data-pagefind-body>", (output / "index.html").read_text(encoding="utf-8"))
+        self.assertNotIn("data-pagefind-body", (output / "genindex.html").read_text(encoding="utf-8"))
+
     def test_merge_indexes_are_passed_to_the_search(self) -> None:
         _, output = self._build(overrides={"score_search_merge_indexes": "examples/a, examples/b/"})
 
@@ -148,9 +166,13 @@ class TestScoreTheme(unittest.TestCase):
         pydata = Path(pydata_sphinx_theme.__file__).parent / "theme" / "pydata_sphinx_theme" / "layout.html"
         ours = Path(score_theme.TEMPLATES) / "layout.html"
 
-        expected = search_scripts.sub("", block.search(pydata.read_text(encoding="utf-8")).group())
+        pydata_block = block.search(pydata.read_text(encoding="utf-8"))
+        our_block = block.search(ours.read_text(encoding="utf-8"))
+        assert pydata_block is not None, f"extrahead block not found in {pydata}"
+        assert our_block is not None, f"extrahead block not found in {ours}"
+        expected = search_scripts.sub("", pydata_block.group())
 
-        self.assertEqual(block.search(ours.read_text(encoding="utf-8")).group(), expected)
+        self.assertEqual(our_block.group(), expected)
 
     def test_theme_override_on_command_line(self) -> None:
         app, _ = self._build(overrides={"html_theme": "alabaster"})
@@ -169,7 +191,7 @@ class TestScoreTheme(unittest.TestCase):
         }
         links, table = context["css_files"][1], context["css_files"][3]
 
-        score_theme.order_needs_css(None, "index", "page.html", context, None)
+        score_theme.order_needs_css(mock.Mock(spec=Sphinx), "index", "page.html", context, None)
 
         self.assertEqual(context["css_files"], ["first.css", table, "middle.css", links])
 
