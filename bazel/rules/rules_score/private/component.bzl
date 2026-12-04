@@ -23,7 +23,7 @@ load("@lobster//:lobster.bzl", "subrule_gtest_report", "subrule_lobster_gtest", 
 load("@lobster_capabilities//:capabilities.bzl", "SUPPORTS_DERIVE_GWT_FROM_TEST_NAME")
 load("@trlc//:trlc.bzl", "TrlcProviderInfo")
 load("//bazel/rules/rules_score:providers.bzl", "AssumedSystemRequirementsInfo", "CertifiedScope", "ComponentInfo", "ComponentRequirementsInfo", "ComponentTestCaseCoverageInfo", "FeatureRequirementsInfo", "SphinxSourcesInfo", "TestSpecificationInfo", "UnitInfo")
-load("//bazel/rules/rules_score/private:label_path.bzl", "label_path")
+load("//bazel/rules/rules_score/private:label_path.bzl", "label_display", "label_path")
 load("//bazel/rules/rules_score/private:lobster_config.bzl", "check_unique_test_labels", "format_lobster_sources", "unique_test_reports")
 load("//bazel/rules/rules_score/private:unit.bzl", "test_spec_reference")
 
@@ -385,7 +385,7 @@ def _component_impl(ctx):
     if req_lobster_files:
         arch_lobster_file = ctx.actions.declare_file(ctx.attr.name + "_architecture.lobster")
         arch_to_reqs_args = ctx.actions.args()
-        arch_to_reqs_args.add("--component-name", "//%s:%s" % (ctx.label.package, ctx.label.name))
+        arch_to_reqs_args.add("--component-name", label_display(ctx.label))
         arch_to_reqs_args.add("--build-file", ctx.label.package + "/BUILD")
         arch_to_reqs_args.add("--output", arch_lobster_file)
         arch_to_reqs_args.add("--req-lobster")
