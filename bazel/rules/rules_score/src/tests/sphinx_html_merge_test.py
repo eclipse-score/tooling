@@ -12,12 +12,14 @@
 # *******************************************************************************
 """Tests for sphinx_html_merge."""
 
+import filecmp
+import json
 import shutil
 import tempfile
 import unittest
 from pathlib import Path
 
-from sphinx_html_merge import merge_html_dirs
+from sphinx_html_merge import build_search_index, merge_html_dirs
 
 
 def _write(path: Path, content: str = "") -> None:
@@ -364,3 +366,61 @@ class TestMergeHtmlDirs(unittest.TestCase):
         self.assertIn('<script src="../../_static/documentation_options.js"></script>', content)
         # The unrelated script body's example text is still left untouched.
         self.assertIn("var link = '<a href=\"dep_b/x.html\">';", content)
+
+
+class TestBuildSearchIndex(unittest.TestCase):
+    """Tests for build_search_index."""
+
+    def setUp(self) -> None:
+        self.root = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.root)
+        self.output = self.root / "output"
+
+    def _merge(self, search_script: bool = True) -> None:
+        main = self.root / "main"
+        page = '<html lang="en"><body><nav>menu</nav><div data-pagefind-body><h1>{}</h1></div></body></html>'
+        _write(main / "index.html", page.format("Main"))
+        if search_script:
+            _write(main / "_static" / "js" / "score_search.js")
+        dep = self.root / "dep"
+        _write(dep / "sub" / "page.html", page.format("Dependency"))
+        _write(dep / "empty.html", "<html><body></body></html>")
+        merge_html_dirs(self.output, main, [("dep", dep)])
+
+    def test_indexes_main_and_dependency_pages(self) -> None:
+        self._merge()
+
+        build_search_index(self.output)
+
+        entry = json.loads((self.output / "_pagefind" / "pagefind-entry.json").read_text())
+        self.assertEqual(entry["languages"]["en"]["page_count"], 2)
+        self.assertTrue((self.output / "_pagefind" / "pagefind-component-ui.js").is_file())
+
+    def test_skips_sites_without_search_script(self) -> None:
+        self._merge(search_script=False)
+
+        build_search_index(self.output, pagefind="/nonexistent")
+
+        self.assertFalse((self.output / "_pagefind").exists())
+
+    def test_index_does_not_depend_on_file_creation_order(self) -> None:
+        names = [f"page_{i}.html" for i in range(20)]
+        page = '<html lang="en"><body><div data-pagefind-body><h1>Page {}</h1></div></body></html>'
+        sites = []
+        for order in (names, names[::-1]):
+            site = self.root / f"site_{len(sites)}"
+            _write(site / "_static" / "js" / "score_search.js")
+            for name in order:
+                _write(site / name, page.format(name))
+            build_search_index(site)
+            sites.append(site / "_pagefind")
+
+        comparison = filecmp.dircmp(*sites)
+        self.assertEqual(comparison.left_only + comparison.right_only + comparison.diff_files, [])
+        self.assertEqual(sorted(comparison.common_dirs), ["fragment", "index"])
+
+    def test_fails_when_pagefind_fails(self) -> None:
+        self._merge()
+
+        with self.assertRaises(RuntimeError):
+            build_search_index(self.output, pagefind="false")

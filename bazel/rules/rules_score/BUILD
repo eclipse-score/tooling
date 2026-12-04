@@ -169,6 +169,7 @@ py_library(
     srcs = ["src/sphinx_html_merge.py"],
     imports = ["src"],
     visibility = ["//visibility:public"],
+    deps = [requirement("pagefind_bin")],
 )
 
 py_binary(
@@ -176,6 +177,7 @@ py_binary(
     srcs = ["src/sphinx_html_merge.py"],
     main = "src/sphinx_html_merge.py",
     visibility = ["//visibility:public"],
+    deps = [requirement("pagefind_bin")],
 )
 
 py_library(
@@ -299,6 +301,8 @@ sphinx_module(
     extra_opts = [
         "-Dhtml_theme_options.github_url=https://github.com/eclipse-score/tooling",
         "-Dllms_txt_enabled=1",
+        # Published next to this site by examples/build_example_docs.sh.
+        "-Dscore_search_merge_indexes=examples/minimal,examples/some_other_library,examples/seooc,examples/integrator",
     ],
     index = "docs/index.rst",
     renamed_srcs = {
@@ -327,7 +331,6 @@ py_library(
         "@lobster//sphinx_lobster:sphinx_lobster_builder",
         "@score_tooling//plantuml/sphinx/clickable_plantuml",
         "@trlc//tools/sphinx/extensions/trlc",
-        requirement("atsphinx_pagefind"),
         requirement("sphinx"),
         requirement("sphinx_needs"),
         requirement("sphinx_design"),

@@ -132,9 +132,9 @@ the full list yourself:
 ``extra_deps`` and ``deps`` are mutually exclusive — passing both fails at
 load time.
 
-With the default template, a ``deps`` list without ``score_theme``,
-``atsphinx_pagefind`` or ``sphinx_llm`` builds without the theme, the search or
-``llms.txt`` and logs a warning for each.
+With the default template, a ``deps`` list without ``score_theme`` or
+``sphinx_llm`` builds without the theme (and search) or ``llms.txt`` and logs a
+warning for each.
 
 **score_sphinx_toolchain parameters:**
 
@@ -160,11 +160,17 @@ custom template opts in the same way:
 Values set in ``conf.py`` take precedence, and selecting another ``html_theme``
 disables the styling.
 
-The default template also loads ``atsphinx.pagefind`` for the HTML pass, which
-replaces the Sphinx search with `Pagefind <https://pagefind.app>`_. The search
-needs the site to be served over HTTP and covers the pages of one module. Results
-show up while typing in the search dialog (Ctrl+K). A build without a search
-index fails.
+``score_theme`` replaces the Sphinx search (``searchindex.js``,
+``search.html``) with `Pagefind <https://pagefind.app>`_. The merge step of
+``sphinx_module`` indexes the merged site, dependencies included, into
+``_pagefind/``; a failed indexing fails the build. Results show up while typing
+in the search dialog (Ctrl+K). The search needs the site to be served over HTTP.
+Separately built Pagefind sites published below the site root are searched as
+well when listed in ``score_search_merge_indexes``; missing ones are skipped:
+
+.. code-block:: python
+
+   extra_opts = ["-Dscore_search_merge_indexes=examples/a,examples/b"]
 
 ``sphinx_llm.txt`` is loaded for the HTML pass, with Markdown export disabled
 by default. ``-Dllms_txt_enabled=1`` enables it and publishes ``llms.txt`` and a
@@ -185,8 +191,8 @@ HTML build. The GitHub icon links to the S-CORE organization;
    )
 
 A ``deps`` toolchain using the default template needs
-``@score_tooling//bazel/rules/rules_score:score_theme``,
-``requirement("atsphinx_pagefind")`` and ``requirement("sphinx_llm")``. ``sphinx_rtd_theme`` is
+``@score_tooling//bazel/rules/rules_score:score_theme`` and
+``requirement("sphinx_llm")``. ``sphinx_rtd_theme`` is
 not part of ``sphinx_base_deps``; a template selecting it must add it itself.
 
 Assembling a toolchain by hand

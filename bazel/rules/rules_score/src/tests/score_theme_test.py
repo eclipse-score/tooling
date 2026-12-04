@@ -13,12 +13,14 @@
 """Tests of the score_theme Sphinx extension, run against real HTML builds."""
 
 import io
+import re
 import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, Dict, Optional, Tuple
 
+import pydata_sphinx_theme
 from sphinx.application import Sphinx
 from sphinx.util.docutils import docutils_namespace
 
@@ -104,32 +106,36 @@ class TestScoreTheme(unittest.TestCase):
         self.assertIn(f'href="{repository}"', index)
         self.assertNotIn(f'href="{score_theme.GITHUB_URL}"', index)
 
-    def test_pagefind_search(self) -> None:
-        # atsphinx-pagefind mutates these lists, which would otherwise be Sphinx's shared defaults.
-        _, output = self._build('extensions.append("atsphinx.pagefind")\ntemplates_path = []\nhtml_static_path = []\n')
+    def test_pagefind_replaces_sphinx_search(self) -> None:
+        _, output = self._build()
 
-        search = (output / "search.html").read_text(encoding="utf-8")
-        self.assertIn('id="score-search"', search)
-        self.assertNotIn("searchindex.js", search)
         index = (output / "index.html").read_text(encoding="utf-8")
-        self.assertNotIn("searchindex.js", index)
-        self.assertIn("<span data-pagefind-ignore>#</span>", index)
-        self.assertIn('id="score-search-dialog"', index)
-        self.assertIn('src="_pagefind/pagefind-ui.js"', index)
-        self.assertEqual(search.count('src="_pagefind/pagefind-ui.js"'), 1)
-        self.assertTrue((output / "_pagefind" / "pagefind-ui.js").is_file())
-        self.assertTrue(list((output / "_pagefind" / "fragment").iterdir()), "no page was indexed")
+        self.assertIn("<pagefind-modal-trigger>", index)
+        self.assertIn('data-merge-indexes=""', index)
+        self.assertIn(score_theme.SEARCH_JS, index)
+        self.assertTrue((output / "_static" / score_theme.SEARCH_JS).is_file())
+        self.assertIn("<div data-pagefind-body>", index)
+        for absent in ("pst-search-dialog", "searchindex.js", "searchtools.js"):
+            self.assertNotIn(absent, index)
+        self.assertFalse((output / "searchindex.js").exists())
+        self.assertFalse((output / "search.html").exists())
 
-    def test_search_template_of_conf_takes_precedence(self) -> None:
-        with tempfile.TemporaryDirectory() as templates:
-            (Path(templates) / "search.html").write_text("custom search", encoding="utf-8")
+    def test_merge_indexes_are_passed_to_the_search(self) -> None:
+        _, output = self._build(overrides={"score_search_merge_indexes": "examples/a, examples/b/"})
 
-            _, output = self._build(
-                f'extensions.append("atsphinx.pagefind")\ntemplates_path = [{templates!r}]\nhtml_static_path = []\n'
-            )
+        index = (output / "index.html").read_text(encoding="utf-8")
+        self.assertIn('data-merge-indexes="examples/a,examples/b/"', index)
 
-            self.assertEqual((output / "search.html").read_text(encoding="utf-8"), "custom search")
-            self.assertIn('id="score-search-dialog"', (output / "index.html").read_text(encoding="utf-8"))
+    def test_layout_matches_extrahead_of_pydata(self) -> None:
+        # Our layout.html copies this block without the search scripts.
+        block = re.compile(r"\{%- block extrahead %\}.*?\{%- endblock extrahead %\}", re.DOTALL)
+        search_scripts = re.compile(r"\s*\{% if pagename == 'search' %\}.*?\{% endif %\}", re.DOTALL)
+        pydata = Path(pydata_sphinx_theme.__file__).parent / "theme" / "pydata_sphinx_theme" / "layout.html"
+        ours = Path(score_theme.TEMPLATES) / "layout.html"
+
+        expected = search_scripts.sub("", block.search(pydata.read_text(encoding="utf-8")).group())
+
+        self.assertEqual(block.search(ours.read_text(encoding="utf-8")).group(), expected)
 
     def test_theme_override_on_command_line(self) -> None:
         app, _ = self._build(overrides={"html_theme": "alabaster"})

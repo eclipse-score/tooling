@@ -11,23 +11,23 @@
  * SPDX-License-Identifier: Apache-2.0
  * ******************************************************************************* */
 
-/* Pagefind search UI in the theme colors. The selector outranks the :root
-   defaults of pagefind-ui.css. */
+/* Pagefind component UI in the theme colors; outranks its :root defaults. */
 html[data-theme] {
-    --pagefind-ui-primary: var(--pst-color-primary);
-    --pagefind-ui-text: var(--pst-color-text-base);
-    --pagefind-ui-background: var(--pst-color-background);
-    --pagefind-ui-border: var(--pst-color-border);
-    --pagefind-ui-tag: var(--pst-color-surface);
-    --pagefind-ui-font: var(--pst-font-family-base);
+    --pf-text: var(--pst-color-text-base);
+    --pf-text-secondary: var(--pst-color-text-muted);
+    --pf-text-muted: var(--pst-color-text-muted);
+    --pf-background: var(--pst-color-background);
+    --pf-border: var(--pst-color-border);
+    --pf-border-focus: var(--pst-color-primary);
+    --pf-hover: var(--pst-color-surface);
+    --pf-skeleton: var(--pst-color-surface);
+    --pf-skeleton-shine: var(--pst-color-on-background);
+    --pf-mark: var(--pst-color-text-base);
+    --pf-outline-focus: var(--pst-color-accent);
+    --pf-font: var(--pst-font-family-base);
 }
 
-/* The search dialog of pydata is transparent. */
-#score-search-dialog {
-    background-color: var(--pst-color-background);
-    border: 1px solid var(--pst-color-border);
-    border-radius: 0.5rem;
-    max-height: 75vh;
-    overflow-y: auto;
-    padding: 1rem;
+/* Index wrapper of the article; keeps the flex layout of pydata. */
+[data-pagefind-body] {
+    display: contents;
 }

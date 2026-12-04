@@ -12,10 +12,6 @@ alabaster==1.0.0 \
     --hash=sha256:c00dca57bca26fa62a6d7d0a9fcce65f3e026e9bfe33e9c538fd3fbb2144fd9e \
     --hash=sha256:fc6786402dc3fcb2de3cabd5fe455a2db534b371124f1f21de8731783dec828b
     # via sphinx
-atsphinx-pagefind==0.1.2 \
-    --hash=sha256:0a4529907b3eaa0bf91b7e53fd70756cb1a0f0e8fb2d0a5e5586ee87cb3da482 \
-    --hash=sha256:7f1dc7bdd5a6b4da30c274aa09d6dc970150fb37dc3ea63ed25326f6e9a85054
-    # via -r bazel/rules/rules_score/requirements.in
 babel==2.18.0 \
     --hash=sha256:b80b99a14bd085fcacfa15c9165f651fbb3406e66cc603abf11c5750937c992d \
     --hash=sha256:e2b422b277c2b9a9630c1d7903c2a00d0830c409c59ac8cae9081c92f1aeba35
@@ -329,10 +325,6 @@ packaging==25.0 \
     # via
     #   readthedocs-sphinx-ext
     #   sphinx
-pagefind[bin]==1.6.0 \
-    --hash=sha256:744864df19d4dc0d75873ec9117e67328a1aaa208151c7acfca5fab03dcc41d8 \
-    --hash=sha256:c1ab35dd3573f95a8d8f25f9ffac30db8829577b5945641d1bdbf60620a3bd5c
-    # via atsphinx-pagefind
 pagefind-bin==1.6.0 \
     --hash=sha256:1adb6bf9b9ddce2a28983c8abb85211efdc7ac2d7945a3b55a95561f49f1f185 \
     --hash=sha256:4210638ca4eeaa26ec337d1903e4de0eae71d842feb1b1fa01055b1787504569 \
@@ -340,7 +332,7 @@ pagefind-bin==1.6.0 \
     --hash=sha256:5f55c560e75431f40b0b89ed1d1c89df74dc7e8a90782ce9385ce495fbfba5a2 \
     --hash=sha256:9d8f127fa574bf3d06a08ca437f45ade03f9ddfafe08dcb1c804b0145b8cb37b \
     --hash=sha256:d2928909f37645ba44ff344bbef8b0083e45166a4d8d813101385d5b3f66d698
-    # via pagefind
+    # via -r bazel/rules/rules_score/requirements.in
 pydata-sphinx-theme==0.24.0 \
     --hash=sha256:195bc167ab1dcf0b31037e26f145f60461dc9cbb1eb2011283565567ee4fb6e5 \
     --hash=sha256:bc9050daac696ab62c817e324ef29ee43720c2e6068fde809c76a52d4c788ac2
@@ -463,7 +455,6 @@ sphinx==9.1.0 \
     --hash=sha256:c84fdd4e782504495fe4f2c0b3413d6c2bf388589bb352d439b2a3bb99991978
     # via
     #   -r bazel/rules/rules_score/requirements.in
-    #   atsphinx-pagefind
     #   myst-parser
     #   pydata-sphinx-theme
     #   sphinx-data-viewer

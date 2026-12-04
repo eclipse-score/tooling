@@ -14,10 +14,14 @@
 
 List ``score_theme`` in ``extensions``. Values set in conf.py or with ``-D``
 take precedence. Selecting another ``html_theme`` disables the styling.
+
+Search uses Pagefind instead of Sphinx's ``searchindex.js``; the index is
+built after the HTML build (see ``sphinx_html_merge``). Further Pagefind
+sites, relative to the site root, are searched with them when listed in
+``score_search_merge_indexes``.
 """
 
 import os
-import sys
 from pathlib import Path
 from typing import Any, Dict
 
@@ -29,8 +33,9 @@ from score_theme.needs_layouts import DEFAULT_LAYOUT, NEEDS_LAYOUTS
 HTML_THEME = "pydata_sphinx_theme"
 ASSETS = Path(__file__).parent / "assets"
 LOGOS = Path(__file__).parent / "logos"
-CSS_FILES = ("css/score.css", "css/score_needs.css", "css/score_design.css")
-PAGEFIND_TEMPLATES = Path(__file__).parent / "templates" / "pagefind"
+CSS_FILES = ("css/score.css", "css/score_needs.css", "css/score_design.css", "css/score_search.css")
+TEMPLATES = Path(__file__).parent / "templates"
+SEARCH_JS = "js/score_search.js"
 GITHUB_URL = "https://github.com/eclipse-score"
 
 # sphinx-needs globs these, so their registration order depends on the filesystem:
@@ -46,6 +51,9 @@ def theme_options(github_url: str = GITHUB_URL) -> Dict[str, Any]:
     return {
         "navbar_align": "content",
         "navbar_end": ["theme-switcher", "navbar-icon-links"],
+        # Pagefind replaces the search of the theme.
+        "disable_search": True,
+        "navbar_persistent": ["pagefind-search"],
         "header_links_before_dropdown": 5,
         # The theme's default without "sourcelink".
         "secondary_sidebar_items": ["page-toc", "edit-this-page"],
@@ -91,33 +99,22 @@ def apply_defaults(app: Sphinx, config: Config) -> None:
     config.html_theme_options = {**defaults, **options}
     # Prepended, so that a conf.py static path can replace individual files.
     config.html_static_path = [str(ASSETS), *config.html_static_path]
+    # Appended, so that conf.py templates take precedence.
+    config.templates_path = [*config.templates_path, str(TEMPLATES)]
     for css_file in CSS_FILES:
         app.add_css_file(css_file, priority=500)
+    merge_indexes = ",".join(path.strip() for path in config.score_search_merge_indexes if path.strip())
+    app.add_js_file(SEARCH_JS, priority=500, defer="defer", **{"data-merge-indexes": merge_indexes})
 
     if "sphinx_needs" in app.extensions:
         config.needs_layouts = {**NEEDS_LAYOUTS, **config.needs_layouts}
         _set_default(config, "needs_default_layout", DEFAULT_LAYOUT)
 
 
-def apply_search_defaults(app: Sphinx, config: Config) -> None:
-    """Fit the search page of atsphinx-pagefind, if loaded, to the theme."""
-    if "atsphinx.pagefind" not in app.extensions or config.html_theme != HTML_THEME:
-        return
-
-    _set_default(config, "pagefind_root_selector", "article.bd-article")
-    # atsphinx-pagefind prepends its own; order: conf.py, ours, atsphinx-pagefind.
-    pagefind_templates = str(Path(sys.modules["atsphinx.pagefind"].__file__).resolve().parent / "_templates")
-    user_templates = [path for path in config.templates_path if path != pagefind_templates]
-    config.templates_path = [*user_templates, str(PAGEFIND_TEMPLATES), pagefind_templates]
-    app.add_css_file("css/score_search.css", priority=500)
-
-
-def hide_headerlinks_from_search(app: Sphinx) -> None:
-    """Keep the "#" of the heading links out of the Pagefind index."""
-    if "atsphinx.pagefind" not in app.extensions or app.config.html_theme != HTML_THEME:
-        return
-
-    _set_default(app.config, "html_permalinks_icon", "<span data-pagefind-ignore>#</span>")
+def disable_sphinx_search(app: Sphinx) -> None:
+    """Skip ``searchindex.js`` and ``search.html``; Pagefind indexes the HTML output."""
+    if app.config.html_theme == HTML_THEME and app.builder.format == "html":
+        app.builder.search = False
 
 
 def _needs_css_position(css_file: Any) -> int | None:
@@ -142,10 +139,8 @@ def order_needs_css(_app: Sphinx, _pagename: str, _templatename: str, context: D
 
 
 def setup(app: Sphinx) -> Dict[str, Any]:
+    app.add_config_value("score_search_merge_indexes", [], "html", [list])
     app.connect("config-inited", apply_defaults)
-    # After atsphinx-pagefind, whose templates ours have to precede.
-    app.connect("config-inited", apply_search_defaults, priority=900)
-    # After pydata, which sets its own icon.
-    app.connect("builder-inited", hide_headerlinks_from_search, priority=900)
+    app.connect("builder-inited", disable_sphinx_search)
     app.connect("html-page-context", order_needs_css)
     return {"version": "1.0", "parallel_read_safe": True, "parallel_write_safe": True}

@@ -172,7 +172,8 @@ are rendered under :doc:`../reference/tools/index`.
        ``needs.json`` files of all ``deps`` via ``needs_external_needs_json``
        for cross-module ``sphinx-needs`` links.
        ``src/sphinx_html_merge.py`` then merges dependency HTML directories
-       into the final output site.
+       into the final output site and indexes it with Pagefind
+       (``pagefind-bin``) when ``score_theme`` is used.
        See :ref:`two-phase-sphinx-build` for details.
    * - **Lobster Bazel**
      - ``//lobster_bazel:lobster_linker`` (``parse_source_files.py``)
@@ -382,7 +383,9 @@ output directory into ``<name>/html/<repo>/<package>/<dep-name>/`` (the
 dependency's label path; ``<repo>`` is ``_main`` for the main repository and the
 module name for an external module) so
 the final site is self-contained and same-named dependencies from different
-packages or repositories stay apart.
+packages or repositories stay apart. Sites built with ``score_theme`` are then
+indexed with Pagefind into ``<name>/html/_pagefind/``; Sphinx writes no
+``searchindex.js``.
 
 .. code-block:: text
 
@@ -396,6 +399,7 @@ packages or repositories stay apart.
                                                      │
                                               <name>/html/
                                               ├── index.html
+                                              ├── _pagefind/           ← search index
                                               ├── <repo>/<pkg>/dep1/   ← merged
                                               └── <repo>/<pkg>/dep2/   ← merged
 

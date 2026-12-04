@@ -67,13 +67,9 @@ def _importable(module: str) -> bool:
 
 # Toolchains with their own `deps` may lack these; build without them then.
 _optional_extensions = ["score_theme"]
-# Search index and llms.txt are made from the HTML pass only. The Markdown
-# sub-build of sphinx-llm (tag sphinx_llm_markdown) reads this file again and
-# needs sphinx_llm.txt for its builder, but no search index.
+# llms.txt is made from the HTML pass only.
 if "{BUILDER}" == "html":
     _optional_extensions.append("sphinx_llm.txt")
-    if not tags.has("sphinx_llm_markdown"):  # tags: set by Sphinx
-        _optional_extensions.append("atsphinx.pagefind")
 for _extension in _optional_extensions:
     if _importable(_extension):
         extensions.append(_extension)

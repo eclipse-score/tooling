@@ -87,17 +87,6 @@ def check_llms_txt(app: Any, exception: Exception | None) -> None:
         raise ExtensionError("sphinx-llm did not produce llms.txt; see the Markdown sub-build errors above")
 
 
-def check_pagefind_index(app: Any, exception: Exception | None) -> None:
-    """Fail the build when atsphinx-pagefind produced no search index.
-
-    atsphinx-pagefind ignores the exit code of the pagefind binary.
-    """
-    if exception is not None or "atsphinx.pagefind" not in app.extensions:
-        return
-    if not (Path(app.outdir) / app.config.pagefind_directory / "pagefind-entry.json").is_file():
-        raise ExtensionError("pagefind did not produce a search index; check the pagefind-bin package")
-
-
 def setup(app: Any) -> Dict[str, Any]:
     """
     Sphinx setup hook to register event listeners.
@@ -112,9 +101,8 @@ def setup(app: Any) -> Dict[str, Any]:
     app.connect("config-inited", init_hermetic_tools)
     app.connect("config-inited", export_python_path)
     app.connect("doctree-resolved", drop_markdown_comments)
-    # After sphinx-llm combines its builds (priority 101) and atsphinx-pagefind indexes (500).
+    # After sphinx-llm combines its builds (priority 101).
     app.connect("build-finished", check_llms_txt, priority=900)
-    app.connect("build-finished", check_pagefind_index, priority=900)
 
     return {
         "version": "1.0",

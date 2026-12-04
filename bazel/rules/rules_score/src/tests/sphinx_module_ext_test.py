@@ -28,7 +28,6 @@ from sphinx.errors import ExtensionError
 
 from sphinx_module_ext import (
     check_llms_txt,
-    check_pagefind_index,
     drop_markdown_comments,
     export_python_path,
     init_external_needs,
@@ -61,30 +60,6 @@ class TestCheckLlmsTxt(unittest.TestCase):
     def test_skips_when_disabled(self) -> None:
         with tempfile.TemporaryDirectory() as outdir:
             self._check(outdir, enabled=False)
-
-
-class TestCheckPagefindIndex(unittest.TestCase):
-    """Tests for check_pagefind_index's "build-finished" listener."""
-
-    def _check(self, outdir: str) -> None:
-        app = SimpleNamespace(
-            extensions={"atsphinx.pagefind": None},
-            config=SimpleNamespace(pagefind_directory="_pagefind"),
-            outdir=outdir,
-        )
-        check_pagefind_index(app, None)
-
-    def test_fails_without_index(self) -> None:
-        with tempfile.TemporaryDirectory() as outdir:
-            with self.assertRaises(ExtensionError):
-                self._check(outdir)
-
-    def test_passes_with_index(self) -> None:
-        with tempfile.TemporaryDirectory() as outdir:
-            (Path(outdir) / "_pagefind").mkdir()
-            (Path(outdir) / "_pagefind" / "pagefind-entry.json").write_text("{}", encoding="utf-8")
-
-            self._check(outdir)
 
 
 class TestExportPythonPath(unittest.TestCase):
