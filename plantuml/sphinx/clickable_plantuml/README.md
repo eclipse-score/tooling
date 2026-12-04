@@ -159,12 +159,16 @@ the call links follow the sequence refinement rule of
   (a *namespace define*). All other elements, all relation endpoints and all
   sequence participants are *references*.
 - **Element links** – A reference links to the one other diagram that
-  defines its id. Without one, the last id segment is matched (a bare
-  `unit_1` finds the diagram that defines `pkg.comp.unit_1`). Namespace
+  defines its exact id. Without one, the complete reference id must match
+  a suffix at an id-segment boundary (`unit_1` matches `pkg.comp.unit_1`,
+  but `other.unit_1` does not). If none match, an unqualified definition
+  matching the reference's last segment is tried (`pkg.comp.unit_1` matches
+  `unit_1`, but not `other.unit_1`). No matching candidate means no link or
+  ambiguity warning. Namespace
   defines lose against diagrams that draw the element; remaining ties go to
   the closest path, then to the diagram with most elements below the id. A
-  tie after that gives no link and a warning (safe over wrong). The first
-  reference per alias that has a definer is linked.
+  tie after that gives no link and a warning. The first reference per alias
+  that has a definer is linked.
 - **Call links** – A call links to the sequence diagrams that refine it, in
   any architectural design of the dependable element. Only refinements that
   pass the refinement check are linked: synchronous windows must be closed,
@@ -179,6 +183,33 @@ the call links follow the sequence refinement rule of
   `!include` fragment get no link.
 - **Window-end markers** – A one-line `ref over ... : score-window-end` box is
   removed from every PlantUML diagram of the HTML build, with or without links.
+
+### Warning: suffix and short-name matching can create incorrect links
+
+> **Neither fallback verifies namespace identity. A single candidate can
+> produce an incorrect link without an ambiguity warning.**
+
+- **Complete-suffix matching:** `impl.HandleType` can link to
+  `other.impl.HandleType`, even if the intended id is
+  `score.impl.HandleType`. Matching all reference segments does not verify
+  the omitted namespace prefix.
+- **Short-name fallback:** `billing.Dispatcher` can link to a definition
+  named only `Dispatcher`, even if it represents `logging.Dispatcher`.
+  This fallback discards the namespace already present in the reference.
+
+Nested component diagrams and standalone class diagrams can use different
+ids: `pkg.comp.Dispatcher` versus `Dispatcher`, or
+`package_lf.component_lf.unit_x` versus the namespace `unit_x`. Short-name
+fallback supports these cases, but cannot distinguish intentional shorthand
+from an unrelated element with the same name. Diagram file paths are only
+tie-breakers, not proof of namespace identity; an unresolved final tie gives
+no link, but an incorrect candidate need not tie.
+
+**Use the same fully qualified ids in references and definitions when
+namespace identity matters.** Review fallback-generated links; matching
+display names or nearby file paths do not establish element identity.
+The current implementation enables both fallbacks automatically; there is
+no exact-match-only configuration.
 
 ### Concrete example
 

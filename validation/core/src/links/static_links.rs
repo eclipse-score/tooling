@@ -22,6 +22,30 @@ fn id_leaf(id: &str) -> &str {
     id.rsplit('.').next().unwrap_or(id)
 }
 
+fn id_suffix_matches(candidate: &str, reference: &str) -> bool {
+    candidate == reference
+        || candidate
+            .strip_suffix(reference)
+            .is_some_and(|prefix| prefix.ends_with('.'))
+}
+
+#[derive(Clone, Copy)]
+enum IdMatch {
+    Exact,
+    Suffix,
+    Unqualified,
+}
+
+impl IdMatch {
+    fn matches(self, candidate: &str, reference: &str) -> bool {
+        match self {
+            Self::Exact => candidate == reference,
+            Self::Suffix => id_suffix_matches(candidate, reference),
+            Self::Unqualified => candidate == id_leaf(reference),
+        }
+    }
+}
+
 /// Defining diagrams by id and by last id segment.
 struct DefinerIndex<'a> {
     diagrams: BTreeMap<&'a str, &'a DiagramFacts>,
@@ -53,8 +77,9 @@ impl<'a> DefinerIndex<'a> {
 
     /// The diagram that defines `id` for a reference in `source`, or `None`.
     ///
-    /// The exact id wins; without another diagram that defines it, the last
-    /// id segment is used. Candidates that define it only by a namespace
+    /// The exact id wins; otherwise the complete id is matched as a suffix
+    /// at a segment boundary, then an unqualified definition is tried.
+    /// Candidates that define it only by a namespace
     /// wrapper lose against diagrams that draw it. Ties go to the closest
     /// path, then to the diagram with most elements below `id`. A tie after
     /// that logs a warning and gives no link. A diagram never links to itself.
@@ -66,13 +91,23 @@ impl<'a> DefinerIndex<'a> {
                 .unwrap_or_default()
         };
         let mut candidates = others(&self.by_id, id);
-        let mut by_leaf = false;
+        let mut matching = IdMatch::Exact;
         if candidates.is_empty() {
             candidates = others(&self.by_leaf, id_leaf(id));
-            by_leaf = true;
+            candidates.retain(|source| {
+                self.diagrams[source]
+                    .defines
+                    .iter()
+                    .any(|define| id_suffix_matches(&define.id, id))
+            });
+            matching = IdMatch::Suffix;
+        }
+        if candidates.is_empty() {
+            candidates = others(&self.by_id, id_leaf(id));
+            matching = IdMatch::Unqualified;
         }
         if candidates.len() > 1 {
-            candidates = self.prefer_elements(candidates, id, by_leaf);
+            candidates = self.prefer_elements(candidates, id, matching);
         }
         match candidates.as_slice() {
             [] => return None,
@@ -98,7 +133,12 @@ impl<'a> DefinerIndex<'a> {
         None
     }
 
-    fn prefer_elements(&self, candidates: Vec<&'a str>, id: &str, by_leaf: bool) -> Vec<&'a str> {
+    fn prefer_elements(
+        &self,
+        candidates: Vec<&'a str>,
+        id: &str,
+        matching: IdMatch,
+    ) -> Vec<&'a str> {
         let only_namespace = |source: &str| {
             let diagram = self.diagrams[source];
             if diagram.namespace_defines.is_empty() {
@@ -107,13 +147,7 @@ impl<'a> DefinerIndex<'a> {
             let mut matched = diagram
                 .defines
                 .iter()
-                .filter(|define| {
-                    if by_leaf {
-                        id_leaf(&define.id) == id_leaf(id)
-                    } else {
-                        define.id == id
-                    }
-                })
+                .filter(|define| matching.matches(&define.id, id))
                 .peekable();
             matched.peek().is_some()
                 && matched.all(|define| diagram.namespace_defines.contains(&define.id))
