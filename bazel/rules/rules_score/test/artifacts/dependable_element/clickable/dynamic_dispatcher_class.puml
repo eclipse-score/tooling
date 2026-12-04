@@ -13,8 +13,10 @@
 
 @startuml dynamic_dispatcher_class
 
-class Dispatcher {
-    + Assign()
+namespace dynamic_example_seooc::dynamic_example_component {
+    class Dispatcher {
+        + Assign()
+    }
 }
 
 @enduml

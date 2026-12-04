@@ -22,6 +22,28 @@ fn id_leaf(id: &str) -> &str {
     id.rsplit('.').next().unwrap_or(id)
 }
 
+fn id_suffix_matches(candidate: &str, reference: &str) -> bool {
+    candidate == reference
+        || candidate
+            .strip_suffix(reference)
+            .is_some_and(|prefix| prefix.ends_with('.'))
+}
+
+#[derive(Clone, Copy)]
+enum IdMatch {
+    Exact,
+    Suffix,
+}
+
+impl IdMatch {
+    fn matches(self, candidate: &str, reference: &str) -> bool {
+        match self {
+            Self::Exact => candidate == reference,
+            Self::Suffix => id_suffix_matches(candidate, reference),
+        }
+    }
+}
+
 /// Defining diagrams by id and by last id segment.
 struct DefinerIndex<'a> {
     diagrams: BTreeMap<&'a str, &'a DiagramFacts>,
@@ -53,8 +75,10 @@ impl<'a> DefinerIndex<'a> {
 
     /// The diagram that defines `id` for a reference in `source`, or `None`.
     ///
-    /// The exact id wins; without another diagram that defines it, the last
-    /// id segment is used. Candidates that define it only by a namespace
+    /// An exact id defined only by `source` gives no link or fallback.
+    /// Otherwise the exact id wins, then the complete id is matched as a suffix
+    /// at a segment boundary without dropping reference segments.
+    /// Candidates that define it only by a namespace
     /// wrapper lose against diagrams that draw it. Ties go to the closest
     /// path, then to the diagram with most elements below `id`. A tie after
     /// that logs a warning and gives no link. A diagram never links to itself.
@@ -66,13 +90,22 @@ impl<'a> DefinerIndex<'a> {
                 .unwrap_or_default()
         };
         let mut candidates = others(&self.by_id, id);
-        let mut by_leaf = false;
+        if candidates.is_empty() && self.by_id.contains_key(id) {
+            return None;
+        }
+        let mut matching = IdMatch::Exact;
         if candidates.is_empty() {
             candidates = others(&self.by_leaf, id_leaf(id));
-            by_leaf = true;
+            candidates.retain(|source| {
+                self.diagrams[source]
+                    .defines
+                    .iter()
+                    .any(|define| id_suffix_matches(&define.id, id))
+            });
+            matching = IdMatch::Suffix;
         }
         if candidates.len() > 1 {
-            candidates = self.prefer_elements(candidates, id, by_leaf);
+            candidates = self.prefer_elements(candidates, id, matching);
         }
         match candidates.as_slice() {
             [] => return None,
@@ -84,7 +117,7 @@ impl<'a> DefinerIndex<'a> {
         if let [only] = closest.as_slice() {
             return Some(only);
         }
-        let (most, deepest) = tied_top(&closest, |c| self.descendant_count(c, id));
+        let (most, deepest) = tied_top(&closest, |c| self.descendant_count(c, id, matching));
         if let [only] = deepest.as_slice() {
             if most > 0 {
                 return Some(only);
@@ -98,7 +131,12 @@ impl<'a> DefinerIndex<'a> {
         None
     }
 
-    fn prefer_elements(&self, candidates: Vec<&'a str>, id: &str, by_leaf: bool) -> Vec<&'a str> {
+    fn prefer_elements(
+        &self,
+        candidates: Vec<&'a str>,
+        id: &str,
+        matching: IdMatch,
+    ) -> Vec<&'a str> {
         let only_namespace = |source: &str| {
             let diagram = self.diagrams[source];
             if diagram.namespace_defines.is_empty() {
@@ -107,13 +145,7 @@ impl<'a> DefinerIndex<'a> {
             let mut matched = diagram
                 .defines
                 .iter()
-                .filter(|define| {
-                    if by_leaf {
-                        id_leaf(&define.id) == id_leaf(id)
-                    } else {
-                        define.id == id
-                    }
-                })
+                .filter(|define| matching.matches(&define.id, id))
                 .peekable();
             matched.peek().is_some()
                 && matched.all(|define| diagram.namespace_defines.contains(&define.id))
@@ -130,15 +162,20 @@ impl<'a> DefinerIndex<'a> {
         }
     }
 
-    /// Elements of `source` below `id`.
-    fn descendant_count(&self, source: &str, id: &str) -> usize {
-        let prefix = format!("{id}.");
+    /// Entries below any matching definition, counted once per entry.
+    fn descendant_count(&self, source: &str, id: &str, matching: IdMatch) -> usize {
         let diagram = self.diagrams[source];
+        let prefixes: Vec<String> = diagram
+            .defines
+            .iter()
+            .filter(|define| matching.matches(&define.id, id))
+            .map(|define| format!("{}.", define.id))
+            .collect();
         diagram
             .defines
             .iter()
             .chain(&diagram.references)
-            .filter(|entry| entry.id.starts_with(&prefix))
+            .filter(|entry| prefixes.iter().any(|prefix| entry.id.starts_with(prefix)))
             .count()
     }
 }
