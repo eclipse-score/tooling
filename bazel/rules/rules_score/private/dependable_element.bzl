@@ -65,6 +65,7 @@ load("//bazel/rules/rules_score/private:label_path.bzl", _label_path = "label_pa
 load(
     "//bazel/rules/rules_score/private:lobster_config.bzl",
     "MERGE_LOBSTER_ITEMS_ATTR",
+    "check_unique_test_labels",
     "format_lobster_block",
     "merge_lobster_files",
     "unique_test_reports",
@@ -1524,6 +1525,8 @@ def _dependable_element_index_impl(ctx):
 
     comp_req_lobster_files = []
     comp_test_results = []
+    comp_integration_tests = []
+    comp_integration_test_results = []
     comp_arch_lobster_files = []
     for comp_target in ctx.attr.components:
         if ComponentInfo in comp_target:
@@ -1531,6 +1534,8 @@ def _dependable_element_index_impl(ctx):
             if comp_info.requirements_transitive:
                 comp_req_lobster_files.append(comp_info.requirements_transitive)
             comp_test_results.append(getattr(comp_info, "test_results", depset()))
+            comp_integration_tests.append(comp_info.integration_tests)
+            comp_integration_test_results.append(comp_info.integration_test_results)
             if comp_info.architecture:
                 comp_arch_lobster_files.append(comp_info.architecture)
 
@@ -1545,6 +1550,12 @@ def _dependable_element_index_impl(ctx):
         gtest_lobster_file, _ = subrule_lobster_gtest(unique_test_reports(comp_test_results), **derive_gwt)
         comp_test_list = [gtest_lobster_file]
     comp_arch_lobster_depset = depset(transitive = comp_arch_lobster_files)
+    check_unique_test_labels(
+        ctx.label,
+        depset(transitive = comp_test_results),
+        depset(transitive = comp_integration_test_results),
+    )
+    comp_integration_test_list = depset(transitive = comp_integration_tests).to_list()
 
     # Test-case-coverage lock check: run test_runner once per component that has a
     # test_case_coverage_lock_file.  Maturity controls whether drift is an error or a
@@ -1606,12 +1617,18 @@ def _dependable_element_index_impl(ctx):
         if ctx.attr.maturity == "development":
             cov_args.append("--allow-check-failures")
 
+        integration_inputs = []
+        integration_env = {}
+        if cov_info.integration_test_lobster_file:
+            integration_inputs.append(cov_info.integration_test_lobster_file)
+            integration_env["TEST_CASE_COVERAGE_INTEGRATION_TEST_LOBSTER"] = cov_info.integration_test_lobster_file.path
+
         ctx.actions.run(
             executable = ctx.executable._test_runner,
-            inputs = depset(req_files + test_spec_files + [gtest_lobster, cov_req_manifest, cov_spec_manifest, lock_file]),
+            inputs = depset(req_files + test_spec_files + integration_inputs + [gtest_lobster, cov_req_manifest, cov_spec_manifest, lock_file]),
             outputs = [cov_lobster],
             arguments = cov_args,
-            env = {
+            env = integration_env | {
                 "TEST_CASE_COVERAGE_LOBSTER_MANIFEST": cov_req_manifest.path,
                 "TEST_CASE_COVERAGE_GTEST_LOBSTER": gtest_lobster.path,
                 "TEST_CASE_COVERAGE_SPEC_MANIFEST": cov_spec_manifest.path,
@@ -1756,6 +1773,7 @@ def _dependable_element_index_impl(ctx):
         received_aou_list,
         comp_req_list,
         comp_test_list,
+        comp_integration_test_list,
         manual_analysis_files,
         coverage_lobster_files,
         comp_arch_list,
@@ -1812,6 +1830,21 @@ def _dependable_element_index_impl(ctx):
         # unchecked, so force-emit an empty Component Requirements level that
         # reports them as uncovered.
         asr_unchecked = strict and has_asr and not has_feat_req and not has_comp_req
+
+        # Component tests cover a Component Requirement alternatively to unit
+        # tests; without them the default per-level AND applies.
+        comp_req_requires = []
+        if comp_integration_test_list and has_comp_req:
+            comp_req_requires = [
+                _cond_names((comp_test_list or strict, "Unit Test"), (True, "Integration Test")),
+            ] + [
+                [level]
+                for present, level in [
+                    (coverage_lobster_files or strict, "Test Case Coverage"),
+                    (comp_arch_list or strict, "Architecture"),
+                ]
+                if present
+            ]
 
         lobster_config = ctx.actions.declare_file(ctx.label.name + "/de_traceability_config")
 
@@ -1880,6 +1913,7 @@ def _dependable_element_index_impl(ctx):
                         (has_received_aou and not asr_unchecked, "Received AoUs"),
                     ),
                     emit_empty = asr_unchecked,
+                    requires = comp_req_requires,
                 ),
                 "{UNIT_TEST_BLOCK}": format_lobster_block(
                     "activity",
@@ -1887,6 +1921,12 @@ def _dependable_element_index_impl(ctx):
                     comp_test_list,
                     trace_to = _cond_names((has_comp_req, "Component Requirements")),
                     emit_empty = strict,
+                ),
+                "{INTEGRATION_TEST_BLOCK}": format_lobster_block(
+                    "activity",
+                    "Integration Test",
+                    comp_integration_test_list,
+                    trace_to = _cond_names((has_comp_req, "Component Requirements")),
                 ),
                 "{COVERAGE_BLOCK}": format_lobster_block(
                     "activity",
@@ -1951,7 +1991,7 @@ def _dependable_element_index_impl(ctx):
             },
         )
 
-        all_lobster_inputs = asr_list + feat_req_list + comp_req_list + comp_arch_list + comp_test_list + interface_req_list + fm_list + rc_list + assessment_list + own_aou_list + received_aou_list + forwarded_aou_markers_list + coverage_lobster_files + manual_analysis_files
+        all_lobster_inputs = asr_list + feat_req_list + comp_req_list + comp_arch_list + comp_test_list + comp_integration_test_list + interface_req_list + fm_list + rc_list + assessment_list + own_aou_list + received_aou_list + forwarded_aou_markers_list + coverage_lobster_files + manual_analysis_files
         lobster_report_file = subrule_lobster_report(all_lobster_inputs, lobster_config)
         lobster_files = [lobster_config, lobster_report_file]
 
@@ -2081,7 +2121,8 @@ def _dependable_element_index_attrs():
         ),
         "tests": attr.label_list(
             default = [],
-            doc = "Integration tests for the dependable element.",
+            doc = "Integration tests for the dependable element. Neither executed nor traced; " +
+                  "attach googletest targets to component() `tests` to trace them.",
         ),
         "checklists": attr.label_list(
             default = [],

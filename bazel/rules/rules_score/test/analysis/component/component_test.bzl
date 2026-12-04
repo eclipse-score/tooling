@@ -22,8 +22,8 @@ load(
     "ComponentTestCaseCoverageInfo",
     "SphinxSourcesInfo",
 )
-load("@score_tooling//bazel/rules/rules_score:rules_score.bzl", "component_requirements_spn", "unit")
-load("//lib:analysis.bzl", "find_action", "flag_value", "template_substitutions")
+load("@score_tooling//bazel/rules/rules_score:rules_score.bzl", "component_requirements_spn", "test_specification", "unit")
+load("//lib:analysis.bzl", "expect_failure_message", "file_content", "find_action", "flag_value", "template_substitutions")
 load(
     "//lib:fixtures.bzl",
     "fixture_asr",
@@ -35,6 +35,7 @@ load(
 )
 
 _TEST_SRC = Label("//analysis/unit:fixture_test.cc")
+_SPEC_SRC = Label("//analysis/test_specification:spec.rst")
 _COVERAGE_LOCK = Label("//lib:fixtures/test_case_coverage.lock.yaml")
 
 # Actions registered by lobster subrules carry no mnemonic.
@@ -281,6 +282,96 @@ def _shared_test_target_nested_test(name):
     )
     analysis_test(name = name, impl = _shared_test_target_impl, target = subject)
 
+def _integration_tests_impl(env, target):
+    integration_lobster = target.label.name + ".integration_tests.lobster"
+    info = target[ComponentInfo]
+    env.expect.that_collection(_basenames(info.integration_tests)).contains_exactly([integration_lobster])
+    env.expect.that_collection(
+        [r.test_label for r in info.integration_test_results.to_list()],
+    ).contains_exactly([_fixture(target, "_test")])
+    lobster_file = target[ComponentTestCaseCoverageInfo].integration_test_lobster_file
+    env.expect.that_str(lobster_file.basename).equals(integration_lobster)
+    sources = template_substitutions(env, target, target.label.name + "_traceability_config")
+    env.expect.that_str(sources.get("{INTEGRATION_TEST_SOURCES}", "")).contains(lobster_file.path)
+
+def _integration_tests_test(name):
+    util.helper_target(cc_test, name = name + "_test", srcs = [_TEST_SRC])
+    subject = fixture_component(name + "_subject", tests = [":" + name + "_test"])
+    analysis_test(name = name, impl = _integration_tests_impl, target = subject)
+
+def _integration_test_is_unit_test_impl(env, target):
+    expect_failure_message(
+        env,
+        target,
+        "{}: test {} is listed both as a unit test and as a component test.".format(
+            target.label,
+            _fixture(target, "_test"),
+        ),
+    )
+
+def _integration_test_is_unit_test_test(name):
+    subject = fixture_component(
+        name + "_subject",
+        components = [_unit_with_test(name)],
+        tests = [":" + name + "_test"],
+    )
+    analysis_test(name = name, impl = _integration_test_is_unit_test_impl, target = subject, expect_failure = True)
+
+def _maturity_development_impl(env, target):
+    script = file_content(env, target, target.label.name + "_lobster_ci_test_executable")
+    env.expect.that_str(script).contains("|| echo 'WARNING: lobster traceability check failed (maturity=development)'")
+
+def _maturity_development_test(name):
+    subject = fixture_component(name + "_subject", maturity = "development")
+    analysis_test(name = name, impl = _maturity_development_impl, target = subject)
+
+def _maturity_release_impl(env, target):
+    script = file_content(env, target, target.label.name + "_lobster_ci_test_executable")
+    env.expect.that_str(script).contains("lobster-ci-report")
+    env.expect.that_bool("maturity=development" in script).equals(False)
+
+def _maturity_release_test(name):
+    analysis_test(name = name, impl = _maturity_release_impl, target = fixture_component(name + "_subject"))
+
+def _update_integration_env_impl(env, target):
+    environment = target[RunEnvironmentInfo].environment
+    env.expect.that_str(environment["TEST_CASE_COVERAGE_INTEGRATION_TEST_LOBSTER"]).contains(".integration_tests.lobster")
+
+def _update_integration_env_test(name):
+    # A real googletest: the .update runfiles build the report.
+    fixture_component(name + "_subject", tests = ["//lib/tl3:test_unit_tests"], with_coverage_lock = True)
+    analysis_test(name = name, impl = _update_integration_env_impl, target = ":" + name + "_subject.update")
+
+def _non_executable_test_release_impl(env, target):
+    expect_failure_message(env, target, "has no executable")
+
+def _non_executable_test_release_test(name):
+    util.helper_target(native.filegroup, name = name + "_files", srcs = [_TEST_SRC, _SPEC_SRC])
+    subject = fixture_component(name + "_subject", tests = [":" + name + "_files"])
+    analysis_test(name = name, impl = _non_executable_test_release_impl, target = subject, expect_failure = True)
+
+def _non_executable_test_development_impl(env, target):
+    env.expect.that_collection(target[ComponentInfo].integration_test_results.to_list()).contains_exactly([])
+    env.expect.that_bool(target[ComponentTestCaseCoverageInfo].integration_test_lobster_file == None).equals(True)
+
+def _non_executable_test_development_test(name):
+    util.helper_target(native.filegroup, name = name + "_files", srcs = [_TEST_SRC, _SPEC_SRC])
+    subject = fixture_component(name + "_subject", tests = [":" + name + "_files"], maturity = "development")
+    analysis_test(name = name, impl = _non_executable_test_development_impl, target = subject)
+
+def _test_specs_impl(env, target):
+    spec = _fixture(target, "_spec")
+    env.expect.that_collection(
+        [(s.reference, s.spec_json.basename) for s in target[ComponentTestCaseCoverageInfo].test_specs.to_list()],
+    ).contains_exactly([
+        ("//{}:{}".format(spec.package, spec.name), spec.name + ".test_spec.json"),
+    ])
+
+def _test_specs_test(name):
+    util.helper_target(test_specification, name = name + "_spec", src = _SPEC_SRC)
+    subject = fixture_component(name + "_subject", test_specs = [":" + name + "_spec"])
+    analysis_test(name = name, impl = _test_specs_impl, target = subject)
+
 def component_test_suite(name):
     """Registers the component analysis tests as test suite `name`."""
     test_suite(
@@ -299,5 +390,13 @@ def component_test_suite(name):
             _shared_test_target_component_test,
             _shared_test_target_siblings_test,
             _shared_test_target_nested_test,
+            _integration_tests_test,
+            _integration_test_is_unit_test_test,
+            _maturity_development_test,
+            _maturity_release_test,
+            _update_integration_env_test,
+            _non_executable_test_release_test,
+            _non_executable_test_development_test,
+            _test_specs_test,
         ],
     )

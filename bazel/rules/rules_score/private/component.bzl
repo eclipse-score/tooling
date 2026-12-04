@@ -19,11 +19,79 @@ following S-CORE process guidelines. A component consists of multiple units
 with associated requirements and tests.
 """
 
-load("@lobster//:lobster.bzl", "subrule_lobster_gtest", "subrule_lobster_html_report", "subrule_lobster_report")
+load("@lobster//:lobster.bzl", "subrule_gtest_report", "subrule_lobster_gtest", "subrule_lobster_html_report", "subrule_lobster_report")
 load("@lobster_capabilities//:capabilities.bzl", "SUPPORTS_DERIVE_GWT_FROM_TEST_NAME")
 load("@trlc//:trlc.bzl", "TrlcProviderInfo")
-load("//bazel/rules/rules_score:providers.bzl", "AssumedSystemRequirementsInfo", "CertifiedScope", "ComponentInfo", "ComponentRequirementsInfo", "ComponentTestCaseCoverageInfo", "FeatureRequirementsInfo", "SphinxSourcesInfo", "UnitInfo")
-load("//bazel/rules/rules_score/private:lobster_config.bzl", "format_lobster_sources", "unique_test_reports")
+load("//bazel/rules/rules_score:providers.bzl", "AssumedSystemRequirementsInfo", "CertifiedScope", "ComponentInfo", "ComponentRequirementsInfo", "ComponentTestCaseCoverageInfo", "FeatureRequirementsInfo", "SphinxSourcesInfo", "TestSpecificationInfo", "UnitInfo")
+load("//bazel/rules/rules_score/private:label_path.bzl", "label_path")
+load("//bazel/rules/rules_score/private:lobster_config.bzl", "check_unique_test_labels", "format_lobster_sources", "unique_test_reports")
+load("//bazel/rules/rules_score/private:unit.bzl", "test_spec_reference")
+
+_ComponentTestsInfo = provider(
+    doc = "Reports of the component tests, produced by the <name>.integration_tests helper target.",
+    fields = {
+        "test_results": "Depset of struct(test_label, xml).",
+        "lobster_file": "gtest.lobster File of the reports, or None without executable tests.",
+    },
+)
+
+# ============================================================================
+# Private Rule Implementation: Component tests helper target
+# ============================================================================
+
+def _component_tests_impl(ctx):
+    """Runs the component tests and converts their reports to one gtest.lobster.
+
+    A separate target, because subrule_lobster_gtest names its output after the
+    rule and the component already converts the unit test reports.
+    """
+    test_results = []
+    for test_target in ctx.attr.tests:
+        executable = test_target[DefaultInfo].files_to_run.executable
+        if executable == None:
+            message = "{}: test {} has no executable (e.g. a filegroup) and cannot be traced.".format(
+                ctx.label,
+                test_target.label,
+            )
+            if ctx.attr.maturity != "development":
+                fail(message)
+
+            # buildifier: disable=print
+            print("WARNING: " + message)
+            continue
+        xml = subrule_gtest_report(
+            "{}_{}_gtest_report".format(ctx.label.name, label_path(test_target.label).replace("/", "_")),
+            executable,
+            test_target[DefaultInfo].default_runfiles.files,
+        )
+        test_results.append(struct(test_label = test_target.label, xml = xml))
+
+    lobster_file = None
+    if test_results:
+        derive_gwt = {"derive_gwt_from_test_name": True} if SUPPORTS_DERIVE_GWT_FROM_TEST_NAME else {}
+        lobster_file, _ = subrule_lobster_gtest([r.xml for r in test_results], **derive_gwt)
+
+    return [
+        DefaultInfo(files = depset([lobster_file] if lobster_file else [])),
+        _ComponentTestsInfo(test_results = depset(test_results), lobster_file = lobster_file),
+    ]
+
+_component_tests = rule(
+    implementation = _component_tests_impl,
+    doc = "Runs the component tests (googletest) and produces their gtest.lobster.",
+    attrs = {
+        "tests": attr.label_list(
+            cfg = "exec",
+            doc = "Component test targets (googletest executables).",
+        ),
+        "maturity": attr.string(
+            default = "release",
+            values = ["development", "release"],
+            doc = "release: a target without executable fails. development: it is skipped with a warning.",
+        ),
+    },
+    subrules = [subrule_gtest_report, subrule_lobster_gtest],
+)
 
 # ============================================================================
 # Private Rule Implementation: Component .update target
@@ -89,6 +157,10 @@ def _component_update_impl(ctx):
     )
 
     all_inputs = req_lobster_files + [s.spec_json for s in test_specs] + [gtest_lobster_file, runfiles_manifest, spec_manifest]
+    integration_env = {}
+    if cov_info.integration_test_lobster_file:
+        all_inputs.append(cov_info.integration_test_lobster_file)
+        integration_env["TEST_CASE_COVERAGE_INTEGRATION_TEST_LOBSTER"] = cov_info.integration_test_lobster_file.short_path
     runfiles = ctx.runfiles(files = all_inputs)
     runfiles = runfiles.merge(ctx.attr._update_runner[DefaultInfo].default_runfiles)
 
@@ -97,7 +169,7 @@ def _component_update_impl(ctx):
             executable = executable,
             runfiles = runfiles,
         ),
-        RunEnvironmentInfo(environment = {
+        RunEnvironmentInfo(environment = integration_env | {
             "TEST_CASE_COVERAGE_LOBSTER_MANIFEST": runfiles_manifest.short_path,
             "TEST_CASE_COVERAGE_GTEST_LOBSTER": gtest_lobster_file.short_path,
             "TEST_CASE_COVERAGE_SPEC_MANIFEST": spec_manifest.short_path,
@@ -255,8 +327,13 @@ def _component_impl(ctx):
     # -------------------------------------------------------------------------
     collected_unit_test_results = []
     collected_nested_test_results = []
-    collected_test_specs = []
+    collected_test_specs = [depset([
+        struct(reference = reference, spec_json = spec[TestSpecificationInfo].spec_json)
+        for spec, reference in ctx.attr.test_specs.items()
+    ])]
     collected_tests = []
+    collected_integration_tests = []
+    collected_integration_test_results = []
     collected_architecture = []
     for component in ctx.attr.components:
         if UnitInfo in component:
@@ -270,6 +347,8 @@ def _component_impl(ctx):
             nested_test_results = getattr(component[ComponentInfo], "test_results", None)
             if nested_test_results:
                 collected_nested_test_results.append(nested_test_results)
+            collected_integration_tests.append(component[ComponentInfo].integration_tests)
+            collected_integration_test_results.append(component[ComponentInfo].integration_test_results)
             if component[ComponentInfo].architecture:
                 collected_architecture.append(component[ComponentInfo].architecture)
 
@@ -283,6 +362,18 @@ def _component_impl(ctx):
     gtest_lobster_file, provider = subrule_lobster_gtest(
         unique_test_reports(collected_unit_test_results),
         **derive_gwt
+    )
+
+    integration_test_lobster_file = None
+    own_integration_test_results = depset()
+    if ctx.attr.component_tests:
+        tests_info = ctx.attr.component_tests[_ComponentTestsInfo]
+        integration_test_lobster_file = tests_info.lobster_file
+        own_integration_test_results = tests_info.test_results
+    check_unique_test_labels(
+        ctx.label,
+        depset(transitive = collected_unit_test_results + collected_nested_test_results),
+        depset(transitive = [own_integration_test_results] + collected_integration_test_results),
     )
 
     # -------------------------------------------------------------------------
@@ -321,6 +412,8 @@ def _component_impl(ctx):
         all_lobster_inputs.append(arch_lobster_file)
 
     all_lobster_inputs.append(gtest_lobster_file)
+    if integration_test_lobster_file:
+        all_lobster_inputs.append(integration_test_lobster_file)
 
     lobster_config = ctx.actions.declare_file(ctx.attr.name + "_traceability_config")
     ctx.actions.expand_template(
@@ -332,6 +425,9 @@ def _component_impl(ctx):
             "{COMP_REQ_SOURCES}": format_lobster_sources(comp_req_lobster_files),
             "{ARCH_SOURCES}": format_lobster_sources([arch_lobster_file] if arch_lobster_file else []),
             "{UNIT_TEST_SOURCES}": format_lobster_sources([gtest_lobster_file]),
+            "{INTEGRATION_TEST_SOURCES}": format_lobster_sources(
+                [integration_test_lobster_file] if integration_test_lobster_file else [],
+            ),
         },
     )
 
@@ -341,13 +437,13 @@ def _component_impl(ctx):
     lobster_report = subrule_lobster_report(all_lobster_inputs, lobster_config)
     lobster_html_report = subrule_lobster_html_report(lobster_report)
 
+    ci_check = "{} {}".format(ctx.executable._lobster_ci_report.short_path, lobster_report.short_path)
+    if ctx.attr.maturity == "development":
+        ci_check += " || echo 'WARNING: lobster traceability check failed (maturity=development)'"
     test_executable = ctx.actions.declare_file("{}_lobster_ci_test_executable".format(ctx.attr.name))
     ctx.actions.write(
         output = test_executable,
-        content = "set -o pipefail; {} {}".format(
-            ctx.executable._lobster_ci_report.short_path,
-            lobster_report.short_path,
-        ),
+        content = "set -o pipefail; " + ci_check,
     )
 
     return [
@@ -365,7 +461,7 @@ def _component_impl(ctx):
         # CertifiedScope: propagate certification scopes upward
         CertifiedScope(transitive_scopes = depset(transitive = collected_certified_scopes)),
         # ComponentInfo: lobster traceability files for requirements, architecture and tests; propagated up to dependable_element
-        # (tests: this component's own gtest.lobster, informational; dependable_element converts test_results itself)
+        # (tests: own unit gtest.lobster, informational; dependable_element converts test_results itself)
         ComponentInfo(
             name = ctx.label.name,
             design_name = ctx.attr.design_name or ctx.label.name,
@@ -378,6 +474,11 @@ def _component_impl(ctx):
                 transitive = collected_tests,
             ),
             test_results = depset(transitive = collected_unit_test_results + collected_nested_test_results),
+            integration_tests = depset(
+                [integration_test_lobster_file] if integration_test_lobster_file else [],
+                transitive = collected_integration_tests,
+            ),
+            integration_test_results = depset(transitive = [own_integration_test_results] + collected_integration_test_results),
             architecture = depset(
                 [arch_lobster_file] if arch_lobster_file else [],
                 transitive = collected_architecture,
@@ -385,9 +486,10 @@ def _component_impl(ctx):
             dependent_labels = depset(transitive = collected_dependencies),
         ),
         # ComponentTestCaseCoverageInfo: test-case-coverage-lock data consumed by dependable_element
-        # (only emitted when test_case_coverage_lock is set; presence signals the DE to run the check).
+        # (the DE runs the lock check only when test_case_coverage_lock_file is set).
         ComponentTestCaseCoverageInfo(
             gtest_lobster_file = gtest_lobster_file,
+            integration_test_lobster_file = integration_test_lobster_file,
             test_case_coverage_lock_file = ctx.file.test_case_coverage_lock,
             test_specs = depset(transitive = collected_test_specs),
         ),
@@ -421,13 +523,23 @@ _component_test = rule(
             providers = [[ComponentInfo], [UnitInfo]],
             doc = "Nested component or unit targets (components can contain both components and units)",
         ),
-        "tests": attr.label_list(
-            default = [],
-            doc = "Component-level integration test targets",
+        "component_tests": attr.label(
+            providers = [_ComponentTestsInfo],
+            doc = "Helper target running the component tests; set by the component() macro.",
         ),
         "test_case_coverage_lock": attr.label(
             allow_single_file = True,
             doc = "Optional committed test_case_coverage.lock.yaml file for coverage validation",
+        ),
+        "test_specs": attr.label_keyed_string_dict(
+            default = {},
+            providers = [TestSpecificationInfo],
+            doc = "test_specification targets of the component tests, each mapped to the label as written in the component macro's test_specs.",
+        ),
+        "maturity": attr.string(
+            default = "release",
+            values = ["development", "release"],
+            doc = "release: traceability findings fail the test. development: they are reported as a warning.",
         ),
         "_lobster_ci_report": attr.label(
             default = "@lobster//:lobster-ci-report",
@@ -460,7 +572,9 @@ def component(
         requirements = None,
         components = [],
         test_case_coverage_lock = None,
+        test_specs = [],
         design_name = None,
+        maturity = "release",
         testonly = True,
         **kwargs):
     """Define a software component following S-CORE process guidelines.
@@ -469,7 +583,7 @@ def component(
     a specific functionality. It consists of:
     - Component requirements: Requirements specification for the component
     - Components: Nested components (for hierarchical structures)
-    - Tests: Integration tests that verify the component as a whole
+    - Tests: Component tests that verify the component as a whole
     - Coverage: Optional test case coverage traceability (if test_case_coverage_lock provided)
 
     Args:
@@ -488,8 +602,17 @@ def component(
             here.
         components: List of labels to nested component targets (for hierarchical
             component structures).
-        tests: List of labels to Bazel test targets that verify the component
-            integration.
+        tests: List of googletest targets that verify the component as a
+            whole. They run as build actions of the `<name>.integration_tests`
+            helper target and are traced as the "Integration Test" level.
+            A target without an executable (e.g. a filegroup) fails the
+            analysis; at `maturity = "development"` it is skipped with a
+            warning. A test must not also be a unit test or a test of another
+            component.
+        test_specs: Optional list of labels to test_specification targets that
+            the component tests reference with RecordProperty("test-spec", "<label>"),
+            spelled as written here (a package-relative ":name" is spelled
+            "//<package>:name"). Specs of units are available as well.
         test_case_coverage_lock: Optional label to committed test_case_coverage.lock.yaml file.
             If provided, the component rule generates test_case_coverage.lobster by comparing
             computed test coverage against the committed lock. Enables `.update`
@@ -497,6 +620,8 @@ def component(
         design_name: Optional name matched against the PlantUML component-diagram
             alias, decoupled from the Bazel target name (analogous to py_binary's
             `main`). Defaults to name.
+        maturity: "release" (default): traceability findings fail
+            `bazel test`. "development": they are reported as a warning.
         testonly: If true, only testonly targets can depend on this component.
         visibility: Bazel visibility specification for the component target.
 
@@ -506,20 +631,35 @@ def component(
             name = "kvs_component",
             requirements = [":kvs_component_requirements"],
             components = [":kvs_unit1", ":kvs_unit2"],
-            tests = ["//persistency/kvs/tests:score_kvs_component_integration_tests"],
+            tests = ["//persistency/kvs/tests:kvs_component_gtest"],
             test_case_coverage_lock = "test_case_coverage.lock.yaml",
             visibility = ["//visibility:public"],
         )
         ```
     """
 
+    component_tests = None
+    if tests:
+        component_tests = ":" + name + ".integration_tests"
+        _component_tests(
+            name = name + ".integration_tests",
+            tests = tests,
+            maturity = maturity,
+            testonly = testonly,
+            tags = kwargs.get("tags"),
+            target_compatible_with = kwargs.get("target_compatible_with"),
+            visibility = ["//visibility:private"],
+        )
+
     _component_test(
         name = name,
         requirements = requirements,
         components = components,
-        tests = tests,
+        component_tests = component_tests,
         test_case_coverage_lock = test_case_coverage_lock,
+        test_specs = {spec: test_spec_reference(spec) for spec in test_specs},
         design_name = design_name or "",
+        maturity = maturity,
         testonly = testonly,
         **kwargs
     )

@@ -250,9 +250,15 @@ component(
 ```
 
 **`bazel build`** — aggregates `UnitInfo` / nested `ComponentInfo` providers
-and collects requirement + architecture + test lobster sources.
+and collects requirement + architecture + test lobster sources. The googletest
+targets in `tests` run as build actions and are traced as the
+"Integration Test" level; a Component Requirement is covered by a unit test or
+a component test. A target without an executable (e.g. a `filegroup`) fails the
+build, or is skipped with a warning at `maturity = "development"`.
+`test_specs` takes the component tests' `test_specification` targets.
 
-**`bazel test`** — runs component-level integration tests passed via `tests`.
+**`bazel test`** — runs the LOBSTER CI report of the component. With
+`maturity = "development"` a failing check only prints a warning.
 
 ---
 
@@ -414,8 +420,10 @@ Internally:
 
 2. `sphinx_module` compiles all RST sources + diagrams into an HTML zip.
 
-**`bazel test`** — runs the LOBSTER CI report embedded in the index rule
-and all component / unit tests transitively. With `maturity = "development"`
+**`bazel test`** — runs the LOBSTER CI report embedded in the index rule.
+Unit and component tests run as build actions of the `unit` and
+`component` targets, so their results feed the report; `bazel test` of the
+element does not run them as test targets. With `maturity = "development"`
 a failing traceability check only prints a warning instead of failing the
 test.
 

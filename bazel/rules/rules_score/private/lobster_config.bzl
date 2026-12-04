@@ -87,6 +87,25 @@ def unique_test_reports(test_results):
         reports.append(result.xml)
     return reports
 
+def check_unique_test_labels(label, unit_test_results, integration_test_results):
+    """Fails if a component test is also a unit test or a test of another component.
+
+    lobster rejects the duplicate test items such reports would yield.
+
+    Args:
+        label: Label of the target performing the check, used in the message.
+        unit_test_results: Depset of struct(test_label, xml) of unit tests.
+        integration_test_results: Depset of struct(test_label, xml) of component tests.
+    """
+    unit_labels = {r.test_label: True for r in unit_test_results.to_list()}
+    seen = {}
+    for result in integration_test_results.to_list():
+        if result.test_label in unit_labels:
+            fail("{}: test {} is listed both as a unit test and as a component test.".format(label, result.test_label))
+        if result.test_label in seen:
+            fail("{}: test {} is listed as a test of more than one component.".format(label, result.test_label))
+        seen[result.test_label] = True
+
 def format_lobster_sources(files):
     """Format a list of File objects as lobster source lines.
 

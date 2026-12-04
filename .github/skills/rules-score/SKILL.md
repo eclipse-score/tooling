@@ -198,7 +198,8 @@ FMEA, cross-module `deps`, and test-case coverage — see
 # Build the SEooC docs + run every consistency validation
 bazel build //path/to:my_element
 
-# Run all tests: unit/integration tests, trlc --verify, coverage-drift checks
+# Run all tests: traceability checks, trlc --verify, coverage-drift checks
+# (unit and component tests run as build actions of their unit/component)
 bazel test //...
 
 # Refresh a component's coverage lock after intended test changes
@@ -206,8 +207,8 @@ bazel run //path/to:MyComponent.update
 ```
 
 `maturity = "development"` turns findings into warnings while a design is in progress. It acts
-per target: set it on each `architectural_design`, `unit`, `dependability_analysis` and
-`dependable_element` concerned; switch to `"release"` before certification.
+per target: set it on each `architectural_design`, `unit`, `component`, `dependability_analysis`
+and `dependable_element` concerned; switch to `"release"` before certification.
 
 ---
 

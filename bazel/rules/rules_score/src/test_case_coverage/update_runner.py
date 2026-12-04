@@ -19,6 +19,8 @@ TEST_CASE_COVERAGE_LOBSTER_MANIFEST
     (one per line).  Requirement IDs are extracted from these files.
 TEST_CASE_COVERAGE_GTEST_LOBSTER
     Path to the gtest.lobster file produced by subrule_lobster_gtest.
+TEST_CASE_COVERAGE_INTEGRATION_TEST_LOBSTER
+    Optional. Path to the gtest.lobster file of the component's own tests.
 TEST_CASE_COVERAGE_LOCK_FILE_WORKSPACE_PATH
     Workspace-relative path of the committed lock YAML file to overwrite.
     Distinct from ``TEST_CASE_COVERAGE_LOCK_FILE`` (used by test_runner),
@@ -40,7 +42,12 @@ from pathlib import Path
 from test_case_coverage.check_lock import validate_specs
 from test_case_coverage.compute_lock import serialize
 from test_case_coverage.read_gtest_lobster import resolve_path
-from test_case_coverage.runner_common import optional_spec_manifest, require_env, scan_and_compute
+from test_case_coverage.runner_common import (
+    optional_integration_test_lobster,
+    optional_spec_manifest,
+    require_env,
+    scan_and_compute,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -80,6 +87,7 @@ def main(argv: list[str] | None = None) -> None:
         package=package,
         label=label,
         spec_manifest=optional_spec_manifest(),
+        integration_test_lobster_path=optional_integration_test_lobster(),
     )
     if not req_metadata:
         logger.warning("[%s] No CompReq requirement IDs found in lobster manifest.", label)

@@ -13,7 +13,7 @@
 """TL2 tests of the dependable_element analysis contract (rules_testing)."""
 
 load("@lobster//:lobster.bzl", "LobsterProvider")
-load("@rules_cc//cc:defs.bzl", "cc_library")
+load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
 load("@rules_testing//lib:analysis_test.bzl", "analysis_test", "test_suite")
 load("@rules_testing//lib:util.bzl", "util")
 load("@score_tooling//bazel/rules/rules_score:providers.bzl", "ForwardedAoUInfo", "SphinxSourcesInfo")
@@ -53,6 +53,7 @@ load(
     "fixture_unit",
 )
 
+_TEST_SRC = Label("//analysis/unit:fixture_test.cc")
 _VERBOSITY_FLAG = str(Label("@score_tooling//bazel/rules/rules_score:verbosity"))
 _VALIDATE = "DependableElementValidate"
 _ASR_LEVEL = 'requirements "Assumed System Requirements"'
@@ -306,6 +307,90 @@ def _asr_direct_test(name):
         components = [fixture_component(name + "_component", requirements = [comp_req])],
     )
     analysis_test(name = name, impl = _asr_direct_impl, target = subject)
+
+def _integration_tests_impl(env, target):
+    blocks = _traceability_blocks(env, target)
+    child = _fixture_label(target, "_de_index", "_child").name
+    env.expect.that_str(blocks["{INTEGRATION_TEST_BLOCK}"]).contains(child + ".integration_tests.lobster")
+    env.expect.that_str(blocks["{INTEGRATION_TEST_BLOCK}"]).contains('trace to: "Component Requirements"')
+    comp = blocks["{COMP_REQ_BLOCK}"]
+    env.expect.that_str(comp).contains('requires: "Unit Test" or "Integration Test";')
+    env.expect.that_str(comp).contains('requires: "Test Case Coverage";')
+    env.expect.that_str(comp).contains('requires: "Architecture";')
+
+# Component tests of nested components cover Component Requirements alternatively to unit tests.
+def _integration_tests_test(name):
+    asr = fixture_asr(name + "_asr")
+    util.helper_target(cc_test, name = name + "_test", srcs = [_TEST_SRC])
+    child = fixture_component(
+        name + "_child",
+        requirements = [fixture_component_requirements(name + "_comp_req", deps = [asr])],
+        tests = [":" + name + "_test"],
+    )
+    subject = fixture_dependable_element(
+        name + "_de",
+        requirements = [asr],
+        components = [fixture_component(name + "_parent", components = [child])],
+    )
+    analysis_test(name = name, impl = _integration_tests_impl, target = subject)
+
+def _integration_tests_development_impl(env, target):
+    comp = _traceability_blocks(env, target)["{COMP_REQ_BLOCK}"]
+    env.expect.that_str(comp).contains('requires: "Unit Test" or "Integration Test";')
+
+# Component tests are an alternative to unit tests at development maturity.
+def _integration_tests_development_test(name):
+    asr = fixture_asr(name + "_asr")
+    util.helper_target(cc_test, name = name + "_test", srcs = [_TEST_SRC])
+    child = fixture_component(
+        name + "_child",
+        requirements = [fixture_component_requirements(name + "_comp_req", deps = [asr])],
+        tests = [":" + name + "_test"],
+    )
+    subject = fixture_dependable_element(
+        name + "_de",
+        maturity = "development",
+        requirements = [asr],
+        components = [child],
+    )
+    analysis_test(name = name, impl = _integration_tests_development_impl, target = subject)
+
+def _integration_test_shared_impl(env, target):
+    expect_failure_message(
+        env,
+        target,
+        "{}: test {} is listed as a test of more than one component.".format(
+            target.label,
+            _fixture_label(target, "_de_index", "_test"),
+        ),
+    )
+
+def _integration_test_shared_test(name):
+    util.helper_target(cc_test, name = name + "_test", srcs = [_TEST_SRC])
+    subject = fixture_dependable_element(
+        name + "_de",
+        components = [
+            fixture_component(name + "_a", tests = [":" + name + "_test"]),
+            fixture_component(name + "_b", tests = [":" + name + "_test"]),
+        ],
+    )
+    analysis_test(name = name, impl = _integration_test_shared_impl, target = subject, expect_failure = True)
+
+def _coverage_lock_integration_impl(env, target):
+    action = find_action(env, target, "ComponentTestCaseCoverageLockCheck")
+    if action == None:
+        return
+    lobster = action.env["TEST_CASE_COVERAGE_INTEGRATION_TEST_LOBSTER"]
+    env.expect.that_str(lobster).contains(".integration_tests.lobster")
+    env.expect.that_collection([f.path for f in action.inputs.to_list()]).contains(lobster)
+
+def _coverage_lock_integration_test(name):
+    # A real googletest: the lock check action consumes its report.
+    subject = fixture_dependable_element(
+        name + "_de",
+        components = [fixture_component(name + "_component", with_coverage_lock = True, tests = ["//lib/tl3:test_unit_tests"])],
+    )
+    analysis_test(name = name, impl = _coverage_lock_integration_impl, target = subject)
 
 def _asr_only_impl(env, target, expect_checking_level):
     comp = _traceability_blocks(env, target)["{COMP_REQ_BLOCK}"]
@@ -979,6 +1064,10 @@ def dependable_element_test_suite(name):
             _verbosity_test,
             _asr_level_test,
             _asr_direct_test,
+            _integration_tests_test,
+            _integration_tests_development_test,
+            _integration_test_shared_test,
+            _coverage_lock_integration_test,
             _asr_only_release_test,
             _asr_only_development_test,
             _aou_derived_test,

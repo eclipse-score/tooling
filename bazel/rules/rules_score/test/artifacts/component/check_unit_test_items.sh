@@ -13,20 +13,21 @@
 # *******************************************************************************
 set -euo pipefail
 
-# Usage: check_unit_test_items.sh <lobster report.json> <expected count>
+# Usage: check_unit_test_items.sh <lobster report.json> <expected count> [level name]
 #
-# Asserts the "Unit Test" level lists `<expected count>` distinct items, each once.
+# Asserts the level (default "Unit Test") lists `<expected count>` distinct items, each once.
 
 python3 - "$@" <<'PY'
 import json
 import sys
 
 path, expected = sys.argv[1], int(sys.argv[2])
+level_name = sys.argv[3] if len(sys.argv) > 3 else "Unit Test"
 with open(path) as f:
     levels = json.load(f)["levels"]
-tags = [item["tag"] for level in levels if level["name"] == "Unit Test" for item in level["items"]]
+tags = [item["tag"] for level in levels if level["name"] == level_name for item in level["items"]]
 if len(tags) != expected or len(set(tags)) != len(tags):
-    print(f"Error: expected {expected} distinct Unit Test items, got {tags}", file=sys.stderr)
+    print(f"Error: expected {expected} distinct {level_name} items, got {tags}", file=sys.stderr)
     sys.exit(1)
 PY
 

@@ -244,7 +244,7 @@ _unit_test = rule(
 # Public Macro
 # ============================================================================
 
-def _test_spec_reference(spec):
+def test_spec_reference(spec):
     """Spell a test_specs entry as an absolute label of the calling repository.
 
     Test cases reference a test_specification with this spelling. It uses the
@@ -330,7 +330,7 @@ def unit(
         implementation = implementation,
         scope = [str(native.package_relative_label(scope_entry)) for scope_entry in scope],
         tests = tests,
-        test_specs = {spec: _test_spec_reference(spec) for spec in test_specs},
+        test_specs = {spec: test_spec_reference(spec) for spec in test_specs},
         design_name = design_name or "",
         **kwargs
     )

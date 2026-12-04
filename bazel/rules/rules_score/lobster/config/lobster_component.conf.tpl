@@ -18,3 +18,7 @@ implementation "Architecture" {
 activity "Unit Test" {
 {UNIT_TEST_SOURCES}
 }
+
+activity "Integration Test" {
+{INTEGRATION_TEST_SOURCES}
+}

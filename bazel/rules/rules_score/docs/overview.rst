@@ -297,8 +297,8 @@ Notes
 - ``dependable_element(tests = [...])`` is currently a documented attribute,
   but is not used to execute additional tests by the dependable-element rule
   implementation.
-- ``component(tests = [...])`` is currently declared, while traceability input
-  generation is driven by nested ``unit`` test artifacts.
+- ``component(tests = [...])`` runs GoogleTest targets as build actions and traces
+  them as the "Integration Test" level.
 
 
 Quick Reference
