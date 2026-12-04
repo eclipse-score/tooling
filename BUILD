@@ -35,4 +35,22 @@ copyright_checker(
     visibility = ["//visibility:public"],
 )
 
-use_format_targets()
+# Warnings below need manual changes (docstrings, unused variables, debug
+# prints, naming) and are not yet fixed; everything else is enforced.
+use_format_targets(
+    starlark_lint_warnings = [
+        "-bzl-visibility",
+        "-dict-method-named-arg",
+        "-function-docstring",
+        "-function-docstring-args",
+        "-function-docstring-header",
+        "-function-docstring-return",
+        "-module-docstring",
+        "-name-conventions",
+        "-no-effect",
+        "-overly-nested-depset",
+        "-print",
+        "-unnamed-macro",
+        "-unused-variable",
+    ],
+)

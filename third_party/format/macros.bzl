@@ -32,7 +32,8 @@ def use_format_targets(
         check_name = "format.check",
         languages = None,
         starlark_lint_fix_name = "buildifier_lint.fix",
-        starlark_lint_check_name = "buildifier_lint.check"):
+        starlark_lint_check_name = "buildifier_lint.check",
+        starlark_lint_warnings = None):
     """Registers format and Starlark lint targets for the selected languages.
 
     When `starlark` is enabled, additionally registers buildifier lint targets
@@ -47,6 +48,9 @@ def use_format_targets(
             lint fixes and formatting.
         starlark_lint_check_name: Name of the buildifier_test target that
             fails on lint warnings and unformatted files.
+        starlark_lint_warnings: Buildifier warnings to enable or disable, each
+            prefixed with `+` or `-` (e.g. `["-module-docstring"]`). Defaults to
+            buildifier's default warning set.
     """
     if languages == None:
         languages = _DEFAULT_LANGUAGES
@@ -81,6 +85,7 @@ def use_format_targets(
         buildifier(
             name = starlark_lint_fix_name,
             lint_mode = "fix",
+            lint_warnings = starlark_lint_warnings,
             mode = "fix",
             tags = ["manual"],
             visibility = ["//visibility:public"],
@@ -89,6 +94,7 @@ def use_format_targets(
         buildifier_test(
             name = starlark_lint_check_name,
             lint_mode = "warn",
+            lint_warnings = starlark_lint_warnings,
             mode = "check",
             no_sandbox = True,
             workspace = "//:MODULE.bazel",

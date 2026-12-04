@@ -11,6 +11,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # *******************************************************************************
 
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load(
     "@score_tooling//bazel/rules/rules_score:rules_score.bzl",
     "component",

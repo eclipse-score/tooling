@@ -13,7 +13,7 @@
 # load("//tools:ruff.bzl", "ruff_binary")
 # load("//score_venv/py_pyvenv.bzl", "score_virtualenv")
 
-load("@aspect_rules_py//py:defs.bzl", "py_binary", "py_library", "py_venv")
+load("@aspect_rules_py//py:defs.bzl", "py_venv")
 load("@pip_tooling//:requirements.bzl", "all_requirements")
 load("@score_tooling//python_basics/score_pytest:py_pytest.bzl", _score_py_pytest = "score_py_pytest")
 

@@ -35,6 +35,7 @@
 #       - REVIEWS TimingConstraint with manual analysis (received_timing)
 #
 
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load(
     "@score_tooling//bazel/rules/rules_score:rules_score.bzl",
     "architectural_design",

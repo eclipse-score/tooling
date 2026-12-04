@@ -10,6 +10,9 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 # *******************************************************************************
+
+load("@rules_python//python:defs.bzl", "py_library")
+
 filegroup(
     name = "readme_md",
     srcs = ["README.md"],

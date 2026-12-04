@@ -30,6 +30,7 @@ workspace root). The coverage reporter uses this to restrict reports to exactly
 the files that are part of the covered implementation.
 """
 
+load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("@rules_rust//rust:rust_common.bzl", "CrateInfo")
 
 # =============================================================================

@@ -11,6 +11,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # *******************************************************************************
 
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("//bazel/rules/rules_score:rules_score.bzl", "unit", "unit_design")
 load("//validation/core/integration_test:puml_fixture.bzl", "provider_fbs_fixture_bundle")
 

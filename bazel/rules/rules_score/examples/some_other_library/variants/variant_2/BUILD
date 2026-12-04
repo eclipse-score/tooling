@@ -11,6 +11,8 @@
 # SPDX-License-Identifier: Apache-2.0
 # *******************************************************************************
 
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
+
 # Alternative variant of other_seooc, selected when //:use_variant_2 is on.
 cc_library(
     name = "variant",

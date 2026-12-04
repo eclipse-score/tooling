@@ -12,6 +12,7 @@
 # *******************************************************************************
 
 load("@lobster//:lobster.bzl", "lobster_test", "lobster_trlc")
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("@trlc//:trlc.bzl", "trlc_requirements", "trlc_specification")
 load("//manual_analysis:context_from_cc_library.bzl", "manual_analysis_context_from_cc_library")
 load("//manual_analysis:context_from_filegroup.bzl", "manual_analysis_context_from_filegroup")

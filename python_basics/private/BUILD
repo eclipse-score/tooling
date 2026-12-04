@@ -12,7 +12,6 @@
 # *******************************************************************************
 load("@aspect_rules_lint//format:defs.bzl", "format_multirun", "format_test")
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
-load("@pip_tooling//:requirements.bzl", "all_requirements", "requirement")
 load("@rules_python//python:pip.bzl", "compile_pip_requirements")
 load("@score_tooling//python_basics:defs.bzl", "score_virtualenv")
 
