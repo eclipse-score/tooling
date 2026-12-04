@@ -145,6 +145,7 @@ fn index(entities: Vec<SimpleEntity>) -> ClassEntityIndex {
         name: "unit".to_string(),
         entities,
         free_functions: Vec::new(),
+        namespace_type_aliases: Vec::new(),
     }];
     ClassEntityIndex::build_diagram_index(&diagrams, &mut ValidationResult::default())
 }
@@ -155,6 +156,7 @@ fn index_with_free_functions(free_functions: Vec<FreeFunctionDecl>) -> ClassEnti
         name: "unit".to_string(),
         entities: Vec::new(),
         free_functions,
+        namespace_type_aliases: Vec::new(),
     }];
     ClassEntityIndex::build_diagram_index(&diagrams, &mut ValidationResult::default())
 }
@@ -236,6 +238,7 @@ fn conversion_alias_names_match_without_expansion() {
     owner.type_aliases.push(TypeAlias {
         alias: "pointer".into(),
         original_type: "PointedType*".into(),
+        template_parameters: None,
         source_location: Default::default(),
     });
     for (ty, expected) in [
@@ -369,6 +372,7 @@ fn method_parameter_formatting_includes_count_names_types_and_variadic_marker() 
 fn template_parameter_matching_allows_trailing_declarations_and_omitted_names() {
     let ty = |name: &str, is_pack| TemplateParameter::Type {
         name: name.to_string(),
+        default_type: None,
         is_pack,
     };
     let value = |name: &str, value_type: &str, is_pack| TemplateParameter::NonType {
@@ -546,6 +550,119 @@ fn template_parameter_matching_allows_trailing_declarations_and_omitted_names() 
 }
 
 #[test]
+fn type_parameter_defaults_constrain_only_explicit_design_defaults() {
+    let alias = |default_type: Option<&str>| TypeAlias {
+        alias: "Alias".to_string(),
+        original_type: "int".into(),
+        template_parameters: Some(vec![TemplateParameter::Type {
+            name: "T".to_string(),
+            is_pack: false,
+            default_type: default_type.map(Into::into),
+        }]),
+        source_location: SourceLocation::new("test.puml", 1),
+    };
+    let alias_index = |alias: TypeAlias, namespace_scope| {
+        let mut diagram = ClassDiagram {
+            source: None,
+            name: "unit".to_string(),
+            entities: Vec::new(),
+            free_functions: Vec::new(),
+            namespace_type_aliases: Vec::new(),
+        };
+        if namespace_scope {
+            diagram.namespace_type_aliases.push(NamespaceTypeAlias {
+                type_alias: alias,
+                enclosing_namespace_id: Some("Foo".to_string()),
+            });
+        } else {
+            let mut owner = entity("Foo", vec![]);
+            owner.type_aliases.push(alias);
+            diagram.entities.push(owner);
+        }
+        ClassEntityIndex::build_diagram_index(&[diagram], &mut ValidationResult::default())
+    };
+
+    for (design, implementation, expected) in [
+        (None, None, true),
+        (None, Some("long"), true),
+        (Some("int"), Some("int"), true),
+        (Some("int*"), Some("const int*"), false),
+        (Some("std::less<K>"), Some("::std::less<K>"), true),
+        (Some("std::less<K>"), Some("std::greater<K>"), false),
+        (Some("int"), None, false),
+        (Some("Tag<\"a  b\">"), Some("Tag<\"a b\">"), false),
+    ] {
+        let design = alias(design);
+        let implementation = alias(implementation);
+        assert_eq!(
+            template_parameters_match(
+                &design.template_parameters,
+                &implementation.template_parameters
+            ),
+            expected,
+            "design: {design:?}, implementation: {implementation:?}"
+        );
+        for namespace_scope in [false, true] {
+            let result = validate_class_design_implementation(
+                &alias_index(design.clone(), namespace_scope),
+                &alias_index(implementation.clone(), namespace_scope),
+            );
+            assert_eq!(result.is_empty(), expected, "{:?}", result.failures);
+            if !expected {
+                assert_eq!(result.failures.len(), 1, "{:?}", result.failures);
+                assert!(result.failures[0].contains("Template parameters of type alias"));
+            }
+        }
+    }
+}
+
+#[test]
+fn namespace_type_alias_namespace_is_case_sensitive() {
+    let alias_index = |namespace: &str| {
+        let diagrams: ClassDiagramInputs = vec![ClassDiagram {
+            source: None,
+            name: "unit".to_string(),
+            entities: Vec::new(),
+            free_functions: Vec::new(),
+            namespace_type_aliases: vec![NamespaceTypeAlias {
+                enclosing_namespace_id: Some(namespace.to_string()),
+                type_alias: TypeAlias {
+                    alias: "Alias".to_string(),
+                    original_type: "int".into(),
+                    source_location: SourceLocation::new("test.puml", 1),
+                    ..Default::default()
+                },
+            }],
+        }];
+        ClassEntityIndex::build_diagram_index(&diagrams, &mut ValidationResult::default())
+    };
+
+    let same_case = validate_class_design_implementation(&alias_index("Foo"), &alias_index("Foo"));
+    assert!(same_case.is_empty(), "{:?}", same_case.failures);
+
+    let mismatch_case =
+        validate_class_design_implementation(&alias_index("Foo"), &alias_index("foo"));
+    assert_eq!(
+        mismatch_case.failures.len(),
+        1,
+        "{:?}",
+        mismatch_case.failures
+    );
+    let failure = &mismatch_case.failures[0];
+    let failure_lower = failure.to_lowercase();
+    assert!(
+        failure_lower.contains("namespace of type alias \"alias\" differs"),
+        "{failure}"
+    );
+    assert!(failure.contains("\"Foo::Alias\""), "{failure}");
+    assert!(failure.contains("\"foo::Alias\""), "{failure}");
+    assert!(
+        !failure.contains("missing from the C++ implementation"),
+        "{failure}"
+    );
+}
+
+#[test]
 fn template_parameter_formatting_handles_kinds_packs_and_lists() {
     let assert_declaration = |parameter: &TemplateParameter, expected: &str| {
         assert_eq!(
@@ -574,6 +691,7 @@ fn template_parameter_formatting_handles_kinds_packs_and_lists() {
     ] {
         let parameter = TemplateParameter::Type {
             name: name.to_string(),
+            default_type: None,
             is_pack,
         };
         assert_declaration(&parameter, declaration);
@@ -617,6 +735,7 @@ fn template_parameter_formatting_handles_kinds_packs_and_lists() {
             name: name.to_string(),
             parameters: vec![TemplateParameter::Type {
                 name: String::new(),
+                default_type: None,
                 is_pack: false,
             }],
             is_pack,
@@ -633,6 +752,7 @@ fn template_parameter_formatting_handles_kinds_packs_and_lists() {
     let template_parameters = Some(vec![
         TemplateParameter::Type {
             name: "T".to_string(),
+            default_type: None,
             is_pack: true,
         },
         TemplateParameter::NonType {
@@ -919,11 +1039,13 @@ fn primary_template_is_filtered_only_with_matching_partial_specializations() {
         let mut design_entity = entity("amp.move_only_function", vec!["empty"]);
         design_entity.template_parameters = Some(vec![TemplateParameter::Type {
             name: "ReturnType".to_string(),
+            default_type: None,
             is_pack: false,
         }]);
         let primary = SimpleEntity {
             template_kind: ClassTemplateKind::Primary,
             template_parameters: Some(vec![TemplateParameter::Type {
+                default_type: None,
                 name: if primary_parameters_match {
                     "ReturnType"
                 } else {
@@ -984,6 +1106,7 @@ fn specializations_match_base_id_and_skip_class_template_parameters() {
     let mut design_entity = entity("demo.Box", vec!["run"]);
     design_entity.template_parameters = Some(vec![TemplateParameter::Type {
         name: "T".to_string(),
+        default_type: None,
         is_pack: false,
     }]);
     let design = index(vec![design_entity]);
@@ -1495,6 +1618,7 @@ fn callable_group_matrix_is_directional_and_injective() {
 fn documented_template_callable_cases_apply_to_methods_and_free_functions() {
     let type_parameter = |name: &str| TemplateParameter::Type {
         name: name.to_string(),
+        default_type: None,
         is_pack: false,
     };
     let mut design = method_with_parameter_types("f", &["int"]);
@@ -1590,6 +1714,7 @@ fn callable_fields_are_checked_and_can_refine_ambiguous_candidates() {
     design.return_type = Some("Box<int>".into());
     design.template_parameters = Some(vec![TemplateParameter::Type {
         name: "T".to_string(),
+        default_type: None,
         is_pack: false,
     }]);
     let mut implementation = method_with_parameter_types("run", &["int", "bool"]);
@@ -1718,6 +1843,7 @@ fn complete_types_are_required_in_all_seven_type_mismatch_scenarios() {
             let alias = |data_type: &str| TypeAlias {
                 alias: "Storage".to_string(),
                 original_type: data_type.into(),
+                template_parameters: None,
                 source_location: SourceLocation::new("design.puml", 7),
             };
             design.type_aliases = vec![alias(design_type)];
@@ -1758,30 +1884,6 @@ fn optional_types_require_matching_presence() {
     assert!(optional_types_match(&None, &None));
     assert!(!optional_types_match(&None, &Some("int".into())));
     assert!(!optional_types_match(&Some("int".into()), &None));
-}
-
-#[test]
-fn literal_bearing_types_are_compared_raw_without_namespace_rewriting() {
-    for (design, implementation) in [
-        ("Tag<\"std::a.b\">", "Tag<\"a::b\">"),
-        ("Tag<'.'>", "Tag<'::'>"),
-        ("Tag<R\"x(std::a.b * &)x\">", "Tag<R\"x(a::b*&)x\">"),
-        ("Tag<' '>", "Tag<'\\t'>"),
-        ("Tag<\"a * b\">", "Tag<\"a*b\">"),
-        ("std::Tag<\"value\">", "Tag<\"value\">"),
-        (" Tag<\"value\">", "Tag<\"value\">"),
-        ("Tag<\"a  b\">", "Tag<\"a b\">"),
-    ] {
-        assert!(comparison_types_match(design, design));
-        assert!(!comparison_types_match(design, implementation));
-        assert_eq!(normalize_non_type_template_parameter_type(design), design);
-        assert_ne!(
-            normalize_non_type_template_parameter_type(design),
-            normalize_non_type_template_parameter_type(implementation)
-        );
-        assert_eq!(render_optional_type(&Some(design.into())), design);
-        assert_eq!(render_parameter_type(&Some(design.into())), design);
-    }
 }
 
 #[test]
@@ -1838,6 +1940,7 @@ fn literal_types_are_preserved_in_signatures_and_validation_diagnostics() {
     design_entity.type_aliases = vec![TypeAlias {
         alias: "Value".to_string(),
         original_type: design.into(),
+        template_parameters: None,
         source_location: SourceLocation::new("design.puml", 7),
     }];
     design_entity.variables = vec![variable("value", design)];
@@ -2086,6 +2189,7 @@ fn conflicting_callable_attributes_remain_distinct_on_both_sides() {
             "template" => {
                 conflict.template_parameters = Some(vec![TemplateParameter::Type {
                     name: "T".to_string(),
+                    default_type: None,
                     is_pack: false,
                 }])
             }

@@ -207,6 +207,7 @@ mod tests {
             name: "d".to_string(),
             entities,
             free_functions,
+            namespace_type_aliases: Vec::new(),
         }
     }
 
@@ -417,10 +418,12 @@ mod tests {
             TemplateParameter::Type {
                 name: "T".to_string(),
                 is_pack: false,
+                default_type: None,
             },
             TemplateParameter::Type {
                 name: "Ts".to_string(),
                 is_pack: true,
+                default_type: None,
             },
         ]);
         m.parameters = vec![FunctionArgument {
@@ -444,6 +447,7 @@ mod tests {
             TemplateParameter::Type {
                 name: "T".to_string(),
                 is_pack: false,
+                default_type: None,
             },
             TemplateParameter::NonType {
                 name: "N".to_string(),

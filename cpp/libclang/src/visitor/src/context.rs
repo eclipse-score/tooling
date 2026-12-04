@@ -14,7 +14,9 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::PathBuf;
 
-use class_diagram::{FreeFunctionDecl, FunctionArgument, Method, SimpleEntity, SourceLocation};
+use class_diagram::{
+    FreeFunctionDecl, FunctionArgument, Method, NamespaceTypeAlias, SimpleEntity, SourceLocation,
+};
 use cpp_semantics::{FunctionDef, ResolvedType};
 use serde::{Deserialize, Serialize};
 
@@ -110,6 +112,8 @@ pub struct VisitContext {
     pub declared_type_ids: HashSet<String>,
     pub parsed_class_info: HashMap<String, ParsedClassInfo>,
     pub free_function_declarations: Vec<ExtractedFreeFunctionDeclaration>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub namespace_type_aliases: Vec<NamespaceTypeAlias>,
     pub functions: Vec<ExtractedFunction>,
 }
 

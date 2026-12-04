@@ -29,11 +29,23 @@ enum class Mode
 template <typename T>
 class Box
 {
+    public:
+        using Value = T;
+        template <typename U = T>
+        using Rebind = U;
 };
 
 struct Engine
 {
     using Speed = std::uint8_t;
+    template <typename T = int>
+    using Value = T;
+    template <typename T, typename Extra>
+    using Pointer = T*;
+    template <typename... Args>
+    using Pack = int;
+    template <typename T>
+    using Unconstrained = int;
 
     int speed;
     static int instance_count;

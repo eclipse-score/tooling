@@ -19,6 +19,7 @@ use crate::class_ast::{
 use crate::source_map::{
     normalize_multiline_member_signatures, remap_syntax_error_to_original_source, NormalizedContent,
 };
+use class_diagram::TypeNameSegment;
 use log::{debug, trace, warn};
 use parser_core::common_parser::{parse_arrow, PlantUmlCommonParser, Rule};
 use parser_core::{
@@ -165,6 +166,7 @@ fn parse_type_expr(pair: pest::iterators::Pair<Rule>) -> Option<TypeExpr> {
             let mut leading_volatile = false;
             for child in pair.into_inner() {
                 match child.as_rule() {
+                    Rule::typename_keyword => {}
                     Rule::const_qualifier => {
                         if leading_const {
                             warn!("Duplicate const qualifier in type expression {raw_text:?}; preserving raw text only");
@@ -188,26 +190,12 @@ fn parse_type_expr(pair: pest::iterators::Pair<Rule>) -> Option<TypeExpr> {
                                 .join(" "),
                         ));
                     }
-                    Rule::qualified_type => {
-                        // Preserve decltype(...) as raw text to avoid mistaking it for a function type;
-                        // add dedicated parsing later if needed.
+                    Rule::type_qualified_name => {
+                        // Preserve decltype(...) as raw text rather than a function type.
                         if child.as_str() == "decltype" {
                             return None;
                         }
-                        let normalized = child.as_str().replace("::", ".");
-                        let name = normalized.strip_prefix('.').unwrap_or(&normalized);
-                        if name.split('.').any(|segment| {
-                            segment
-                                .chars()
-                                .next()
-                                .is_some_and(|character| character.is_ascii_digit())
-                        }) {
-                            return None;
-                        }
-                        expression = Some(TypeExpr::NamedType(QualifiedTypeName {
-                            segments: name.split('.').map(Into::into).collect(),
-                            is_global: normalized.starts_with('.'),
-                        }));
+                        expression = Some(TypeExpr::NamedType(parse_named_type(child)?));
                     }
                     Rule::generic_type_args => {
                         let TypeExpr::NamedType(name) = expression.take()? else {
@@ -215,6 +203,18 @@ fn parse_type_expr(pair: pest::iterators::Pair<Rule>) -> Option<TypeExpr> {
                         };
                         let arguments = parse_type_arguments(child)?;
                         expression = Some(TypeExpr::Template { name, arguments });
+                    }
+                    Rule::member_type_suffix => {
+                        let mut owner = type_name_segments(expression.take()?)?;
+                        let mut children = child
+                            .into_inner()
+                            .filter(|child| child.as_rule() != Rule::template_keyword);
+                        let mut member = parse_named_type(children.next()?)?;
+                        if let Some(arguments) = children.next() {
+                            template_name_segment(&mut member, parse_type_arguments(arguments)?)?;
+                        }
+                        owner.segments.extend(member.segments);
+                        expression = Some(TypeExpr::NamedType(owner));
                     }
                     Rule::type_suffix
                     | Rule::function_type_suffix
@@ -256,6 +256,48 @@ fn parse_type_expr(pair: pest::iterators::Pair<Rule>) -> Option<TypeExpr> {
         }
         _ => None,
     }
+}
+
+fn template_name_segment(name: &mut QualifiedTypeName, arguments: Vec<TypeArgument>) -> Option<()> {
+    let TypeNameSegment::Identifier(identifier) = name.segments.pop()? else {
+        return None;
+    };
+    name.segments.push(TypeNameSegment::Template {
+        name: identifier,
+        arguments,
+    });
+    Some(())
+}
+
+fn type_name_segments(expression: TypeExpr) -> Option<QualifiedTypeName> {
+    match expression {
+        TypeExpr::NamedType(name) => Some(name),
+        TypeExpr::Template {
+            mut name,
+            arguments,
+        } => {
+            template_name_segment(&mut name, arguments)?;
+            Some(name)
+        }
+        _ => None,
+    }
+}
+
+fn parse_named_type(pair: pest::iterators::Pair<Rule>) -> Option<QualifiedTypeName> {
+    let normalized = pair.as_str().replace("::", ".");
+    let name = normalized.strip_prefix('.').unwrap_or(&normalized);
+    if name.split('.').any(|segment| {
+        segment
+            .chars()
+            .next()
+            .is_some_and(|character| character.is_ascii_digit())
+    }) {
+        return None;
+    }
+    Some(QualifiedTypeName {
+        segments: name.split('.').map(Into::into).collect(),
+        is_global: normalized.starts_with('.'),
+    })
 }
 
 fn parse_function_type(
@@ -300,8 +342,7 @@ fn parse_function_pointer(
     parse_type_suffix(expression, declarator, raw_text)
 }
 
-// Parses template actual arguments: types recurse, while literal values retain their text.
-// An empty list is valid; any unsupported argument makes the whole list return None.
+// Parses template actual arguments, preserving literal values as text.
 fn parse_type_arguments(pair: pest::iterators::Pair<Rule>) -> Option<Vec<TypeArgument>> {
     pair.into_inner()
         .map(|argument| {
@@ -340,8 +381,7 @@ fn append_array_dimension(expression: TypeExpr, size: Option<String>) -> TypeExp
     }
 }
 
-// Wraps the existing type with pointer/reference qualifiers or an array suffix.
-// Later array dimensions are nested inside earlier ones: T[3][8] has outer size 3.
+// Later array dimensions nest inside earlier ones: T[3][8] has outer size 3.
 fn parse_type_suffix(
     mut expression: TypeExpr,
     suffix: pest::iterators::Pair<Rule>,
@@ -385,30 +425,42 @@ fn parse_type_suffix(
     Some(expression)
 }
 
+fn parse_type_template_parameter(pair: pest::iterators::Pair<Rule>) -> TemplateParameter {
+    let (mut name, mut is_pack, mut default_type) = (String::new(), false, None);
+    for inner in pair.into_inner() {
+        match inner.as_rule() {
+            Rule::identifier => name = inner.as_str().to_string(),
+            Rule::varargs => is_pack = true,
+            Rule::type_name => default_type = Some(parse_type(inner)),
+            _ => {}
+        }
+    }
+    TemplateParameter::Type {
+        name,
+        is_pack,
+        default_type,
+    }
+}
+
 impl ClassParseSession<'_> {
     fn parse_template_parameters(
         pair: pest::iterators::Pair<Rule>,
     ) -> Option<Vec<TemplateParameter>> {
         fn parse_parameter(pair: pest::iterators::Pair<Rule>) -> Option<TemplateParameter> {
             match pair.as_rule() {
-                Rule::template_param => parse_parameter(pair.into_inner().next().unwrap()),
+                Rule::template_param | Rule::explicit_type_template_param => {
+                    parse_parameter(pair.into_inner().next().unwrap())
+                }
                 Rule::template_template_inner_param => {
                     parse_parameter(pair.into_inner().next().unwrap())
                 }
                 // A signature identifies a specialization argument list, not
                 // template parameters. Discard metadata for the whole list.
                 Rule::function_signature_template_param => None,
-                Rule::legacy_type_template_param | Rule::explicit_type_template_param => {
-                    let mut name = String::new();
-                    let mut is_pack = false;
-                    for inner in pair.into_inner() {
-                        match inner.as_rule() {
-                            Rule::identifier => name = inner.as_str().to_string(),
-                            Rule::varargs => is_pack = true,
-                            _ => {}
-                        }
-                    }
-                    Some(TemplateParameter::Type { name, is_pack })
+                Rule::legacy_type_template_param
+                | Rule::defaulted_type_template_param
+                | Rule::non_defaulted_type_template_param => {
+                    Some(parse_type_template_parameter(pair))
                 }
                 Rule::non_type_template_param => {
                     let mut name = String::new();
@@ -439,11 +491,12 @@ impl ClassParseSession<'_> {
                             Rule::template_template_inner_param => {
                                 parameters.push(parse_parameter(inner)?);
                             }
-                            Rule::explicit_type_template_param => {
+                            Rule::non_defaulted_type_template_param => {
                                 let tail = parse_parameter(inner)?;
                                 let TemplateParameter::Type {
                                     name: parameter_name,
                                     is_pack: parameter_is_pack,
+                                    ..
                                 } = tail
                                 else {
                                     unreachable!("template-template tail must be a type parameter");
@@ -610,12 +663,23 @@ impl ClassParseSession<'_> {
     fn parse_type_alias(&self, pair: pest::iterators::Pair<Rule>) -> TypeAlias {
         let mut alias = None;
         let mut original_type = None;
-        let source_location = self.original_source_location(&pair);
+        let mut template_parameters = None;
+        let mut source_location = self.original_source_location(&pair);
 
         for p in pair.into_inner() {
+            if p.as_rule() == Rule::alias_template_header {
+                template_parameters = Some(
+                    p.into_inner()
+                        .filter(|inner| inner.as_rule() == Rule::alias_type_template_param)
+                        .map(parse_type_template_parameter)
+                        .collect(),
+                );
+                continue;
+            }
             if p.as_rule() != Rule::using_attribute {
                 continue;
             }
+            source_location = self.original_source_location(&p);
 
             for inner in p.into_inner() {
                 match inner.as_rule() {
@@ -632,6 +696,7 @@ impl ClassParseSession<'_> {
             alias: alias.unwrap_or_default(),
             original_type: original_type.unwrap_or_default(),
             source_location,
+            template_parameters,
         }
     }
 
@@ -642,13 +707,15 @@ impl ClassParseSession<'_> {
     ) -> Result<(), ClassError> {
         match pair.as_rule() {
             Rule::attribute => {
-                let is_type_alias = pair
+                let type_alias = pair
                     .clone()
                     .into_inner()
-                    .any(|inner| inner.as_rule() == Rule::using_attribute);
+                    .find(|inner| inner.as_rule() == Rule::type_alias_decl);
 
-                if is_type_alias {
-                    def.members.type_aliases.push(self.parse_type_alias(pair));
+                if let Some(type_alias) = type_alias {
+                    def.members
+                        .type_aliases
+                        .push(self.parse_type_alias(type_alias));
                 } else {
                     def.members.attributes.push(self.parse_attribute(pair)?);
                 }
@@ -1400,6 +1467,9 @@ impl ClassParseSession<'_> {
                 let type_definition = self.parse_type_def(pair)?;
                 Ok(vec![ClassUmlTopLevel::Type(type_definition)])
             }
+            Rule::type_alias_decl => Ok(vec![ClassUmlTopLevel::TypeAlias(
+                self.parse_type_alias(pair),
+            )]),
             Rule::enum_def => Ok(vec![ClassUmlTopLevel::Type(TypeDefinition::EnumDef(
                 self.parse_enum_def(pair),
             ))]),
@@ -1486,6 +1556,11 @@ impl ClassParseSession<'_> {
                 Rule::top_level => {
                     for top_level_inner in Self::flatten_top_level(inner) {
                         match top_level_inner.as_rule() {
+                            Rule::type_alias_decl => {
+                                namespace
+                                    .type_aliases
+                                    .push(self.parse_type_alias(top_level_inner));
+                            }
                             Rule::namespace_def => {
                                 let (nested_namespace, nested_ignored_objects) =
                                     self.parse_namespace(top_level_inner)?;
@@ -1536,6 +1611,9 @@ impl ClassParseSession<'_> {
                 Rule::top_level => {
                     for t in Self::flatten_top_level(inner) {
                         match t.as_rule() {
+                            Rule::type_alias_decl => {
+                                package.type_aliases.push(self.parse_type_alias(t));
+                            }
                             Rule::package_def => {
                                 let (subpackage, nested_ignored_objects) = self.parse_package(t)?;
                                 ignored_objects.merge(nested_ignored_objects);
@@ -1723,6 +1801,59 @@ impl DiagramParser for PumlClassParser {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_structured_type_nested_member_template_paths() {
+        let expected = QualifiedTypeName {
+            segments: vec![
+                "ns".into(),
+                TypeNameSegment::Template {
+                    name: "Outer".into(),
+                    arguments: vec![TypeArgument::Type(named_type(&["T"]))],
+                },
+                "Inner".into(),
+                TypeNameSegment::Template {
+                    name: "Rebind".into(),
+                    arguments: vec![TypeArgument::Type(TypeExpr::Builtin("int".into()))],
+                },
+                "type".into(),
+            ],
+            is_global: true,
+        };
+        for input in [
+            "::ns::Outer<T>::Inner::Rebind<int>::type",
+            "::ns::Outer<T>::Inner::template Rebind<int>::type",
+            "typename ::ns::Outer<T>::Inner::template Rebind<int>::type",
+        ] {
+            assert_eq!(
+                structured_type(input),
+                Some(TypeExpr::NamedType(expected.clone())),
+                "{input}",
+            );
+        }
+        assert_eq!(
+            structured_type("typename ::ns::Outer<T>::Inner::template Rebind<int>::type*"),
+            Some(TypeExpr::Pointer(Box::new(TypeExpr::NamedType(expected)))),
+        );
+    }
+
+    #[test]
+    fn test_typename_preserves_spelling_without_changing_type_structure() {
+        for (spelling, plain) in [
+            ("typename T::type", "T::type"),
+            ("const typename T::type*", "const T::type*"),
+            ("Wrapper<typename T::type>", "Wrapper<T::type>"),
+        ] {
+            let pair = PlantUmlCommonParser::parse(Rule::type_name, spelling)
+                .unwrap()
+                .next()
+                .unwrap();
+            let parsed = parse_type(pair);
+            assert_eq!(parsed.raw_text, spelling);
+            assert!(parsed.expression.is_some(), "{spelling}");
+            assert_eq!(parsed.expression, structured_type(plain));
+        }
+    }
 
     #[test]
     fn test_parsed_type_preserves_raw_and_optional_structure() {
@@ -2930,6 +3061,25 @@ mod tests {
     }
 
     #[test]
+    fn dependent_member_template_aliases_preserve_spelling() {
+        for target in [
+            "typename T::template rebind<int>::type",
+            "typename T::rebind<int>::type",
+            "typename T::template rebind<int>::template other<long>::type",
+            "typename T<int>::nested::template rebind<long>::type",
+            "typename T::template_type<int>::type",
+        ] {
+            let declaration = format!("using Result = {target}");
+            let file = parse_class_diagram_body(&declaration).expect(&declaration);
+            let ClassUmlTopLevel::TypeAlias(alias) = &file.elements[0] else {
+                panic!("expected a type alias");
+            };
+            assert_eq!(alias.original_type.raw_text, target);
+            assert!(alias.original_type.expression.is_some(), "{target}");
+        }
+    }
+
+    #[test]
     fn conversion_target_declarators_store_explicit_metadata() {
         for target in [
             "bool",
@@ -2959,7 +3109,14 @@ mod tests {
                 Some(target)
             );
         }
-        for target in ["T&*", "T&&&", "T&&*", "T& &"] {
+        for target in [
+            "T&*",
+            "T&&&",
+            "T&&*",
+            "T& &",
+            "typename T::type",
+            "ns::Map<K, V>::value_type",
+        ] {
             assert!(
                 parse_single_class_member_file(&format!("+operator {target}()")).is_err(),
                 "{target}"
@@ -3212,6 +3369,7 @@ mod tests {
                 vec![TemplateParameter::Type {
                     name: "A".to_string(),
                     is_pack: false,
+                    default_type: None,
                 }],
             ),
             (
@@ -3219,6 +3377,7 @@ mod tests {
                 vec![TemplateParameter::Type {
                     name: "A".to_string(),
                     is_pack: false,
+                    default_type: None,
                 }],
             ),
             ("Foo<>", vec![]),
@@ -3268,10 +3427,12 @@ mod tests {
                         TemplateParameter::Type {
                             name: name.to_string(),
                             is_pack: false,
+                            default_type: None,
                         },
                         TemplateParameter::Type {
                             name: "traits".to_string(),
                             is_pack: false,
+                            default_type: None,
                         },
                     ],
                 ),
@@ -3312,6 +3473,10 @@ mod tests {
     fn test_reject_template_parameter_packs_after_explicit_names() {
         for parameters in [
             "typename T...",
+            "typename... Ts = int",
+            "typename T =",
+            "typename T = 42",
+            "template<typename> class C = Container",
             "class T...",
             "typename... T...",
             "int N...",
@@ -3389,6 +3554,7 @@ mod tests {
         let type_parameter = |name: &str, is_pack| TemplateParameter::Type {
             name: name.to_string(),
             is_pack,
+            default_type: None,
         };
         let non_type_parameter =
             |value_type: &str, name: &str, is_pack| TemplateParameter::NonType {
@@ -3398,6 +3564,28 @@ mod tests {
             };
         let cases = [
             // Type parameters.
+            (
+                "typename T = int",
+                TemplateParameter::Type {
+                    default_type: Some(TypeDescription {
+                        raw_text: "int".into(),
+                        expression: structured_type("int"),
+                    }),
+                    name: "T".to_string(),
+                    is_pack: false,
+                },
+            ),
+            (
+                "class T = std::vector<std::vector<int>>",
+                TemplateParameter::Type {
+                    default_type: Some(TypeDescription {
+                        raw_text: "std::vector<std::vector<int>>".into(),
+                        expression: structured_type("std::vector<std::vector<int>>"),
+                    }),
+                    name: "T".to_string(),
+                    is_pack: false,
+                },
+            ),
             ("typename", type_parameter("", false)),
             ("class", type_parameter("", false)),
             ("typename...", type_parameter("", true)),

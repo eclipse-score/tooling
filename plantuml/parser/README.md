@@ -32,6 +32,9 @@ Rust-based parser that produces an AST for the following PlantUML diagram types:
 - Sequence Diagram
 - Component Diagram
 
+The parser does not support the `allowmixing` directive or mixed-diagram syntax,
+such as combining classes and use cases in one diagram.
+
 Outputs are `.fbs.bin` FlatBuffers binaries (diagram AST).
 
 ## Usage
@@ -117,3 +120,7 @@ Authoring guides:
 - [`docs/element-identifiers.md`](docs/element-identifiers.md) — how element identifiers are constructed and how to link component, class, and sequence diagrams
 - [`docs/class-diagram.md`](docs/class-diagram.md) — class-diagram syntax and free-function conventions
 - [`docs/sequence-diagram.md`](docs/sequence-diagram.md) — supported sequence diagram syntax and semantics
+
+Class, namespace, package, and global type aliases support C++-style headers such as
+`template <typename T, class Traits = std::char_traits<T>> using Text = BasicText<T, Traits>`.
+Alias headers support type parameters and defaults, not non-type or template-template parameters.

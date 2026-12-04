@@ -61,6 +61,28 @@
             "file": "",
             "line": 17
           }
+        },
+        {
+          "alias": "Value",
+          "original_type": {
+            "raw_text": "T",
+            "expression": { "NamedType": { "segments": ["T"] } }
+          },
+          "source_location": { "file": "", "line": 21 },
+          "template_parameters": [
+            { "Type": { "name": "T", "is_pack": false, "default_type": { "raw_text": "int", "expression": { "Builtin": "int" } } } }
+          ]
+        },
+        {
+          "alias": "Pack",
+          "original_type": {
+            "raw_text": "Car",
+            "expression": { "NamedType": { "segments": ["Car"] } }
+          },
+          "source_location": { "file": "", "line": 23 },
+          "template_parameters": [
+            { "Type": { "name": "Args", "is_pack": true } }
+          ]
         }
       ],
       "variables": [],

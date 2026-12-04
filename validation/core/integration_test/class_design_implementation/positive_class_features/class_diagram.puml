@@ -23,10 +23,18 @@ package vehicle {
         On = 1
     }
 
-    class Box<T>
+    class Box<T> {
+        using Value = T
+        + template <typename U = T>
+        using Rebind = U
+    }
 
     struct Engine {
         using Speed = std::uint8_t;
+        template <typename T = int> using Value = T
+        + template <typename T> using Pointer = T*
+        template <typename... Args> using Pack = int
+        using Unconstrained = int
         + speed : int
         - status : int
         {static} + instance_count : int

@@ -87,11 +87,13 @@ template parameters on the corresponding implementation entities and methods.
 For classes, methods, and free functions:
 
 - A nonempty design declaration parameter list may omit trailing implementation
-  parameters; defaults are not required or inspected. Extra design entries and
+  parameters; omitted entries do not require defaults. Extra design entries and
   skipped intermediate positions are not allowed.
 - Explicit parameters match by position, kind, and pack marker; non-type types
   follow **Type Normalization**. Template-template lists follow these rules
   recursively.
+- A modeled type-parameter default requires a matching implementation default
+  under **Type Normalization**. An omitted design default is unconstrained.
 - Omitted design names are unconstrained; explicit names must match. An absent
   (`None`) list matches only `None`, and an explicit empty list only an explicit
   empty list; neither is a wildcard.
@@ -121,10 +123,15 @@ names (`typename Ts...` is unsupported). Legacy `T` and `Ts...` denote type
 parameters; unnamed non-type parameters require built-in or unambiguous compound
 types such as `int`, `std::size_t`, or `int*`.
 
-**Scope:** this is a modeling subset, not C++ declaration validation. Defaults,
-constraints, and complex declarators are unsupported; type lookup and semantic
-validity remain the C++ compiler's responsibility. An unsupported template list
-in a quoted name produces no template parameter metadata.
+Explicit type parameters support defaults, for example
+`+ Find<typename T = int>() : void`. C++ extraction preserves type defaults on
+class, method, free-function, and alias templates.
+
+**Scope:** this is a modeling subset, not C++ declaration validation. Defaults on
+packs, non-type parameters, and template-template tails, constraints, and complex
+declarators are unsupported; type lookup and semantic validity remain the C++
+compiler's responsibility. An unsupported template list in a quoted name produces
+no template parameter metadata.
 
 ```text
 ' PlantUML class diagram
@@ -194,10 +201,21 @@ namespace amp {
 }
 ```
 
-### Type Alias Consistency
+### Type Alias Rules
 
-Every type alias modeled in the unit design entity must exist in the matching
-implementation entity. The alias name and normalized original type must match.
+Both entity-scoped and namespace-scoped type aliases use the same alias
+definition comparison rules.
+
+An alias definition matches when both of the following hold:
+
+- Template parameters match under **Template Parameter Consistency**.
+- Original type matches under **Type Normalization**.
+
+#### Type Alias Consistency
+
+Every type alias modeled in a unit design entity must exist in the matching
+implementation entity under the same alias name, and its alias definition must
+match under **Type Alias Rules**.
 *(Requirement: {requirement:downstream-ref}`Tools.ClassDesignImplementationTypeAliasConsistency`)*
 
 ```text
@@ -214,6 +232,60 @@ public:
   using Payload = std::uint8_t;
 };
 ```
+
+#### Namespace Type Alias Consistency
+
+Every namespace type alias (`using` at namespace/global scope) modeled in the
+unit design must be consistent across design inputs and compatible with the
+implementation.
+*(Requirement: {requirement:downstream-ref}`Tools.ClassDesignImplementationTypeAliasConsistency`)*
+
+Matching key is `(enclosing namespace, alias name)` where:
+
+- The enclosing namespace is normalized for separators (`.` and `::`) but keeps
+  segment spelling and case.
+- The alias name is compared exactly.
+- Namespace matching is case-sensitive (`Foo::Alias` and `foo::Alias` are
+  different declarations).
+
+Validation order for each design key:
+
+1. **Design self-consistency first**: if the same key is re-declared in design
+  with different alias definitions under **Type Alias Rules**,
+   validation fails with a design conflict diagnostic naming both design
+   locations.
+2. **Conflict short-circuit**: once a design key is conflicted, implementation
+   comparison for that key is skipped to avoid reporting derived mismatches.
+3. **Implementation comparison** (non-conflicted keys only):
+   - Exact key exists: alias definitions must match under **Type Alias Rules**.
+   - Exact key missing, same alias name exists under another namespace:
+     report a namespace mismatch (not a missing alias).
+   - No same-name candidate exists: report missing namespace alias.
+
+```text
+' design overview
+namespace score::memory::shared {
+  using UserId = std::uint32_t
+}
+```
+
+```text
+' design detail (conflict)
+namespace score::memory::shared {
+  using UserId = std::uint64_t
+}
+```
+
+```cpp
+// implementation C++ code
+namespace score::memory::shared {
+using UserId = std::uint32_t;
+}
+```
+
+The example fails as a **design conflict** even though implementation provides
+one declaration, because design declares the same namespace alias key with
+incompatible definitions.
 
 ### Variable Consistency
 
@@ -500,9 +572,19 @@ In these examples:
   for explicit full function specializations. C++ function templates cannot be
   partially specialized; additional function templates are overloads.
 
-### Type Normalization
+### Type Comparison and Normalization
 
-Before comparing types, the validator applies limited normalization.
+Type comparison is two-stage:
+
+1. If both sides provide a structured type expression (`TypeDescription.expression`),
+   compare expressions for semantic equality.
+2. Otherwise, compare `TypeDescription.raw_text` using the normalization rules below.
+
+This keeps extraction-layer `raw_text` stable for snapshot compatibility while
+allowing validation to prefer semantic comparisons when expression metadata is
+available.
+
+Before raw-text comparison, the validator applies limited normalization.
 *(Requirement: {requirement:downstream-ref}`Tools.ClassDesignImplementationTypeNormalization`)*
 
 | Input form | Normalized form |
@@ -550,13 +632,17 @@ enclosing namespace IDs, and relationship endpoints of both inputs, so
 sequence validators and this validator compare IDs in the same form. Type
 names are read as written and normalized only here.
 
-All recorded types require **complete normalized equality**, including nested
-template arguments and qualified owner segments. Declaration-list omission does
-not permit omission inside types: `Map<K, V>` does not match `Map<K, V, C>`, even
-with defaults; bare `Map` and `Map<>` are not wildcards. Missing types match only
-missing types. No alias expansion, default-argument insertion, or template
-substitution is performed; **Specialization Interface Matching** does not relax
-member type checks.
+For expression-based comparison, all represented nodes (including nested
+template arguments, qualifiers, pointers/references, arrays, and callable
+types) must be semantically equal.
+
+For raw-text comparison, recorded types require **complete normalized equality**,
+including nested template arguments and qualified owner segments.
+Declaration-list omission does not permit omission inside types: `Map<K, V>`
+does not match `Map<K, V, C>`, even with defaults; bare `Map` and `Map<>` are
+not wildcards. Missing types match only missing types. No alias expansion,
+default-argument insertion, or template substitution is performed;
+**Specialization Interface Matching** does not relax member type checks.
 
 ## Failure Cases
 
@@ -568,6 +654,11 @@ member type checks.
 | Entity template parameter mismatch | Template Parameter Consistency |
 | Missing type alias | Type Alias Consistency |
 | Type alias original type mismatch | Type Alias Consistency |
+| Conflicting namespace type alias re-declarations in unit design | Namespace Type Alias Consistency |
+| Missing namespace type alias | Namespace Type Alias Consistency |
+| Namespace of same-name type alias differs between design and implementation | Namespace Type Alias Consistency |
+| Namespace type alias template parameters mismatch | Namespace Type Alias Consistency |
+| Namespace type alias original type mismatch | Namespace Type Alias Consistency |
 | Missing variable | Variable Consistency |
 | Variable type, visibility, or static flag mismatch | Variable Consistency |
 | Missing method | Method Consistency |

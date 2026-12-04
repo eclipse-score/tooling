@@ -64,6 +64,7 @@ rust_library(
         "src/models/sequence_refinement_models/refs.rs",
         "src/models/sequence_refinement_models/window.rs",
         "src/models/shared.rs",
+        "src/models/type_comparison.rs",
         "src/models/type_names.rs",
         "src/profiles/architectural_design.rs",
         "src/profiles/dependable_element.rs",

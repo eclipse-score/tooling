@@ -24,4 +24,8 @@ Payload Convert(Payload payload) {
     return payload;
 }
 
+template <typename T = int> void Defaulted();
+template <class T = double> void ImplementationDefault();
+template <typename T = int, typename Extra = void> void Prefix();
+
 }  // namespace vehicle

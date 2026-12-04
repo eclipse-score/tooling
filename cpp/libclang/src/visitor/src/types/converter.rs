@@ -21,6 +21,190 @@ pub(crate) fn describe_type(raw_text: String, resolved: &ResolvedType) -> TypeDe
     }
 }
 
+pub(crate) fn describe_template_default(raw_text: String, tokens: &[String]) -> TypeDescription {
+    let tokens = tokens
+        .iter()
+        .flat_map(|token| {
+            if token.bytes().all(|byte| byte == b'>') {
+                vec![">"; token.len()]
+            } else {
+                vec![token.as_str()]
+            }
+        })
+        .collect::<Vec<_>>();
+    let mut parser = DefaultTypeParser {
+        tokens: &tokens,
+        position: 0,
+    };
+    let expression = parser
+        .parse_type(0)
+        .filter(|_| parser.position == tokens.len());
+    TypeDescription {
+        raw_text,
+        expression,
+    }
+}
+
+// Default-type cursors expose references to parts of the type, not its complete type.
+struct DefaultTypeParser<'a> {
+    tokens: &'a [&'a str],
+    position: usize,
+}
+
+impl DefaultTypeParser<'_> {
+    fn peek(&self) -> Option<&str> {
+        self.tokens.get(self.position).copied()
+    }
+
+    fn take(&mut self, token: &str) -> bool {
+        if self.peek() == Some(token) {
+            self.position += 1;
+            true
+        } else {
+            false
+        }
+    }
+
+    fn parse_type(&mut self, depth: usize) -> Option<TypeExpr> {
+        if depth >= 64 {
+            return None;
+        }
+        let mut qualifiers = (false, false);
+        self.parse_cv_qualifiers(&mut qualifiers, true)?;
+        let expression = self.parse_named_or_builtin_type(depth)?;
+        self.parse_cv_qualifiers(&mut qualifiers, false)?;
+        let mut expression = Self::apply_cv_qualifiers(expression, qualifiers);
+        while self.take("*") {
+            expression = TypeExpr::Pointer(Box::new(expression));
+            let mut qualifiers = (false, false);
+            self.parse_cv_qualifiers(&mut qualifiers, false)?;
+            expression = Self::apply_cv_qualifiers(expression, qualifiers);
+        }
+        if self.take("&&") {
+            expression = TypeExpr::RValueReference(Box::new(expression));
+        } else if self.take("&") {
+            expression = TypeExpr::Reference(Box::new(expression));
+        }
+        Some(expression)
+    }
+
+    fn parse_cv_qualifiers(
+        &mut self,
+        qualifiers: &mut (bool, bool),
+        allow_typename: bool,
+    ) -> Option<()> {
+        loop {
+            let qualifier = match self.peek() {
+                Some("typename") if allow_typename => {
+                    self.position += 1;
+                    continue;
+                }
+                Some("const") => &mut qualifiers.0,
+                Some("volatile") => &mut qualifiers.1,
+                _ => return Some(()),
+            };
+            self.position += 1;
+            if *qualifier {
+                return None;
+            }
+            *qualifier = true;
+        }
+    }
+
+    fn apply_cv_qualifiers(mut expression: TypeExpr, qualifiers: (bool, bool)) -> TypeExpr {
+        if qualifiers.0 {
+            expression = TypeExpr::Const(Box::new(expression));
+        }
+        if qualifiers.1 {
+            expression = TypeExpr::Volatile(Box::new(expression));
+        }
+        expression
+    }
+
+    fn parse_named_or_builtin_type(&mut self, depth: usize) -> Option<TypeExpr> {
+        const BUILTIN_WORDS: &[&str] = &[
+            "void", "bool", "char", "wchar_t", "char8_t", "char16_t", "char32_t", "short", "int",
+            "long", "signed", "unsigned", "float", "double",
+        ];
+        if self
+            .peek()
+            .is_some_and(|token| BUILTIN_WORDS.contains(&token))
+        {
+            let start = self.position;
+            while self
+                .peek()
+                .is_some_and(|token| BUILTIN_WORDS.contains(&token))
+            {
+                self.position += 1;
+            }
+            return Some(TypeExpr::Builtin(
+                self.tokens[start..self.position].join(" "),
+            ));
+        }
+        let mut name = QualifiedTypeName {
+            segments: Vec::new(),
+            is_global: self.take("::"),
+        };
+        loop {
+            let identifier = self.peek()?;
+            if !is_identifier(identifier)
+                || matches!(
+                    identifier,
+                    "decltype" | "auto" | "template" | "class" | "struct"
+                )
+            {
+                return None;
+            }
+            let identifier = identifier.to_string();
+            self.position += 1;
+            if self.take("<") {
+                let arguments = self.parse_template_arguments(depth + 1)?;
+                if self.peek() != Some("::") {
+                    name.segments.push(TypeNameSegment::Identifier(identifier));
+                    return Some(TypeExpr::Template { name, arguments });
+                }
+                name.segments.push(TypeNameSegment::Template {
+                    name: identifier,
+                    arguments,
+                });
+            } else {
+                name.segments.push(TypeNameSegment::Identifier(identifier));
+            }
+            if !self.take("::") {
+                return Some(TypeExpr::NamedType(name));
+            }
+            self.take("template");
+        }
+    }
+
+    fn parse_template_arguments(&mut self, depth: usize) -> Option<Vec<TypeArgument>> {
+        let mut arguments = Vec::new();
+        if self.take(">") {
+            return Some(arguments);
+        }
+        loop {
+            let token = self.peek()?;
+            let argument = if token.starts_with(|character: char| character.is_ascii_digit())
+                || matches!(token, "true" | "false")
+                || token.contains(['\'', '"'])
+            {
+                let argument = TypeArgument::Value(token.to_string());
+                self.position += 1;
+                argument
+            } else {
+                TypeArgument::Type(self.parse_type(depth)?)
+            };
+            arguments.push(argument);
+            if self.take(">") {
+                return Some(arguments);
+            }
+            if !self.take(",") {
+                return None;
+            }
+        }
+    }
+}
+
 fn to_type_expr(resolved: &ResolvedType) -> Option<TypeExpr> {
     Some(match resolved {
         ResolvedType::Builtin(name) => TypeExpr::Builtin(name.clone()),

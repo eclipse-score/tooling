@@ -11,7 +11,8 @@
  * SPDX-License-Identifier: Apache-2.0
  ********************************************************************************/
 
-template <typename U>
 class Box
 {
+public:
+	template <typename T = double> void Run();
 };

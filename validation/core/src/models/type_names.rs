@@ -108,7 +108,11 @@ fn normalize_template_declarations(parameters: &mut [TemplateParameter]) {
             TemplateParameter::Template { parameters, .. } => {
                 normalize_template_declarations(parameters);
             }
-            TemplateParameter::Type { .. } => {}
+            TemplateParameter::Type { default_type, .. } => {
+                *default_type = default_type
+                    .as_ref()
+                    .map(|ty| render_type_name(&ty.raw_text).into());
+            }
         }
     }
 }

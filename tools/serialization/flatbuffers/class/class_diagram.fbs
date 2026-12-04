@@ -162,12 +162,19 @@ table TemplateParameter {
     value_type: string;
     parameters: [TemplateParameter];
     is_pack: bool = false;
+    default_type_description: TypeDescription;
 }
 
 table TypeAlias {
     alias: string (required);
     original_type: TypeDescription (required);
     source_location: SourceLocation (required);
+    template_parameters: [TemplateParameter];
+}
+
+table NamespaceTypeAlias {
+    type_alias: TypeAlias (required);
+    enclosing_namespace_id: string;
 }
 
 enum ParameterDirection : byte {
@@ -253,6 +260,7 @@ table ClassDiagram {
     free_functions: [FreeFunctionDecl];
     /// Source path of the diagram file (`--source-name`)
     source: string;
+    namespace_type_aliases: [NamespaceTypeAlias];
 }
 
 root_type ClassDiagram;

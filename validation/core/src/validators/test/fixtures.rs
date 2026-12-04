@@ -281,6 +281,7 @@ pub(super) fn internal_api_index(interfaces: Vec<(&str, Vec<&str>)>) -> Internal
             })
             .collect(),
         free_functions: Vec::new(),
+        namespace_type_aliases: Vec::new(),
     }];
 
     InternalApiIndex::build_index(&diagrams)
@@ -299,6 +300,7 @@ pub(super) fn public_api_index(interfaces: Vec<(&str, Vec<&str>)>) -> PublicApiI
             })
             .collect(),
         free_functions: Vec::new(),
+        namespace_type_aliases: Vec::new(),
     }];
 
     PublicApiIndex::build_index(&diagrams)

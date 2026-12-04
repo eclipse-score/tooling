@@ -23,6 +23,7 @@ mod sequence_diagram_models;
 mod sequence_flow;
 mod sequence_refinement_models;
 mod shared;
+pub(crate) mod type_comparison;
 pub(crate) mod type_names;
 
 use shared::EntityKey;
