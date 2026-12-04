@@ -18,6 +18,7 @@ This file is auto-generated from a template and should not be edited directly.
 Template variables like {PROJECT_NAME} are replaced during Bazel build.
 """
 
+import importlib.util
 import json
 import os
 import sys
@@ -55,6 +56,25 @@ extensions = [
     "clickable_plantuml",
     "sphinx.ext.graphviz",
 ]
+
+
+try:
+    _has_score_theme = importlib.util.find_spec("score_theme") is not None
+except ImportError:
+    _has_score_theme = False
+
+if _has_score_theme:
+    extensions.append("score_theme")
+else:
+    # Toolchains with their own `deps` may lack score_theme; they get the Read the Docs theme.
+    html_theme = "sphinx_rtd_theme"
+    # architectural_design views nest diagram pages arbitrarily deep.
+    html_theme_options = {"collapse_navigation": False, "navigation_depth": -1}
+
+# Own lists: extensions extend these in place, which would change Sphinx's
+# shared defaults for later builds in the same (worker) process.
+templates_path = []
+html_static_path = []
 
 # MyST parser extensions
 myst_enable_extensions = sphinx_conf_helpers.DEFAULT_MYST_ENABLE_EXTENSIONS
@@ -123,24 +143,13 @@ needs_id_regex = _needs_schema["needs_id_regex"]
 # rationale, hermeticity requirements, the FTA include-path JVM flag, etc.)
 # is centralised there so every conf.py -- this default template and any
 # custom conf_template that also loads sphinx_module_ext -- shares one
-# implementation. See docs/tooling_architecture.rst §"Hermetic tool path
+# implementation. See docs/development/tooling_architecture.rst §"Hermetic tool path
 # resolution".
 #
 # The two lines below are fixed literals, not tool-path dependent, so they
 # stay as ordinary module-level conf.py assignments.
 graphviz_output_format = "svg"
 plantuml_output_format = "svg_obj"
-
-# HTML theme
-html_theme = "sphinx_rtd_theme"
-
-# architectural_design views nest diagram pages arbitrarily deep by directory;
-# the theme's defaults (collapse_navigation=True, navigation_depth=4) hide
-# deeper levels behind an extra click and truncate very deep trees.
-html_theme_options = {
-    "collapse_navigation": False,
-    "navigation_depth": -1,
-}
 
 # Note: version_flyout.css and version_flyout.js are injected by the
 # deploy workflow via _shared/ paths so they load once across all versions.

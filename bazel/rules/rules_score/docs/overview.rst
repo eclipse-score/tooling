@@ -52,7 +52,7 @@ On an abstract level, a SEooC therefore exposes following interfaces to the outs
    :align: center
    :width: 60%
 
-See :doc:`user_guide/general` for the underlying concept.
+See :doc:`getting_started/general` for the underlying concept.
 
 Concept Behind Rules SCORE
 --------------------------
@@ -116,31 +116,31 @@ Bazel/C++ implementation:
 
 - **Bazel ↔ static design** — every ``component``/``unit`` target must appear in
   the static PlantUML diagram and vice versa
-  (:doc:`spec <tool_reference/specs/bazel_component>`).
+  (:doc:`spec <reference/tools/specs/bazel_component>`).
 - **Static design merge** — ``static`` may list more than one PlantUML file
   (e.g. a boundary overview plus detail diagrams); they are merged by entity
   id before the checks below run
-  (:doc:`spec <tool_reference/specs/component_model>`).
+  (:doc:`spec <reference/tools/specs/component_model>`).
 - **Static ↔ public/internal API** — interfaces referenced in the static design
   must be declared by the public/internal API class diagrams
-  (:doc:`public API spec <tool_reference/specs/component_public_api>`,
-  :doc:`internal API spec <tool_reference/specs/component_internal_api>`).
+  (:doc:`public API spec <reference/tools/specs/component_public_api>`,
+  :doc:`internal API spec <reference/tools/specs/component_internal_api>`).
 - **Static ↔ dynamic design** — sequence-diagram participants and interface
   connections must match the static design's units and their interfaces
-  (:doc:`spec <tool_reference/specs/component_sequence>`).
+  (:doc:`spec <reference/tools/specs/component_sequence>`).
 - **Dynamic ↔ internal API** — every sequence-diagram call must exist on the
   target interface (including cross-unit call roles); interface methods should
   be exercised somewhere
-  (:doc:`spec <tool_reference/specs/sequence_internal_api>`).
+  (:doc:`spec <reference/tools/specs/sequence_internal_api>`).
 - **Dynamic ↔ public API** — calls from an actor to the SEooC and callbacks to
   an actor must use public API interfaces and methods, or name a callback
   value registered by the actor (``<<callback>>`` interfaces)
-  (:doc:`spec <tool_reference/specs/sequence_public_api>`).
-  How to draw sequence diagrams: :doc:`guide <tool_reference/specs/sequence_design>`.
+  (:doc:`spec <reference/tools/specs/sequence_public_api>`).
+  How to draw sequence diagrams: :doc:`guide <reference/tools/specs/sequence_design>`.
 - **Design ↔ implementation** — unit design class diagrams (types, members,
   methods, enum literals, relationships) must match the generated C++
   implementation model
-  (:doc:`spec <tool_reference/specs/class_design_implementation>`).
+  (:doc:`spec <reference/tools/specs/class_design_implementation>`).
 - **Public API ↔ failure modes** — every public API method (``ApiMethod``
   record generated from the public API class diagrams) must be referenced by a
   ``FailureMode`` (via ``FailureMode.interface``) in the SEooC's own safety
@@ -153,7 +153,7 @@ Certified scope (build)
 Every Bazel target transitively reachable through ``unit.implementation`` must
 fall inside the package tree declared by this element's own ``unit``/``component``
 scope — uncertified external dependencies are rejected, and the same scope may
-not be declared twice (:doc:`spec <tool_reference/scope_check>`).
+not be declared twice (:doc:`spec <reference/tools/scope_check>`).
 
 .. uml:: _assets/scope_check.puml
    :align: center
@@ -171,7 +171,7 @@ Test case coverage (build)
 Every ``component`` can declare that its test cases completely cover its requirements.
 Coverage is defined by commiting a lockfile containing all test specifications and requirement IDs.
 During build it is validated that the test spec was not altered or links were changed.
-(:doc:`spec <tool_reference/test_case_coverage>`).
+(:doc:`spec <reference/tools/test_case_coverage>`).
 
 Traceability (test)
 ~~~~~~~~~~~~~~~~~~~~
@@ -313,7 +313,7 @@ Quick Reference
      - User Guide
    * - :ref:`sphinx_module <rule-sphinx-module>`
      - Documentation
-     - :doc:`integration_guide`
+     - :doc:`user_guide/integration_guide`
    * - :ref:`filter_execpath <rule-filter-execpath>`
      - Documentation
      - :ref:`Rule reference <rule-filter-execpath>` *(advanced)*
@@ -352,10 +352,10 @@ Quick Reference
      - :doc:`user_guide/architectural_design`
    * - :ref:`dependable_element <rule-dependable-element>`
      - Structural
-     - :doc:`user_guide/general`
+     - :doc:`getting_started/general`
 
 .. seealso::
 
    :doc:`User Guide <user_guide/index>` — step-by-step guides for every rule
 
-   :doc:`Rule Reference <rule_reference>` — complete attribute reference for all rules
+   :doc:`Rule Reference <reference/rule_reference>` — complete attribute reference for all rules

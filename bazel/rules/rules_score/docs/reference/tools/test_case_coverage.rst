@@ -24,12 +24,12 @@ of the unit tests and, for ``component(tests = ...)``, of the component tests (e
 
 A test case is specified either by Given/When/Then or by a formal test
 specification in RST that it references with ``RecordProperty("test-spec", "<label>")``
-(see :doc:`../user_guide/validation`).
+(see :doc:`../../user_guide/validation`).
 
 .. note::
 
    For how to annotate tests with ``lobster-tracing`` see
-   :doc:`../user_guide/validation`.
+   :doc:`../../user_guide/validation`.
 
 The ``component`` rule integrates test case coverage when ``test_case_coverage_lock``
 is provided:
@@ -165,7 +165,7 @@ reviewing ``git diff``.
 
 Upgrading ``lobster`` to a version that derives the GWT fields from test names
 changes the text of tests that follow the naming pattern and set no properties.
-Run ``.update`` and review the diff, see :doc:`../user_guide/validation`.
+Run ``.update`` and review the diff, see :doc:`../../user_guide/validation`.
 
 Test specifications
 -------------------

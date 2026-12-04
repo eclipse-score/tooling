@@ -656,7 +656,7 @@ the source of truth for what is checked and which notation is valid**.
 | **Sequence ↔ public API** | `sequence_public_api.md` | actor calls and callbacks in sequence diagrams ↔ `public_api` class diagram | sensitive |
 | **Class design ↔ implementation** | `class_design_implementation.md` | `unit_design` class diagram ↔ C++ implementation (entities, methods, variables, enums, relationships, templates) | sensitive + type normalization |
 
-Additional element-level checks (see [`docs/user_guide/general.rst`](../../../bazel/rules/rules_score/docs/user_guide/general.rst)):
+Additional element-level checks (see [`docs/getting_started/general.rst`](../../../bazel/rules/rules_score/docs/getting_started/general.rst)):
 
 | Check | Rule | Effect |
 |-------|------|--------|
@@ -705,5 +705,5 @@ Traceability from a feature requirement down to implementing components runs thr
 - [`examples/minimal/`](../../../bazel/rules/rules_score/examples/minimal) — smallest end-to-end SEooC in one BUILD file
 - [`validation/core/docs/specifications/`](../../../validation/core/docs/specifications) — normative validator specs (source of truth for notation)
 - [`docs/user_guide/architectural_design.rst`](../../../bazel/rules/rules_score/docs/user_guide/architectural_design.rst) — narrative guide
-- [`docs/user_guide/general.rst`](../../../bazel/rules/rules_score/docs/user_guide/general.rst) — element-level validation reference
+- [`docs/getting_started/general.rst`](../../../bazel/rules/rules_score/docs/getting_started/general.rst) — element-level validation reference
 - [PlantUML](https://plantuml.com/) — diagram notation

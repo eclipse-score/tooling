@@ -14,7 +14,7 @@
 # rules_score Agent Guidance
 
 Developer notes for the `rules_score` Bazel rules; they refine the [root AGENTS.md](../../../AGENTS.md).
-Architecture map: [docs/tooling_architecture.rst](docs/tooling_architecture.rst).
+Architecture map: [docs/development/tooling_architecture.rst](docs/development/tooling_architecture.rst).
 
 ## Layout
 
@@ -30,7 +30,7 @@ Architecture map: [docs/tooling_architecture.rst](docs/tooling_architecture.rst)
 
 - New or changed rule/attr: implement in `private/`, re-export in `rules_score.bzl`, add the
   provider to `providers.bzl` if data flows to other rules, and update the `README.md` section.
-- Tests: layered by level, see [docs/test_strategy.rst](docs/test_strategy.rst). TL2 analysis
+- Tests: layered by level, see [docs/development/test_strategy.rst](docs/development/test_strategy.rst). TL2 analysis
   tests are in `test/analysis/<rule>/`; `test/BUILD` holds the legacy fixtures,
   `lobster_ci_report` and manual-analysis checks. Reuse the helpers in `test/lib`
   (`analysis.bzl` for TL2, `artifacts.bzl` for TL3)
@@ -38,7 +38,7 @@ Architecture map: [docs/tooling_architecture.rst](docs/tooling_architecture.rst)
   `test/artifacts/`, `private/tests/`, `integration_test/`).
 - User-visible change: also update `docs/`, the matching example under `examples/`, and the
   `score-*` skill in `.github/skills`.
-- New or changed tool: update `docs/tooling_architecture.rst`, `trlc/config/tools.trlc` and the
+- New or changed tool: update `docs/development/tooling_architecture.rst`, `trlc/config/tools.trlc` and the
   qualification records in `docs/requirements/`.
 - Python deps: edit `requirements.in`, then regenerate (see the comment in `BUILD`).
 

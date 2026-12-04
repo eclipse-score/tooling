@@ -51,9 +51,9 @@ score_sphinx_toolchain(
         "@score_docs_as_code//src:plantuml_for_python",
         "@score_docs_as_code//src/extensions/score_sphinx_bundle",
         "@score_tooling//bazel/rules/rules_score:bazel_sphinx_needs",
+        "@score_tooling//bazel/rules/rules_score:score_theme",
         "@score_tooling//bazel/rules/rules_score:sphinx_module_ext",
         "@score_tooling//plantuml/sphinx/clickable_plantuml",
-        requirement("sphinx-rtd-theme"),
     ],
 )
 

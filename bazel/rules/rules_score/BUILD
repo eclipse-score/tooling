@@ -169,6 +169,7 @@ py_library(
     srcs = ["src/sphinx_html_merge.py"],
     imports = ["src"],
     visibility = ["//visibility:public"],
+    deps = [requirement("pagefind_bin")],
 )
 
 py_binary(
@@ -176,6 +177,7 @@ py_binary(
     srcs = ["src/sphinx_html_merge.py"],
     main = "src/sphinx_html_merge.py",
     visibility = ["//visibility:public"],
+    deps = [requirement("pagefind_bin")],
 )
 
 py_library(
@@ -186,6 +188,22 @@ py_library(
     deps = [
         ":bazel_sphinx_needs",
         ":sphinx_conf_helpers",
+        requirement("sphinx"),
+    ],
+)
+
+py_library(
+    name = "score_theme",
+    srcs = glob(["src/score_theme/*.py"]),
+    data = glob([
+        "src/score_theme/assets/**",
+        "src/score_theme/logos/**",
+        "src/score_theme/templates/**",
+    ]),
+    imports = ["src"],
+    visibility = ["//visibility:public"],
+    deps = [
+        requirement("pydata_sphinx_theme"),
         requirement("sphinx"),
     ],
 )
@@ -226,7 +244,7 @@ py_library(
 sphinx_docs_library(
     name = "tool_readme_ai_checker_assets",
     srcs = ["//validation/ai_checker:doc_assets"],
-    prefix = "docs/tool_reference/",
+    prefix = "docs/reference/tools/",
     strip_prefix = "validation/ai_checker/",
 )
 
@@ -234,7 +252,7 @@ sphinx_docs_library(
 sphinx_docs_library(
     name = "validation_specs",
     srcs = ["//validation/core:specifications"],
-    prefix = "docs/tool_reference/specs/",
+    prefix = "docs/reference/tools/specs/",
     strip_prefix = "validation/core/docs/specifications/",
 )
 
@@ -243,7 +261,7 @@ sphinx_docs_library(
 sphinx_docs_library(
     name = "clickable_plantuml_doc_assets",
     srcs = ["//plantuml/sphinx/clickable_plantuml:doc_assets"],
-    prefix = "docs/tool_reference/",
+    prefix = "docs/reference/tools/",
     strip_prefix = "plantuml/sphinx/clickable_plantuml/",
 )
 
@@ -280,14 +298,20 @@ sphinx_module(
         ":validation_specs",
         ":clickable_plantuml_doc_assets",
     ],
+    extra_opts = [
+        "-Dhtml_theme_options.github_url=https://github.com/eclipse-score/tooling",
+        "-Dscore_llms_txt=1",
+        # Published next to this site by examples/build_example_docs.sh.
+        "-Dscore_search_merge_indexes=examples/minimal,examples/some_other_library,examples/seooc,examples/integrator",
+    ],
     index = "docs/index.rst",
     renamed_srcs = {
-        "//plantuml/parser:readme_md": "docs/tool_reference/plantuml_parser.md",
-        "//validation/core:README.md": "docs/tool_reference/validation_core.md",
-        "//validation/ai_checker:readme_md": "docs/tool_reference/ai_checker.md",
-        "//plantuml/sphinx/clickable_plantuml:readme_md": "docs/tool_reference/clickable_plantuml.md",
-        "//lobster_bazel:readme_md": "docs/tool_reference/lobster_bazel.md",
-        "//manual_analysis:readme_md": "docs/tool_reference/manual_analysis.md",
+        "//plantuml/parser:readme_md": "docs/reference/tools/plantuml_parser.md",
+        "//validation/core:README.md": "docs/reference/tools/validation_core.md",
+        "//validation/ai_checker:readme_md": "docs/reference/tools/ai_checker.md",
+        "//plantuml/sphinx/clickable_plantuml:readme_md": "docs/reference/tools/clickable_plantuml.md",
+        "//lobster_bazel:readme_md": "docs/reference/tools/lobster_bazel.md",
+        "//manual_analysis:readme_md": "docs/reference/tools/manual_analysis.md",
         "//validation/core/docs/requirements:requirements_rst": "docs/requirements/validation_core_requirements_rst.rst",
     },
     visibility = ["//visibility:public"],
@@ -301,15 +325,17 @@ py_library(
     name = "sphinx_base_deps",
     visibility = ["//visibility:public"],
     deps = [
+        ":score_theme",
         ":sphinx_conf_helpers",
         ":sphinx_module_ext",
         "@lobster//sphinx_lobster:sphinx_lobster_builder",
         "@score_tooling//plantuml/sphinx/clickable_plantuml",
         "@trlc//tools/sphinx/extensions/trlc",
         requirement("sphinx"),
-        requirement("sphinx_rtd_theme"),
         requirement("sphinx_needs"),
         requirement("sphinx_design"),
+        requirement("sphinx_llms_txt"),
+        requirement("sphinx_rtd_theme"),
         requirement("myst_parser"),
         requirement("readthedocs_sphinx_ext"),
         requirement("sphinxcontrib-umlet"),

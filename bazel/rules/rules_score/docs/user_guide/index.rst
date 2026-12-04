@@ -15,20 +15,11 @@
 User Guide
 ==========
 
-.. toctree::
-   :caption: Overview
-   :maxdepth: 2
-
-   general
+One guide per work product of a dependable element, plus the toolchain setup
+for consuming ``rules_score``.
 
 .. toctree::
-   :caption: Tutorial
-   :maxdepth: 2
-
-   tutorial/index
-
-.. toctree::
-   :caption: Guides
+   :caption: Work Products
    :maxdepth: 2
 
    requirements
@@ -37,3 +28,9 @@ User Guide
    unit_design
    dependability_analysis
    validation
+
+.. toctree::
+   :caption: Integration
+   :maxdepth: 2
+
+   integration_guide

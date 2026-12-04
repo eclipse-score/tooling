@@ -21,7 +21,7 @@ Build Flow
 The diagram below shows how input files flow through the Bazel rules to
 produce the final outputs.
 
-.. uml:: _assets/seooc_flow.puml
+.. uml:: ../_assets/seooc_flow.puml
    :align: center
    :alt: SEooC build flow
    :width: 90%
@@ -121,6 +121,7 @@ the full list yourself:
        name = "my_toolchain",
        conf_template = "//:my_conf.template.py",
        deps = [
+           "@score_tooling//bazel/rules/rules_score:score_theme",
            "@score_tooling//bazel/rules/rules_score:sphinx_module_ext",
            "@my_pip_hub//sphinx:pkg",
            "@my_pip_hub//my_custom_extension:pkg",
@@ -131,6 +132,10 @@ the full list yourself:
 ``extra_deps`` and ``deps`` are mutually exclusive — passing both fails at
 load time.
 
+With the default template, a ``deps`` list without ``score_theme`` builds with
+the Read the Docs theme and the Sphinx search; ``sphinx_rtd_theme`` must be in
+the list then. ``score_llms_txt`` needs ``sphinx_llms_txt`` in the list.
+
 **score_sphinx_toolchain parameters:**
 
 - ``name`` — name of the emitted ``toolchain()`` target (mandatory)
@@ -140,6 +145,63 @@ load time.
 - ``conf_template`` — Label to ``conf.py`` template (optional; default: ``@score_tooling//bazel/rules/rules_score:templates/conf.template.py``)
 - ``package_collisions`` — forwarded to the generated ``py_binary`` (optional; default: ``"warning"``)
 - any other keyword argument (e.g. ``visibility``, ``exec_compatible_with``, ``target_compatible_with``) is forwarded to the ``toolchain()`` target
+
+HTML theme
+~~~~~~~~~~
+
+The default ``conf.py`` template loads the ``score_theme`` extension
+(``pydata-sphinx-theme`` with the S-CORE styling and sphinx-needs layouts). A
+custom template opts in the same way:
+
+.. code-block:: python
+
+   extensions = ["sphinx_needs", "score_theme"]
+
+Values set in ``conf.py`` take precedence. ``-Dhtml_theme=sphinx_rtd_theme``
+selects the Read the Docs theme instead: it keeps the Sphinx search and gets
+the navigation defaults and the diagram viewer, but not the S-CORE styling or
+Pagefind. Any other ``html_theme`` disables the styling.
+
+With ``sphinxcontrib.plantuml`` loaded, each diagram rendered as ``svg_obj`` or
+``svg`` gets a toolbar to zoom, show it fullscreen or open it in a new tab. Wide
+diagrams start shrunk to the page width. When served over HTTP, Ctrl+wheel also
+zooms, dragging pans and a double click switches between fit and original size.
+
+``score_theme`` replaces the Sphinx search (``searchindex.js``,
+``search.html``) with `Pagefind <https://pagefind.app>`_. The merge step of
+``sphinx_module`` indexes the merged site, dependencies included, into
+``_pagefind/``; a failed indexing fails the build. Results show up while typing
+in the search dialog (Ctrl+K). The search needs the site to be served over HTTP.
+Separately built Pagefind sites published below the site root are searched as
+well when listed in ``score_search_merge_indexes``; missing ones are skipped:
+
+.. code-block:: python
+
+   extra_opts = ["-Dscore_search_merge_indexes=examples/a,examples/b"]
+
+``-Dscore_llms_txt=1`` loads ``sphinx_llms_txt`` for the HTML pass and
+publishes ``llms.txt`` (page index) and ``llms-full.txt`` (all sources) with
+relative links to the copied page sources (``html_copy_source`` must stay on);
+it is off by default. The GitHub icon links to the S-CORE
+organization; ``html_theme_options.github_url`` points it to the module's
+repository:
+
+.. code-block:: python
+
+   sphinx_module(
+       name = "docs",
+       srcs = glob(["**/*.rst"]),
+       index = "index.rst",
+       extra_opts = [
+           "-Dscore_llms_txt=1",
+           "-Dhtml_theme_options.github_url=https://github.com/eclipse-score/<repository>",
+       ],
+   )
+
+A ``deps`` toolchain using the default template needs
+``@score_tooling//bazel/rules/rules_score:score_theme`` for the theme and
+``requirement("sphinx_llms_txt")`` for ``score_llms_txt``; both are part of
+``sphinx_base_deps``.
 
 Assembling a toolchain by hand
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -387,7 +449,7 @@ the process working directory during the build, it would break if used as-is.
 ``conf.template.py`` converts it to a stable absolute path with a single
 ``os.path.abspath()`` call at **module import time**, when Bazel guarantees the
 action's cwd still equals the execroot (before Sphinx performs any
-``os.chdir()``).  See :doc:`tooling_architecture` §"Hermetic tool path
+``os.chdir()``).  See :doc:`../development/tooling_architecture` §"Hermetic tool path
 resolution" for the full rationale.
 
 PlantUML

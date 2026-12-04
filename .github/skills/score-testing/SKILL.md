@@ -324,6 +324,6 @@ appears in the lock file with at least one covering test case.
 ## References
 
 - [`docs/user_guide/validation.rst`](../../../bazel/rules/rules_score/docs/user_guide/validation.rst) — annotation & coverage guide
-- [`docs/tool_reference/test_case_coverage.rst`](../../../bazel/rules/rules_score/docs/tool_reference/test_case_coverage.rst) — lock format, phases, data flow
+- [`docs/reference/tools/test_case_coverage.rst`](../../../bazel/rules/rules_score/docs/reference/tools/test_case_coverage.rst) — lock format, phases, data flow
 - [`examples/minimal/`](../../../bazel/rules/rules_score/examples/minimal) — minimal annotated test
 - [`examples/seooc/`](../../../bazel/rules/rules_score/examples/seooc) — full SEooC with `test_case_coverage.lock.yaml`

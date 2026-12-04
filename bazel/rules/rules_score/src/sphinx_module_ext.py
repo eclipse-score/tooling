@@ -22,10 +22,12 @@ prefer to import and wire it up explicitly instead of registering an
 extension. See bazel_sphinx_needs.py's module docstring for that alternative.
 """
 
+import re
 from pathlib import Path
 from typing import Any, Dict
 
 from bazel_sphinx_needs import load_external_needs
+from sphinx.errors import ExtensionError
 from sphinx_conf_helpers import init_hermetic_tools
 
 
@@ -46,6 +48,37 @@ def init_external_needs(app: Any, config: Any) -> None:
     config.needs_external_needs = load_external_needs(Path(app.confdir))
 
 
+def enable_llms_txt(app: Any, config: Any) -> None:
+    """Load sphinx-llms-txt when `score_llms_txt` is set.
+
+    The plugin has no off switch, so it is only loaded on request. It does
+    nothing for builders other than html and dirhtml. Links point to the page
+    sources copied into `_sources/`, unless conf.py or `-D` sets a template.
+    """
+    if not config.score_llms_txt:
+        return
+    if "llms_txt_uri_template" not in config._raw_config and "llms_txt_uri_template" not in config.overrides:
+        config.llms_txt_uri_template = "_sources/{docname}{suffix}{sourcelink_suffix}"
+    app.setup_extension("sphinx_llms_txt")
+
+
+_ABSOLUTE_IMAGE_LINK = re.compile(r"(?<![\w.\-/])/_images/")
+
+
+def finish_llms_txt(app: Any, exception: Exception | None) -> None:
+    """Check llms.txt exists and make the image links of llms-full.txt relative."""
+    if exception is not None or "sphinx_llms_txt" not in app.extensions:
+        return
+    if app.builder.name not in ("html", "dirhtml"):
+        return
+    outdir = Path(app.outdir)
+    if not (outdir / "llms.txt").is_file():
+        raise ExtensionError("sphinx_llms_txt did not produce llms.txt")
+    full = outdir / "llms-full.txt"
+    if full.is_file():
+        full.write_text(_ABSOLUTE_IMAGE_LINK.sub("_images/", full.read_text(encoding="utf-8")), encoding="utf-8")
+
+
 def setup(app: Any) -> Dict[str, Any]:
     """
     Sphinx setup hook to register event listeners.
@@ -58,6 +91,10 @@ def setup(app: Any) -> Dict[str, Any]:
     """
     app.connect("config-inited", init_external_needs)
     app.connect("config-inited", init_hermetic_tools)
+    app.add_config_value("score_llms_txt", False, "env", bool)
+    app.connect("config-inited", enable_llms_txt)
+    # After sphinx_llms_txt writes its files (default priority 500).
+    app.connect("build-finished", finish_llms_txt, priority=900)
 
     return {
         "version": "1.0",

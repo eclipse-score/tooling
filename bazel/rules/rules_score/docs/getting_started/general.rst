@@ -86,7 +86,7 @@ Automatic Validations
 ``rules_score`` enforces the following constraints at **build time** — the build
 fails if any of them are violated.
 The validation logic is specified and tested via the
-:doc:`../tool_reference/index`.
+:doc:`../reference/tools/index`.
 
 Architecture consistency
 ~~~~~~~~~~~~~~~~~~~~~~~~

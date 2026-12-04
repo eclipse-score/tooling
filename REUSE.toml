@@ -67,3 +67,8 @@ SPDX-License-Identifier = "Apache-2.0"
 path = ["plantuml/**/*.svg"]
 SPDX-FileCopyrightText = "Copyright (c) 2026 Contributors to the Eclipse Foundation"
 SPDX-License-Identifier = "Apache-2.0"
+
+[[annotations]]
+path = ["bazel/rules/rules_score/src/score_theme/logos/*.png"]
+SPDX-FileCopyrightText = "Copyright (c) 2026 Contributors to the Eclipse Foundation"
+SPDX-License-Identifier = "Apache-2.0"

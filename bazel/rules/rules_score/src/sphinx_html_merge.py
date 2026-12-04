@@ -24,16 +24,32 @@ pointing at that module's own_html_dir rather than its (possibly
 further-merged) html_dir -- this script has no way to tell the two apart and
 would duplicate a diamond dependency if handed the latter.
 
+Sites that load the score_theme search script get a Pagefind index of the
+merged pages in _pagefind/.
+
 Usage:
     sphinx_html_merge.py --output OUTPUT_DIR --main MAIN_HTML_DIR [--dep PATH:DIR ...]
 """
 
 import argparse
+import base64
+import json
 import logging
 import re
 import shutil
+import subprocess
 import sys
+import threading
 from pathlib import Path
+
+import pagefind_bin
+
+SEARCH_SCRIPT = Path("_static") / "js" / "score_search.js"
+SEARCH_INDEX_DIR = "_pagefind"
+# Per message to Pagefind; the largest one, WriteFiles, takes seconds.
+PAGEFIND_TIMEOUT = 300
+# Heading permalinks ("#") and fallbacks of embedded diagrams (graphviz source) are no content.
+SEARCH_EXCLUDE_SELECTORS = [".headerlink", "object"]
 
 _LEVEL_MAP = {
     "error": logging.ERROR,
@@ -243,6 +259,88 @@ def merge_html_dirs(output_dir, main_html_dir, dependencies, extra_static=None):
         )
 
 
+class _PagefindService:
+    """Client of ``pagefind --service``: base64 encoded JSON messages, each terminated by a comma."""
+
+    def __init__(self, executable, cwd, timeout=PAGEFIND_TIMEOUT):
+        self._timeout = timeout
+        self._process = subprocess.Popen(
+            [str(executable), "--service"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, cwd=cwd
+        )
+        self._message_id = 0
+
+    def send(self, **payload):
+        self._message_id += 1
+        request = json.dumps({"message_id": self._message_id, "payload": payload})
+        timed_out = threading.Event()
+
+        def expire():
+            timed_out.set()
+            self._process.kill()
+
+        watchdog = threading.Timer(self._timeout, expire)
+        watchdog.start()
+        try:
+            try:
+                self._process.stdin.write(base64.b64encode(request.encode("utf-8")) + b",")
+                self._process.stdin.flush()
+            except BrokenPipeError:
+                pass
+            response = bytearray()
+            while (byte := self._process.stdout.read(1)) != b",":
+                if not byte:
+                    if timed_out.is_set():
+                        raise RuntimeError(f"Pagefind did not answer {payload['type']} within {self._timeout}s")
+                    raise RuntimeError(f"Pagefind exited with {self._process.wait()} on {payload['type']}")
+                response += byte
+        finally:
+            watchdog.cancel()
+        result = json.loads(base64.b64decode(response))["payload"]
+        if result["type"] == "Error":
+            raise RuntimeError(f"Pagefind failed on {payload['type']}: {result['message']}")
+        return result
+
+    def close(self):
+        try:
+            self._process.stdin.close()
+        except BrokenPipeError:
+            pass
+        self._process.stdout.close()
+        try:
+            self._process.wait(timeout=30)
+        except subprocess.TimeoutExpired:
+            self._process.kill()
+            self._process.wait()
+
+
+def build_search_index(output_dir, pagefind=None, timeout=PAGEFIND_TIMEOUT):
+    """Index the merged site with Pagefind if its pages load the score_theme search.
+
+    Pages are added in path order: the index of ``pagefind --site`` follows the directory order of the filesystem.
+    Each merge indexes the whole result, so a module that is merged into another site is indexed twice.
+    """
+    output_path = Path(output_dir).resolve()
+    if not (output_path / SEARCH_SCRIPT).is_file():
+        logging.info("No %s; skipping the search index", SEARCH_SCRIPT)
+        return
+    pages = sorted(
+        page.relative_to(output_path).as_posix()
+        for page in output_path.rglob("*.html")
+        if SEARCH_INDEX_DIR not in page.relative_to(output_path).parts
+    )
+    service = _PagefindService(pagefind or pagefind_bin.get_executable(), output_path, timeout)
+    try:
+        index_id = service.send(type="NewIndex", config={"exclude_selectors": SEARCH_EXCLUDE_SELECTORS})["index_id"]
+        for page in pages:
+            content = (output_path / page).read_text(encoding="utf-8")
+            service.send(type="AddFile", index_id=index_id, file_path=page, url=None, file_contents=content)
+        service.send(type="WriteFiles", index_id=index_id, output_path=str(output_path / SEARCH_INDEX_DIR))
+    finally:
+        service.close()
+    if not (output_path / SEARCH_INDEX_DIR / "pagefind-entry.json").is_file():
+        raise RuntimeError(f"Pagefind produced no search index in {output_path / SEARCH_INDEX_DIR}")
+
+
 def main():
     parser = argparse.ArgumentParser(description="Merge Sphinx HTML documentation directories")
     parser.add_argument("--output", required=True, help="Output directory for merged HTML")
@@ -293,6 +391,7 @@ def main():
 
     # Merge the HTML directories
     merge_html_dirs(args.output, args.main, dependencies, extra_static=extra_static)
+    build_search_index(args.output)
 
     logging.info("Successfully merged HTML into %s", args.output)
     return 0
