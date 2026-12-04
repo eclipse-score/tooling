@@ -13,6 +13,8 @@
 
 """Shared helpers for running validation profiles from SCORE Bazel rules."""
 
+load(":maturity.bzl", "is_development")
+
 PROFILES = struct(
     ARCHITECTURAL_DESIGN = "architectural-design",
     DEPENDABLE_ELEMENT = "dependable-element",
@@ -83,7 +85,7 @@ def run_validation(
     validation_args.add("--inputs", validation_inputs)
     validation_args.add("--output", validation_log)
     validation_args.add("--log-level", log_level)
-    if maturity == "development":
+    if is_development(maturity):
         validation_args.add("--warn-on-errors")
 
     ctx.actions.run(
@@ -131,7 +133,7 @@ def run_validation_test(
         "SCORE_VALIDATION_INPUTS": validation_inputs.short_path,
         "SCORE_VALIDATION_LOG_LEVEL": log_level,
     }
-    if maturity == "development":
+    if is_development(maturity):
         environment["SCORE_VALIDATION_WARN_ON_ERRORS"] = "true"
 
     return struct(

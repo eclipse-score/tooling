@@ -15,6 +15,7 @@ load(":architecture_labels_test.bzl", "architecture_labels_test_suite")
 load(":certified_scope_test.bzl", "certified_scope_index_test_suite", "certified_scope_matching_test_suite")
 load(":label_path_test.bzl", "label_path_test_suite")
 load(":lobster_config_test.bzl", "lobster_config_test_suite")
+load(":maturity_test.bzl", "maturity_test_suite")
 load(":puml_parser_test.bzl", "puml_parser_test_suite")
 load(":puml_utils_test.bzl", "puml_utils_test_suite")
 load(":tooling_provenance_test.bzl", "tooling_provenance_test_suite")
@@ -29,6 +30,8 @@ certified_scope_index_test_suite(name = "certified_scope_index_test")
 label_path_test_suite(name = "label_path_test")
 
 lobster_config_test_suite(name = "lobster_config_test")
+
+maturity_test_suite(name = "maturity_test")
 
 puml_parser_test_suite(name = "puml_parser_test")
 

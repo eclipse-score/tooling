@@ -29,6 +29,7 @@ in the ``dependable_element`` traceability report.
 load("@lobster//:lobster.bzl", "subrule_lobster_html_report", "subrule_lobster_report")
 load("//bazel/rules/rules_score:providers.bzl", "AnalysisInfo", "ArchitecturalDesignInfo", "DependabilityAnalysisInfo", "SafetyAnalysisProviderInfo", "SphinxSourcesInfo")
 load("//bazel/rules/rules_score/private:lobster_config.bzl", "MERGE_LOBSTER_ITEMS_ATTR", "format_lobster_sources", "merge_lobster_files")
+load("//bazel/rules/rules_score/private:maturity.bzl", "maturity_attr")
 load("//bazel/rules/rules_score/private:verbosity.bzl", "VERBOSITY_ATTR")
 
 # ============================================================================
@@ -254,9 +255,7 @@ _dependability_analysis_test = rule(
                 mandatory = False,
                 doc = "Reference to architectural_design target for interface tracing.",
             ),
-            "maturity": attr.string(
-                default = "release",
-                values = ["release", "development"],
+            "maturity": maturity_attr(
                 doc = "Maturity level of the dependability analysis. 'release' (default) fails `bazel test` when traceability links are missing; 'development' emits a warning and continues.",
             ),
             "_lobster_ci_report": attr.label(

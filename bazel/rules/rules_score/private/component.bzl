@@ -25,6 +25,7 @@ load("@trlc//:trlc.bzl", "TrlcProviderInfo")
 load("//bazel/rules/rules_score:providers.bzl", "AssumedSystemRequirementsInfo", "CertifiedScope", "ComponentInfo", "ComponentRequirementsInfo", "ComponentTestCaseCoverageInfo", "FeatureRequirementsInfo", "SphinxSourcesInfo", "TestSpecificationInfo", "UnitInfo")
 load("//bazel/rules/rules_score/private:label_path.bzl", "label_display", "label_path")
 load("//bazel/rules/rules_score/private:lobster_config.bzl", "check_unique_test_labels", "format_lobster_sources", "unique_test_reports")
+load("//bazel/rules/rules_score/private:maturity.bzl", "maturity_attr", "report_violations")
 load("//bazel/rules/rules_score/private:unit.bzl", "test_spec_reference")
 
 _ComponentTestsInfo = provider(
@@ -53,11 +54,7 @@ def _component_tests_impl(ctx):
                 ctx.label,
                 test_target.label,
             )
-            if ctx.attr.maturity != "development":
-                fail(message)
-
-            # buildifier: disable=print
-            print("WARNING: " + message)
+            report_violations(ctx.attr.maturity, [message])
             continue
         xml = subrule_gtest_report(
             "{}_{}_gtest_report".format(ctx.label.name, label_path(test_target.label).replace("/", "_")),
@@ -84,9 +81,7 @@ _component_tests = rule(
             cfg = "exec",
             doc = "Component test targets (googletest executables).",
         ),
-        "maturity": attr.string(
-            default = "release",
-            values = ["development", "release"],
+        "maturity": maturity_attr(
             doc = "release: a target without executable fails. development: it is skipped with a warning.",
         ),
     },
@@ -536,9 +531,7 @@ _component_test = rule(
             providers = [TestSpecificationInfo],
             doc = "test_specification targets of the component tests, each mapped to the label as written in the component macro's test_specs.",
         ),
-        "maturity": attr.string(
-            default = "release",
-            values = ["development", "release"],
+        "maturity": maturity_attr(
             doc = "release: traceability findings fail the test. development: they are reported as a warning.",
         ),
         "_lobster_ci_report": attr.label(

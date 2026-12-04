@@ -70,6 +70,7 @@ load(
     "merge_lobster_files",
     "unique_test_reports",
 )
+load("//bazel/rules/rules_score/private:maturity.bzl", "is_development", "maturity_attr", "report_violations")
 load("//bazel/rules/rules_score/private:sphinx_module.bzl", "sphinx_module")
 load("//bazel/rules/rules_score/private:validation.bzl", "PROFILES", "VALIDATION_ATTRS", "run_validation")
 load("//bazel/rules/rules_score/private:verbosity.bzl", "VERBOSITY_ATTR", "get_log_level")
@@ -1114,7 +1115,7 @@ def _run_trlc_checks(ctx):
     args.add("--brief")
     args.add("--log", log)
     args.add_all(ctx.attr._trlc_checks, before_each = "--check")
-    if ctx.attr.maturity == "development":
+    if is_development(ctx.attr.maturity):
         args.add("--warn-only")
     args.add_all(all_trlc_files)
     ctx.actions.run(
@@ -1168,17 +1169,6 @@ def _cond_names(*conditioned_names):
     a flat, readable argument list.
     """
     return [name for condition, name in conditioned_names if condition]
-
-def _apply_certification_violations(maturity, violations):
-    """Apply the caller-owned maturity policy to one validation phase."""
-    if not violations:
-        return
-
-    if maturity == "development":
-        for violation in violations:
-            print("WARNING: " + violation)
-    else:
-        fail("\n".join(violations))
 
 def _dependable_element_index_impl(ctx):
     """Generate index.rst file with references to all dependable element artifacts.
@@ -1458,19 +1448,19 @@ def _dependable_element_index_impl(ctx):
     certified_scopes = depset(transitive = collected_certified_scopes).to_list()
     dependencies = depset(transitive = collected_dependent_labels).to_list()
     scope_index = build_scope_index(certified_scopes)
-    _apply_certification_violations(
+    report_violations(
         ctx.attr.maturity,
         collect_scope_violations(scope_index, dependencies),
     )
 
     # A development unit only warns in its verdict test; it must not be part of
     # a release element.
-    _apply_certification_violations(
+    report_violations(
         ctx.attr.maturity,
         [
             "Unit '{}' has maturity = \"development\" inside release dependable element '{}'.".format(unit.label, ctx.label)
             for unit in all_units.values()
-            if unit[UnitInfo].maturity == "development"
+            if is_development(unit[UnitInfo].maturity)
         ],
     )
 
@@ -1486,10 +1476,7 @@ def _dependable_element_index_impl(ctx):
                     "Integrity level violation: '{}' (level {}) depends on '{}' (level {}). " +
                     "A dependable element must not depend on elements with a lower integrity level."
                 ).format(ctx.label, ctx.attr.integrity_level, dep_info.label, dep_info.integrity_level)
-                if ctx.attr.maturity == "development":
-                    print("WARNING: " + msg)
-                else:
-                    fail(msg)
+                report_violations(ctx.attr.maturity, [msg])
 
     # =========================================================================
     # Lobster Traceability: Dependable Element Level
@@ -1610,7 +1597,7 @@ def _dependable_element_index_impl(ctx):
         )
 
         cov_args = []
-        if ctx.attr.maturity == "development":
+        if is_development(ctx.attr.maturity):
             cov_args.append("--allow-check-failures")
 
         integration_inputs = []
@@ -1811,7 +1798,7 @@ def _dependable_element_index_impl(ctx):
         # target level that could otherwise be omitted (Public API) is also
         # force-emitted empty in release mode purely to remain a valid
         # target -- it does not itself become a checking level.
-        strict = ctx.attr.maturity == "release"
+        strict = not is_development(ctx.attr.maturity)
 
         has_asr = bool(asr_list)
         has_feat_req = bool(feat_req_list)
@@ -2161,9 +2148,7 @@ def _dependable_element_index_attrs():
             values = _INTEGRITY_LEVELS,
             doc = "Integrity level of the dependable element. Allowed values: 'A', 'B', 'C', 'D' (D > C > B > A).",
         ),
-        "maturity": attr.string(
-            default = "release",
-            values = ["release", "development"],
+        "maturity": maturity_attr(
             doc = "Maturity level of the dependable element. 'release' (default) treats certified scope violations as errors; 'development' emits warnings and continues.",
         ),
         "generate_html_report": attr.bool(
@@ -2332,9 +2317,7 @@ _dependable_element_test = rule(
             mandatory = True,
             doc = "The <name>_doc sphinx_module target providing SphinxModuleInfo.",
         ),
-        "maturity": attr.string(
-            default = "release",
-            values = ["release", "development"],
+        "maturity": maturity_attr(
             doc = "Maturity level of the dependable element. 'release' (default) fails ``bazel test`` when traceability links are missing; 'development' emits a warning and continues.",
         ),
         "_lobster_ci_report": attr.label(
