@@ -61,7 +61,7 @@ load(
     "build_scope_index",
     "collect_scope_violations",
 )
-load("//bazel/rules/rules_score/private:label_path.bzl", _label_path = "label_path", _repo_segment = "repo_segment")
+load("//bazel/rules/rules_score/private:label_path.bzl", "label_display", _label_path = "label_path")
 load(
     "//bazel/rules/rules_score/private:lobster_config.bzl",
     "MERGE_LOBSTER_ITEMS_ATTR",
@@ -155,13 +155,9 @@ def _make_toctree(caption, entries, maxdepth = 1):
         entries = "\n   ".join(entries),
     )
 
-def _label_string(label):
-    repo = "@" + _repo_segment(label) if label.repo_name else ""
-    return "{}//{}:{}".format(repo, label.package, label.name)
-
 def _label_title(label):
     """Return `label` as an RST inline literal, so a trailing `_` or `*` stays plain text."""
-    return "``" + _label_string(label) + "``"
+    return "``" + label_display(label) + "``"
 
 def _get_sphinx_files(target):
     return target[SphinxSourcesInfo].deps.to_list()
@@ -716,7 +712,7 @@ def _process_deps(ctx):
         # for dependable_element deps.
         links.append(
             "* `{} <{}{}{}>`_".format(
-                _label_string(dep.label),
+                label_display(dep.label),
                 _label_path(dep.label),
                 _DOC_TARGET_SUFFIX,
                 "/index.html",

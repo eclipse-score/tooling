@@ -26,6 +26,7 @@ load("@rules_rust//rust:defs.bzl", "rust_common")
 load("//bazel/rules/rules_score:providers.bzl", "CcDependencyInfo", "CertifiedScope", "SphinxSourcesInfo", "TestSpecificationInfo", "UnitDesignInfo", "UnitInfo")
 load("//cpp/libclang:cpp_parser.bzl", "cpp_parser_action_internal_attrs", "cpp_parser_action_toolchains", "cpp_parser_target_aspects", "has_cpp_parser_inputs", "run_cpp_parser_action")
 load(":cc_dependency_aspect.bzl", "cc_dependencies_aspect")
+load(":label_path.bzl", "repo_relative_label")
 load(":validation.bzl", "PROFILES", "VALIDATION_TEST_ATTRS", "run_validation_test")
 load(":verbosity.bzl", "VERBOSITY_ATTR", "get_log_level")
 
@@ -254,7 +255,7 @@ def test_spec_reference(spec):
     """
     if type(spec) == "Label":
         if spec.repo_name == native.repo_name():
-            return "//{}:{}".format(spec.package, spec.name)
+            return repo_relative_label(spec)
         return str(spec)
     if spec.startswith("@") or spec.startswith("//"):
         return spec
