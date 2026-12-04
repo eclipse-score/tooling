@@ -62,6 +62,11 @@
   overflow: auto;
 }
 
+/* Keeps the toolbar and the scrollbar of a zoomed diagram on screen. */
+.score-uml--zoomed .score-uml__viewport {
+  max-height: 85vh;
+}
+
 .score-uml__viewport > p.plantuml {
   margin: 0;
 }
@@ -91,10 +96,17 @@
 .score-uml:fullscreen .score-uml__viewport {
   flex: 1;
   min-height: 0;
+  max-height: none;
+  /* A scrollbar that comes and goes would make fit oscillate. */
+  scrollbar-gutter: stable;
 }
 
 @media print {
   .score-uml__toolbar {
     display: none;
+  }
+
+  .score-uml--zoomed .score-uml__viewport {
+    max-height: none;
   }
 }

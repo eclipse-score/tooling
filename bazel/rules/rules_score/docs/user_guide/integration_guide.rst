@@ -162,7 +162,8 @@ disables the styling.
 
 With ``sphinxcontrib.plantuml`` loaded, each diagram rendered as ``svg_obj`` or
 ``svg`` gets a toolbar to zoom, show it fullscreen or open it in a new tab. Wide
-diagrams start shrunk to the page width.
+diagrams start shrunk to the page width. When served over HTTP, Ctrl+wheel also
+zooms, dragging pans and a double click switches between fit and original size.
 
 ``score_theme`` replaces the Sphinx search (``searchindex.js``,
 ``search.html``) with `Pagefind <https://pagefind.app>`_. The merge step of
