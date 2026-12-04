@@ -82,6 +82,16 @@ This will register two Bazel targets:
 - `bazel run //:format.fix` — fixes format issues
 - `bazel test //:format.check` — fails on unformatted files
 
+When `starlark` is enabled, two buildifier lint targets are registered as well.
+`format.check` only verifies formatting; it does not report buildifier lint
+warnings (e.g. `unused-variable`, `native-*`, `module-docstring`):
+
+- `bazel run //:buildifier_lint.fix` — applies formatting and auto-fixable lint warnings
+- `bazel test //:buildifier_lint.check` — fails on lint warnings and unformatted files
+
+Their names can be changed with `starlark_lint_fix_name` and
+`starlark_lint_check_name`.
+
 To control which formatters run, pass an explicit `languages` list:
 
 ```python
