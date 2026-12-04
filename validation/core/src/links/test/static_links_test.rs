@@ -47,10 +47,10 @@ fn definer(diagrams: &[DiagramFacts], id: &str, source: &str) -> Option<String> 
 }
 
 #[test]
-fn exact_id_wins_over_leaf() {
+fn exact_id_wins_over_suffix() {
     let diagrams = [
         diagram("pkg/id_hit.puml", &[("Proxy", "pkg.Proxy")], &[]),
-        diagram("pkg/leaf_hit.puml", &[("Proxy", "other.Proxy")], &[]),
+        diagram("pkg/leaf_hit.puml", &[("Proxy", "other.pkg.Proxy")], &[]),
     ];
 
     assert_eq!(
@@ -69,20 +69,162 @@ fn leaf_is_used_without_an_id_definer() {
     );
     assert_eq!(
         definer(&diagrams, "other.Proxy", "pkg/src.puml").as_deref(),
-        Some("pkg/leaf_hit.puml")
+        None
     );
 }
 
 #[test]
-fn leaf_is_used_when_only_the_diagram_itself_defines_the_id() {
+fn suffix_is_used_when_only_the_diagram_itself_defines_the_id() {
     let diagrams = [
         diagram("pkg/src.puml", &[("Proxy", "pkg.Proxy")], &[]),
-        diagram("pkg/leaf_hit.puml", &[("Proxy", "x.Proxy")], &[]),
+        diagram("pkg/leaf_hit.puml", &[("Proxy", "x.pkg.Proxy")], &[]),
     ];
 
     assert_eq!(
         definer(&diagrams, "pkg.Proxy", "pkg/src.puml").as_deref(),
         Some("pkg/leaf_hit.puml")
+    );
+}
+
+#[test]
+fn qualified_reference_links_to_unqualified_class_or_namespace() {
+    let diagrams = [
+        diagram(
+            "design/dispatcher.puml",
+            &[("Dispatcher", "Dispatcher")],
+            &[],
+        ),
+        namespace_wrapper("design/unit.puml", &[("Ns", "unit_x")], "unit_x"),
+    ];
+
+    assert_eq!(
+        definer(&diagrams, "pkg.comp.Dispatcher", "design/overview.puml").as_deref(),
+        Some("design/dispatcher.puml")
+    );
+    assert_eq!(
+        definer(&diagrams, "pkg.comp.unit_x", "design/overview.puml").as_deref(),
+        Some("design/unit.puml")
+    );
+}
+
+#[test]
+fn qualified_suffix_wins_over_unqualified_definition() {
+    let diagrams = [
+        diagram("design/suffix.puml", &[("Proxy", "score.pkg.Proxy")], &[]),
+        diagram("design/short.puml", &[("Proxy", "Proxy")], &[]),
+    ];
+
+    assert_eq!(
+        definer(&diagrams, "pkg.Proxy", "design/overview.puml").as_deref(),
+        Some("design/suffix.puml")
+    );
+}
+
+#[test]
+fn unqualified_fallback_prefers_drawn_elements() {
+    let diagrams = [
+        namespace_wrapper("design/wrapper.puml", &[("Ns", "Proxy")], "Proxy"),
+        diagram("design/class.puml", &[("Proxy", "Proxy")], &[]),
+    ];
+
+    assert_eq!(
+        definer(&diagrams, "pkg.Proxy", "design/overview.puml").as_deref(),
+        Some("design/class.puml")
+    );
+}
+
+#[test]
+fn unqualified_fallback_tie_gives_no_link() {
+    let diagrams = [
+        diagram("design/one.puml", &[("Proxy", "Proxy")], &[]),
+        diagram("design/two.puml", &[("Proxy", "Proxy")], &[]),
+    ];
+
+    assert_eq!(
+        definer(&diagrams, "pkg.Proxy", "design/overview.puml"),
+        None
+    );
+}
+
+#[test]
+fn qualified_suffix_preserves_all_reference_segments() {
+    let diagrams = [diagram(
+        "design/impl.puml",
+        &[("Handle", "score.mw.com.impl.HandleType")],
+        &[],
+    )];
+
+    for id in ["mw.com.impl.HandleType", "impl.HandleType", "HandleType"] {
+        assert_eq!(
+            definer(&diagrams, id, "design/api.puml").as_deref(),
+            Some("design/impl.puml")
+        );
+    }
+    for id in [
+        "service_instance_identifiers.HandleType",
+        "com.HandleType",
+        "mpl.HandleType",
+    ] {
+        assert_eq!(definer(&diagrams, id, "design/api.puml"), None);
+    }
+}
+
+#[test]
+fn unrelated_namespaces_do_not_produce_element_links() {
+    let reference = diagram(
+        "score/mw/com/dependability/public_api.puml",
+        &[],
+        &[(
+            "Handle",
+            "score.mw.com.mw_com.service_instance_identifiers.HandleType",
+        )],
+    );
+    let proxy = diagram(
+        "score/mw/com/impl/proxy.puml",
+        &[("Handle", "score.mw.com.impl.HandleType")],
+        &[],
+    );
+    let skeleton = diagram(
+        "score/mw/com/impl/skeleton.puml",
+        &[("Handle", "score.mw.com.impl.HandleType")],
+        &[],
+    );
+
+    assert!(element_links(&[reference.clone(), proxy.clone()]).is_empty());
+    assert!(element_links(&[reference, proxy, skeleton]).is_empty());
+}
+
+#[test]
+fn qualified_suffix_tie_gives_no_link() {
+    let diagrams = [
+        diagram("design/one.puml", &[("Handle", "a.impl.HandleType")], &[]),
+        diagram("design/two.puml", &[("Handle", "b.impl.HandleType")], &[]),
+    ];
+
+    assert_eq!(
+        definer(&diagrams, "impl.HandleType", "design/api.puml"),
+        None
+    );
+}
+
+#[test]
+fn suffix_namespace_preference_ignores_unrelated_drawn_elements() {
+    let diagrams = [
+        namespace_wrapper(
+            "design/api.puml",
+            &[("Ns", "pkg.impl.HandleType"), ("Other", "other.HandleType")],
+            "pkg.impl.HandleType",
+        ),
+        diagram(
+            "design/model.puml",
+            &[("Handle", "score.impl.HandleType")],
+            &[],
+        ),
+    ];
+
+    assert_eq!(
+        definer(&diagrams, "impl.HandleType", "design/overview.puml").as_deref(),
+        Some("design/model.puml")
     );
 }
 
