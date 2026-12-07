@@ -70,11 +70,12 @@ load(
     "merge_lobster_files",
     "unique_test_reports",
 )
-load("//bazel/rules/rules_score/private:maturity.bzl", "is_development", "maturity_attr", "report_violations")
+load("//bazel/rules/rules_score/private:maturity.bzl", "is_development", "maturity_attr", "report_violations", "tool_flag")
 load("//bazel/rules/rules_score/private:requirement_sources.bzl", "collect_requirement_sources", "collect_trlc_files")
 load("//bazel/rules/rules_score/private:sphinx_module.bzl", "sphinx_module")
 load("//bazel/rules/rules_score/private:validation.bzl", "PROFILES", "VALIDATION_ATTRS", "run_validation")
 load("//bazel/rules/rules_score/private:verbosity.bzl", "VERBOSITY_ATTR", "get_log_level")
+load("//bazel/rules/rules_score/private:verdict.bzl", "lobster_ci_step", "verdict_test")
 load("//bazel/rules/rules_score/private:views.bzl", "ARCH_VIEWS")
 
 # ============================================================================
@@ -1112,8 +1113,7 @@ def _run_trlc_checks(ctx):
     args.add("--brief")
     args.add("--log", log)
     args.add_all(ctx.attr._trlc_checks, before_each = "--check")
-    if is_development(ctx.attr.maturity):
-        args.add("--warn-only")
+    args.add_all(tool_flag(ctx.attr.maturity, "--warn-only"))
     args.add_all(all_trlc_files)
     ctx.actions.run(
         inputs = all_trlc_files,
@@ -1585,9 +1585,7 @@ def _dependable_element_index_impl(ctx):
             "{}/test_case_coverage/{}.lobster".format(ctx.label.name, comp_path),
         )
 
-        cov_args = []
-        if is_development(ctx.attr.maturity):
-            cov_args.append("--allow-check-failures")
+        cov_args = tool_flag(ctx.attr.maturity, "--allow-check-failures")
 
         integration_inputs = []
         if cov_info.integration_test_lobster_file:
@@ -2226,34 +2224,19 @@ def _dependable_element_impl(ctx):
 
     # --- Lobster traceability test executable --------------------------------
     lobster_info = index_dep[DependableElementLobsterInfo]
-    test_executable = ctx.actions.declare_file(ctx.label.name + "_lobster_test")
-
+    steps = []
+    inputs = []
     if lobster_info.lobster_report != None:
-        if ctx.attr.maturity == "development":
-            # Development mode: report traceability issues without failing the
-            # build, matching the certified-scope / validation warning pattern
-            # used elsewhere in this rule.
-            command = "{ci} {report} || echo 'WARNING: lobster traceability check failed (maturity=development)'".format(
-                ci = ctx.executable._lobster_ci_report.short_path,
-                report = lobster_info.lobster_report.short_path,
-            )
-        else:
-            command = "set -o pipefail; {ci} {report}".format(
-                ci = ctx.executable._lobster_ci_report.short_path,
-                report = lobster_info.lobster_report.short_path,
-            )
-        runfiles = ctx.runfiles(
-            files = [ctx.executable._lobster_ci_report, lobster_info.lobster_report],
-        ).merge(ctx.attr._lobster_ci_report[DefaultInfo].default_runfiles)
-    else:
-        command = "exit 0"
-        runfiles = ctx.runfiles()
-
-    ctx.actions.write(
-        output = test_executable,
-        content = command,
-        is_executable = True,
+        steps.append(lobster_ci_step(ctx, lobster_info.lobster_report, ctx.attr.maturity))
+        inputs.append(lobster_info.lobster_report)
+    ci_test = verdict_test(
+        ctx,
+        steps = steps,
+        inputs = inputs,
+        executable_name = ctx.label.name + "_lobster_test",
     )
+    test_executable = ci_test.executable
+    runfiles = ci_test.runfiles
 
     # Compose default outputs: the lobster JSON report (plus the HTML report
     # when generate_html_report is enabled) and the Sphinx HTML documentation.

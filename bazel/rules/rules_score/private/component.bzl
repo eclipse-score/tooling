@@ -28,6 +28,7 @@ load("//bazel/rules/rules_score/private:lobster_config.bzl", "check_unique_test_
 load("//bazel/rules/rules_score/private:maturity.bzl", "maturity_attr", "report_violations")
 load("//bazel/rules/rules_score/private:requirement_sources.bzl", "collect_requirement_sources", "collect_trlc_files")
 load("//bazel/rules/rules_score/private:unit.bzl", "test_spec_reference")
+load("//bazel/rules/rules_score/private:verdict.bzl", "lobster_ci_step", "verdict_test")
 
 _ComponentTestsInfo = provider(
     doc = "Reports of the component tests, produced by the <name>.integration_tests helper target.",
@@ -420,26 +421,19 @@ def _component_impl(ctx):
     lobster_report = subrule_lobster_report(all_lobster_inputs, lobster_config)
     lobster_html_report = subrule_lobster_html_report(lobster_report)
 
-    ci_check = "{} {}".format(ctx.executable._lobster_ci_report.short_path, lobster_report.short_path)
-    if ctx.attr.maturity == "development":
-        ci_check += " || echo 'WARNING: lobster traceability check failed (maturity=development)'"
-    test_executable = ctx.actions.declare_file("{}_lobster_ci_test_executable".format(ctx.attr.name))
-    ctx.actions.write(
-        output = test_executable,
-        content = "set -o pipefail; " + ci_check,
+    ci_test = verdict_test(
+        ctx,
+        steps = [lobster_ci_step(ctx, lobster_report, ctx.attr.maturity)],
+        inputs = [lobster_report],
+        executable_name = "{}_lobster_ci_test_executable".format(ctx.attr.name),
     )
 
     return [
         # DefaultInfo: lobster report as build output + CI test executable
         DefaultInfo(
-            runfiles = ctx.runfiles(
-                files = [
-                    ctx.executable._lobster_ci_report,
-                    lobster_report,
-                ],
-            ).merge(ctx.attr._lobster_ci_report[DefaultInfo].default_runfiles),
+            runfiles = ci_test.runfiles,
             files = depset([lobster_report, lobster_html_report]),
-            executable = test_executable,
+            executable = ci_test.executable,
         ),
         # CertifiedScope: propagate certification scopes upward
         CertifiedScope(transitive_scopes = depset(transitive = collected_certified_scopes)),

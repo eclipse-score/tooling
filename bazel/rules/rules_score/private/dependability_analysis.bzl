@@ -31,6 +31,7 @@ load("//bazel/rules/rules_score:providers.bzl", "AnalysisInfo", "ArchitecturalDe
 load("//bazel/rules/rules_score/private:lobster_config.bzl", "MERGE_LOBSTER_ITEMS_ATTR", "format_lobster_sources", "merge_lobster_files")
 load("//bazel/rules/rules_score/private:maturity.bzl", "maturity_attr")
 load("//bazel/rules/rules_score/private:verbosity.bzl", "VERBOSITY_ATTR")
+load("//bazel/rules/rules_score/private:verdict.bzl", "lobster_ci_step", "verdict_test")
 
 # ============================================================================
 # Private Helpers
@@ -164,36 +165,19 @@ def _dependability_analysis_impl(ctx):
     # =========================================================================
     # Test executable (lobster-ci-report)
     # =========================================================================
-    test_executable = ctx.actions.declare_file(
-        "{}_lobster_ci_test_executable".format(ctx.attr.name),
+    steps = []
+    inputs = []
+    if lobster_report_file:
+        steps.append(lobster_ci_step(ctx, lobster_report_file, ctx.attr.maturity))
+        inputs.append(lobster_report_file)
+    ci_test = verdict_test(
+        ctx,
+        steps = steps,
+        inputs = inputs,
+        executable_name = "{}_lobster_ci_test_executable".format(ctx.attr.name),
     )
-
-    commands = []
-    runfiles_files = []
-    if lobster_report_file:
-        if ctx.attr.maturity == "development":
-            # Development mode: report traceability issues without failing the
-            # build, matching the maturity pattern used by dependable_element.
-            commands.append("{ci} {report} || echo 'WARNING: lobster traceability check failed (maturity=development)'".format(
-                ci = ctx.executable._lobster_ci_report.short_path,
-                report = lobster_report_file.short_path,
-            ))
-        else:
-            commands.append("{ci} {report}".format(
-                ci = ctx.executable._lobster_ci_report.short_path,
-                report = lobster_report_file.short_path,
-            ))
-        runfiles_files.extend([ctx.executable._lobster_ci_report, lobster_report_file])
-
-    if commands:
-        script = "#!/bin/bash\nset -o pipefail\n" + "\n".join(commands) + "\n"
-        ctx.actions.write(output = test_executable, content = script, is_executable = True)
-    else:
-        ctx.actions.write(output = test_executable, content = "#!/bin/sh\nexit 0\n", is_executable = True)
-
-    runfiles = ctx.runfiles(files = runfiles_files)
-    if lobster_report_file:
-        runfiles = runfiles.merge(ctx.attr._lobster_ci_report[DefaultInfo].default_runfiles)
+    test_executable = ci_test.executable
+    runfiles = ci_test.runfiles
 
     # =========================================================================
     # Build providers

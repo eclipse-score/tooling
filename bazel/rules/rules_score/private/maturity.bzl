@@ -30,6 +30,10 @@ def is_development(maturity):
     """Returns True if findings only warn at this maturity."""
     return maturity == DEVELOPMENT
 
+def tool_flag(maturity, flag):
+    """Returns the tool flag that makes findings non-fatal during development."""
+    return [flag] if is_development(maturity) else []
+
 def report_violations(maturity, violations):
     """Warns about `violations` at development maturity, else fails with all of them."""
     if not violations:

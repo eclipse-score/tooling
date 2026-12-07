@@ -319,7 +319,7 @@ def _integration_test_is_unit_test_test(name):
 
 def _maturity_development_impl(env, target):
     script = file_content(env, target, target.label.name + "_lobster_ci_test_executable")
-    env.expect.that_str(script).contains("|| echo 'WARNING: lobster traceability check failed (maturity=development)'")
+    env.expect.that_str(script).contains("warn_step 'WARNING: lobster traceability check failed (maturity=development)'")
 
 def _maturity_development_test(name):
     subject = fixture_component(name + "_subject", maturity = "development")

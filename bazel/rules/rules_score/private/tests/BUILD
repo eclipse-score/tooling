@@ -21,6 +21,7 @@ load(":puml_parser_test.bzl", "puml_parser_test_suite")
 load(":puml_utils_test.bzl", "puml_utils_test_suite")
 load(":requirement_sources_test.bzl", "requirement_sources_test_suite")
 load(":tooling_provenance_test.bzl", "tooling_provenance_test_suite")
+load(":verdict_test.bzl", "verdict_test_suite")
 
 # TL1: tests of pure Starlark logic in private/*.bzl (skylib loadingtest).
 architecture_labels_test_suite(name = "architecture_labels_test")
@@ -44,5 +45,7 @@ puml_utils_test_suite(name = "puml_utils_test")
 requirement_sources_test_suite(name = "requirement_sources_test")
 
 tooling_provenance_test_suite(name = "tooling_provenance_test")
+
+verdict_test_suite(name = "verdict_test")
 
 test_suite(name = "l1")
