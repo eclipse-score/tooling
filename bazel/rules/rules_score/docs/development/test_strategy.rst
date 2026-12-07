@@ -120,8 +120,8 @@ TL3 conventions
   real chain (requirements → rule) and checks the output with a golden or a
   focused artifact assertion. ``component``, ``dependable_element`` and ``dependability_analysis``
   fixtures are test rules: tag them ``manual`` so ``bazel test //...`` only runs
-  the golden and log checks. They stay ``maturity = "development"``; checks of
-  their validation log replace the release gate, which the maturity fixtures in
+  the golden and output checks. They stay ``maturity = "development"``; checks of
+  their verdict output replace the release gate, which the maturity fixtures in
   ``test/BUILD`` and TL4 cover.
 * Inputs that only exist as analysis-time actions (``FileWrite``, symlinks,
   ``expand_template``) are asserted at TL2, not read back from a build.
@@ -137,9 +137,8 @@ TL3 conventions
   check off generated content.
 * ``bazel run //artifacts/<rule>:<name>`` refreshes a golden,
   ``//artifacts/<rule>:<name>_test`` diffs it. Review the golden diff like code.
-* Execution-time logs (for example validation PASS/FAIL) are read with
-  ``output_file`` from the ``debug`` output group and checked by a small
-  ``sh_test``; they are not goldens.
+* Verdict output of a ``development`` fixture is checked by ``verdict_output_test``
+  (``lib/artifacts.bzl``), which runs the verdict executable; it is not a golden.
 
 TL1 conventions
 ---------------

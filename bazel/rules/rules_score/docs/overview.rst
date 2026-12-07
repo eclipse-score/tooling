@@ -104,8 +104,8 @@ target two layers of checks apply:
   vocabulary (``FailureMode`` with HAZOP ``Guideword``\ s, ``RootCauseAssessment``,
   ``AoU``) used by ``safety_analysis``/``assumptions_of_use``.
 
-Architecture consistency (build)
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+Architecture consistency (test)
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 Four design layers are cross-checked against each other and against the actual
 Bazel/C++ implementation:
@@ -289,9 +289,9 @@ Provider/log propagation used by dependable_element
   removed in 4.0.0.
 - ``ComponentTestCaseCoverageInfo``: presence of coverage-lock metadata on a
   component enables the dependable-element-level coverage-lock build action.
-- ``OutputGroupInfo(debug)``: dependable-element collects validation logs into a
-  debug output group, while still wiring required validation artifacts into
-  normal build outputs.
+- Validation and TRLC check findings are printed by
+  ``bazel test //pkg:<dependable_element>``; the ``debug`` output group of
+  ``<name>_index`` is deprecated, always empty, and removed in 4.0.0.
 
 Notes
 ~~~~~

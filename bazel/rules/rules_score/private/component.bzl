@@ -27,6 +27,7 @@ load("//bazel/rules/rules_score/private:lobster_config.bzl", "check_unique_test_
 load("//bazel/rules/rules_score/private:lobster_report.bzl", "LOBSTER_CI_ATTR", "LOBSTER_REPORT_SUBRULES", "build_gtest_lobster", "build_lobster_report")
 load("//bazel/rules/rules_score/private:maturity.bzl", "maturity_attr", "report_violations")
 load("//bazel/rules/rules_score/private:requirement_sources.bzl", "collect_requirement_sources", "collect_trlc_files")
+load("//bazel/rules/rules_score/private:tags.bzl", "rules_score_tags")
 load("//bazel/rules/rules_score/private:unit.bzl", "test_spec_reference")
 load("//bazel/rules/rules_score/private:verdict.bzl", "lobster_ci_test")
 
@@ -431,6 +432,7 @@ def _component_impl(ctx):
                 transitive = collected_architecture,
             ),
             dependent_labels = depset(transitive = collected_dependencies),
+            maturity = ctx.attr.maturity,
         ),
         # ComponentTestCaseCoverageInfo: test-case-coverage-lock data consumed by dependable_element
         # (the DE runs the lock check only when test_case_coverage_lock_file is set).
@@ -577,6 +579,7 @@ def component(
         )
         ```
     """
+    kwargs["tags"] = rules_score_tags(kwargs.get("tags"))
 
     component_tests = None
     if tests:
@@ -606,13 +609,12 @@ def component(
 
     # Create .update target if test_case_coverage_lock is provided
     if test_case_coverage_lock:
-        # Only forward visibility — _component_update is an executable rule
-        # and does not accept the generic build attrs (tags, deprecation, etc.).
         _component_update(
             name = name + ".update",
             requirements = requirements or [],
             component = ":" + name,
             test_case_coverage_lock = test_case_coverage_lock,
             testonly = testonly,
+            tags = kwargs["tags"],
             visibility = kwargs.get("visibility"),
         )

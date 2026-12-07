@@ -20,6 +20,7 @@ Component Requirements.
 """
 
 load("//bazel/rules/rules_score/private:requirements.bzl", "score_requirements_with_test")
+load("//bazel/rules/rules_score/private:tags.bzl", "rules_score_tags")
 
 # ============================================================================
 # Public Macro
@@ -77,6 +78,7 @@ def feature_requirements(
         )
         ```
     """
+    kwargs["tags"] = rules_score_tags(kwargs.get("tags"))
     score_requirements_with_test(
         name = name,
         srcs = srcs,

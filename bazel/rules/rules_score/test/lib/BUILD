@@ -19,6 +19,7 @@ exports_files(
         "fixtures/unit_same_puml/*/*",
     ]) + [
         "check_pages_exist.sh",
-        "check_validation_passes.sh",
+        "check_no_args.sh",
+        "check_verdict_output.sh",
     ],
 )

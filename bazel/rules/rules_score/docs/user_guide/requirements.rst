@@ -272,8 +272,8 @@ Version pins
 
 The TRLC check runner compares each ``FeatReq`` and ``CompReq`` ``derived_from``
 version with the referenced record's current version. A mismatch is reported
-when the dependable element is built; development maturity reports it without
-failing the build. Versioned assessment ``measures`` of a ``safety_analysis``
+by ``bazel test`` of the dependable element; development maturity reports it
+without failing the test. Versioned assessment ``measures`` of a ``safety_analysis``
 are not covered by this check; the LOBSTER traceability report flags them.
 
 ASIL coverage
@@ -289,10 +289,9 @@ of the requirements model. It is a Python plugin (``trlc_checks/asil_coverage_ch
 of ``trlc_check_runner``, the ``trlc`` CLI extended with plugin checks.
 ``dependable_element`` runs it once over all
 requirement levels (its ``requirements`` targets and the requirements of its
-components) and fails the build on a violation; with ``maturity = "development"``
-the violation is only reported. Errors of ``trlc`` itself (parse errors, model
-``checks``) fail the build at every maturity. The result is written to
-``<module_name>_validation/trlc_checks.<package>.<name>.log``.
+components) in ``bazel test //pkg:<name>`` and fails the test on a violation;
+with ``maturity = "development"`` the violation is only reported. Errors of
+``trlc`` itself (parse errors, model ``checks``) fail at every maturity.
 
 To add a check of this kind, put a module with a function
 ``check(symbols, mh) -> bool`` into ``bazel/rules/rules_score/src/trlc_checks/``,

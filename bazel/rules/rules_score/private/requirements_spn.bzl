@@ -35,6 +35,7 @@ load(
 load("//bazel/rules/rules_score/private:lobster_sphinx_needs.bzl", "subrule_lobster_sphinx_needs")
 load("//bazel/rules/rules_score/private:requirement_sources.bzl", "assumed_system_srcs")
 load("//bazel/rules/rules_score/private:requirements.bzl", "REQ_KIND_TITLES")
+load("//bazel/rules/rules_score/private:tags.bzl", "rules_score_tags")
 
 _NEED_TYPES = {
     "feature": "feat_req",
@@ -162,6 +163,7 @@ def feature_requirements_spn(name, feat_id, needs = [], sphinx_modules = [], dep
         source_root: Source directory containing the exported docnames; defaults to ``docs``.
         **kwargs: Common Bazel attributes (e.g. visibility, testonly).
     """
+    kwargs["tags"] = rules_score_tags(kwargs.get("tags"))
     if not feat_id:
         fail("feat_id must name the feature the requirements belong to")
     _check_needs_sources(needs, sphinx_modules, docs_bundles)
@@ -191,6 +193,7 @@ def component_requirements_spn(name, comp_id, needs = [], sphinx_modules = [], d
         source_root: Source directory containing the exported docnames; defaults to ``docs``.
         **kwargs: Common Bazel attributes (e.g. visibility, testonly).
     """
+    kwargs["tags"] = rules_score_tags(kwargs.get("tags"))
     if not comp_id:
         fail("comp_id must name the component the requirements belong to")
     _check_needs_sources(needs, sphinx_modules, docs_bundles)
@@ -221,6 +224,7 @@ def assumed_system_requirements_spn(name, needs = [], sphinx_modules = [], docs_
         source_root: Source directory containing the exported docnames; defaults to ``docs``.
         **kwargs: Common Bazel attributes (e.g. visibility, testonly).
     """
+    kwargs["tags"] = rules_score_tags(kwargs.get("tags"))
     _check_needs_sources(needs, sphinx_modules, docs_bundles)
     _score_requirements_spn_rule(
         name = name,

@@ -32,6 +32,7 @@ load("//bazel/rules/rules_score/private:collect.bzl", "merge_file_lists_by_name"
 load("//bazel/rules/rules_score/private:lobster_config.bzl", "MERGE_LOBSTER_ITEMS_ATTR", "merge_lobster_files")
 load("//bazel/rules/rules_score/private:lobster_report.bzl", "LOBSTER_CI_ATTR", "build_lobster_report")
 load("//bazel/rules/rules_score/private:maturity.bzl", "maturity_attr")
+load("//bazel/rules/rules_score/private:tags.bzl", "rules_score_tags")
 load("//bazel/rules/rules_score/private:verbosity.bzl", "VERBOSITY_ATTR")
 load("//bazel/rules/rules_score/private:verdict.bzl", "lobster_ci_test")
 
@@ -190,6 +191,7 @@ def _dependability_analysis_impl(ctx):
             name = ctx.label.name,
             lobster_files = lobster_files,
             aou_targets = aou_targets,
+            maturity = ctx.attr.maturity,
         ),
         SphinxSourcesInfo(
             srcs = all_rst_srcs,
@@ -288,6 +290,7 @@ def dependability_analysis(
                 safety_analysis = [":my_safety_analysis"],
             )
     """
+    kwargs["tags"] = rules_score_tags(kwargs.get("tags"))
     _dependability_analysis_test(
         name = name,
         safety_analysis = safety_analysis,

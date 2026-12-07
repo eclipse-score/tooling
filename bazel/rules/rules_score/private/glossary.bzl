@@ -20,6 +20,7 @@ assembly pipeline.
 """
 
 load("//bazel/rules/rules_score:providers.bzl", "SphinxSourcesInfo")
+load("//bazel/rules/rules_score/private:tags.bzl", "rules_score_tags")
 
 # ============================================================================
 # Private Rule Implementation
@@ -76,6 +77,7 @@ def glossary(name, srcs, **kwargs):
         srcs: List of glossary source files (.rst).
         visibility: Bazel visibility specification.
     """
+    kwargs["tags"] = rules_score_tags(kwargs.get("tags"))
 
     _glossary(
         name = name,

@@ -83,8 +83,8 @@ For the complete ``dependable_element`` attribute reference, see
 Automatic Validations
 ----------------------
 
-``rules_score`` enforces the following constraints at **build time** — the build
-fails if any of them are violated.
+``rules_score`` enforces the following constraints. Architecture consistency runs
+in ``bazel test //pkg:<dependable_element>``; the other constraints fail the build.
 The validation logic is specified and tested via the
 :doc:`../reference/tools/index`.
 

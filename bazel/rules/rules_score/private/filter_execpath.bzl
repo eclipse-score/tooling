@@ -15,6 +15,7 @@ Currently using this rule to resolve the input path for breathe's doxygen XML in
 """
 
 load("//bazel/rules/rules_score:providers.bzl", "FilteredExecpathInfo")
+load("//bazel/rules/rules_score/private:tags.bzl", "rules_score_tags")
 
 def _filter_execpath_impl(ctx):
     """Implementation of the filter_execpath rule.
@@ -112,6 +113,7 @@ def filter_execpath(name, flag, target, filter_pattern, **kwargs):
         filter_pattern: Substring to match when filtering the target's output file paths.
         **kwargs: Additional keyword arguments passed to the underlying rule (e.g. visibility).
     """
+    kwargs["tags"] = rules_score_tags(kwargs.get("tags"))
     _filter_execpath_rule(
         name = name,
         flag = flag,

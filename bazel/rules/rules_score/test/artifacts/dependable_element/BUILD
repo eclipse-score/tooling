@@ -26,7 +26,7 @@ load(
     "unit_design",
 )
 load("//:lobster_ci_report_test.bzl", "lobster_ci_report_test")
-load("//lib:artifacts.bzl", "golden_test", "output_file")
+load("//lib:artifacts.bzl", "golden_test", "output_file", "verdict_output_test")
 
 # TL3: diagram_links.json and dependency links of real dependable_element
 # builds. Elements only produce the artifacts; they stay development since
@@ -740,18 +740,10 @@ golden_test(
 )
 
 # The links of the golden stem from refinements that pass the zoom check.
-output_file(
-    name = "diagram_links_validation_log",
-    src = ":diagram_links_lib_index",
-    output_group = "debug",
-    suffix = "dependable_element.artifacts_dependable_element.diagram_links_lib_index.log",
-)
-
-sh_test(
+verdict_output_test(
     name = "diagram_links_validation_test",
-    srcs = ["check_no_zoom_findings.sh"],
-    args = ["$(rootpath :diagram_links_validation_log)"],
-    data = [":diagram_links_validation_log"],
+    src = ":diagram_links_lib",
+    forbidden = "Zoom",
 )
 
 # ============================================================================
@@ -896,18 +888,10 @@ dependable_element(
     deps = [],
 )
 
-output_file(
-    name = "design_name_validation_log",
-    src = ":design_name_example_lib_index",
-    output_group = "debug",
-    suffix = "dependable_element.artifacts_dependable_element.design_name_example_lib_index.log",
-)
-
-sh_test(
+verdict_output_test(
     name = "design_name_validation_test",
-    srcs = ["//lib:check_validation_passes.sh"],
-    args = ["$(rootpath :design_name_validation_log)"],
-    data = [":design_name_validation_log"],
+    src = ":design_name_example_lib",
+    forbidden = "Verification.FAILED",
 )
 
 unit(

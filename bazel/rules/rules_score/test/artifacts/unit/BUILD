@@ -21,7 +21,7 @@ load(
     "unit",
     "unit_design",
 )
-load("//lib:artifacts.bzl", "output_file")
+load("//lib:artifacts.bzl", "output_file", "verdict_output_test")
 
 # TL3: rendered unit and component pages of real dependable_element sites.
 
@@ -172,16 +172,8 @@ sh_test(
     data = [":same_name_components_lib_doc"],
 )
 
-output_file(
-    name = "same_name_components_validation_log",
-    src = ":same_name_components_lib_index",
-    output_group = "debug",
-    suffix = "dependable_element.artifacts_unit.same_name_components_lib_index.log",
-)
-
-sh_test(
+verdict_output_test(
     name = "same_name_components_validation_test",
-    srcs = ["//lib:check_validation_passes.sh"],
-    args = ["$(rootpath :same_name_components_validation_log)"],
-    data = [":same_name_components_validation_log"],
+    src = ":same_name_components_lib",
+    forbidden = "Verification.FAILED",
 )

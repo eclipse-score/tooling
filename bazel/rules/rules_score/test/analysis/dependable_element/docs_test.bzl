@@ -75,12 +75,7 @@ def _docs_index_outputs_impl(env, target):
         root + "traceability_report",
         root + "units" + staged + "unit/index.rst",
         "{}/{}_report.json".format(pkg, target.label.name),
-        "{}/{}_validation/dependable_element.{}.log".format(pkg, element, _log_suffix(target)),
-        "{}/{}_validation/trlc_checks.{}.log".format(pkg, element, _log_suffix(target)),
     ])
-
-def _log_suffix(target):
-    return "{}.{}".format(target.label.package.replace("/", "_"), target.label.name)
 
 def _docs_index_outputs_test(name):
     _docs_element(name + "_de")

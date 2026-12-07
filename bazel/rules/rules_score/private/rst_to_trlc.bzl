@@ -13,6 +13,7 @@
 
 """Deprecated compatibility macro converting RST requirement directives to TRLC."""
 
+load("//bazel/rules/rules_score/private:tags.bzl", "rules_score_tags")
 load("//bazel/rules/rules_score/private:verbosity.bzl", "VERBOSITY_ATTR", "get_log_level")
 
 def _rst_to_trlc_impl(ctx):
@@ -75,6 +76,7 @@ def rst_to_trlc(name, srcs, ref_package = "", package = "", **kwargs):
 
     Retained for compatibility until the next major release.
     """
+    kwargs["tags"] = rules_score_tags(kwargs.get("tags"))
     print("WARNING: rst_to_trlc is deprecated and will be removed in the next major release; use Sphinx-Needs and *_spn macros.")
     _rst_to_trlc_rule(
         name = name,
