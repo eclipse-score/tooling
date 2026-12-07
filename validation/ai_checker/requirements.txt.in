@@ -6,5 +6,5 @@ pydantic
 pyyaml
 
 # LangChain + GitHub Copilot SDK
-github-copilot-sdk>=1.0.1
-langchain-core>=1.4.0
+github-copilot-sdk>=1.0.35
+langchain-core>=1.9.0
