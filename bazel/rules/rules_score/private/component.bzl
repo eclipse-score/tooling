@@ -21,11 +21,11 @@ with associated requirements and tests.
 
 load("@lobster//:lobster.bzl", "subrule_gtest_report", "subrule_lobster_gtest", "subrule_lobster_html_report", "subrule_lobster_report")
 load("@lobster_capabilities//:capabilities.bzl", "SUPPORTS_DERIVE_GWT_FROM_TEST_NAME")
-load("@trlc//:trlc.bzl", "TrlcProviderInfo")
 load("//bazel/rules/rules_score:providers.bzl", "AssumedSystemRequirementsInfo", "CertifiedScope", "ComponentInfo", "ComponentRequirementsInfo", "ComponentTestCaseCoverageInfo", "FeatureRequirementsInfo", "SphinxSourcesInfo", "TestSpecificationInfo", "UnitInfo")
 load("//bazel/rules/rules_score/private:label_path.bzl", "label_display", "label_path")
 load("//bazel/rules/rules_score/private:lobster_config.bzl", "check_unique_test_labels", "format_lobster_sources", "unique_test_reports")
 load("//bazel/rules/rules_score/private:maturity.bzl", "maturity_attr", "report_violations")
+load("//bazel/rules/rules_score/private:requirement_sources.bzl", "collect_requirement_sources", "collect_trlc_files")
 load("//bazel/rules/rules_score/private:unit.bzl", "test_spec_reference")
 
 _ComponentTestsInfo = provider(
@@ -263,25 +263,12 @@ def _component_impl(ctx):
     # directly to ASRs without a feature requirements layer. Each feeds its own
     # level of the config, so derived_from references resolve either way.
     # -------------------------------------------------------------------------
-    req_lobster_files = []
-    req_lobster_transitive_files = []
-    req_trlc_files = []
-    feat_req_lobster_files = []
-    asr_lobster_files = []
-    for req_target in ctx.attr.requirements:
-        if TrlcProviderInfo in req_target:
-            trlc_info = req_target[TrlcProviderInfo]
-            req_trlc_files.append(trlc_info.spec)
-            req_trlc_files.append(trlc_info.reqs)
-            req_trlc_files.append(trlc_info.deps)
-        if ComponentRequirementsInfo in req_target:
-            req_lobster_files.append(req_target[ComponentRequirementsInfo].srcs)
-            req_lobster_transitive_files.append(req_target[ComponentRequirementsInfo].srcs)
-        if FeatureRequirementsInfo in req_target:
-            feat_req_lobster_files.append(req_target[FeatureRequirementsInfo].srcs)
-            asr_lobster_files.append(getattr(req_target[FeatureRequirementsInfo], "assumed_system_srcs", depset()))
-        if AssumedSystemRequirementsInfo in req_target:
-            asr_lobster_files.append(req_target[AssumedSystemRequirementsInfo].srcs)
+    req_sources = collect_requirement_sources(ctx.attr.requirements)
+    req_lobster_files = req_sources.component
+    req_lobster_transitive_files = list(req_sources.component)
+    req_trlc_files = collect_trlc_files(ctx.attr.requirements)
+    feat_req_lobster_files = req_sources.feature
+    asr_lobster_files = req_sources.assumed_system
 
     # Bubble up requirement lobster files from nested components so
     # dependable_element sees the full tree, not just this component's own

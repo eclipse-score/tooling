@@ -31,7 +31,6 @@ load(
 load("@lobster_capabilities//:capabilities.bzl", "SUPPORTS_DERIVE_GWT_FROM_TEST_NAME")
 load("@rules_python//sphinxdocs:sphinx_docs_library.bzl", "sphinx_docs_library")
 load("@tooling_provenance//:provenance.bzl", "TOOLING_VERSION")
-load("@trlc//:trlc.bzl", "TrlcProviderInfo")
 load(
     "//bazel/rules/rules_score:providers.bzl",
     "ArchitecturalDesignInfo",
@@ -71,6 +70,7 @@ load(
     "unique_test_reports",
 )
 load("//bazel/rules/rules_score/private:maturity.bzl", "is_development", "maturity_attr", "report_violations")
+load("//bazel/rules/rules_score/private:requirement_sources.bzl", "collect_requirement_sources", "collect_trlc_files")
 load("//bazel/rules/rules_score/private:sphinx_module.bzl", "sphinx_module")
 load("//bazel/rules/rules_score/private:validation.bzl", "PROFILES", "VALIDATION_ATTRS", "run_validation")
 load("//bazel/rules/rules_score/private:verbosity.bzl", "VERBOSITY_ATTR", "get_log_level")
@@ -1096,11 +1096,7 @@ def _run_trlc_checks(ctx):
         Struct with file and name fields describing the log entry, or None when
         no TRLC sources are available.
     """
-    trlc_files = []
-    for req_target in ctx.attr.requirements:
-        if TrlcProviderInfo in req_target:
-            trlc_info = req_target[TrlcProviderInfo]
-            trlc_files.extend([trlc_info.spec, trlc_info.reqs, trlc_info.deps])
+    trlc_files = collect_trlc_files(ctx.attr.requirements)
     for comp_target in ctx.attr.components:
         if ComponentInfo in comp_target:
             trlc_files.append(comp_target[ComponentInfo].requirements_trlc)
@@ -1494,17 +1490,9 @@ def _dependable_element_index_impl(ctx):
     # =========================================================================
 
     # Collect feature requirement .lobster files from requirements targets
-    feat_req_lobster_files = []
-    asr_lobster_files = []
-    for req_target in ctx.attr.requirements:
-        if FeatureRequirementsInfo in req_target:
-            feat_req_lobster_files.append(req_target[FeatureRequirementsInfo].srcs)
-            asr_lobster_files.append(getattr(req_target[FeatureRequirementsInfo], "assumed_system_srcs", depset()))
-        if AssumedSystemRequirementsInfo in req_target:
-            asr_lobster_files.append(req_target[AssumedSystemRequirementsInfo].srcs)
-
-    feat_req_lobster_depset = depset(transitive = feat_req_lobster_files)
-    asr_lobster_depset = depset(transitive = asr_lobster_files)
+    req_sources = collect_requirement_sources(ctx.attr.requirements)
+    feat_req_lobster_depset = depset(transitive = req_sources.feature)
+    asr_lobster_depset = depset(transitive = req_sources.assumed_system)
 
     comp_req_lobster_files = []
     comp_test_results = []

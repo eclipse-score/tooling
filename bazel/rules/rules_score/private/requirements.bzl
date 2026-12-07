@@ -22,6 +22,7 @@ public-facing macros.
 load("@lobster//:lobster.bzl", "subrule_lobster_trlc")
 load("@trlc//:trlc.bzl", "TrlcProviderInfo", "subrule_trlc_image_stage")
 load("//bazel/rules/rules_score:providers.bzl", "AssumedSystemRequirementsInfo", "AssumptionsOfUseInfo", "ComponentRequirementsInfo", "FailureModesInfo", "FeatureRequirementsInfo", "SphinxSourcesInfo")
+load("//bazel/rules/rules_score/private:requirement_sources.bzl", "assumed_system_srcs")
 
 _DEFAULT_SPEC = Label("//bazel/rules/rules_score/trlc/config:score_requirements_model")
 
@@ -119,15 +120,7 @@ def _requirements_impl(ctx):
     if ctx.attr.req_kind == "feature":
         req_provider = FeatureRequirementsInfo(
             srcs = depset([lobster_file]),
-            assumed_system_srcs = depset(transitive = [
-                dep[AssumedSystemRequirementsInfo].srcs
-                for dep in deps
-                if AssumedSystemRequirementsInfo in dep
-            ] + [
-                dep[FeatureRequirementsInfo].assumed_system_srcs
-                for dep in deps
-                if FeatureRequirementsInfo in dep
-            ]),
+            assumed_system_srcs = assumed_system_srcs(deps),
             name = ctx.label.name,
         )
     elif ctx.attr.req_kind == "component":
