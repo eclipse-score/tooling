@@ -14,4 +14,5 @@
 struct Engine
 {
     void stop(int force);
+    int GetCount();
 };

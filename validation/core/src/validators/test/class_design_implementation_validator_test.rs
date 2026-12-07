@@ -12,11 +12,12 @@
 // *******************************************************************************
 
 use super::*;
+use crate::models::type_names::normalize_parameter_type;
 use crate::models::ClassDiagramInputs;
 use class_diagram::{
     ClassDiagram, EntityType, FreeFunctionDecl, FunctionArgument, MemberVariable, Method,
-    MethodModifier, QualifiedTypeName, RelationType, Relationship, SimpleEntity, TypeDescription,
-    TypeExpr, Visibility,
+    MethodModifier, QualifiedTypeName, RelationType, Relationship, SimpleEntity, TypeArgument,
+    TypeDescription, TypeExpr, TypeNameSegment, Visibility,
 };
 use source_location::SourceLocation;
 use std::sync::Once;
@@ -89,6 +90,26 @@ fn parameter(name: &str, param_type: &str, is_pack_expansion: bool) -> FunctionA
         multiplicity: None,
         is_variadic: false,
         is_pack_expansion,
+    }
+}
+
+fn named_type(segments: &[&str]) -> TypeExpr {
+    TypeExpr::NamedType(QualifiedTypeName {
+        segments: segments
+            .iter()
+            .map(|segment| TypeNameSegment::Identifier((*segment).to_string()))
+            .collect(),
+        is_global: false,
+    })
+}
+
+fn structured_parameter(name: &str, raw_text: &str, expression: TypeExpr) -> FunctionArgument {
+    FunctionArgument {
+        param_type: Some(TypeDescription {
+            raw_text: raw_text.to_string(),
+            expression: Some(expression),
+        }),
+        ..parameter(name, raw_text, false)
     }
 }
 
@@ -725,6 +746,217 @@ fn parameter_matching_keeps_template_actuals_and_literals_strict() {
         &Some("int".into()),
     ));
     assert!(!parameter_types_match(&[], &[parameter("", "int", false)]));
+}
+
+#[test]
+fn structural_suffix_matching_preserves_type_shape() {
+    let ref_to = |segments: &[&str]| TypeExpr::Reference(Box::new(named_type(segments)));
+    let design = structured_parameter("data", "storage::Payload&", ref_to(&["storage", "Payload"]));
+    let implementation = structured_parameter(
+        "data",
+        "vehicle::storage::Payload&",
+        ref_to(&["vehicle", "storage", "Payload"]),
+    );
+    assert!(parameter_types_match(&[design.clone()], &[implementation],));
+    assert!(parameter_types_match(
+        &[structured_parameter(
+            "data",
+            "const Payload",
+            TypeExpr::Const(Box::new(named_type(&["Payload"]))),
+        )],
+        &[structured_parameter(
+            "data",
+            "vehicle::Payload",
+            named_type(&["vehicle", "Payload"]),
+        )],
+    ));
+
+    let different_namespace = structured_parameter(
+        "data",
+        "vehicle::transport::Payload&",
+        ref_to(&["vehicle", "transport", "Payload"]),
+    );
+    assert!(!parameter_types_match(
+        &[design.clone()],
+        &[different_namespace],
+    ));
+    assert!(!parameter_types_match(
+        &[structured_parameter(
+            "data",
+            "vehicle::storage::Payload&",
+            ref_to(&["vehicle", "storage", "Payload"]),
+        )],
+        &[structured_parameter(
+            "data",
+            "Payload&",
+            ref_to(&["Payload"]),
+        )],
+    ));
+
+    for different_shape in [
+        TypeExpr::Pointer(Box::new(named_type(&["vehicle", "storage", "Payload"]))),
+        TypeExpr::RValueReference(Box::new(named_type(&["vehicle", "storage", "Payload"]))),
+        TypeExpr::Reference(Box::new(TypeExpr::Const(Box::new(named_type(&[
+            "vehicle", "storage", "Payload",
+        ]))))),
+    ] {
+        assert!(!parameter_types_match(
+            &[design.clone()],
+            &[structured_parameter(
+                "data",
+                "different structured type",
+                different_shape,
+            )],
+        ));
+    }
+
+    let template_parameter = |base: &[&str], element: &[&str]| TypeExpr::Template {
+        name: QualifiedTypeName {
+            segments: base
+                .iter()
+                .map(|segment| TypeNameSegment::Identifier((*segment).to_string()))
+                .collect(),
+            is_global: false,
+        },
+        arguments: vec![TypeArgument::Type(named_type(element))],
+    };
+    assert!(parameter_types_match(
+        &[structured_parameter(
+            "items",
+            "vector<Payload>",
+            template_parameter(&["vector"], &["Payload"]),
+        )],
+        &[structured_parameter(
+            "items",
+            "std::vector<vehicle::Payload>",
+            template_parameter(&["std", "vector"], &["vehicle", "Payload"]),
+        )],
+    ));
+    assert!(!parameter_types_match(
+        &[structured_parameter(
+            "items",
+            "vector<int>",
+            TypeExpr::Template {
+                name: QualifiedTypeName {
+                    segments: vec![TypeNameSegment::Identifier("vector".to_string())],
+                    is_global: false,
+                },
+                arguments: vec![TypeArgument::Type(TypeExpr::Builtin("int".to_string()))],
+            },
+        )],
+        &[structured_parameter(
+            "items",
+            "vector<float>",
+            TypeExpr::Template {
+                name: QualifiedTypeName {
+                    segments: vec![TypeNameSegment::Identifier("vector".to_string())],
+                    is_global: false,
+                },
+                arguments: vec![TypeArgument::Type(TypeExpr::Builtin("float".to_string()))],
+            },
+        )],
+    ));
+}
+
+#[test]
+fn structured_literal_arguments_validate_for_both_callable_kinds() {
+    let tag = |raw_text: &str, segments: &[&str], value: &str| TypeDescription {
+        raw_text: raw_text.to_string(),
+        expression: Some(TypeExpr::Template {
+            name: QualifiedTypeName {
+                segments: segments.iter().map(|segment| (*segment).into()).collect(),
+                is_global: false,
+            },
+            arguments: vec![TypeArgument::Value(value.to_string())],
+        }),
+    };
+    let design = tag("Tag<'a'>", &["Tag"], "'a'");
+    let matching = tag("ns::Tag<'a'>", &["ns", "Tag"], "'a'");
+
+    let mut design_method = method_with_parameter_types("run", &[]);
+    design_method.parameters = vec![FunctionArgument {
+        name: "value".to_string(),
+        param_type: Some(design),
+        ..Default::default()
+    }];
+    let mut implementation_method = design_method.clone();
+    implementation_method.parameters[0].param_type = Some(matching);
+    for result in validate_callable_pair(vec![design_method], vec![implementation_method]) {
+        assert!(result.is_empty(), "{:?}", result.failures);
+    }
+}
+
+#[test]
+fn exact_signatures_precede_suffix_candidates_and_ambiguous_suffixes_fail() {
+    let reference = |segments: &[&str]| TypeExpr::Reference(Box::new(named_type(segments)));
+    let build_method = |raw_text: &str, expression: TypeExpr| {
+        let mut method = method_with_parameter_types("run", &[raw_text]);
+        method.parameters[0].param_type = Some(TypeDescription {
+            raw_text: raw_text.to_string(),
+            expression: Some(expression),
+        });
+        method
+    };
+    let design = build_method("storage::Payload&", reference(&["storage", "Payload"]));
+    let exact = build_method("storage::Payload&", reference(&["storage", "Payload"]));
+    let suffix = build_method(
+        "vehicle::storage::Payload&",
+        reference(&["vehicle", "storage", "Payload"]),
+    );
+    let (candidates, used_suffix) = preferred_parameter_candidate_graph(
+        &[&design],
+        &[&exact, &suffix],
+        |design, implementation| {
+            parameter_types_match_exact(&design.parameters, &implementation.parameters)
+        },
+        |design, implementation| {
+            parameter_types_match(&design.parameters, &implementation.parameters)
+        },
+    );
+    assert_eq!(candidates, vec![vec![0]]);
+    assert_eq!(used_suffix, vec![false]);
+
+    let left = build_method(
+        "vehicle::storage::Payload&",
+        reference(&["vehicle", "storage", "Payload"]),
+    );
+    let right = build_method(
+        "vehicle::transport::Payload&",
+        reference(&["vehicle", "transport", "Payload"]),
+    );
+    let short_design = build_method("Payload&", reference(&["Payload"]));
+    let (candidates, used_suffix) = preferred_parameter_candidate_graph(
+        &[&short_design],
+        &[&left, &right],
+        |design, implementation| {
+            parameter_types_match_exact(&design.parameters, &implementation.parameters)
+        },
+        |design, implementation| {
+            parameter_types_match(&design.parameters, &implementation.parameters)
+        },
+    );
+    assert_eq!(candidates, vec![vec![0, 1]]);
+    assert_eq!(used_suffix, vec![true]);
+    assert!(matches!(
+        callable_covering_matching(
+            &[&short_design],
+            &[&left, &right],
+            &candidates,
+            |_, _| true,
+            &used_suffix,
+        ),
+        Err(OverloadMatchingFailure::AmbiguousStructuralSuffix),
+    ));
+    assert_eq!(
+        callable_covering_matching(
+            &[&short_design],
+            &[&left, &right],
+            &candidates,
+            |_, _| false,
+            &used_suffix,
+        ),
+        Err(OverloadMatchingFailure::NoFieldConsistentSolution),
+    );
 }
 
 #[test]
@@ -1754,14 +1986,7 @@ fn complete_types_are_required_in_all_seven_type_mismatch_scenarios() {
 }
 
 #[test]
-fn optional_types_require_matching_presence() {
-    assert!(optional_types_match(&None, &None));
-    assert!(!optional_types_match(&None, &Some("int".into())));
-    assert!(!optional_types_match(&Some("int".into()), &None));
-}
-
-#[test]
-fn literal_bearing_types_are_compared_raw_without_namespace_rewriting() {
+fn literal_bearing_types_preserve_normalization_and_diagnostic_spelling() {
     for (design, implementation) in [
         ("Tag<\"std::a.b\">", "Tag<\"a::b\">"),
         ("Tag<'.'>", "Tag<'::'>"),
@@ -1772,8 +1997,6 @@ fn literal_bearing_types_are_compared_raw_without_namespace_rewriting() {
         (" Tag<\"value\">", "Tag<\"value\">"),
         ("Tag<\"a  b\">", "Tag<\"a b\">"),
     ] {
-        assert!(comparison_types_match(design, design));
-        assert!(!comparison_types_match(design, implementation));
         assert_eq!(normalize_non_type_template_parameter_type(design), design);
         assert_ne!(
             normalize_non_type_template_parameter_type(design),
@@ -2025,7 +2248,7 @@ fn simple_callable_fields_preserve_raw_parameters_and_sort_without_deduplication
     let other_file = SourceLocation::new("b.hpp", 1);
     let message = format_overload_matching_failure(
         "method vehicle::Sample::run",
-        &MatchingOutcome::NoSolution,
+        &OverloadMatchingFailure::NoSolution,
         [(declaration.clone(), &unknown)].into_iter(),
         [
             ("z()".to_string(), &early),

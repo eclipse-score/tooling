@@ -17,4 +17,5 @@ class Engine
 {
   public:
     using Speed = std::uint16_t;
+    using Count = int;
 };

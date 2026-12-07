@@ -1,0 +1,24 @@
+# *******************************************************************************
+# Copyright (c) 2026 Contributors to the Eclipse Foundation
+#
+# See the NOTICE file(s) distributed with this work for additional
+# information regarding copyright ownership.
+#
+# This program and the accompanying materials are made available under the
+# terms of the Apache License Version 2.0 which is available at
+# https://www.apache.org/licenses/LICENSE-2.0
+#
+# SPDX-License-Identifier: Apache-2.0
+# *******************************************************************************
+should_pass: false
+error_contains: |
+  [Implementation] Field method "Store" parameter type on entity "vehicle.core.Manager" differs between the unit design and the C++ class implementation.
+    Entity                     : "vehicle.core.Manager"
+    Field                      : method "Store" parameter type
+    Design value               : data: storage::Payload&
+    Design source file         : "validation/core/integration_test/class_design_implementation/negative_scoped_parameter_namespace_mismatch/class_diagram.puml"
+    Design source line         : 28
+    Implementation value       : data: vehicle::transport::Payload&
+    Implementation source file : "validation/core/integration_test/class_design_implementation/negative_scoped_parameter_namespace_mismatch/implementation.cpp"
+    Implementation source line : 34
+    Fix                        : Make method "Store" parameter type in entity "vehicle.core.Manager" consistent between the unit design and the C++ class implementation.

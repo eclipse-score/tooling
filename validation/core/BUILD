@@ -95,6 +95,7 @@ rust_library(
         "src/validators/shared/diagram_analysis.rs",
         "src/validators/shared/helpers.rs",
         "src/validators/shared/mod.rs",
+        "src/validators/shared/type_matching.rs",
         "src/validators/test/class_design_implementation_validator_test.rs",
         "src/validators/test/class_design_sequence_validator_test.rs",
         "src/validators/test/component_internal_api_validator_test.rs",
