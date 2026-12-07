@@ -52,6 +52,10 @@ def label_display(label):
     repo = "@" + repo_segment(label) if label.repo_name else ""
     return "{}//{}:{}".format(repo, label.package, label.name)
 
+def lobster_label(label):
+    """Return `label_display(label)` without `@`, which LOBSTER tags read as a version separator."""
+    return label_display(label).removeprefix("@")
+
 def repo_relative_label(label):
     """Return `//pkg:name`, relative to the repository of `label`."""
     return "//{}:{}".format(label.package, label.name)
