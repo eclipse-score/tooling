@@ -28,6 +28,7 @@ in the ``dependable_element`` traceability report.
 
 load("@lobster//:lobster.bzl", "subrule_lobster_html_report", "subrule_lobster_report")
 load("//bazel/rules/rules_score:providers.bzl", "AnalysisInfo", "ArchitecturalDesignInfo", "DependabilityAnalysisInfo", "SafetyAnalysisProviderInfo", "SphinxSourcesInfo")
+load("//bazel/rules/rules_score/private:collect.bzl", "merge_file_lists_by_name", "unique_by_label")
 load("//bazel/rules/rules_score/private:lobster_config.bzl", "MERGE_LOBSTER_ITEMS_ATTR", "format_lobster_sources", "merge_lobster_files")
 load("//bazel/rules/rules_score/private:maturity.bzl", "maturity_attr")
 load("//bazel/rules/rules_score/private:verbosity.bzl", "VERBOSITY_ATTR")
@@ -56,10 +57,10 @@ def _collect_analysis_providers(sa, rst_srcs_list, rst_deps_list, rst_aux_list, 
         if sa[SphinxSourcesInfo].aux_srcs:
             rst_aux_list.append(sa[SphinxSourcesInfo].aux_srcs)
     if AnalysisInfo in sa:
-        for name, lobster_file in sa[AnalysisInfo].lobster_files.items():
-            files = lobster_files.setdefault(name, [])
-            if lobster_file not in files:
-                files.append(lobster_file)
+        merge_file_lists_by_name(
+            lobster_files,
+            {name: [lobster_file] for name, lobster_file in sa[AnalysisInfo].lobster_files.items()},
+        )
 
 # ============================================================================
 # Private Rule Implementation
@@ -90,7 +91,6 @@ def _dependability_analysis_impl(ctx):
     rst_aux_transitive = []
     lobster_files = {}  # canonical name → list of Files, merged from all sub-analyses
     aou_targets = []
-    aou_labels = {}
 
     # -------------------------------------------------------------------------
     # Collect from safety_analysis targets
@@ -100,10 +100,7 @@ def _dependability_analysis_impl(ctx):
         safety_analysis_output_files.append(sa[DefaultInfo].files)
         _collect_analysis_providers(sa, rst_srcs_transitive, rst_deps_transitive, rst_aux_transitive, lobster_files)
         if SafetyAnalysisProviderInfo in sa:
-            for aou in sa[SafetyAnalysisProviderInfo].aou_targets:
-                if aou.label not in aou_labels:
-                    aou_labels[aou.label] = True
-                    aou_targets.append(aou)
+            aou_targets.extend(sa[SafetyAnalysisProviderInfo].aou_targets)
 
     # -------------------------------------------------------------------------
     # Collect from security_analysis targets
@@ -112,6 +109,8 @@ def _dependability_analysis_impl(ctx):
     for sa in ctx.attr.security_analysis:
         security_output_files.append(sa[DefaultInfo].files)
         _collect_analysis_providers(sa, rst_srcs_transitive, rst_deps_transitive, rst_aux_transitive, lobster_files)
+
+    aou_targets = unique_by_label(aou_targets)
 
     # arch_design files are handled separately by dependable_element via its
     # architectural_design attribute, so they are not included in this rule's

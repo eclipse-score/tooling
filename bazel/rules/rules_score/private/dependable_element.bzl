@@ -60,6 +60,7 @@ load(
     "build_scope_index",
     "collect_scope_violations",
 )
+load("//bazel/rules/rules_score/private:collect.bzl", "merge_file_lists_by_name", "unique_by_label")
 load("//bazel/rules/rules_score/private:coverage_lock.bzl", "coverage_env", "requirement_manifest", "test_spec_manifest")
 load("//bazel/rules/rules_score/private:label_path.bzl", "label_display", _label_path = "label_path")
 load(
@@ -1148,15 +1149,11 @@ def _symlink_validation_log(ctx, validation_log):
 def _own_aou_targets(ctx):
     """AoU targets this element owns: the measures of its safety analyses, deduplicated by label."""
     targets = []
-    seen = {}
     for da_target in ctx.attr.dependability_analysis:
         if DependabilityAnalysisInfo not in da_target:
             continue
-        for aou in da_target[DependabilityAnalysisInfo].aou_targets:
-            if aou.label not in seen:
-                seen[aou.label] = True
-                targets.append(aou)
-    return targets
+        targets.extend(da_target[DependabilityAnalysisInfo].aou_targets)
+    return unique_by_label(targets)
 
 def _cond_names(*conditioned_names):
     """Flatten (condition, level_name) pairs into a name list, dropping false conditions.
@@ -1617,9 +1614,7 @@ def _dependable_element_index_impl(ctx):
     for da_target in ctx.attr.dependability_analysis:
         if DependabilityAnalysisInfo in da_target:
             da_info = da_target[DependabilityAnalysisInfo]
-            for name, files in da_info.lobster_files.items():
-                merged = sa_lobster_files.setdefault(name, [])
-                merged.extend([f for f in files if f not in merged])
+            merge_file_lists_by_name(sa_lobster_files, da_info.lobster_files)
 
     # An item shared by several dependability analyses is kept once.
     for name in list(sa_lobster_files.keys()):
