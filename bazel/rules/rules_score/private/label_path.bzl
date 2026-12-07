@@ -42,3 +42,20 @@ def label_path(label):
         segments.append(label.package)
     segments.append(label.name)
     return "/".join(segments)
+
+def label_display(label):
+    """Return `label` as `//pkg:name` (main repo) or `@<module>//pkg:name`.
+
+    Module repos are named by their module only, so the result is stable across
+    Bazel versions and module versions. Extension repos keep their canonical name.
+    """
+    repo = "@" + repo_segment(label) if label.repo_name else ""
+    return "{}//{}:{}".format(repo, label.package, label.name)
+
+def lobster_label(label):
+    """Return `label_display(label)` without `@`, which LOBSTER tags read as a version separator."""
+    return label_display(label).removeprefix("@")
+
+def repo_relative_label(label):
+    """Return `//pkg:name`, relative to the repository of `label`."""
+    return "//{}:{}".format(label.package, label.name)

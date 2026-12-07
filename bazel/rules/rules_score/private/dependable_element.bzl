@@ -24,14 +24,9 @@ load("@bazel_skylib//lib:paths.bzl", "paths")
 load(
     "@lobster//:lobster.bzl",
     "LobsterProvider",
-    "subrule_lobster_gtest",
-    "subrule_lobster_html_report",
-    "subrule_lobster_report",
 )
-load("@lobster_capabilities//:capabilities.bzl", "SUPPORTS_DERIVE_GWT_FROM_TEST_NAME")
 load("@rules_python//sphinxdocs:sphinx_docs_library.bzl", "sphinx_docs_library")
 load("@tooling_provenance//:provenance.bzl", "TOOLING_VERSION")
-load("@trlc//:trlc.bzl", "TrlcProviderInfo")
 load(
     "//bazel/rules/rules_score:providers.bzl",
     "ArchitecturalDesignInfo",
@@ -61,18 +56,24 @@ load(
     "build_scope_index",
     "collect_scope_violations",
 )
-load("//bazel/rules/rules_score/private:label_path.bzl", _label_path = "label_path", _repo_segment = "repo_segment")
+load("//bazel/rules/rules_score/private:collect.bzl", "merge_file_lists_by_name", "unique_by_label")
+load("//bazel/rules/rules_score/private:coverage_lock.bzl", "coverage_env", "requirement_manifest", "test_spec_manifest")
+load("//bazel/rules/rules_score/private:de_traceability.bzl", "TRACEABILITY_RST_DIR", "build_de_traceability_report")
+load("//bazel/rules/rules_score/private:label_path.bzl", "label_display", _label_path = "label_path")
 load(
     "//bazel/rules/rules_score/private:lobster_config.bzl",
     "MERGE_LOBSTER_ITEMS_ATTR",
     "check_unique_test_labels",
-    "format_lobster_block",
     "merge_lobster_files",
     "unique_test_reports",
 )
+load("//bazel/rules/rules_score/private:lobster_report.bzl", "LOBSTER_CI_ATTR", "LOBSTER_REPORT_SUBRULES", "build_gtest_lobster")
+load("//bazel/rules/rules_score/private:maturity.bzl", "is_development", "maturity_attr", "report_violations", "tool_flag")
+load("//bazel/rules/rules_score/private:requirement_sources.bzl", "collect_requirement_sources", "collect_trlc_files")
 load("//bazel/rules/rules_score/private:sphinx_module.bzl", "sphinx_module")
 load("//bazel/rules/rules_score/private:validation.bzl", "PROFILES", "VALIDATION_ATTRS", "run_validation")
 load("//bazel/rules/rules_score/private:verbosity.bzl", "VERBOSITY_ATTR", "get_log_level")
+load("//bazel/rules/rules_score/private:verdict.bzl", "lobster_ci_test")
 load("//bazel/rules/rules_score/private:views.bzl", "ARCH_VIEWS")
 
 # ============================================================================
@@ -155,13 +156,9 @@ def _make_toctree(caption, entries, maxdepth = 1):
         entries = "\n   ".join(entries),
     )
 
-def _label_string(label):
-    repo = "@" + _repo_segment(label) if label.repo_name else ""
-    return "{}//{}:{}".format(repo, label.package, label.name)
-
 def _label_title(label):
     """Return `label` as an RST inline literal, so a trailing `_` or `*` stays plain text."""
-    return "``" + _label_string(label) + "``"
+    return "``" + label_display(label) + "``"
 
 def _get_sphinx_files(target):
     return target[SphinxSourcesInfo].deps.to_list()
@@ -716,7 +713,7 @@ def _process_deps(ctx):
         # for dependable_element deps.
         links.append(
             "* `{} <{}{}{}>`_".format(
-                _label_string(dep.label),
+                label_display(dep.label),
                 _label_path(dep.label),
                 _DOC_TARGET_SUFFIX,
                 "/index.html",
@@ -1099,11 +1096,7 @@ def _run_trlc_checks(ctx):
         Struct with file and name fields describing the log entry, or None when
         no TRLC sources are available.
     """
-    trlc_files = []
-    for req_target in ctx.attr.requirements:
-        if TrlcProviderInfo in req_target:
-            trlc_info = req_target[TrlcProviderInfo]
-            trlc_files.extend([trlc_info.spec, trlc_info.reqs, trlc_info.deps])
+    trlc_files = collect_trlc_files(ctx.attr.requirements)
     for comp_target in ctx.attr.components:
         if ComponentInfo in comp_target:
             trlc_files.append(comp_target[ComponentInfo].requirements_trlc)
@@ -1118,8 +1111,7 @@ def _run_trlc_checks(ctx):
     args.add("--brief")
     args.add("--log", log)
     args.add_all(ctx.attr._trlc_checks, before_each = "--check")
-    if ctx.attr.maturity == "development":
-        args.add("--warn-only")
+    args.add_all(tool_flag(ctx.attr.maturity, "--warn-only"))
     args.add_all(all_trlc_files)
     ctx.actions.run(
         inputs = all_trlc_files,
@@ -1154,35 +1146,11 @@ def _symlink_validation_log(ctx, validation_log):
 def _own_aou_targets(ctx):
     """AoU targets this element owns: the measures of its safety analyses, deduplicated by label."""
     targets = []
-    seen = {}
     for da_target in ctx.attr.dependability_analysis:
         if DependabilityAnalysisInfo not in da_target:
             continue
-        for aou in da_target[DependabilityAnalysisInfo].aou_targets:
-            if aou.label not in seen:
-                seen[aou.label] = True
-                targets.append(aou)
-    return targets
-
-def _cond_names(*conditioned_names):
-    """Flatten (condition, level_name) pairs into a name list, dropping false conditions.
-
-    Reduces the `(["X"] if cond else []) + (["Y"] if cond2 else [])`
-    repetition used to build `trace_to`/`requires` level-name lists below to
-    a flat, readable argument list.
-    """
-    return [name for condition, name in conditioned_names if condition]
-
-def _apply_certification_violations(maturity, violations):
-    """Apply the caller-owned maturity policy to one validation phase."""
-    if not violations:
-        return
-
-    if maturity == "development":
-        for violation in violations:
-            print("WARNING: " + violation)
-    else:
-        fail("\n".join(violations))
+        targets.extend(da_target[DependabilityAnalysisInfo].aou_targets)
+    return unique_by_label(targets)
 
 def _dependable_element_index_impl(ctx):
     """Generate index.rst file with references to all dependable element artifacts.
@@ -1462,19 +1430,19 @@ def _dependable_element_index_impl(ctx):
     certified_scopes = depset(transitive = collected_certified_scopes).to_list()
     dependencies = depset(transitive = collected_dependent_labels).to_list()
     scope_index = build_scope_index(certified_scopes)
-    _apply_certification_violations(
+    report_violations(
         ctx.attr.maturity,
         collect_scope_violations(scope_index, dependencies),
     )
 
     # A development unit only warns in its verdict test; it must not be part of
     # a release element.
-    _apply_certification_violations(
+    report_violations(
         ctx.attr.maturity,
         [
             "Unit '{}' has maturity = \"development\" inside release dependable element '{}'.".format(unit.label, ctx.label)
             for unit in all_units.values()
-            if unit[UnitInfo].maturity == "development"
+            if is_development(unit[UnitInfo].maturity)
         ],
     )
 
@@ -1490,10 +1458,7 @@ def _dependable_element_index_impl(ctx):
                     "Integrity level violation: '{}' (level {}) depends on '{}' (level {}). " +
                     "A dependable element must not depend on elements with a lower integrity level."
                 ).format(ctx.label, ctx.attr.integrity_level, dep_info.label, dep_info.integrity_level)
-                if ctx.attr.maturity == "development":
-                    print("WARNING: " + msg)
-                else:
-                    fail(msg)
+                report_violations(ctx.attr.maturity, [msg])
 
     # =========================================================================
     # Lobster Traceability: Dependable Element Level
@@ -1511,17 +1476,9 @@ def _dependable_element_index_impl(ctx):
     # =========================================================================
 
     # Collect feature requirement .lobster files from requirements targets
-    feat_req_lobster_files = []
-    asr_lobster_files = []
-    for req_target in ctx.attr.requirements:
-        if FeatureRequirementsInfo in req_target:
-            feat_req_lobster_files.append(req_target[FeatureRequirementsInfo].srcs)
-            asr_lobster_files.append(getattr(req_target[FeatureRequirementsInfo], "assumed_system_srcs", depset()))
-        if AssumedSystemRequirementsInfo in req_target:
-            asr_lobster_files.append(req_target[AssumedSystemRequirementsInfo].srcs)
-
-    feat_req_lobster_depset = depset(transitive = feat_req_lobster_files)
-    asr_lobster_depset = depset(transitive = asr_lobster_files)
+    req_sources = collect_requirement_sources(ctx.attr.requirements)
+    feat_req_lobster_depset = depset(transitive = req_sources.feature)
+    asr_lobster_depset = depset(transitive = req_sources.assumed_system)
 
     comp_req_lobster_files = []
     comp_test_results = []
@@ -1546,9 +1503,7 @@ def _dependable_element_index_impl(ctx):
     # lobster sees every test item a single time.
     comp_test_list = []
     if comp_test_results:
-        derive_gwt = {"derive_gwt_from_test_name": True} if SUPPORTS_DERIVE_GWT_FROM_TEST_NAME else {}
-        gtest_lobster_file, _ = subrule_lobster_gtest(unique_test_reports(comp_test_results), **derive_gwt)
-        comp_test_list = [gtest_lobster_file]
+        comp_test_list = [build_gtest_lobster(unique_test_reports(comp_test_results))]
     comp_arch_lobster_depset = depset(transitive = comp_arch_lobster_files)
     check_unique_test_labels(
         ctx.label,
@@ -1593,7 +1548,7 @@ def _dependable_element_index_impl(ctx):
         )
         ctx.actions.write(
             output = cov_req_manifest,
-            content = "\n".join([f.path for f in req_files]) + "\n",
+            content = requirement_manifest(req_files, "path"),
         )
 
         # Manifest of the test_specification JSON files that test cases may
@@ -1606,35 +1561,33 @@ def _dependable_element_index_impl(ctx):
         )
         ctx.actions.write(
             output = cov_spec_manifest,
-            content = "".join(["{}\t{}\n".format(s.spec_json.path, s.reference) for s in test_specs]),
+            content = test_spec_manifest(test_specs, "path"),
         )
 
         cov_lobster = ctx.actions.declare_file(
             "{}/test_case_coverage/{}.lobster".format(ctx.label.name, comp_path),
         )
 
-        cov_args = []
-        if ctx.attr.maturity == "development":
-            cov_args.append("--allow-check-failures")
+        cov_args = tool_flag(ctx.attr.maturity, "--allow-check-failures")
 
         integration_inputs = []
-        integration_env = {}
         if cov_info.integration_test_lobster_file:
             integration_inputs.append(cov_info.integration_test_lobster_file)
-            integration_env["TEST_CASE_COVERAGE_INTEGRATION_TEST_LOBSTER"] = cov_info.integration_test_lobster_file.path
 
         ctx.actions.run(
             executable = ctx.executable._test_runner,
             inputs = depset(req_files + test_spec_files + integration_inputs + [gtest_lobster, cov_req_manifest, cov_spec_manifest, lock_file]),
             outputs = [cov_lobster],
             arguments = cov_args,
-            env = integration_env | {
-                "TEST_CASE_COVERAGE_LOBSTER_MANIFEST": cov_req_manifest.path,
-                "TEST_CASE_COVERAGE_GTEST_LOBSTER": gtest_lobster.path,
-                "TEST_CASE_COVERAGE_SPEC_MANIFEST": cov_spec_manifest.path,
+            env = coverage_env(
+                "path",
+                cov_req_manifest,
+                gtest_lobster,
+                cov_spec_manifest,
+                comp_target.label,
+                cov_info.integration_test_lobster_file,
+            ) | {
                 "TEST_CASE_COVERAGE_LOCK_FILE": lock_file.path,
-                "TEST_CASE_COVERAGE_LABEL": str(comp_target.label),
-                "TEST_CASE_COVERAGE_PACKAGE": "//" + comp_target.label.package,
                 "TEST_CASE_COVERAGE_LOBSTER_OUTPUT": cov_lobster.path,
             },
             mnemonic = "ComponentTestCaseCoverageLockCheck",
@@ -1647,9 +1600,7 @@ def _dependable_element_index_impl(ctx):
     for da_target in ctx.attr.dependability_analysis:
         if DependabilityAnalysisInfo in da_target:
             da_info = da_target[DependabilityAnalysisInfo]
-            for name, files in da_info.lobster_files.items():
-                merged = sa_lobster_files.setdefault(name, [])
-                merged.extend([f for f in files if f not in merged])
+            merge_file_lists_by_name(sa_lobster_files, da_info.lobster_files)
 
     # An item shared by several dependability analyses is kept once.
     for name in list(sa_lobster_files.keys()):
@@ -1744,11 +1695,6 @@ def _dependable_element_index_impl(ctx):
         output_files.append(chain_forwarded_lobster_file)
         output_files.append(forwarded_aou_markers_file)
 
-    lobster_report_file = None
-    lobster_html_report = None
-    lobster_rst_dir = None
-    lobster_files = []
-
     manual_analysis_by_path = {}
     for target in ctx.attr.manual_analysis:
         files_by_path = {
@@ -1761,282 +1707,37 @@ def _dependable_element_index_impl(ctx):
             manual_analysis_by_path[path] = files_by_path[path]
     manual_analysis_files = manual_analysis_by_path.values()
 
-    # Generate whenever there is at least one lobster input; individual
-    # levels (e.g. Feature Requirements, Failure Modes) are all optional and
-    # each one, along with any `trace to:` line pointing at it, is only
-    # emitted into the config when it actually has sources (see
-    # format_lobster_block). This keeps the report free of false "missing
-    # reference" issues for levels a given dependable element does not use.
-    has_any_lobster_input = any([
-        asr_list,
-        feat_req_list,
-        received_aou_list,
-        comp_req_list,
-        comp_test_list,
-        comp_integration_test_list,
-        manual_analysis_files,
-        coverage_lobster_files,
-        comp_arch_list,
-        interface_req_list,
-        fm_list,
-        rc_list,
-        assessment_list,
-        own_aou_list,
-    ])
-
-    if has_any_lobster_input:
-        # Release mode enforces a strict, uniform coverage policy: every
-        # LOBSTER level that acts as a *checking* source for another level's
-        # coverage (i.e. declares `trace to: "<target>"`) is declared even
-        # when it has no sources of its own. LOBSTER's coverage check runs
-        # per checking-level: with zero items in the checking level, every
-        # item in the target level is reported as a "missing down reference".
-        # This is what makes a genuinely missing downstream artifact fail the
-        # build instead of the trace_to edge silently disappearing when the
-        # checking level's inputs happen to be empty (the exact bug this
-        # rework fixes). Concretely, in release mode this applies to:
-        #   * Unit Test, Test Case Coverage, Architecture
-        #     -> check Component Requirements coverage
-        #   * Failure Modes
-        #     -> check Public API coverage
-        #   * Root Causes
-        #     -> check Failure Modes coverage
-        #   * Root Cause Assessments
-        #     -> check Root Causes and own Assumptions of Use coverage
-        # The assessments reference their component requirement measures by
-        # tag only; no `trace to:` edge points at Component Requirements, so
-        # a component requirement needs no assessment.
-        # In development mode these checking levels are omitted when empty
-        # instead, keeping the in-progress report free of noise.
-        #
-        # Each `trace to:` target level must itself be present in the config
-        # for LOBSTER to accept the edge (an edge to an absent level is an
-        # "unknown tracing target" error, not a coverage failure). So a
-        # target level that could otherwise be omitted (Public API) is also
-        # force-emitted empty in release mode purely to remain a valid
-        # target -- it does not itself become a checking level.
-        strict = ctx.attr.maturity == "release"
-
-        has_asr = bool(asr_list)
-        has_feat_req = bool(feat_req_list)
-        has_comp_req = bool(comp_req_list)
-        has_received_aou = bool(received_aou_list)
-        has_public_api = bool(interface_req_list) or strict
-        has_fm = bool(fm_list) or strict
-        has_rc = bool(rc_list) or strict
-        has_own_aou = bool(own_aou_list)
-
-        # Release: ASRs with no Feature/Component Requirement would pass
-        # unchecked, so force-emit an empty Component Requirements level that
-        # reports them as uncovered.
-        asr_unchecked = strict and has_asr and not has_feat_req and not has_comp_req
-
-        # Component tests cover a Component Requirement alternatively to unit
-        # tests; without them the default per-level AND applies.
-        comp_req_requires = []
-        if comp_integration_test_list and has_comp_req:
-            comp_req_requires = [
-                _cond_names((comp_test_list or strict, "Unit Test"), (True, "Integration Test")),
-            ] + [
-                [level]
-                for present, level in [
-                    (coverage_lobster_files or strict, "Test Case Coverage"),
-                    (comp_arch_list or strict, "Architecture"),
-                ]
-                if present
-            ]
-
-        lobster_config = ctx.actions.declare_file(ctx.label.name + "/de_traceability_config")
-
-        ctx.actions.expand_template(
-            template = ctx.file._lobster_de_template,
-            output = lobster_config,
-            substitutions = {
-                # Target level of both Feature and Component Requirements.
-                # With feature requirements present, an ASR is covered by a
-                # Feature Requirement or, when derived directly, by a
-                # Component Requirement.
-                "{ASSUMED_SYSTEM_REQ_BLOCK}": format_lobster_block(
-                    "requirements",
-                    "Assumed System Requirements",
-                    asr_list,
-                    requires = [_cond_names(
-                        (has_feat_req, "Feature Requirements"),
-                        (has_comp_req, "Component Requirements"),
-                    )] if has_feat_req else [],
-                ),
-                "{FEAT_REQ_BLOCK}": format_lobster_block(
-                    "requirements",
-                    "Feature Requirements",
-                    feat_req_list,
-                    trace_to = _cond_names((has_asr, "Assumed System Requirements")),
-                ),
-                # Target level: every item here must be covered, either by a
-                # Component Requirement (`derived_from`), by a Manual Analysis,
-                # or by being further chain-forwarded (Forwarded AoUs, below).
-                # Without the `requires` override, LOBSTER would instead
-                # require ALL sources to independently cover every item (its
-                # default AND-across-sources behaviour for multiple `trace to:`
-                # declarations), which no single AoU could ever satisfy.
-                "{RECEIVED_AOU_BLOCK}": format_lobster_block(
-                    "requirements",
-                    "Received AoUs",
-                    received_aou_list,
-                    requires = [_cond_names(
-                        (has_comp_req, "Component Requirements"),
-                        (manual_analysis_files, "Manual Analysis"),
-                        (forwarded_aou_markers_list or strict, "Forwarded AoUs"),
-                    )],
-                ),
-                # Checking level: markers for received AoUs this element chain-
-                # forwards onward instead of handling locally. Force-emitted
-                # empty in release mode (when there are received AoUs) so the
-                # "trace to: Received AoUs" edge stays active even without an
-                # aou_forwarding.yaml -- otherwise an element that receives
-                # AoUs but neither forwards nor handles any of them would have
-                # no checking level at all, and the missing coverage would
-                # silently pass instead of failing the build.
-                "{FORWARDED_AOU_BLOCK}": format_lobster_block(
-                    "requirements",
-                    "Forwarded AoUs",
-                    forwarded_aou_markers_list,
-                    trace_to = _cond_names((has_received_aou, "Received AoUs")),
-                    emit_empty = strict and has_received_aou,
-                ),
-                "{COMP_REQ_BLOCK}": format_lobster_block(
-                    "requirements",
-                    "Component Requirements",
-                    comp_req_list,
-                    trace_to = _cond_names(
-                        (has_feat_req, "Feature Requirements"),
-                        (has_asr, "Assumed System Requirements"),
-                        (has_received_aou and not asr_unchecked, "Received AoUs"),
-                    ),
-                    emit_empty = asr_unchecked,
-                    requires = comp_req_requires,
-                ),
-                "{UNIT_TEST_BLOCK}": format_lobster_block(
-                    "activity",
-                    "Unit Test",
-                    comp_test_list,
-                    trace_to = _cond_names((has_comp_req, "Component Requirements")),
-                    emit_empty = strict,
-                ),
-                "{INTEGRATION_TEST_BLOCK}": format_lobster_block(
-                    "activity",
-                    "Integration Test",
-                    comp_integration_test_list,
-                    trace_to = _cond_names((has_comp_req, "Component Requirements")),
-                ),
-                "{COVERAGE_BLOCK}": format_lobster_block(
-                    "activity",
-                    "Test Case Coverage",
-                    coverage_lobster_files,
-                    trace_to = _cond_names((has_comp_req, "Component Requirements")),
-                    emit_empty = strict,
-                ),
-                "{MANUAL_ANALYSIS_BLOCK}": format_lobster_block(
-                    "activity",
-                    "Manual Analysis",
-                    manual_analysis_files,
-                    trace_to = _cond_names(
-                        (has_received_aou, "Received AoUs"),
-                    ),
-                ),
-                "{ARCH_BLOCK}": format_lobster_block(
-                    "implementation",
-                    "Architecture",
-                    comp_arch_list,
-                    trace_to = _cond_names((has_comp_req, "Component Requirements")),
-                    emit_empty = strict,
-                ),
-                "{PUBLIC_API_BLOCK}": format_lobster_block(
-                    "requirements",
-                    "Public API",
-                    interface_req_list,
-                    emit_empty = strict,
-                ),
-                "{FM_BLOCK}": format_lobster_block(
-                    "requirements",
-                    "Failure Modes",
-                    fm_list,
-                    trace_to = _cond_names((has_public_api, "Public API")),
-                    emit_empty = strict,
-                ),
-                "{RC_BLOCK}": format_lobster_block(
-                    "activity",
-                    "Root Causes",
-                    rc_list,
-                    trace_to = _cond_names((has_fm, "Failure Modes")),
-                    emit_empty = strict,
-                ),
-                # Target level: every own AoU must be a measure of an assessment.
-                "{OWN_AOU_BLOCK}": format_lobster_block(
-                    "requirements",
-                    "Assumptions of Use",
-                    own_aou_list,
-                ),
-                # Checking level: lobster rejects a forward `trace to`, so
-                # lobster_de.conf.tpl declares its target levels first.
-                "{ASSESSMENT_BLOCK}": format_lobster_block(
-                    "requirements",
-                    "Root Cause Assessments",
-                    assessment_list,
-                    trace_to = _cond_names(
-                        (has_rc, "Root Causes"),
-                        (has_own_aou, "Assumptions of Use"),
-                    ),
-                    emit_empty = strict,
-                ),
-            },
-        )
-
-        all_lobster_inputs = asr_list + feat_req_list + comp_req_list + comp_arch_list + comp_test_list + comp_integration_test_list + interface_req_list + fm_list + rc_list + assessment_list + own_aou_list + received_aou_list + forwarded_aou_markers_list + coverage_lobster_files + manual_analysis_files
-        lobster_report_file = subrule_lobster_report(all_lobster_inputs, lobster_config)
-        lobster_files = [lobster_config, lobster_report_file]
-
-        # The HTML report is a standalone convenience artifact: nothing else
-        # in the build consumes it (Sphinx renders the RST report below), so
-        # it is only produced when explicitly requested.
-        if ctx.attr.generate_html_report:
-            lobster_html_report = subrule_lobster_html_report(lobster_report_file)
-            lobster_files.append(lobster_html_report)
-
-        # Generate multi-page RST report inside the index subdirectory so that
-        # Sphinx (which uses {label.name}/index.rst's parent as srcdir) can
-        # resolve the toctree entry "traceability_report/index" without ../.
-        lobster_rst_dir = ctx.actions.declare_directory(
-            ctx.label.name + "/traceability_report",
-        )
-
-        source_root = ctx.var.get("LOBSTER_SOURCE_ROOT", "")
-        if not source_root:
-            package = ctx.label.package
-            package_depth = len(package.split("/")) if package else 0
-            source_root = "/".join([".." for _ in range(package_depth + 2)]) + "/"
-        rst_args = ctx.actions.args()
-        rst_args.add(lobster_report_file.path)
-        rst_args.add_all(["--out-dir", lobster_rst_dir.path])
-        rst_args.add_all(["--source-root", source_root])
-        ctx.actions.run(
-            executable = ctx.executable._lobster_rst_report,
-            inputs = [lobster_report_file],
-            outputs = [lobster_rst_dir],
-            arguments = [rst_args],
-            env = {"GRAPHVIZ_DOT": ctx.executable._graphviz.path},
-            tools = [ctx.attr._graphviz.files_to_run],
-            progress_message = "lobster-rst-report (pages) {}".format(ctx.label.name),
-        )
-
-        lobster_files.append(lobster_rst_dir)
-        output_files.extend(lobster_files)
+    traceability_report = build_de_traceability_report(
+        ctx,
+        sources = struct(
+            asr = asr_list,
+            feature_requirements = feat_req_list,
+            received_aous = received_aou_list,
+            component_requirements = comp_req_list,
+            unit_tests = comp_test_list,
+            integration_tests = comp_integration_test_list,
+            coverage = coverage_lobster_files,
+            architecture = comp_arch_list,
+            public_api = interface_req_list,
+            failure_modes = fm_list,
+            root_causes = rc_list,
+            assessments = assessment_list,
+            own_aous = own_aou_list,
+            forwarded_aou_markers = forwarded_aou_markers_list,
+            manual_analysis = manual_analysis_files,
+        ),
+    )
+    lobster_report_file = traceability_report.report
+    lobster_html_report = traceability_report.html_report
+    lobster_rst_dir = traceability_report.rst_dir
+    output_files.extend(traceability_report.output_files)
 
     # Now that lobster_rst_dir's final value is known, finish the Traceability
     # section page and render index.rst. This must come after the lobster
     # block above so the toctree entry is added if and only if
     # traceability_report/index.rst actually gets generated.
     traceability_entries = (
-        ["traceability_report/index"] if lobster_rst_dir != None else []
+        ["{}/index".format(TRACEABILITY_RST_DIR)] if lobster_rst_dir != None else []
     )
     traceability_ref = _section_page(
         "traceability",
@@ -2165,9 +1866,7 @@ def _dependable_element_index_attrs():
             values = _INTEGRITY_LEVELS,
             doc = "Integrity level of the dependable element. Allowed values: 'A', 'B', 'C', 'D' (D > C > B > A).",
         ),
-        "maturity": attr.string(
-            default = "release",
-            values = ["release", "development"],
+        "maturity": maturity_attr(
             doc = "Maturity level of the dependable element. 'release' (default) treats certified scope violations as errors; 'development' emits warnings and continues.",
         ),
         "generate_html_report": attr.bool(
@@ -2234,7 +1933,7 @@ _dependable_element_index = rule(
     by the public `<name>` target.
     """,
     attrs = _dependable_element_index_attrs(),
-    subrules = [subrule_lobster_gtest, subrule_lobster_report, subrule_lobster_html_report],
+    subrules = LOBSTER_REPORT_SUBRULES,
 )
 
 # ============================================================================
@@ -2256,34 +1955,14 @@ def _dependable_element_impl(ctx):
 
     # --- Lobster traceability test executable --------------------------------
     lobster_info = index_dep[DependableElementLobsterInfo]
-    test_executable = ctx.actions.declare_file(ctx.label.name + "_lobster_test")
-
-    if lobster_info.lobster_report != None:
-        if ctx.attr.maturity == "development":
-            # Development mode: report traceability issues without failing the
-            # build, matching the certified-scope / validation warning pattern
-            # used elsewhere in this rule.
-            command = "{ci} {report} || echo 'WARNING: lobster traceability check failed (maturity=development)'".format(
-                ci = ctx.executable._lobster_ci_report.short_path,
-                report = lobster_info.lobster_report.short_path,
-            )
-        else:
-            command = "set -o pipefail; {ci} {report}".format(
-                ci = ctx.executable._lobster_ci_report.short_path,
-                report = lobster_info.lobster_report.short_path,
-            )
-        runfiles = ctx.runfiles(
-            files = [ctx.executable._lobster_ci_report, lobster_info.lobster_report],
-        ).merge(ctx.attr._lobster_ci_report[DefaultInfo].default_runfiles)
-    else:
-        command = "exit 0"
-        runfiles = ctx.runfiles()
-
-    ctx.actions.write(
-        output = test_executable,
-        content = command,
-        is_executable = True,
+    ci_test = lobster_ci_test(
+        ctx,
+        lobster_info.lobster_report,
+        ctx.attr.maturity,
+        ctx.label.name + "_lobster_test",
     )
+    test_executable = ci_test.executable
+    runfiles = ci_test.runfiles
 
     # Compose default outputs: the lobster JSON report (plus the HTML report
     # when generate_html_report is enabled) and the Sphinx HTML documentation.
@@ -2327,7 +2006,7 @@ _dependable_element_test = rule(
     Running ``bazel test <name>`` executes lobster-ci-report to verify
     that all traceability links are satisfied.
     """,
-    attrs = {
+    attrs = dict(LOBSTER_CI_ATTR, **{
         "index_dep": attr.label(
             mandatory = True,
             doc = "The <name>_index target generated by _dependable_element_index.",
@@ -2336,18 +2015,10 @@ _dependable_element_test = rule(
             mandatory = True,
             doc = "The <name>_doc sphinx_module target providing SphinxModuleInfo.",
         ),
-        "maturity": attr.string(
-            default = "release",
-            values = ["release", "development"],
+        "maturity": maturity_attr(
             doc = "Maturity level of the dependable element. 'release' (default) fails ``bazel test`` when traceability links are missing; 'development' emits a warning and continues.",
         ),
-        "_lobster_ci_report": attr.label(
-            default = Label("@lobster//:lobster-ci-report"),
-            executable = True,
-            cfg = "exec",
-            doc = "Lobster CI report tool used to validate traceability at test time.",
-        ),
-    },
+    }),
     test = True,
 )
 

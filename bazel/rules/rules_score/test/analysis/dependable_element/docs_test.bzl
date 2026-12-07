@@ -17,7 +17,7 @@ load("@rules_testing//lib:util.bzl", "util")
 load("@score_tooling//bazel/rules/rules_score:providers.bzl", "SphinxIndexFileInfo", "SphinxModuleInfo", "SphinxNeedsInfo")
 load("@score_tooling//bazel/rules/rules_score:rules_score.bzl", "dependability_analysis", "dependable_element")
 load("@tooling_provenance//:provenance.bzl", "TOOLING_VERSION")
-load("//lib:analysis.bzl", "find_action", "flag_value", "inputs_of", "template_substitutions")
+load("//lib:analysis.bzl", "file_content", "find_action", "flag_value", "inputs_of", "template_substitutions")
 load(
     "//lib:fixtures.bzl",
     "fixture_asr",
@@ -219,11 +219,21 @@ def _docs_needs_test(name):
     _docs_element(name + "_de", deps = [":" + name + "_dep"])
     analysis_test(name = name, impl = _docs_needs_impl, target = ":" + name + "_de_doc_needs")
 
+def _no_lobster_input_ci_test_impl(env, target):
+    script = file_content(env, target, target.label.name + "_lobster_ci_test_executable")
+    env.expect.that_bool("lobster-ci-report" in script).equals(False)
+    env.expect.that_str(script).contains('exit "$verdict_status"')
+
+def _no_lobster_input_ci_test_test(name):
+    _docs_element(name + "_de")
+    analysis_test(name = name, impl = _no_lobster_input_ci_test_impl, target = ":" + name + "_de_da")
+
 def dependable_element_docs_test_suite(name):
     """Registers the dependable_element documentation analysis tests as test suite `name`."""
     test_suite(
         name = name,
         tests = [
+            _no_lobster_input_ci_test_test,
             _docs_index_outputs_test,
             _docs_index_file_test,
             _docs_sphinx_entry_point_test,

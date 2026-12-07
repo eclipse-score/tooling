@@ -93,6 +93,9 @@ def _provider_impl(env, target):
     env.expect.that_str(
         target[DefaultInfo].files_to_run.executable.basename,
     ).equals(expected.validation_executable)
+    runfiles = target[DefaultInfo].default_runfiles.files.to_list()
+    env.expect.that_bool(any([f.basename == "validation_inputs.json" for f in runfiles])).equals(True)
+    env.expect.that_bool(any([f.basename == "validation_cli" for f in runfiles])).equals(True)
     env.expect.that_str(target[RunEnvironmentInfo].environment["SCORE_VALIDATION_PROFILE"]).equals("unit")
     env.expect.that_collection(target[RunEnvironmentInfo].environment.keys()).contains_none_of(
         ["SCORE_VALIDATION_WARN_ON_ERRORS"],

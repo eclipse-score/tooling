@@ -33,6 +33,7 @@ load(
     "SphinxSourcesInfo",
 )
 load("//bazel/rules/rules_score/private:lobster_sphinx_needs.bzl", "subrule_lobster_sphinx_needs")
+load("//bazel/rules/rules_score/private:requirement_sources.bzl", "assumed_system_srcs")
 load("//bazel/rules/rules_score/private:requirements.bzl", "REQ_KIND_TITLES")
 
 _NEED_TYPES = {
@@ -60,15 +61,7 @@ def _requirements_spn_impl(ctx):
     if ctx.attr.req_kind == "feature":
         req_provider = FeatureRequirementsInfo(
             srcs = lobster_depset,
-            assumed_system_srcs = depset(transitive = [
-                dep[AssumedSystemRequirementsInfo].srcs
-                for dep in ctx.attr.deps
-                if AssumedSystemRequirementsInfo in dep
-            ] + [
-                dep[FeatureRequirementsInfo].assumed_system_srcs
-                for dep in ctx.attr.deps
-                if FeatureRequirementsInfo in dep
-            ]),
+            assumed_system_srcs = assumed_system_srcs(ctx.attr.deps),
             name = ctx.label.name,
         )
     elif ctx.attr.req_kind == "component":

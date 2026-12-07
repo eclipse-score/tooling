@@ -19,13 +19,16 @@ following S-CORE process guidelines. A component consists of multiple units
 with associated requirements and tests.
 """
 
-load("@lobster//:lobster.bzl", "subrule_gtest_report", "subrule_lobster_gtest", "subrule_lobster_html_report", "subrule_lobster_report")
-load("@lobster_capabilities//:capabilities.bzl", "SUPPORTS_DERIVE_GWT_FROM_TEST_NAME")
-load("@trlc//:trlc.bzl", "TrlcProviderInfo")
+load("@lobster//:lobster.bzl", "subrule_gtest_report", "subrule_lobster_gtest")
 load("//bazel/rules/rules_score:providers.bzl", "AssumedSystemRequirementsInfo", "CertifiedScope", "ComponentInfo", "ComponentRequirementsInfo", "ComponentTestCaseCoverageInfo", "FeatureRequirementsInfo", "SphinxSourcesInfo", "TestSpecificationInfo", "UnitInfo")
-load("//bazel/rules/rules_score/private:label_path.bzl", "label_path")
-load("//bazel/rules/rules_score/private:lobster_config.bzl", "check_unique_test_labels", "format_lobster_sources", "unique_test_reports")
+load("//bazel/rules/rules_score/private:coverage_lock.bzl", "coverage_env", "requirement_manifest", "test_spec_manifest")
+load("//bazel/rules/rules_score/private:label_path.bzl", "label_path", "lobster_label")
+load("//bazel/rules/rules_score/private:lobster_config.bzl", "check_unique_test_labels", "unique_test_reports")
+load("//bazel/rules/rules_score/private:lobster_report.bzl", "LOBSTER_CI_ATTR", "LOBSTER_REPORT_SUBRULES", "build_gtest_lobster", "build_lobster_report")
+load("//bazel/rules/rules_score/private:maturity.bzl", "maturity_attr", "report_violations")
+load("//bazel/rules/rules_score/private:requirement_sources.bzl", "collect_requirement_sources", "collect_trlc_files")
 load("//bazel/rules/rules_score/private:unit.bzl", "test_spec_reference")
+load("//bazel/rules/rules_score/private:verdict.bzl", "lobster_ci_test")
 
 _ComponentTestsInfo = provider(
     doc = "Reports of the component tests, produced by the <name>.integration_tests helper target.",
@@ -53,11 +56,7 @@ def _component_tests_impl(ctx):
                 ctx.label,
                 test_target.label,
             )
-            if ctx.attr.maturity != "development":
-                fail(message)
-
-            # buildifier: disable=print
-            print("WARNING: " + message)
+            report_violations(ctx.attr.maturity, [message])
             continue
         xml = subrule_gtest_report(
             "{}_{}_gtest_report".format(ctx.label.name, label_path(test_target.label).replace("/", "_")),
@@ -68,8 +67,7 @@ def _component_tests_impl(ctx):
 
     lobster_file = None
     if test_results:
-        derive_gwt = {"derive_gwt_from_test_name": True} if SUPPORTS_DERIVE_GWT_FROM_TEST_NAME else {}
-        lobster_file, _ = subrule_lobster_gtest([r.xml for r in test_results], **derive_gwt)
+        lobster_file = build_gtest_lobster([r.xml for r in test_results])
 
     return [
         DefaultInfo(files = depset([lobster_file] if lobster_file else [])),
@@ -84,9 +82,7 @@ _component_tests = rule(
             cfg = "exec",
             doc = "Component test targets (googletest executables).",
         ),
-        "maturity": attr.string(
-            default = "release",
-            values = ["development", "release"],
+        "maturity": maturity_attr(
             doc = "release: a target without executable fails. development: it is skipped with a warning.",
         ),
     },
@@ -135,12 +131,12 @@ def _component_update_impl(ctx):
     runfiles_manifest = ctx.actions.declare_file("{}_req_lobster_runfiles_manifest.txt".format(ctx.label.name))
     ctx.actions.write(
         output = runfiles_manifest,
-        content = "\n".join([f.short_path for f in req_lobster_files]) + "\n",
+        content = requirement_manifest(req_lobster_files, "short_path"),
     )
     spec_manifest = ctx.actions.declare_file("{}_test_spec_runfiles_manifest.txt".format(ctx.label.name))
     ctx.actions.write(
         output = spec_manifest,
-        content = "".join(["{}\t{}\n".format(s.spec_json.short_path, s.reference) for s in test_specs]),
+        content = test_spec_manifest(test_specs, "short_path"),
     )
 
     # The lock file is written back to the source tree by update_runner using
@@ -157,10 +153,8 @@ def _component_update_impl(ctx):
     )
 
     all_inputs = req_lobster_files + [s.spec_json for s in test_specs] + [gtest_lobster_file, runfiles_manifest, spec_manifest]
-    integration_env = {}
     if cov_info.integration_test_lobster_file:
         all_inputs.append(cov_info.integration_test_lobster_file)
-        integration_env["TEST_CASE_COVERAGE_INTEGRATION_TEST_LOBSTER"] = cov_info.integration_test_lobster_file.short_path
     runfiles = ctx.runfiles(files = all_inputs)
     runfiles = runfiles.merge(ctx.attr._update_runner[DefaultInfo].default_runfiles)
 
@@ -169,10 +163,14 @@ def _component_update_impl(ctx):
             executable = executable,
             runfiles = runfiles,
         ),
-        RunEnvironmentInfo(environment = integration_env | {
-            "TEST_CASE_COVERAGE_LOBSTER_MANIFEST": runfiles_manifest.short_path,
-            "TEST_CASE_COVERAGE_GTEST_LOBSTER": gtest_lobster_file.short_path,
-            "TEST_CASE_COVERAGE_SPEC_MANIFEST": spec_manifest.short_path,
+        RunEnvironmentInfo(environment = coverage_env(
+            "short_path",
+            runfiles_manifest,
+            gtest_lobster_file,
+            spec_manifest,
+            ctx.label,
+            cov_info.integration_test_lobster_file,
+        ) | {
             # Package-relative path; update_runner prepends $BUILD_WORKSPACE_DIRECTORY.
             # NOTE: ctx.label.package is "" for targets defined at the repo
             # root — do not unconditionally prepend "/", or the path becomes
@@ -185,8 +183,6 @@ def _component_update_impl(ctx):
             # kinds of paths: this one is workspace-relative, that one is a
             # directly resolvable/exec path.
             "TEST_CASE_COVERAGE_LOCK_FILE_WORKSPACE_PATH": (ctx.label.package + "/" + lock_file.basename) if ctx.label.package else lock_file.basename,
-            "TEST_CASE_COVERAGE_LABEL": str(ctx.label),
-            "TEST_CASE_COVERAGE_PACKAGE": "//" + ctx.label.package,
         }),
     ]
 
@@ -268,25 +264,12 @@ def _component_impl(ctx):
     # directly to ASRs without a feature requirements layer. Each feeds its own
     # level of the config, so derived_from references resolve either way.
     # -------------------------------------------------------------------------
-    req_lobster_files = []
-    req_lobster_transitive_files = []
-    req_trlc_files = []
-    feat_req_lobster_files = []
-    asr_lobster_files = []
-    for req_target in ctx.attr.requirements:
-        if TrlcProviderInfo in req_target:
-            trlc_info = req_target[TrlcProviderInfo]
-            req_trlc_files.append(trlc_info.spec)
-            req_trlc_files.append(trlc_info.reqs)
-            req_trlc_files.append(trlc_info.deps)
-        if ComponentRequirementsInfo in req_target:
-            req_lobster_files.append(req_target[ComponentRequirementsInfo].srcs)
-            req_lobster_transitive_files.append(req_target[ComponentRequirementsInfo].srcs)
-        if FeatureRequirementsInfo in req_target:
-            feat_req_lobster_files.append(req_target[FeatureRequirementsInfo].srcs)
-            asr_lobster_files.append(getattr(req_target[FeatureRequirementsInfo], "assumed_system_srcs", depset()))
-        if AssumedSystemRequirementsInfo in req_target:
-            asr_lobster_files.append(req_target[AssumedSystemRequirementsInfo].srcs)
+    req_sources = collect_requirement_sources(ctx.attr.requirements)
+    req_lobster_files = req_sources.component
+    req_lobster_transitive_files = list(req_sources.component)
+    req_trlc_files = collect_trlc_files(ctx.attr.requirements)
+    feat_req_lobster_files = req_sources.feature
+    asr_lobster_files = req_sources.assumed_system
 
     # Bubble up requirement lobster files from nested components so
     # dependable_element sees the full tree, not just this component's own
@@ -353,16 +336,7 @@ def _component_impl(ctx):
                 collected_architecture.append(component[ComponentInfo].architecture)
 
     # Convert unit test XML files to a single gtest.lobster file
-    # Given/When/Then is derived from conventionally named test cases, so that
-    # tests do not have to repeat the information as record properties. Older
-    # lobster versions do not offer the option and keep relying on the record
-    # properties alone.
-    derive_gwt = {"derive_gwt_from_test_name": True} if SUPPORTS_DERIVE_GWT_FROM_TEST_NAME else {}
-
-    gtest_lobster_file, provider = subrule_lobster_gtest(
-        unique_test_reports(collected_unit_test_results),
-        **derive_gwt
-    )
+    gtest_lobster_file = build_gtest_lobster(unique_test_reports(collected_unit_test_results))
 
     integration_test_lobster_file = None
     own_integration_test_results = depset()
@@ -385,7 +359,7 @@ def _component_impl(ctx):
     if req_lobster_files:
         arch_lobster_file = ctx.actions.declare_file(ctx.attr.name + "_architecture.lobster")
         arch_to_reqs_args = ctx.actions.args()
-        arch_to_reqs_args.add("--component-name", "//%s:%s" % (ctx.label.package, ctx.label.name))
+        arch_to_reqs_args.add("--component-name", lobster_label(ctx.label))
         arch_to_reqs_args.add("--build-file", ctx.label.package + "/BUILD")
         arch_to_reqs_args.add("--output", arch_lobster_file)
         arch_to_reqs_args.add("--req-lobster")
@@ -403,60 +377,33 @@ def _component_impl(ctx):
     # Generate Lobster Configuration: expand static template, substituting
     # only the source file lists (the structure is fixed per variant).
     # -------------------------------------------------------------------------
-    comp_req_lobster_files = req_lobster_depset.to_list()
-    feat_req_lobster_files_list = feat_req_lobster_depset.to_list()
-    asr_lobster_files_list = asr_lobster_depset.to_list()
-    all_lobster_inputs = list(comp_req_lobster_files) + feat_req_lobster_files_list + asr_lobster_files_list
-
-    if arch_lobster_file:
-        all_lobster_inputs.append(arch_lobster_file)
-
-    all_lobster_inputs.append(gtest_lobster_file)
-    if integration_test_lobster_file:
-        all_lobster_inputs.append(integration_test_lobster_file)
-
-    lobster_config = ctx.actions.declare_file(ctx.attr.name + "_traceability_config")
-    ctx.actions.expand_template(
+    lobster = build_lobster_report(
+        ctx,
+        config_name = ctx.attr.name + "_traceability_config",
         template = ctx.file._lobster_comp_template,
-        output = lobster_config,
-        substitutions = {
-            "{ASSUMED_SYSTEM_REQ_SOURCES}": format_lobster_sources(asr_lobster_files_list),
-            "{FEAT_REQ_SOURCES}": format_lobster_sources(feat_req_lobster_files_list),
-            "{COMP_REQ_SOURCES}": format_lobster_sources(comp_req_lobster_files),
-            "{ARCH_SOURCES}": format_lobster_sources([arch_lobster_file] if arch_lobster_file else []),
-            "{UNIT_TEST_SOURCES}": format_lobster_sources([gtest_lobster_file]),
-            "{INTEGRATION_TEST_SOURCES}": format_lobster_sources(
-                [integration_test_lobster_file] if integration_test_lobster_file else [],
-            ),
+        sources = {
+            "{ASSUMED_SYSTEM_REQ_SOURCES}": asr_lobster_depset.to_list(),
+            "{FEAT_REQ_SOURCES}": feat_req_lobster_depset.to_list(),
+            "{COMP_REQ_SOURCES}": req_lobster_depset.to_list(),
+            "{ARCH_SOURCES}": [arch_lobster_file] if arch_lobster_file else [],
+            "{UNIT_TEST_SOURCES}": [gtest_lobster_file],
+            "{INTEGRATION_TEST_SOURCES}": [integration_test_lobster_file] if integration_test_lobster_file else [],
         },
     )
 
-    # -------------------------------------------------------------------------
-    # Lobster Report Build: produce .lobster report, HTML
-    # -------------------------------------------------------------------------
-    lobster_report = subrule_lobster_report(all_lobster_inputs, lobster_config)
-    lobster_html_report = subrule_lobster_html_report(lobster_report)
-
-    ci_check = "{} {}".format(ctx.executable._lobster_ci_report.short_path, lobster_report.short_path)
-    if ctx.attr.maturity == "development":
-        ci_check += " || echo 'WARNING: lobster traceability check failed (maturity=development)'"
-    test_executable = ctx.actions.declare_file("{}_lobster_ci_test_executable".format(ctx.attr.name))
-    ctx.actions.write(
-        output = test_executable,
-        content = "set -o pipefail; " + ci_check,
+    ci_test = lobster_ci_test(
+        ctx,
+        lobster.report,
+        ctx.attr.maturity,
+        "{}_lobster_ci_test_executable".format(ctx.attr.name),
     )
 
     return [
         # DefaultInfo: lobster report as build output + CI test executable
         DefaultInfo(
-            runfiles = ctx.runfiles(
-                files = [
-                    ctx.executable._lobster_ci_report,
-                    lobster_report,
-                ],
-            ).merge(ctx.attr._lobster_ci_report[DefaultInfo].default_runfiles),
-            files = depset([lobster_report, lobster_html_report]),
-            executable = test_executable,
+            runfiles = ci_test.runfiles,
+            files = depset([lobster.report, lobster.html_report]),
+            executable = ci_test.executable,
         ),
         # CertifiedScope: propagate certification scopes upward
         CertifiedScope(transitive_scopes = depset(transitive = collected_certified_scopes)),
@@ -508,7 +455,7 @@ def _component_impl(ctx):
 _component_test = rule(
     implementation = _component_impl,
     doc = "Defines a software component composed of multiple units for S-CORE process compliance",
-    attrs = {
+    attrs = dict(LOBSTER_CI_ATTR, **{
         "design_name": attr.string(
             default = "",
             doc = "Name matched against the PlantUML component-diagram alias; defaults to name.",
@@ -536,15 +483,8 @@ _component_test = rule(
             providers = [TestSpecificationInfo],
             doc = "test_specification targets of the component tests, each mapped to the label as written in the component macro's test_specs.",
         ),
-        "maturity": attr.string(
-            default = "release",
-            values = ["development", "release"],
+        "maturity": maturity_attr(
             doc = "release: traceability findings fail the test. development: they are reported as a warning.",
-        ),
-        "_lobster_ci_report": attr.label(
-            default = "@lobster//:lobster-ci-report",
-            executable = True,
-            cfg = "exec",
         ),
         "_arch_to_reqs_from_lobster": attr.label(
             default = Label("//bazel/rules/rules_score:arch_to_reqs_from_lobster"),
@@ -557,8 +497,8 @@ _component_test = rule(
             allow_single_file = True,
             doc = "Lobster config template for component traceability.",
         ),
-    },
-    subrules = [subrule_lobster_gtest, subrule_lobster_report, subrule_lobster_html_report],
+    }),
+    subrules = LOBSTER_REPORT_SUBRULES,
     test = True,
 )
 

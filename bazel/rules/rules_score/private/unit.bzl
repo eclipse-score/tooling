@@ -26,6 +26,8 @@ load("@rules_rust//rust:defs.bzl", "rust_common")
 load("//bazel/rules/rules_score:providers.bzl", "CcDependencyInfo", "CertifiedScope", "SphinxSourcesInfo", "TestSpecificationInfo", "UnitDesignInfo", "UnitInfo")
 load("//cpp/libclang:cpp_parser.bzl", "cpp_parser_action_internal_attrs", "cpp_parser_action_toolchains", "cpp_parser_target_aspects", "has_cpp_parser_inputs", "run_cpp_parser_action")
 load(":cc_dependency_aspect.bzl", "cc_dependencies_aspect")
+load(":label_path.bzl", "repo_relative_label")
+load(":maturity.bzl", "is_development", "maturity_attr")
 load(":validation.bzl", "PROFILES", "VALIDATION_TEST_ATTRS", "run_validation_test")
 load(":verbosity.bzl", "VERBOSITY_ATTR", "get_log_level")
 
@@ -44,7 +46,7 @@ def _run_implementation_cpp_parser(ctx, impl, output_prefix):
         # `int`, must not be silently accepted), but can opt in per-unit via
         # `allow_parse_errors` without downgrading maturity everywhere else
         # (validation findings still stay errors).
-        allow_parse_errors = ctx.attr.allow_parse_errors or ctx.attr.maturity == "development",
+        allow_parse_errors = ctx.attr.allow_parse_errors or is_development(ctx.attr.maturity),
     )
 
 def _target_output_prefix(ctx, target):
@@ -215,9 +217,7 @@ _unit_attrs = {
         providers = [TestSpecificationInfo],
         doc = "test_specification targets, each mapped to the label as written in the unit macro's test_specs (spelled in the unit's repository). Test cases reference a spec with that spelling via RecordProperty('test-spec', '<label>').",
     ),
-    "maturity": attr.string(
-        default = "release",
-        values = ["release", "development"],
+    "maturity": maturity_attr(
         doc = "Maturity level of the unit. 'release' treats validation findings as errors and requires the implementation to parse without errors; 'development' emits warnings, continues, and tolerates parse errors (see also 'allow_parse_errors').",
     ),
     "allow_parse_errors": attr.bool(
@@ -254,7 +254,7 @@ def test_spec_reference(spec):
     """
     if type(spec) == "Label":
         if spec.repo_name == native.repo_name():
-            return "//{}:{}".format(spec.package, spec.name)
+            return repo_relative_label(spec)
         return str(spec)
     if spec.startswith("@") or spec.startswith("//"):
         return spec

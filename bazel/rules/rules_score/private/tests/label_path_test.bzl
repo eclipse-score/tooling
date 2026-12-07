@@ -11,13 +11,13 @@
 # SPDX-License-Identifier: Apache-2.0
 # *******************************************************************************
 
-"""TL1 tests of the documentation path helpers in label_path.bzl."""
+"""TL1 tests of the label helpers in label_path.bzl."""
 
 load("@bazel_skylib//lib:unittest.bzl", "loadingtest")
-load("//bazel/rules/rules_score/private:label_path.bzl", "label_path", "repo_segment")
+load("//bazel/rules/rules_score/private:label_path.bzl", "label_display", "label_path", "lobster_label", "repo_relative_label", "repo_segment")
 
 def label_path_test_suite(name):
-    """Defines loading-phase tests for repo_segment and label_path."""
+    """Defines loading-phase tests for repo_segment, label_path, label_display, lobster_label and repo_relative_label."""
     env = loadingtest.make(name)
 
     for case, repo_name, expected in [
@@ -44,4 +44,39 @@ def label_path_test_suite(name):
             "label_path_" + case,
             expected,
             label_path(label),
+        )
+
+    for case, label, expected in [
+        ("main_repo", struct(repo_name = "", package = "a/b", name = "lib"), "//a/b:lib"),
+        ("root_package", struct(repo_name = "", package = "", name = "lib"), "//:lib"),
+        ("module_repo", struct(repo_name = "mod+1.2.3", package = "a", name = "lib"), "@mod//a:lib"),
+        ("extension_repo_keeps_canonical_name", struct(repo_name = "mod++ext+repo", package = "a", name = "lib"), "@mod++ext+repo//a:lib"),
+    ]:
+        loadingtest.equals(
+            env,
+            "label_display_" + case,
+            expected,
+            label_display(label),
+        )
+
+    for case, label, expected in [
+        ("main_repo", struct(repo_name = "", package = "", name = "lib"), "//:lib"),
+        ("module_repo_has_no_at", struct(repo_name = "mod+1.2.3", package = "", name = "lib"), "mod//:lib"),
+    ]:
+        loadingtest.equals(
+            env,
+            "lobster_label_" + case,
+            expected,
+            lobster_label(label),
+        )
+
+    for case, label, expected in [
+        ("main_repo", struct(repo_name = "", package = "a/b", name = "lib"), "//a/b:lib"),
+        ("module_repo_drops_repo", struct(repo_name = "mod+1.2.3", package = "a", name = "lib"), "//a:lib"),
+    ]:
+        loadingtest.equals(
+            env,
+            "repo_relative_label_" + case,
+            expected,
+            repo_relative_label(label),
         )
