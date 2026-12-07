@@ -887,6 +887,44 @@ fn structured_literal_arguments_validate_for_both_callable_kinds() {
 }
 
 #[test]
+fn rooted_type_diagnostics_preserve_template_root_markers() {
+    let rooted_payload = TypeExpr::NamedType(QualifiedTypeName {
+        segments: vec!["Payload".into()],
+        is_global: true,
+    });
+    let nested = |element| TypeExpr::Template {
+        name: QualifiedTypeName {
+            segments: vec!["Box".into()],
+            is_global: false,
+        },
+        arguments: vec![TypeArgument::Type(TypeExpr::Pointer(Box::new(element)))],
+    };
+    let design = TypeDescription {
+        raw_text: "Box<.Payload*>".to_string(),
+        expression: Some(nested(rooted_payload)),
+    };
+    let implementation = TypeDescription {
+        raw_text: "Box<Payload*>".to_string(),
+        expression: Some(nested(named_type(&["vehicle", "Payload"]))),
+    };
+    let differences = parameter_field_differences(
+        &[FunctionArgument {
+            name: "data".to_string(),
+            param_type: Some(design),
+            ..Default::default()
+        }],
+        &[FunctionArgument {
+            name: "data".to_string(),
+            param_type: Some(implementation),
+            ..Default::default()
+        }],
+    );
+    assert_eq!(differences.len(), 1);
+    assert_eq!(differences[0].design, "data: Box<.Payload*>");
+    assert_eq!(differences[0].implementation, "data: Box<Payload*>");
+}
+
+#[test]
 fn exact_signatures_precede_suffix_candidates_and_ambiguous_suffixes_fail() {
     let reference = |segments: &[&str]| TypeExpr::Reference(Box::new(named_type(segments)));
     let build_method = |raw_text: &str, expression: TypeExpr| {

@@ -31,10 +31,14 @@ struct Payload
 
 namespace core
 {
+using storage::Payload;
+
 class Manager
 {
   public:
     void Store(::vehicle::transport::Payload& data);
+    void StoreRootDot(Payload& data);
+    void StoreRootColon(Payload& data);
 };
 }
 }

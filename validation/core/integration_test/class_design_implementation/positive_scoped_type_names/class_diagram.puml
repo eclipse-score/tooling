@@ -38,6 +38,10 @@ namespace score::mw::com::impl {
             ' Qualified names within nested template types.
             + GetPayloads() : const map<int, vector<HiddenPayload>>&
             + StorePayloads(data : const map<int, HiddenPayload>&) : void
+            + StoreRootDot(data : .RootPayload&) : void
+            + StoreRootColon(data : ::RootPayload&) : void
+            + GetRootPayload() : ::RootPayload&
+            + StoreRootVector(data : const vector<.RootPayload*>&) : void
         }
     }
 }

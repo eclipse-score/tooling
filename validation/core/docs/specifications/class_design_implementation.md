@@ -561,6 +561,12 @@ matching; each fallback row's selected implementation must be unique across
 field-consistent group assignments. Return,
 variable and alias target types also support suffix matching, preserving type
 structure. No declaration lookup or alias expansion is performed.
+Root-qualified design type names (`.T` or `::T`) must match the complete
+implementation name, not a suffix. Diagnostics preserve their root markers,
+including inside template arguments.
+When implementation type structure is missing, comparison falls back to existing
+text normalization: `::Payload` matches `Payload`, but `Box<::Payload*>` does not
+match `Box<Payload*>`; root markers inside template arguments are not removed.
 
 Diagnostics distinguish ambiguous suffix assignments from assignments with no
 field-consistent solution.

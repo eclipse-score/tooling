@@ -101,8 +101,58 @@ pub(in crate::validators) fn type_descriptions_match(
     design: &TypeDescription,
     implementation: &TypeDescription,
 ) -> bool {
+    if requires_rooted_structure_check(design, implementation) {
+        return structured_type_descriptions_match(design, implementation);
+    }
+
     comparison_types_match(&design.raw_text, &implementation.raw_text)
         || structured_type_descriptions_match(design, implementation)
+}
+
+pub(in crate::validators) fn type_has_rooted_name(expression: &TypeExpr) -> bool {
+    match expression {
+        TypeExpr::Builtin(_) => false,
+        TypeExpr::NamedType(name) => qualified_type_name_has_rooted_name(name),
+        TypeExpr::Template { name, arguments } => {
+            qualified_type_name_has_rooted_name(name) || type_arguments_have_rooted_name(arguments)
+        }
+        TypeExpr::Array { element, .. }
+        | TypeExpr::Pointer(element)
+        | TypeExpr::Reference(element)
+        | TypeExpr::RValueReference(element)
+        | TypeExpr::Const(element)
+        | TypeExpr::Volatile(element) => type_has_rooted_name(element),
+        TypeExpr::Function {
+            return_type,
+            parameter_types,
+            ..
+        } => type_has_rooted_name(return_type) || parameter_types.iter().any(type_has_rooted_name),
+    }
+}
+
+fn requires_rooted_structure_check(
+    design: &TypeDescription,
+    implementation: &TypeDescription,
+) -> bool {
+    implementation.expression.is_some()
+        && design.expression.as_ref().is_some_and(type_has_rooted_name)
+}
+
+fn qualified_type_name_has_rooted_name(name: &QualifiedTypeName) -> bool {
+    name.is_global
+        || name.segments.iter().any(|segment| match segment {
+            TypeNameSegment::Identifier(_) => false,
+            TypeNameSegment::Template { arguments, .. } => {
+                type_arguments_have_rooted_name(arguments)
+            }
+        })
+}
+
+fn type_arguments_have_rooted_name(arguments: &[TypeArgument]) -> bool {
+    arguments.iter().any(|argument| match argument {
+        TypeArgument::Type(expression) => type_has_rooted_name(expression),
+        TypeArgument::Value(_) => false,
+    })
 }
 
 fn comparison_types_match(design: &str, implementation: &str) -> bool {
@@ -122,6 +172,9 @@ pub(in crate::validators) fn optional_parameter_types_match(
     match (design.as_ref(), implementation.as_ref()) {
         (None, None) => true,
         (Some(design), Some(implementation)) => {
+            if requires_rooted_structure_check(design, implementation) {
+                return structured_parameter_type_descriptions_match(design, implementation);
+            }
             parameter_type_descriptions_exact_match(design, implementation)
                 || structured_parameter_type_descriptions_match(design, implementation)
         }
@@ -133,12 +186,20 @@ fn parameter_type_descriptions_exact_match(
     design: &TypeDescription,
     implementation: &TypeDescription,
 ) -> bool {
-    if contains_literal(&design.raw_text) || contains_literal(&implementation.raw_text) {
-        design.raw_text == implementation.raw_text
-    } else {
-        normalize_parameter_type(&design.raw_text)
-            == normalize_parameter_type(&implementation.raw_text)
+    let exact_match =
+        if contains_literal(&design.raw_text) || contains_literal(&implementation.raw_text) {
+            design.raw_text == implementation.raw_text
+        } else {
+            normalize_parameter_type(&design.raw_text)
+                == normalize_parameter_type(&implementation.raw_text)
+        };
+    if !exact_match {
+        return false;
     }
+    if requires_rooted_structure_check(design, implementation) {
+        return structured_parameter_type_descriptions_match(design, implementation);
+    }
+    true
 }
 
 pub(in crate::validators) fn optional_parameter_types_exact_match(
@@ -262,6 +323,9 @@ fn qualified_type_names_match_with_suffix(
     if design.segments.is_empty() || design.segments.len() > implementation.segments.len() {
         return false;
     }
+    if design.is_global && design.segments.len() != implementation.segments.len() {
+        return false;
+    }
     design
         .segments
         .iter()
@@ -319,6 +383,16 @@ fn type_arguments_match_with_suffix(
 mod tests {
     use super::*;
 
+    fn named_type(segments: &[&str]) -> TypeExpr {
+        TypeExpr::NamedType(QualifiedTypeName {
+            segments: segments
+                .iter()
+                .map(|segment| TypeNameSegment::Identifier((*segment).to_string()))
+                .collect(),
+            is_global: false,
+        })
+    }
+
     #[test]
     fn structured_literal_arguments_match_only_identical_values() {
         let tag = |raw_text: &str, segments: &[&str], value: &str| TypeDescription {
@@ -353,6 +427,109 @@ mod tests {
             &TypeDescription::from("Tag<'a'>"),
             &matching
         ));
+    }
+
+    #[test]
+    fn rooted_design_types_do_not_match_namespace_suffixes() {
+        let rooted_payload = TypeExpr::NamedType(QualifiedTypeName {
+            segments: vec!["Payload".into()],
+            is_global: true,
+        });
+        let root_implementation = TypeDescription {
+            raw_text: "Payload&".to_string(),
+            expression: Some(TypeExpr::Reference(Box::new(named_type(&["Payload"])))),
+        };
+        let scoped_implementation = TypeDescription {
+            raw_text: "Payload&".to_string(),
+            expression: Some(TypeExpr::Reference(Box::new(named_type(&[
+                "vehicle", "Payload",
+            ])))),
+        };
+        for raw_text in [".Payload&", "::Payload&"] {
+            let design = TypeDescription {
+                raw_text: raw_text.to_string(),
+                expression: Some(TypeExpr::Reference(Box::new(rooted_payload.clone()))),
+            };
+            assert!(type_descriptions_match(&design, &root_implementation));
+            assert!(!type_descriptions_match(&design, &scoped_implementation));
+            assert!(optional_parameter_types_match(
+                &Some(design.clone()),
+                &Some(root_implementation.clone()),
+            ));
+            assert!(!parameter_type_descriptions_exact_match(
+                &design,
+                &scoped_implementation,
+            ));
+            assert!(!optional_parameter_types_match(
+                &Some(design),
+                &Some(scoped_implementation.clone()),
+            ));
+        }
+
+        let nested = |element| TypeExpr::Template {
+            name: QualifiedTypeName {
+                segments: vec!["Box".into()],
+                is_global: false,
+            },
+            arguments: vec![TypeArgument::Type(TypeExpr::Pointer(Box::new(element)))],
+        };
+        let design = TypeDescription {
+            raw_text: "Box<.Payload*>".to_string(),
+            expression: Some(nested(rooted_payload)),
+        };
+        let implementation = TypeDescription {
+            raw_text: "Box<Payload*>".to_string(),
+            expression: Some(nested(named_type(&["vehicle", "Payload"]))),
+        };
+        assert!(!type_descriptions_match(&design, &implementation));
+        assert!(!optional_parameter_types_match(
+            &Some(design.clone()),
+            &Some(implementation.clone()),
+        ));
+    }
+
+    #[test]
+    fn rooted_types_use_existing_text_comparison_when_implementation_structure_is_missing() {
+        let payload = TypeExpr::NamedType(QualifiedTypeName {
+            segments: vec!["Payload".into()],
+            is_global: true,
+        });
+        let reference = TypeExpr::Reference(Box::new(payload.clone()));
+        for (raw_text, expression, implementation_text, expected) in [
+            ("::Payload&", reference.clone(), "Payload &", true),
+            (".Payload&", reference.clone(), ".Payload&", true),
+            ("::Payload&", reference, "ns::Payload&", false),
+            (
+                "Box<::Payload*>",
+                TypeExpr::Template {
+                    name: QualifiedTypeName {
+                        segments: vec!["Box".into()],
+                        is_global: false,
+                    },
+                    arguments: vec![TypeArgument::Type(TypeExpr::Pointer(Box::new(payload)))],
+                },
+                "Box<Payload*>",
+                false,
+            ),
+        ] {
+            let design = TypeDescription {
+                raw_text: raw_text.to_string(),
+                expression: Some(expression),
+            };
+            let implementation = TypeDescription::from(implementation_text);
+            assert_eq!(type_descriptions_match(&design, &implementation), expected);
+            assert_eq!(
+                optional_parameter_types_match(
+                    &Some(design.clone()),
+                    &Some(implementation.clone()),
+                ),
+                expected,
+            );
+            assert_eq!(
+                parameter_type_descriptions_exact_match(&design, &implementation),
+                expected,
+            );
+        }
     }
 
     #[test]

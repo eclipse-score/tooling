@@ -15,6 +15,8 @@
 #include <map>
 #include <vector>
 
+struct RootPayload {};
+
 namespace score::mw::com::impl
 {
 namespace storage
@@ -49,6 +51,10 @@ class SkeletonMemoryManager
     void StoreData(storage::EventDataStorage data);
     const std::map<int, std::vector<storage::HiddenPayload>>& GetPayloads();
     void StorePayloads(const std::map<int, storage::HiddenPayload>& data);
+    void StoreRootDot(::RootPayload& data);
+    void StoreRootColon(::RootPayload& data);
+    ::RootPayload& GetRootPayload();
+    void StoreRootVector(const std::vector<::RootPayload*>& data);
 };
 }
 }

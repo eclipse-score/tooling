@@ -35,7 +35,7 @@ use std::collections::BTreeMap;
 
 use super::shared::type_matching::{
     optional_parameter_types_exact_match, optional_parameter_types_match, optional_types_match,
-    type_descriptions_match,
+    type_descriptions_match, type_has_rooted_name,
 };
 
 /// Run design-class-vs-implementation-class validation using indexed inputs.
@@ -1912,19 +1912,19 @@ fn render_joined(items: impl Iterator<Item = String>) -> String {
 }
 
 fn render_optional_type(type_name: &Option<TypeDescription>) -> String {
-    render_optional_value(
-        type_name.as_ref().map(|ty| ty.raw_text.as_str()),
-        "None",
-        render_type_name,
-    )
+    render_optional_value(type_name.as_ref(), "None", render_recorded_type)
 }
 
 fn render_parameter_type(type_name: &Option<TypeDescription>) -> String {
-    render_optional_value(
-        type_name.as_ref().map(|ty| ty.raw_text.as_str()),
-        "<unknown>",
-        render_type_name,
-    )
+    render_optional_value(type_name.as_ref(), "<unknown>", render_recorded_type)
+}
+
+fn render_recorded_type(ty: &TypeDescription) -> String {
+    if ty.expression.as_ref().is_some_and(type_has_rooted_name) {
+        ty.raw_text.clone()
+    } else {
+        render_type_name(&ty.raw_text)
+    }
 }
 
 fn format_parameter(parameter: &class_diagram::FunctionArgument) -> String {

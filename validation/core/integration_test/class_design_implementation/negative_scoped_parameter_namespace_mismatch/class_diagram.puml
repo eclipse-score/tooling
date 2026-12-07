@@ -27,6 +27,8 @@ namespace vehicle {
     namespace core {
         class Manager {
             + Store(data : storage::Payload&) : void
+            + StoreRootDot(data : .Payload&) : void
+            + StoreRootColon(data : ::Payload&) : void
         }
     }
 }
