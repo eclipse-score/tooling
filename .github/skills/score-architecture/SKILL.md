@@ -447,7 +447,7 @@ architectural_design(
     public_api   = ["public_api.puml", "public_api.rst"],
     internal_api = ["internal_api.puml"],
     visibility   = ["//visibility:public"],
-    # maturity = "development",  # write validation findings without failing the build
+    # maturity = "development",  # report findings as warnings in bazel test
 )
 ```
 
@@ -639,9 +639,10 @@ For the smallest possible SEooC wired end-to-end in a single BUILD file, see
 
 ## Active Validations
 
-`rules_score` runs a set of consistency validators at `bazel build`/`bazel test` time. The
-**Class design ↔ implementation** check of a `unit` runs at `bazel test //pkg:<unit>` time only
-(it fails in `release`, warns in `development`); all others run at build time. Their
+`rules_score` runs a set of consistency validators at `bazel build`/`bazel test` time.
+**Bazel ↔ component** runs when building the `dependable_element`. The diagram-to-diagram checks
+run at `bazel test //pkg:<architectural_design>` time, and **Class design ↔ implementation** at
+`bazel test //pkg:<unit>` time (both fail in `release`, warn in `development`). Their
 normative behaviour is specified in
 [`validation/core/docs/specifications/`](../../../validation/core/docs/specifications) — **this is
 the source of truth for what is checked and which notation is valid**.
@@ -669,7 +670,8 @@ Additional element-level checks (see [`docs/getting_started/general.rst`](../../
 > ids of different kinds may (unit `runtime` next to interface `Runtime` is fine).
 >
 > `maturity = "development"` turns findings into warnings for that target only; set it per
-> `architectural_design`, `unit`, `dependability_analysis` and `dependable_element`. Switch back
+> `architectural_design`, `unit`, `dependability_analysis` and `dependable_element`. A `release`
+> `dependable_element` rejects `development` units and architectural designs. Switch back
 > to `"release"` before certification.
 
 ---

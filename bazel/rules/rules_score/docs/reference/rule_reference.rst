@@ -542,17 +542,21 @@ and ``dependability_analysis``, and ``TrlcProviderInfo`` for the generated ``pub
    * - ``maturity``
      - string
      - no
-     - ``"release"`` (default) treats validation findings as errors; ``"development"`` emits warnings and continues
+     - ``"release"`` (default) fails ``bazel test //pkg:<name>`` on validation findings; ``"development"`` emits warnings and passes. ``bazel build`` never runs the validation. A ``release`` ``dependable_element`` rejects a ``"development"`` design
    * - ``package``
      - string
      - with ``public_api``
      - TRLC package of the generated ``public_api.trlc``; failure mode files ``import`` it. Building fails when ``public_api`` diagrams are given without it
+   * - ``testonly``
+     - bool
+     - no
+     - Deprecated and ignored; architectural designs are always testonly. Removed in 4.0.0
    * - ``visibility``
      - —
      - no
      - Bazel visibility
 
-**Generated targets:** ``<name>`` (provides ``ArchitecturalDesignInfo`` and ``TrlcProviderInfo``; no standalone test — consistency is validated as part of ``bazel test //pkg:my_element``)
+**Generated targets:** ``<name>`` (provides ``ArchitecturalDesignInfo`` and ``TrlcProviderInfo``; a test running the architectural-design validation via ``bazel test //pkg:<name>``); when ``public_api`` is set, ``<name>_public_api_trlc_test`` runs ``trlc --verify`` on generated API records
 
 .. _multiple-static-puml-files:
 
@@ -739,6 +743,10 @@ target, which therefore belongs in ``deps``.
      - label
      - no
      - lobster-trlc configuration for ``FailureMode`` extraction (default: the S-CORE failure mode config)
+   * - ``testonly``
+     - bool
+     - no
+     - Default ``True``, as it depends (directly or transitively) on a testonly ``architectural_design``
    * - ``visibility``
      - —
      - no
@@ -798,6 +806,10 @@ which breaks the dependency cycle between measures and analysis.
        only in case or underscores (TRLC rejects those as too similar, e.g.
        ``pkg/fta:y`` and ``pkg:fta_y``), and to get a stable, readable
        name for ``<fta_package>.<RootCause>`` references.
+   * - ``testonly``
+     - bool
+     - no
+     - Default ``True``, as it depends (directly or transitively) on a testonly ``architectural_design``
    * - ``visibility``
      - —
      - no
@@ -852,6 +864,10 @@ records of the root causes and the measures they list.
      - label list
      - no
      - Measures the assessments list (default ``[]``): TRLC ``assumptions_of_use`` / ``component_requirements`` targets (``*_spn`` targets are rejected). Only the records of these targets are rendered and traced; the targets in their ``deps`` are used to resolve references only. The ``assumptions_of_use`` targets listed here are the *own* AoUs of the ``dependable_element`` whose ``dependability_analysis`` includes this target: they are rendered in the safety analysis, forwarded to dependees, and shown once however many safety analyses list them. An ``assumptions_of_use`` target that no ``safety_analysis`` lists here is neither rendered nor forwarded.
+   * - ``testonly``
+     - bool
+     - no
+     - Default ``True``, as it depends (directly or transitively) on a testonly ``architectural_design``
    * - ``visibility``
      - —
      - no
@@ -1184,7 +1200,7 @@ and scope checks at build/test time.
    * - ``maturity``
      - string
      - no
-     - ``"release"`` (default) treats certified-scope violations, architecture consistency errors, and missing traceability links as hard build/test failures. ``"development"`` downgrades them to warnings so the build/test still succeeds — useful when iterating before all scope, architecture, and traceability declarations are finalised. **Always revert to ``"release"`` before a certification delivery.**
+     - ``"release"`` (default) treats certified-scope violations, architecture consistency errors, ``development`` units or architectural designs, and missing traceability links as hard build/test failures. ``"development"`` downgrades them to warnings so the build/test still succeeds — useful when iterating before all scope, architecture, and traceability declarations are finalised. **Always revert to ``"release"`` before a certification delivery.**
    * - ``generate_html_report``
      - bool
      - no

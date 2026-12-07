@@ -19,14 +19,14 @@ diagrams reference them as the top events of their trees (``fault_trees`` lists
 the target in ``deps``); ``safety_analysis`` renders and traces them.
 """
 
-load("@trlc//:trlc.bzl", "trlc_requirements_test")
-load("//bazel/rules/rules_score/private:requirements.bzl", "score_requirements_rule")
+load("//bazel/rules/rules_score/private:requirements.bzl", "score_requirements_with_test")
 
 def failure_modes(
         name,
         srcs,
         deps = [],
         lobster_config = Label("//bazel/rules/rules_score/lobster/config:failuremodes_config"),
+        testonly = True,
         **kwargs):
     """Define the failure modes of a safety analysis.
 
@@ -42,6 +42,8 @@ def failure_modes(
             other target whose records are referenced.
         lobster_config: Lobster YAML configuration for FailureMode traceability
             extraction. Defaults to the standard S-CORE failure mode config.
+        testonly: Defaults to True: an ``architectural_design`` in ``deps``
+            is a test target.
         **kwargs: Additional arguments (e.g. ``visibility``, ``tags``).
 
     Generated Targets:
@@ -56,16 +58,12 @@ def failure_modes(
         )
         ```
     """
-    score_requirements_rule(
+    score_requirements_with_test(
         name = name,
         srcs = srcs,
         deps = deps,
         req_kind = "failure_mode",
         lobster_config = lobster_config,
-        **kwargs
-    )
-    trlc_requirements_test(
-        name = name + "_test",
-        reqs = [":" + name],
+        testonly = testonly,
         **kwargs
     )

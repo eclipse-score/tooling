@@ -25,6 +25,7 @@ def fixture(
         maturity = "release",
         lock = None,
         static = "//base:static_design.puml",
+        internal_api = [],
         design = "//base:class_design.puml",
         implementation_deps = [],
         test_src = "//base:my_unit_test.cpp"):
@@ -32,6 +33,7 @@ def fixture(
         name = "my_arch",
         maturity = maturity,
         static = [static],
+        internal_api = internal_api,
     )
 
     unit_design(

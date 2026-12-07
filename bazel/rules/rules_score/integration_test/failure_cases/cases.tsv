@@ -17,6 +17,10 @@ release_green	test	//release_green/...	pass	-
 arch_undeclared_unit	build	//arch_undeclared_unit/...	fail	Unit "ghostunit" from the PlantUML component diagram not found in Bazel
 arch_undeclared_unit_dev	build	//arch_undeclared_unit_dev/...	pass	Unit "ghostunit" from the PlantUML component diagram not found in Bazel
 arch_undeclared_unit_dev	test	//arch_undeclared_unit_dev/...	pass	-
+arch_design_inconsistent	build	//arch_design_inconsistent/...	pass	-
+arch_design_inconsistent	test	//arch_design_inconsistent/...	fail	Component interface\(s\) "my_element.GhostInterface" from the component diagram not found in the internal API diagram
+arch_design_inconsistent_dev	build	//arch_design_inconsistent_dev/...	pass	-
+arch_design_inconsistent_dev	test	//arch_design_inconsistent_dev/...	pass	Verification FAILED
 unit_design_mismatch	build	//unit_design_mismatch/...	pass	-
 unit_design_mismatch	test	//unit_design_mismatch/...	fail	Method "ghost\(\)" from entity "MyUnit" in the unit design not found
 unit_design_mismatch_dev	build	//unit_design_mismatch_dev/...	pass	-

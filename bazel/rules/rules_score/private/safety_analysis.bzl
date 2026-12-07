@@ -444,6 +444,7 @@ def fault_trees(
         deps = [],
         spec = None,
         fta_package = None,
+        testonly = True,
         **kwargs):
     """Define the fault trees of a safety analysis: the root causes of the failure modes.
 
@@ -467,6 +468,8 @@ def fault_trees(
         fta_package: TRLC package name for the generated ``fta_events.trlc``
             stub file. Defaults to a sanitized form of the target's package
             and ``name``.
+        testonly: Defaults to True: the ``failure_modes`` in ``deps`` are
+            testonly.
         **kwargs: Additional arguments (e.g. ``visibility``, ``tags``).
     """
     _fault_trees(
@@ -475,6 +478,7 @@ def fault_trees(
         deps = deps,
         spec = spec,
         fta_package = fta_package or "",
+        testonly = testonly,
         **kwargs
     )
 
@@ -485,6 +489,7 @@ def safety_analysis(
         safety_measures = [],
         assessments = [],
         spec = None,
+        testonly = True,
         **kwargs):
     """Define a safety analysis (FMEA - Failure Mode and Effects Analysis) following S-CORE process guidelines.
 
@@ -520,6 +525,8 @@ def safety_analysis(
         spec: TRLC model specification files (``.rsl``) for resolving imports.
             Defaults to the S-CORE requirements model. Override only when using
             a custom TRLC schema.
+        testonly: Defaults to True: ``failure_modes`` and ``fault_trees``
+            are testonly.
         **kwargs: Additional arguments (e.g. ``visibility``, ``tags``).
     """
     _safety_analysis(
@@ -529,5 +536,6 @@ def safety_analysis(
         failure_modes = failure_modes,
         safety_measures = safety_measures,
         assessments = assessments,
+        testonly = testonly,
         **kwargs
     )

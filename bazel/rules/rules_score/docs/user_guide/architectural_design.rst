@@ -50,7 +50,7 @@ Below the different levels there are multiple views which present the architectu
 - **Public API** — the interfaces the SEooC exposes to its environment, linked to safety analysis via ``FailureMode.interface``.
 - **Internal API** — interfaces exposed between components inside the SEooC that are not part of the public boundary.
 
-All views are checked at build time; :doc:`../overview` lists every check with its specification.
+``bazel test //pkg:<architectural_design>`` checks the views against each other; the ``dependable_element`` build checks the static view against the Bazel model. :doc:`../overview` lists every check with its specification.
 
 
 Determining Components and Units
@@ -776,6 +776,8 @@ Const and non-const overloads remain distinct signatures within the same
 ``bool Engine::Check() const``; exact duplicate signatures are listed only once.
 The records live in a generated ``public_api.trlc`` of the ``architectural_design`` target (reports show this file as item location, not the ``.puml`` source); list the target in the ``deps`` of ``failure_modes``
 and ``import`` its TRLC package in the failure mode file. The ``package`` attribute names that package and is required with ``public_api``.
+The generated records are checked independently of any ``failure_modes`` by
+``bazel test //pkg:<name>_public_api_trlc_test``.
 
 PlantUML
 ~~~~~~~~~

@@ -1400,13 +1400,9 @@ def _dependable_element_index_impl(ctx):
     )
 
     diagram_fbs = _collect_diagram_fbs(ctx, all_units)
-    validation_logs = []
-    for ad in ctx.attr.architectural_design:
-        if ArchitecturalDesignInfo in ad:
-            validation_logs.extend(ad[ArchitecturalDesignInfo].validation_logs)
 
     # Run validation; build fails automatically on non-zero exit
-    validation_logs.append(_run_validation(ctx, arch_json, diagram_fbs))
+    validation_logs = [_run_validation(ctx, arch_json, diagram_fbs)]
     output_files.append(_run_diagram_links(ctx, arch_json, diagram_fbs))
     trlc_checks_log = _run_trlc_checks(ctx)
     if trlc_checks_log:
@@ -1435,14 +1431,18 @@ def _dependable_element_index_impl(ctx):
         collect_scope_violations(scope_index, dependencies),
     )
 
-    # A development unit only warns in its verdict test; it must not be part of
-    # a release element.
+    # A development unit or architectural design only warns in its verdict
+    # test; it must not be part of a release element.
     report_violations(
         ctx.attr.maturity,
         [
             "Unit '{}' has maturity = \"development\" inside release dependable element '{}'.".format(unit.label, ctx.label)
             for unit in all_units.values()
             if is_development(unit[UnitInfo].maturity)
+        ] + [
+            "Architectural design '{}' has maturity = \"development\" inside release dependable element '{}'.".format(ad.label, ctx.label)
+            for ad in ctx.attr.architectural_design
+            if ArchitecturalDesignInfo in ad and is_development(ad[ArchitecturalDesignInfo].maturity)
         ],
     )
 

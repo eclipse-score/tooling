@@ -31,7 +31,8 @@ load("//bazel/rules/rules_score:providers.bzl", "ArchitecturalDesignInfo", "Sphi
 load("//bazel/rules/rules_score/private:maturity.bzl", "maturity_attr")
 load("//bazel/rules/rules_score/private:puml_parser.bzl", "disambiguated_stems", "run_puml_parser")
 load("//bazel/rules/rules_score/private:puml_utils.bzl", "emit_view_navigation", "plan_view_layout", "relative_source_path")
-load("//bazel/rules/rules_score/private:validation.bzl", "PROFILES", "VALIDATION_ATTRS", "run_validation")
+load("//bazel/rules/rules_score/private:trlc_validation.bzl", "trlc_provider_validation_test")
+load("//bazel/rules/rules_score/private:validation.bzl", "PROFILES", "VALIDATION_TEST_ATTRS", "run_validation_test")
 load("//bazel/rules/rules_score/private:verbosity.bzl", "VERBOSITY_ATTR", "get_log_level")
 load("//bazel/rules/rules_score/private:views.bzl", "ARCH_VIEWS")
 
@@ -77,8 +78,8 @@ def _colocate_view_files(ctx, staged_files, view_output_dir):
         colocated[relative_path] = copy
     return colocated
 
-def _run_validation(ctx, component_fbs_files, sequence_fbs_files, public_api_fbs_files, internal_api_fbs_files):
-    """Run the architectural-design validation profile.
+def _validation_test(ctx, component_fbs_files, sequence_fbs_files, public_api_fbs_files, internal_api_fbs_files):
+    """Create the architectural-design validation test.
 
     Args:
         ctx: Rule context
@@ -87,21 +88,19 @@ def _run_validation(ctx, component_fbs_files, sequence_fbs_files, public_api_fbs
         public_api_fbs_files: List of public-API FlatBuffer files generated from this target's public_api inputs.
         internal_api_fbs_files: List of internal-API FlatBuffer files generated from this target's internal_api inputs.
     Returns:
-        Struct with file and name fields describing the validation log entry.
+        Struct with executable, runfiles and environment fields.
     """
 
-    return run_validation(
+    return run_validation_test(
         ctx = ctx,
-        validation_cli = ctx.executable._validation_cli,
         profile = PROFILES.ARCHITECTURAL_DESIGN,
         input_bundle = {
-            "component_diagrams": [f.path for f in component_fbs_files],
-            "sequence_diagrams": [f.path for f in sequence_fbs_files],
-            "public_api_diagrams": [f.path for f in public_api_fbs_files],
-            "internal_api_diagrams": [f.path for f in internal_api_fbs_files],
+            "component_diagrams": [f.short_path for f in component_fbs_files],
+            "sequence_diagrams": [f.short_path for f in sequence_fbs_files],
+            "public_api_diagrams": [f.short_path for f in public_api_fbs_files],
+            "internal_api_diagrams": [f.short_path for f in internal_api_fbs_files],
         },
         inputs = component_fbs_files + sequence_fbs_files + public_api_fbs_files + internal_api_fbs_files,
-        mnemonic = "ArchitecturalDesignValidate",
         maturity = ctx.attr.maturity,
         log_level = get_log_level(ctx),
     )
@@ -323,7 +322,7 @@ def _architectural_design_impl(ctx):
 
     all_source_files = depset(transitive = view_source_files)
 
-    validation_log = _run_validation(
+    validation_test = _validation_test(
         ctx,
         view_fbs["static"],
         view_fbs["dynamic"],
@@ -342,7 +341,13 @@ def _architectural_design_impl(ctx):
     sphinx_aux_srcs = depset(view_aux_docs)
 
     return [
-        DefaultInfo(files = depset([validation_log.file] + ([api_trlc] if api_trlc else []), transitive = [all_source_files])),
+        # `bazel build` yields the evidence; `bazel test` runs the verdict.
+        DefaultInfo(
+            files = depset(([api_trlc] if api_trlc else []) + public_api_lobster, transitive = [all_source_files]),
+            executable = validation_test.executable,
+            runfiles = validation_test.runfiles,
+        ),
+        RunEnvironmentInfo(environment = validation_test.environment),
         ArchitecturalDesignInfo(
             static = static_fbs,
             dynamic = dynamic_fbs,
@@ -350,8 +355,9 @@ def _architectural_design_impl(ctx):
             internal_api = internal_api_fbs,
             view_root_indexes = view_root_indexes,
             name = ctx.label.name,
+            maturity = ctx.attr.maturity,
             public_api_lobster_files = depset(public_api_lobster),
-            validation_logs = [validation_log],
+            validation_logs = [],
         ),
         # Lets `failure_modes` resolve `<package>.<ApiMethod>`.
         TrlcProviderInfo(
@@ -410,7 +416,7 @@ def _architectural_design_attrs():
                   "ArchitecturalDesignInfo.internal_api for downstream validation." + _FRAGMENT_DOC,
         ),
         "maturity": maturity_attr(
-            doc = "Maturity level of the architectural design. 'release' treats validation findings as errors; 'development' emits warnings and continues.",
+            doc = "Maturity level of the architectural design. 'release' fails `bazel test` on validation findings; 'development' emits warnings and passes.",
         ),
         "package": attr.string(
             default = "",
@@ -439,16 +445,18 @@ def _architectural_design_attrs():
             doc = "RST template for PlantUML diagram wrapper pages.",
         ),
     }
-    attrs.update(VALIDATION_ATTRS)
+    attrs.update(VALIDATION_TEST_ATTRS)
     attrs.update(VERBOSITY_ATTR)
     return attrs
 
-_architectural_design = rule(
+_architectural_design_test = rule(
     implementation = _architectural_design_impl,
     doc = "Collects architectural design documents and diagrams for S-CORE process compliance. " +
-          "Automatically parses PlantUML files to produce FlatBuffers binary representations.",
+          "Automatically parses PlantUML files to produce FlatBuffers binary representations. " +
+          "`bazel test` runs the architectural-design validation.",
     attrs = _architectural_design_attrs(),
     subrules = [subrule_lobster_trlc],
+    test = True,
 )
 
 # ============================================================================
@@ -462,6 +470,7 @@ def architectural_design(
         public_api = [],
         internal_api = [],
         maturity = "release",
+        testonly = None,
         **kwargs):
     """Define architectural design following S-CORE process guidelines.
 
@@ -514,16 +523,23 @@ def architectural_design(
             static/dynamic diagrams but classified separately so their
             FlatBuffers outputs are exposed via ArchitecturalDesignInfo.
             internal_api for downstream validation.
-        maturity: Maturity level of the architectural design. Use
-            "development" to write validation findings without failing the
-            Bazel action.
+        maturity: Maturity level of the architectural design. 'release'
+            (default) fails `bazel test //pkg:<name>` on validation findings;
+            'development' reports them as warnings and passes. `bazel build`
+            never runs the validation.
         package: TRLC package of the generated `public_api.trlc` (passed via
             kwargs); required with `public_api` diagrams. Failure mode files
             `import` it.
+        testonly: Deprecated, removed in 4.0.0. Architectural design targets
+            are always testonly; omit this argument.
         visibility: Bazel visibility specification for the generated targets.
 
     Generated Targets:
-        <name>: Main architectural design target providing ArchitecturalDesignInfo
+        <name>: Test target providing ArchitecturalDesignInfo. `bazel build`
+            parses the diagrams and generates the documentation and API
+            records; `bazel test` runs the architectural-design validation.
+        <name>_public_api_trlc_test: Present when `public_api` is nonempty;
+            runs `trlc --verify` on the generated API records.
 
     Example:
         ```starlark
@@ -542,8 +558,10 @@ def architectural_design(
         )
         ```
     """
+    if testonly != None:
+        print("architectural_design(testonly = ...) is deprecated; architectural_design targets are always testonly. Remove the argument; it will be removed in 4.0.0.")
 
-    _architectural_design(
+    _architectural_design_test(
         name = name,
         static = static,
         dynamic = dynamic,
@@ -552,3 +570,14 @@ def architectural_design(
         maturity = maturity,
         **kwargs
     )
+    if public_api:
+        api_test_kwargs = {
+            attr: kwargs[attr]
+            for attr in ("tags", "visibility", "compatible_with", "restricted_to", "target_compatible_with")
+            if attr in kwargs
+        }
+        trlc_provider_validation_test(
+            name = name + "_public_api_trlc_test",
+            providers = [":" + name],
+            **api_test_kwargs
+        )
