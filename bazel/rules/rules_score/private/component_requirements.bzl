@@ -18,8 +18,7 @@ Component requirements are derived from feature requirements and define the
 specific requirements for a software component.
 """
 
-load("@trlc//:trlc.bzl", "trlc_requirements_test")
-load("//bazel/rules/rules_score/private:requirements.bzl", "score_requirements_rule")
+load("//bazel/rules/rules_score/private:requirements.bzl", "score_requirements_with_test")
 
 # ============================================================================
 # Public Macro
@@ -79,18 +78,13 @@ def component_requirements(
         )
         ```
     """
-    score_requirements_rule(
+    score_requirements_with_test(
         name = name,
         srcs = srcs,
-        deps = deps,
         req_kind = "component",
+        deps = deps,
         lobster_config = lobster_config,
         spec = spec,
         image_srcs = image_srcs,
-        **kwargs
-    )
-    trlc_requirements_test(
-        name = name + "_test",
-        reqs = [":" + name],
         **kwargs
     )

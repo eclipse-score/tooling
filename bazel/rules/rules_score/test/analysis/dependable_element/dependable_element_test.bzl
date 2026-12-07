@@ -244,6 +244,37 @@ def _development_unit_development_test(name):
 def _integrity_violation_development_impl(env, target):
     env.expect.that_target(target).failures().contains_exactly([])
 
+def _development_design_release_impl(env, target):
+    design_label = _fixture_label(target, "_de_index", "_design")
+    expect_failure_message(
+        env,
+        target,
+        "Architectural design '{}' has maturity = \"development\" inside release dependable element '{}'.".format(design_label, target.label),
+    )
+
+def _development_design_release_test(name):
+    subject = fixture_dependable_element(
+        name + "_de",
+        designs = [fixture_architectural_design(name + "_design", maturity = "development")],
+    )
+    analysis_test(
+        name = name,
+        impl = _development_design_release_impl,
+        target = subject,
+        expect_failure = True,
+    )
+
+def _development_design_development_impl(env, target):
+    env.expect.that_target(target).failures().contains_exactly([])
+
+def _development_design_development_test(name):
+    subject = fixture_dependable_element(
+        name + "_de",
+        maturity = "development",
+        designs = [fixture_architectural_design(name + "_design", maturity = "development")],
+    )
+    analysis_test(name = name, impl = _development_design_development_impl, target = subject)
+
 def _integrity_violation_development_test(name):
     fixture_dependable_element(name + "_low", integrity_level = "A", maturity = "development")
     subject = fixture_dependable_element(
@@ -1061,6 +1092,8 @@ def dependable_element_test_suite(name):
             _integrity_violation_development_test,
             _development_unit_release_test,
             _development_unit_development_test,
+            _development_design_release_test,
+            _development_design_development_test,
             _verbosity_test,
             _asr_level_test,
             _asr_direct_test,

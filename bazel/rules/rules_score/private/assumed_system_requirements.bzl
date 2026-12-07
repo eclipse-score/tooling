@@ -19,8 +19,7 @@ the assumptions a Safety Element out of Context (SEooC) makes about the system
 it will be integrated into. Feature requirements are derived from them.
 """
 
-load("@trlc//:trlc.bzl", "trlc_requirements_test")
-load("//bazel/rules/rules_score/private:requirements.bzl", "score_requirements_rule")
+load("//bazel/rules/rules_score/private:requirements.bzl", "score_requirements_with_test")
 
 # ============================================================================
 # Public Macro
@@ -79,18 +78,13 @@ def assumed_system_requirements(
         )
         ```
     """
-    score_requirements_rule(
+    score_requirements_with_test(
         name = name,
         srcs = srcs,
-        deps = deps,
         req_kind = "assumed_system",
+        deps = deps,
         lobster_config = lobster_config,
         spec = spec,
         image_srcs = image_srcs,
-        **kwargs
-    )
-    trlc_requirements_test(
-        name = name + "_test",
-        reqs = [":" + name],
         **kwargs
     )

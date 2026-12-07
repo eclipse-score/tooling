@@ -30,8 +30,7 @@ The root causes an AoU addresses are listed by a `RootCauseAssessment`
 record of a `safety_analysis`, not by the AoU itself.
 """
 
-load("@trlc//:trlc.bzl", "trlc_requirements_test")
-load("//bazel/rules/rules_score/private:requirements.bzl", "score_requirements_rule")
+load("//bazel/rules/rules_score/private:requirements.bzl", "score_requirements_with_test")
 
 # ============================================================================
 # Public Macro
@@ -75,16 +74,11 @@ def assumptions_of_use(
         )
         ```
     """
-    score_requirements_rule(
+    score_requirements_with_test(
         name = name,
         srcs = srcs,
-        deps = deps,
         req_kind = "aou",
+        deps = deps,
         lobster_config = lobster_config,
-        **kwargs
-    )
-    trlc_requirements_test(
-        name = name + "_test",
-        reqs = [":" + name],
         **kwargs
     )

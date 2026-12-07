@@ -14,11 +14,13 @@
 
 load("@rules_testing//lib:analysis_test.bzl", "analysis_test", "test_suite")
 load("@rules_testing//lib:util.bzl", "util")
+load("@score_tooling//bazel/rules/rules_score:providers.bzl", "ArchitecturalDesignInfo")
 load("@score_tooling//bazel/rules/rules_score:rules_score.bzl", "architectural_design")
 load("//lib:analysis.bzl", "expect_failure_message", "file_content", "inputs_of")
 
 _MAIN_SEQ = Label("//artifacts/architectural_design:includes/dynamic/main_seq.puml")
 _FOREIGN_FRAGMENT = Label("//fixtures/includes/other_pkg:frag.iuml")
+_PUBLIC_API_SRC = Label("//lib:fixtures/design.puml")
 
 # Same basename `foo.puml`; their directory-based stems both become `..._a_b__foo`.
 _STEM_COLLISION = [
@@ -131,6 +133,83 @@ def _diagram_free_test(name):
     subject = _positive_design(name, static = ["diagram_free/index.md"])
     analysis_test(name = name, impl = _diagram_free_impl, target = subject)
 
+def _validation_verdict_impl(env, target):
+    info = target[ArchitecturalDesignInfo]
+    env.expect.that_collection(info.validation_logs).contains_exactly([])
+    env.expect.that_collection(
+        [action.mnemonic for action in target.actions if action.mnemonic.endswith("Validate")],
+    ).contains_exactly([])
+    env.expect.that_str(
+        target[DefaultInfo].files_to_run.executable.basename,
+    ).equals(target.label.name + "_validation_test")
+    environment = target[RunEnvironmentInfo].environment
+    env.expect.that_str(environment["SCORE_VALIDATION_PROFILE"]).equals("architectural-design")
+    env.expect.that_str(environment["SCORE_VALIDATION_INPUTS"]).contains("validation_inputs.json")
+    env.expect.that_collection(environment.keys()).contains_none_of(["SCORE_VALIDATION_WARN_ON_ERRORS"])
+    env.expect.that_str(info.maturity).equals("release")
+
+    # Runfiles-relative paths: the verdict runs in the test's runfiles tree.
+    inputs = json.decode(file_content(env, target, "validation_inputs.json"))
+    env.expect.that_collection(inputs["component_diagrams"]).contains_exactly(
+        [f.short_path for f in info.static.to_list()],
+    )
+    env.expect.that_collection(
+        [f.short_path for f in target[DefaultInfo].default_runfiles.files.to_list()],
+    ).contains_at_least([f.short_path for f in info.static.to_list()])
+
+def _validation_verdict_test(name):
+    subject = _positive_design(name, static = ["authored/overview.puml"])
+    analysis_test(name = name, impl = _validation_verdict_impl, target = subject)
+
+def _development_maturity_impl(env, target):
+    env.expect.that_str(target[ArchitecturalDesignInfo].maturity).equals("development")
+    env.expect.that_str(
+        target[RunEnvironmentInfo].environment["SCORE_VALIDATION_WARN_ON_ERRORS"],
+    ).equals("true")
+
+def _development_maturity_test(name):
+    subject = _positive_design(name, static = ["authored/overview.puml"], maturity = "development")
+    analysis_test(name = name, impl = _development_maturity_impl, target = subject)
+
+def _public_api_impl(env, target):
+    info = target[ArchitecturalDesignInfo]
+    env.expect.that_collection(
+        [f.short_path for f in info.public_api_lobster_files.to_list()],
+    ).has_size(1)
+    env.expect.that_collection(
+        [f.short_path for f in target[DefaultInfo].files.to_list()],
+    ).contains_at_least([f.short_path for f in info.public_api_lobster_files.to_list()])
+
+# The `_public_api_trlc_test` exists only with `public_api` and inherits the design's `tags`.
+def _public_api_test(name):
+    with_api = name + "_with_api"
+    without_api = name + "_without_api"
+    util.helper_target(
+        architectural_design,
+        name = with_api,
+        public_api = [_PUBLIC_API_SRC],
+        package = "package_pub_api",
+        tags = ["manual", "propagated"],
+    )
+    util.helper_target(architectural_design, name = without_api, static = ["authored/overview.puml"])
+    rules = native.existing_rules()
+    api_test = with_api + "_public_api_trlc_test"
+    for generated in (api_test, api_test + "_inputs"):
+        if "propagated" not in rules[generated]["tags"]:
+            fail("{} does not inherit the tags of {}".format(generated, with_api))
+    if without_api + "_public_api_trlc_test" in rules:
+        fail("{} has no public_api but generates a public_api_trlc_test".format(without_api))
+    analysis_test(name = name, impl = _public_api_impl, target = ":" + with_api)
+
+def _deprecated_testonly_impl(env, target):
+    env.expect.that_str(
+        target[RunEnvironmentInfo].environment["SCORE_VALIDATION_PROFILE"],
+    ).equals("architectural-design")
+
+def _deprecated_testonly_test(name):
+    subject = _positive_design(name, static = ["authored/overview.puml"], testonly = False)
+    analysis_test(name = name, impl = _deprecated_testonly_impl, target = subject)
+
 def architectural_design_test_suite(name):
     """Registers the architectural_design analysis tests as test suite `name`."""
     test_suite(
@@ -143,5 +222,9 @@ def architectural_design_test_suite(name):
             _includes_foreign_diagram_test,
             _includes_generated_test,
             _stem_collision_test,
+            _validation_verdict_test,
+            _development_maturity_test,
+            _public_api_test,
+            _deprecated_testonly_test,
         ],
     )

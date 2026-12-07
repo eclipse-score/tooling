@@ -15,6 +15,19 @@
 Validation
 ==========
 
+Architectural Design Verdict
+----------------------------
+
+Each ``architectural_design`` target is also a test target. Run
+``bazel test //pkg:<architectural_design>`` to check the views against each
+other (component, sequence, public and internal API). Findings fail in
+``release`` maturity and are reported as warnings in ``development`` maturity.
+``bazel build`` only parses the diagrams and generates the documentation and
+``ApiMethod`` records; it fails on unparsable diagrams, not on findings.
+Building or testing a ``dependable_element`` does not run this verdict, but a
+``release`` element rejects ``development`` designs; the element also checks its
+static view against the Bazel model at build time.
+
 Unit Verdict
 ------------
 

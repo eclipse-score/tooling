@@ -36,12 +36,13 @@ _FEAT_SRC = Label("//lib:fixtures/feat.trlc")
 _COVERAGE_LOCK = Label("//lib:fixtures/test_case_coverage.lock.yaml")
 _DESIGN_SRC = Label("//lib:fixtures/design.puml")
 
-def fixture_architectural_design(name):
+def fixture_architectural_design(name, maturity = "release"):
     """architectural_design with a single static component diagram."""
     util.helper_target(
         architectural_design,
         name = name,
         static = [_DESIGN_SRC],
+        maturity = maturity,
     )
     return ":" + name
 

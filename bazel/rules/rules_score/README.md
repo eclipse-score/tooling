@@ -171,7 +171,6 @@ own file and line. Not supported by `unit_design`.
 
 **`bazel build`** — runs `puml_parser` on every `.puml` file, producing:
 - a `.fbs.bin` FlatBuffers binary (diagram AST) — consumed by validation/core checks
-- a `validation.log` from the `architectural-design` validation profile
 - a `public_api.trlc` — one `ScoreReq.ApiMethod` record per public method (all
   overloads) and per free function of the `public_api` class diagrams (other
   diagram kinds in `public_api` fail the build; attributes, enums, typedefs and
@@ -182,6 +181,27 @@ own file and line. Not supported by `unit_design`.
 `lobster-trlc` runs on `public_api.trlc` and the result flows through
 `public_api_lobster_files` for failure-mode traceability. Reports show the
 generated `public_api.trlc` as item location, not the `.puml` source.
+When `public_api` is set, `<name>_public_api_trlc_test` also runs
+`trlc --verify` on the generated API records, independent of any `failure_modes`.
+Validation findings do not fail the build; unparsable diagrams still do.
+`bazel build //pkg:<name>` outputs the staged documentation sources,
+`public_api.trlc` and its lobster file.
+
+**`bazel test`** — runs the `architectural-design` validation profile on the
+FlatBuffers. `release` fails on findings; `development` reports warnings and
+passes. Building or testing a `dependable_element` does not run this verdict,
+but a `release` element rejects `development` designs. Run `bazel test //...`
+(or the design labels) before release.
+
+**Breaking changes:**
+
+- `architectural_design` is a test rule (kind `_architectural_design_test`) and
+  always testonly. The `testonly` argument is deprecated and ignored; it is
+  removed in 4.0.0.
+- `failure_modes`, `fault_trees` and `safety_analysis` default to
+  `testonly = True`, as they depend on an `architectural_design`.
+- `ArchitecturalDesignInfo.validation_logs` is deprecated and always empty; it
+  is removed in 4.0.0. Read findings from `bazel test` output.
 
 ---
 

@@ -244,11 +244,14 @@ The table below summarizes how checks are currently executed in practice
      - Executed by generated ``<requirements_target>_test`` targets
        (``trlc_requirements_test``); not run implicitly by building only the
        enclosing ``dependable_element`` target.
-   * - Architecture consistency (architectural_design and DE)
+   * - Architecture consistency (architectural_design)
+     - test
+     - The architectural_design target runs the validation CLI; ``release``
+       fails on findings and ``development`` reports warnings.
+   * - Architecture consistency (dependable_element)
      - build
-     - Validation actions run in ``architectural_design`` and
-       ``dependable_element`` index assembly; build fails on violations
-       (or warns in ``maturity = "development"``).
+     - Validation action runs in ``dependable_element`` index assembly; build
+       fails on violations (or warns in ``maturity = "development"``).
    * - Unit design/implementation consistency
      - test
      - The unit target runs the validation CLI; ``release`` fails on findings
@@ -282,9 +285,8 @@ The table below summarizes how checks are currently executed in practice
 Provider/log propagation used by dependable_element
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-- ``ArchitecturalDesignInfo.validation_logs``: architectural-design validation
-  logs are forwarded and re-exposed under the dependable-element validation
-  output directory.
+- ``ArchitecturalDesignInfo.validation_logs``: deprecated and always empty;
+  removed in 4.0.0.
 - ``ComponentTestCaseCoverageInfo``: presence of coverage-lock metadata on a
   component enables the dependable-element-level coverage-lock build action.
 - ``OutputGroupInfo(debug)``: dependable-element collects validation logs into a

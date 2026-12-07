@@ -20,7 +20,7 @@ public-facing macros.
 """
 
 load("@lobster//:lobster.bzl", "subrule_lobster_trlc")
-load("@trlc//:trlc.bzl", "TrlcProviderInfo", "subrule_trlc_image_stage")
+load("@trlc//:trlc.bzl", "TrlcProviderInfo", "subrule_trlc_image_stage", "trlc_requirements_test")
 load("//bazel/rules/rules_score:providers.bzl", "AssumedSystemRequirementsInfo", "AssumptionsOfUseInfo", "ComponentRequirementsInfo", "FailureModesInfo", "FeatureRequirementsInfo", "SphinxSourcesInfo")
 load("//bazel/rules/rules_score/private:requirement_sources.bzl", "assumed_system_srcs")
 
@@ -248,5 +248,31 @@ def score_requirements_rule(
         req_kind = req_kind,
         lobster_config = lobster_config,
         spec = merged_spec,
+        **kwargs
+    )
+
+def score_requirements_with_test(
+        name,
+        srcs,
+        req_kind,
+        lobster_config,
+        deps = [],
+        spec = [],
+        image_srcs = [],
+        **kwargs):
+    """Create one S-CORE TRLC target and its matching validation test."""
+    score_requirements_rule(
+        name = name,
+        srcs = srcs,
+        deps = deps,
+        req_kind = req_kind,
+        lobster_config = lobster_config,
+        spec = spec,
+        image_srcs = image_srcs,
+        **kwargs
+    )
+    trlc_requirements_test(
+        name = name + "_test",
+        reqs = [":" + name],
         **kwargs
     )
