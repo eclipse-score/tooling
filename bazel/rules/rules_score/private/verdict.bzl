@@ -83,3 +83,14 @@ def lobster_ci_step(ctx, report, maturity):
         args = [report.short_path],
         warn_message = "WARNING: lobster traceability check failed (maturity=development)" if is_development(maturity) else None,
     )
+
+def lobster_ci_test(ctx, report, maturity, executable_name):
+    """Creates the lobster-ci-report test for `report`; passes trivially when `report` is None."""
+    if report == None:
+        return verdict_test(ctx, steps = [], inputs = [], executable_name = executable_name)
+    return verdict_test(
+        ctx,
+        steps = [lobster_ci_step(ctx, report, maturity)],
+        inputs = [report],
+        executable_name = executable_name,
+    )

@@ -13,8 +13,8 @@
 
 """Dependable-element traceability report assembly."""
 
-load("@lobster//:lobster.bzl", "subrule_lobster_html_report", "subrule_lobster_report")
 load("//bazel/rules/rules_score/private:lobster_config.bzl", "format_lobster_block")
+load("//bazel/rules/rules_score/private:lobster_report.bzl", "build_lobster_report")
 load("//bazel/rules/rules_score/private:maturity.bzl", "is_development")
 
 # Sphinx toctree entry `<RST_DIR>/index` of the dependable element index refers to this directory.
@@ -132,12 +132,32 @@ def build_de_traceability_report(ctx, sources):
                 if present
             ]
 
-        lobster_config = ctx.actions.declare_file(
-            "{}/de_traceability_config".format(ctx.label.name),
-        )
-        ctx.actions.expand_template(
+        lobster = build_lobster_report(
+            ctx,
+            config_name = "{}/de_traceability_config".format(ctx.label.name),
             template = ctx.file._lobster_de_template,
-            output = lobster_config,
+            inputs = [
+                f
+                for files in [
+                    asr_list,
+                    feat_req_list,
+                    comp_req_list,
+                    comp_arch_list,
+                    unit_test_list,
+                    integration_test_list,
+                    interface_req_list,
+                    fm_list,
+                    rc_list,
+                    assessment_list,
+                    own_aou_list,
+                    received_aou_list,
+                    forwarded_aou_markers_list,
+                    coverage_list,
+                    manual_analysis_files,
+                ]
+                for f in files
+            ],
+            html = ctx.attr.generate_html_report,
             substitutions = {
                 "{ASSUMED_SYSTEM_REQ_BLOCK}": format_lobster_block(
                     "requirements",
@@ -256,30 +276,10 @@ def build_de_traceability_report(ctx, sources):
                 ),
             },
         )
-
-        all_lobster_inputs = (
-            asr_list +
-            feat_req_list +
-            comp_req_list +
-            comp_arch_list +
-            unit_test_list +
-            integration_test_list +
-            interface_req_list +
-            fm_list +
-            rc_list +
-            assessment_list +
-            own_aou_list +
-            received_aou_list +
-            forwarded_aou_markers_list +
-            coverage_list +
-            manual_analysis_files
-        )
-        lobster_report_file = subrule_lobster_report(all_lobster_inputs, lobster_config)
-        output_files.extend([lobster_config, lobster_report_file])
-
-        # HTML report is opt-in.
-        if ctx.attr.generate_html_report:
-            lobster_html_report = subrule_lobster_html_report(lobster_report_file)
+        lobster_report_file = lobster.report
+        lobster_html_report = lobster.html_report
+        output_files.extend([lobster.config, lobster_report_file])
+        if lobster_html_report:
             output_files.append(lobster_html_report)
 
         # RST pages live under the Sphinx srcdir, referenced by the index toctree.
