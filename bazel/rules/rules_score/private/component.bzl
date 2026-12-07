@@ -22,6 +22,7 @@ with associated requirements and tests.
 load("@lobster//:lobster.bzl", "subrule_gtest_report", "subrule_lobster_gtest", "subrule_lobster_html_report", "subrule_lobster_report")
 load("@lobster_capabilities//:capabilities.bzl", "SUPPORTS_DERIVE_GWT_FROM_TEST_NAME")
 load("//bazel/rules/rules_score:providers.bzl", "AssumedSystemRequirementsInfo", "CertifiedScope", "ComponentInfo", "ComponentRequirementsInfo", "ComponentTestCaseCoverageInfo", "FeatureRequirementsInfo", "SphinxSourcesInfo", "TestSpecificationInfo", "UnitInfo")
+load("//bazel/rules/rules_score/private:coverage_lock.bzl", "coverage_env", "requirement_manifest", "test_spec_manifest")
 load("//bazel/rules/rules_score/private:label_path.bzl", "label_display", "label_path")
 load("//bazel/rules/rules_score/private:lobster_config.bzl", "check_unique_test_labels", "format_lobster_sources", "unique_test_reports")
 load("//bazel/rules/rules_score/private:maturity.bzl", "maturity_attr", "report_violations")
@@ -130,12 +131,12 @@ def _component_update_impl(ctx):
     runfiles_manifest = ctx.actions.declare_file("{}_req_lobster_runfiles_manifest.txt".format(ctx.label.name))
     ctx.actions.write(
         output = runfiles_manifest,
-        content = "\n".join([f.short_path for f in req_lobster_files]) + "\n",
+        content = requirement_manifest(req_lobster_files, "short_path"),
     )
     spec_manifest = ctx.actions.declare_file("{}_test_spec_runfiles_manifest.txt".format(ctx.label.name))
     ctx.actions.write(
         output = spec_manifest,
-        content = "".join(["{}\t{}\n".format(s.spec_json.short_path, s.reference) for s in test_specs]),
+        content = test_spec_manifest(test_specs, "short_path"),
     )
 
     # The lock file is written back to the source tree by update_runner using
@@ -152,10 +153,8 @@ def _component_update_impl(ctx):
     )
 
     all_inputs = req_lobster_files + [s.spec_json for s in test_specs] + [gtest_lobster_file, runfiles_manifest, spec_manifest]
-    integration_env = {}
     if cov_info.integration_test_lobster_file:
         all_inputs.append(cov_info.integration_test_lobster_file)
-        integration_env["TEST_CASE_COVERAGE_INTEGRATION_TEST_LOBSTER"] = cov_info.integration_test_lobster_file.short_path
     runfiles = ctx.runfiles(files = all_inputs)
     runfiles = runfiles.merge(ctx.attr._update_runner[DefaultInfo].default_runfiles)
 
@@ -164,10 +163,14 @@ def _component_update_impl(ctx):
             executable = executable,
             runfiles = runfiles,
         ),
-        RunEnvironmentInfo(environment = integration_env | {
-            "TEST_CASE_COVERAGE_LOBSTER_MANIFEST": runfiles_manifest.short_path,
-            "TEST_CASE_COVERAGE_GTEST_LOBSTER": gtest_lobster_file.short_path,
-            "TEST_CASE_COVERAGE_SPEC_MANIFEST": spec_manifest.short_path,
+        RunEnvironmentInfo(environment = coverage_env(
+            "short_path",
+            runfiles_manifest,
+            gtest_lobster_file,
+            spec_manifest,
+            ctx.label,
+            cov_info.integration_test_lobster_file,
+        ) | {
             # Package-relative path; update_runner prepends $BUILD_WORKSPACE_DIRECTORY.
             # NOTE: ctx.label.package is "" for targets defined at the repo
             # root — do not unconditionally prepend "/", or the path becomes
@@ -180,8 +183,6 @@ def _component_update_impl(ctx):
             # kinds of paths: this one is workspace-relative, that one is a
             # directly resolvable/exec path.
             "TEST_CASE_COVERAGE_LOCK_FILE_WORKSPACE_PATH": (ctx.label.package + "/" + lock_file.basename) if ctx.label.package else lock_file.basename,
-            "TEST_CASE_COVERAGE_LABEL": str(ctx.label),
-            "TEST_CASE_COVERAGE_PACKAGE": "//" + ctx.label.package,
         }),
     ]
 

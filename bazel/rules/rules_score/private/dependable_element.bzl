@@ -60,6 +60,7 @@ load(
     "build_scope_index",
     "collect_scope_violations",
 )
+load("//bazel/rules/rules_score/private:coverage_lock.bzl", "coverage_env", "requirement_manifest", "test_spec_manifest")
 load("//bazel/rules/rules_score/private:label_path.bzl", "label_display", _label_path = "label_path")
 load(
     "//bazel/rules/rules_score/private:lobster_config.bzl",
@@ -1564,7 +1565,7 @@ def _dependable_element_index_impl(ctx):
         )
         ctx.actions.write(
             output = cov_req_manifest,
-            content = "\n".join([f.path for f in req_files]) + "\n",
+            content = requirement_manifest(req_files, "path"),
         )
 
         # Manifest of the test_specification JSON files that test cases may
@@ -1577,7 +1578,7 @@ def _dependable_element_index_impl(ctx):
         )
         ctx.actions.write(
             output = cov_spec_manifest,
-            content = "".join(["{}\t{}\n".format(s.spec_json.path, s.reference) for s in test_specs]),
+            content = test_spec_manifest(test_specs, "path"),
         )
 
         cov_lobster = ctx.actions.declare_file(
@@ -1589,23 +1590,23 @@ def _dependable_element_index_impl(ctx):
             cov_args.append("--allow-check-failures")
 
         integration_inputs = []
-        integration_env = {}
         if cov_info.integration_test_lobster_file:
             integration_inputs.append(cov_info.integration_test_lobster_file)
-            integration_env["TEST_CASE_COVERAGE_INTEGRATION_TEST_LOBSTER"] = cov_info.integration_test_lobster_file.path
 
         ctx.actions.run(
             executable = ctx.executable._test_runner,
             inputs = depset(req_files + test_spec_files + integration_inputs + [gtest_lobster, cov_req_manifest, cov_spec_manifest, lock_file]),
             outputs = [cov_lobster],
             arguments = cov_args,
-            env = integration_env | {
-                "TEST_CASE_COVERAGE_LOBSTER_MANIFEST": cov_req_manifest.path,
-                "TEST_CASE_COVERAGE_GTEST_LOBSTER": gtest_lobster.path,
-                "TEST_CASE_COVERAGE_SPEC_MANIFEST": cov_spec_manifest.path,
+            env = coverage_env(
+                "path",
+                cov_req_manifest,
+                gtest_lobster,
+                cov_spec_manifest,
+                comp_target.label,
+                cov_info.integration_test_lobster_file,
+            ) | {
                 "TEST_CASE_COVERAGE_LOCK_FILE": lock_file.path,
-                "TEST_CASE_COVERAGE_LABEL": str(comp_target.label),
-                "TEST_CASE_COVERAGE_PACKAGE": "//" + comp_target.label.package,
                 "TEST_CASE_COVERAGE_LOBSTER_OUTPUT": cov_lobster.path,
             },
             mnemonic = "ComponentTestCaseCoverageLockCheck",
