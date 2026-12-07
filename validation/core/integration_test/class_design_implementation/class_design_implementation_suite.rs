@@ -108,6 +108,31 @@ fn positive_parameter_prefix_matches_multiple_implementation_overloads() {
 }
 
 #[test]
+fn positive_scoped_type_names() {
+    assert_case("positive_scoped_type_names");
+}
+
+#[test]
+fn positive_east_const_types() {
+    assert_case("positive_east_const_types");
+}
+
+#[test]
+fn positive_scoped_parameter_overloads() {
+    assert_case("positive_scoped_parameter_overloads");
+}
+
+#[test]
+fn negative_scoped_parameter_namespace_mismatch() {
+    assert_case("negative_scoped_parameter_namespace_mismatch");
+}
+
+#[test]
+fn negative_scoped_parameter_reference_kind() {
+    assert_case("negative_scoped_parameter_reference_kind");
+}
+
+#[test]
 fn negative_ambiguous_callable_field_differences() {
     assert_case("negative_ambiguous_callable_field_differences");
 }
@@ -115,6 +140,11 @@ fn negative_ambiguous_callable_field_differences() {
 #[test]
 fn negative_ambiguous_field_consistent_contention() {
     assert_case("negative_ambiguous_field_consistent_contention");
+}
+
+#[test]
+fn negative_ambiguous_scoped_parameter_overloads() {
+    assert_case("negative_ambiguous_scoped_parameter_overloads");
 }
 
 #[test]

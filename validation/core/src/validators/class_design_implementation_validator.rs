@@ -15,24 +15,28 @@
 //! C++ implementation produced by the C++ parser.
 
 use super::shared::{
-    any_covering_matching, best_string_suggestion, candidate_graph, nonempty_candidate_rows,
-    unique_covering_matching, MatchingOutcome,
+    best_string_suggestion, candidate_graph, covering_matching_with_unique_rows,
+    nonempty_candidate_rows, unique_covering_matching, MatchingOutcome,
 };
 use crate::models::type_names::{
-    contains_literal, method_key, normalize_callable_types,
-    normalize_non_type_template_parameter_type, normalize_parameter_type, normalize_qualified_name,
-    normalize_type_name, normalized_method, parameter_signature, render_type_name,
+    method_key, normalize_callable_types, normalize_non_type_template_parameter_type,
+    normalize_qualified_name, normalize_type_name, normalized_method, parameter_signature,
+    render_type_name,
 };
 use crate::models::ClassEntityIndex;
 use crate::results::{ErrorBuilder, ErrorCategory, ErrorSection};
 use crate::ValidationResult;
 use class_diagram::{
     ClassTemplateKind, EnumLiteral, FreeFunctionDecl, MemberVariable, Method, MethodModifier,
-    QualifiedTypeName, Relationship, SimpleEntity, TemplateParameter, TypeAlias, TypeArgument,
-    TypeDescription, TypeExpr, TypeNameSegment,
+    Relationship, SimpleEntity, TemplateParameter, TypeAlias, TypeDescription,
 };
 use source_location::SourceLocation;
 use std::collections::BTreeMap;
+
+use super::shared::type_matching::{
+    optional_parameter_types_exact_match, optional_parameter_types_match, optional_types_match,
+    type_descriptions_match, type_has_rooted_name,
+};
 
 /// Run design-class-vs-implementation-class validation using indexed inputs.
 pub fn validate_class_design_implementation(
@@ -58,6 +62,14 @@ enum ParameterDifference {
     Type,
     Variadic,
     PackExpansion,
+}
+
+enum MethodField {
+    ReturnType,
+    Visibility,
+    Parameters,
+    TemplateParameters,
+    Modifiers,
 }
 
 struct FieldDifference {
@@ -99,10 +111,16 @@ impl ClassDesignImplementationValidator {
                 .get(&name)
                 .map(Vec::as_slice)
                 .unwrap_or_default();
-            let candidates =
-                candidate_graph(&designs, implementations, |design, implementation| {
+            let (candidates, used_structural_suffix) = preferred_parameter_candidate_graph(
+                &designs,
+                implementations,
+                |design, implementation| {
+                    parameter_types_match_exact(&design.parameters, &implementation.parameters)
+                },
+                |design, implementation| {
                     parameter_types_match(&design.parameters, &implementation.parameters)
-                });
+                },
+            );
             // Preserve legacy diagnostics for empty rows independently of matching
             // the remaining rows. Ambiguous groups are refined by full field checks.
             for (row, design) in designs.iter().enumerate() {
@@ -123,12 +141,14 @@ impl ClassDesignImplementationValidator {
                     ));
                 }
             }
+            let used_structural_suffix = nonempty_suffix_rows(&candidates, &used_structural_suffix);
             let (designs, candidates) = nonempty_candidate_rows(&designs, &candidates);
             match callable_covering_matching(
                 &designs,
                 implementations,
                 &candidates,
                 free_functions_match,
+                &used_structural_suffix,
             ) {
                 Ok(matching) => {
                     for (row, column) in matching.into_iter().enumerate() {
@@ -461,12 +481,22 @@ impl ClassDesignImplementationValidator {
                 .get(&name)
                 .map(Vec::as_slice)
                 .unwrap_or_default();
-            let candidates =
-                candidate_graph(&designs, implementations, |design, implementation| {
+            let same_const_qualification = |design: &&Method, implementation: &&Method| {
+                design.modifiers.contains(&MethodModifier::Const)
+                    == implementation.modifiers.contains(&MethodModifier::Const)
+            };
+            let (candidates, used_structural_suffix) = preferred_parameter_candidate_graph(
+                &designs,
+                implementations,
+                |design, implementation| {
+                    parameter_types_match_exact(&design.parameters, &implementation.parameters)
+                        && same_const_qualification(design, implementation)
+                },
+                |design, implementation| {
                     parameter_types_match(&design.parameters, &implementation.parameters)
-                        && design.modifiers.contains(&MethodModifier::Const)
-                            == implementation.modifiers.contains(&MethodModifier::Const)
-                });
+                        && same_const_qualification(design, implementation)
+                },
+            );
             // An unmatched declaration must not hide independent mismatches or
             // contention among declarations that do have candidates.
             for (row, design) in designs.iter().enumerate() {
@@ -495,11 +525,18 @@ impl ClassDesignImplementationValidator {
                     ));
                 }
             }
+            let used_structural_suffix = nonempty_suffix_rows(&candidates, &used_structural_suffix);
             let (designs, candidates) = nonempty_candidate_rows(&designs, &candidates);
             let fields_match = |design: &Method, implementation: &Method| {
                 methods_match(design_entity, implementation_entity, design, implementation)
             };
-            match callable_covering_matching(&designs, implementations, &candidates, fields_match) {
+            match callable_covering_matching(
+                &designs,
+                implementations,
+                &candidates,
+                fields_match,
+                &used_structural_suffix,
+            ) {
                 Ok(matching) => {
                     for (row, column) in matching.into_iter().enumerate() {
                         if !fields_match(designs[row], implementations[column]) {
@@ -883,34 +920,42 @@ impl ClassDesignImplementationValidator {
 }
 
 fn method_groups(entity: &SimpleEntity) -> BTreeMap<String, Vec<&Method>> {
-    let mut groups: BTreeMap<String, Vec<&Method>> = BTreeMap::new();
+    let mut groups: BTreeMap<String, Vec<(Method, &Method)>> = BTreeMap::new();
     for method in &entity.methods {
+        let normalized = normalized_method(method);
         let group = groups
             .entry(method_name_for_matching(entity, method))
             .or_default();
-        if !group
-            .iter()
-            .any(|existing| normalized_method(existing) == normalized_method(method))
-        {
-            group.push(method);
+        if !group.iter().any(|(existing, _)| *existing == normalized) {
+            group.push((normalized, method));
         }
     }
     groups
+        .into_iter()
+        .map(|(name, group)| (name, group.into_iter().map(|(_, method)| method).collect()))
+        .collect()
 }
 
 fn free_function_groups(index: &ClassEntityIndex) -> BTreeMap<String, Vec<&FreeFunctionDecl>> {
-    let mut groups: BTreeMap<String, Vec<&FreeFunctionDecl>> = BTreeMap::new();
+    let mut groups: BTreeMap<String, Vec<(FreeFunctionDecl, &FreeFunctionDecl)>> = BTreeMap::new();
     for function in index.free_functions() {
+        let normalized = normalized_free_function(function);
         let group = groups
             .entry(normalize_qualified_name(&function.qualified_name()))
             .or_default();
-        if !group.iter().any(|existing| {
-            normalized_free_function(existing) == normalized_free_function(function)
-        }) {
-            group.push(function);
+        if !group.iter().any(|(existing, _)| *existing == normalized) {
+            group.push((normalized, function));
         }
     }
     groups
+        .into_iter()
+        .map(|(name, group)| {
+            (
+                name,
+                group.into_iter().map(|(_, function)| function).collect(),
+            )
+        })
+        .collect()
 }
 
 /// Normalize spelling only; preserve list lengths and constraints.
@@ -929,14 +974,21 @@ fn normalized_free_function(function: &FreeFunctionDecl) -> FreeFunctionDecl {
     normalized
 }
 
-/// Keep detailed field diagnostics for unique candidates. For ambiguous candidates,
-/// accept any covering assignment whose pairs satisfy every existing field check.
+#[derive(Debug, PartialEq, Eq)]
+enum OverloadMatchingFailure {
+    NoSolution,
+    NoFieldConsistentSolution,
+    AmbiguousStructuralSuffix,
+}
+
+/// Refine ambiguous candidates by field checks; suffix assignments must be unique.
 fn callable_covering_matching<T>(
     designs: &[&T],
     implementations: &[&T],
     candidates: &[Vec<usize>],
     fields_match: impl Fn(&T, &T) -> bool,
-) -> Result<Vec<usize>, MatchingOutcome> {
+    suffix_rows: &[bool],
+) -> Result<Vec<usize>, OverloadMatchingFailure> {
     match unique_covering_matching(candidates, implementations.len()) {
         MatchingOutcome::Ambiguous => {
             let valid_candidates = candidates
@@ -950,11 +1002,22 @@ fn callable_covering_matching<T>(
                         .collect::<Vec<_>>()
                 })
                 .collect::<Vec<_>>();
-            any_covering_matching(&valid_candidates, implementations.len())
-                .ok_or(MatchingOutcome::Ambiguous)
+            match covering_matching_with_unique_rows(
+                &valid_candidates,
+                implementations.len(),
+                |row| suffix_rows[row],
+            ) {
+                MatchingOutcome::Unique(matching) => Ok(matching),
+                MatchingOutcome::Ambiguous => {
+                    Err(OverloadMatchingFailure::AmbiguousStructuralSuffix)
+                }
+                MatchingOutcome::NoSolution => {
+                    Err(OverloadMatchingFailure::NoFieldConsistentSolution)
+                }
+            }
         }
         MatchingOutcome::Unique(matching) => Ok(matching),
-        MatchingOutcome::NoSolution => Err(MatchingOutcome::NoSolution),
+        MatchingOutcome::NoSolution => Err(OverloadMatchingFailure::NoSolution),
     }
 }
 
@@ -975,14 +1038,14 @@ fn declaration_section(
 }
 
 fn callable_candidate_comparisons<'a, T>(
-    outcome: &MatchingOutcome,
+    outcome: &OverloadMatchingFailure,
     designs: &[&'a T],
     implementations: &[&'a T],
     candidates: &[Vec<usize>],
     declaration: impl Fn(&'a T, bool) -> (String, &'a SourceLocation),
     differences: impl Fn(&T, &T) -> Vec<FieldDifference>,
 ) -> Option<OverloadComparisons> {
-    if !matches!(outcome, MatchingOutcome::Ambiguous) {
+    if matches!(outcome, OverloadMatchingFailure::NoSolution) {
         return None;
     }
 
@@ -1072,28 +1135,38 @@ fn candidate_comparison_section(
 
 fn format_overload_matching_failure<'a>(
     name: &str,
-    outcome: &MatchingOutcome,
+    outcome: &OverloadMatchingFailure,
     design: impl Iterator<Item = (String, &'a SourceLocation)>,
     implementation: impl Iterator<Item = (String, &'a SourceLocation)>,
     comparisons: Option<OverloadComparisons>,
 ) -> String {
-    if matches!(outcome, MatchingOutcome::Ambiguous) {
-        let comparisons = comparisons.expect("ambiguous failures require candidate comparisons");
-        let (reason, fix) = if comparisons.every_design_has_valid_candidate {
+    if !matches!(outcome, OverloadMatchingFailure::NoSolution) {
+        let comparisons =
+            comparisons.expect("field-checked failures require candidate comparisons");
+        let (title, reason, fix) = if matches!(
+            outcome,
+            OverloadMatchingFailure::AmbiguousStructuralSuffix
+        ) {
             (
+                "ambiguous structural suffix overload matching",
+                "A design declaration matches multiple implementation declarations in one-to-one assignments satisfying all field checks.",
+                "Use more fully qualified parameter type names in the design to identify the intended implementation overloads.",
+            )
+        } else if comparisons.every_design_has_valid_candidate {
+            (
+                "no field-consistent overload matching covers all design declarations",
                 "Each design declaration has a matching candidate, but no assignment can give every design a different implementation declaration. An implementation declaration cannot cover multiple design declarations.",
                 "Provide a separate matching implementation for each design declaration, or correct the design to avoid describing the same implementation twice.",
             )
         } else {
             (
+                "no field-consistent overload matching covers all design declarations",
                 "Parameter-compatible candidates exist, but no one-to-one assignment satisfies all field checks.",
                 "Correct the design or implementation so that each design declaration can be assigned a distinct candidate satisfying all field checks.",
             )
         };
         let mut error = ErrorBuilder::new(ErrorCategory::Implementation)
-            .title(format!(
-                "no field-consistent overload matching covers all design declarations for {name}"
-            ))
+            .title(format!("{title} for {name}"))
             .field("Reason", reason);
         for section in comparisons.designs {
             error = error.section(section);
@@ -1103,12 +1176,15 @@ fn format_overload_matching_failure<'a>(
     let design = design.collect::<Vec<_>>();
     let implementation = implementation.collect::<Vec<_>>();
     let (title, reason, fix) = match outcome {
-        MatchingOutcome::NoSolution => (
+        OverloadMatchingFailure::NoSolution => (
             "no injective overload matching covers all design declarations",
             "Design declarations compete for the same implementation declarations. No one-to-one matching can cover all design declarations.",
             "Provide distinct matching implementation overloads or correct the design so that each design declaration can select a different implementation declaration.",
         ),
-        MatchingOutcome::Unique(_) | MatchingOutcome::Ambiguous => unreachable!("only no-solution failures use flat diagnostics"),
+        OverloadMatchingFailure::NoFieldConsistentSolution
+        | OverloadMatchingFailure::AmbiguousStructuralSuffix => {
+            unreachable!("only no-solution failures use flat diagnostics")
+        }
     };
     let error = ErrorBuilder::new(ErrorCategory::Implementation)
         .title(format!("{title} for {name}"))
@@ -1289,9 +1365,9 @@ fn type_alias_map(entity: &SimpleEntity) -> BTreeMap<&str, &TypeAlias> {
 
 fn type_aliases_match(design_alias: &TypeAlias, implementation_alias: &TypeAlias) -> bool {
     design_alias.alias == implementation_alias.alias
-        && comparison_types_match(
-            &design_alias.original_type.raw_text,
-            &implementation_alias.original_type.raw_text,
+        && type_descriptions_match(
+            &design_alias.original_type,
+            &implementation_alias.original_type,
         )
 }
 
@@ -1403,7 +1479,11 @@ fn method_return_types_match(
         .return_type
         .as_ref()
         .map(|ty| normalize_conversion_type_name(implementation_entity, &ty.raw_text));
-    if design_return != implementation_return {
+    if !optional_types_match(
+        &design_method.return_type,
+        &implementation_method.return_type,
+    ) && design_return != implementation_return
+    {
         return false;
     }
 
@@ -1425,19 +1505,44 @@ fn methods_match(
 ) -> bool {
     method_name_for_matching(design_entity, design_method)
         == method_name_for_matching(implementation_entity, implementation_method)
-        && method_return_types_match(
+        && method_field_mismatches(
             design_entity,
             implementation_entity,
             design_method,
             implementation_method,
         )
-        && design_method.visibility == implementation_method.visibility
-        && parameters_match(&design_method.parameters, &implementation_method.parameters)
-        && template_parameters_match(
-            &design_method.template_parameters,
-            &implementation_method.template_parameters,
-        )
-        && design_method.modifiers == implementation_method.modifiers
+        .next()
+        .is_none()
+}
+
+fn method_field_mismatches<'a>(
+    design_entity: &'a SimpleEntity,
+    implementation_entity: &'a SimpleEntity,
+    design: &'a Method,
+    implementation: &'a Method,
+) -> impl Iterator<Item = MethodField> + 'a {
+    [
+        MethodField::ReturnType,
+        MethodField::Visibility,
+        MethodField::Parameters,
+        MethodField::TemplateParameters,
+        MethodField::Modifiers,
+    ]
+    .into_iter()
+    .filter(move |field| match field {
+        MethodField::ReturnType => {
+            !method_return_types_match(design_entity, implementation_entity, design, implementation)
+        }
+        MethodField::Visibility => design.visibility != implementation.visibility,
+        MethodField::Parameters => {
+            !parameters_match(&design.parameters, &implementation.parameters)
+        }
+        MethodField::TemplateParameters => !template_parameters_match(
+            &design.template_parameters,
+            &implementation.template_parameters,
+        ),
+        MethodField::Modifiers => design.modifiers != implementation.modifiers,
+    })
 }
 
 fn template_parameters_match(
@@ -1535,15 +1640,66 @@ fn parameter_types_match(
     design: &[class_diagram::FunctionArgument],
     implementation: &[class_diagram::FunctionArgument],
 ) -> bool {
+    parameter_types_match_with(design, implementation, optional_parameter_types_match)
+}
+
+fn parameter_types_match_exact(
+    design: &[class_diagram::FunctionArgument],
+    implementation: &[class_diagram::FunctionArgument],
+) -> bool {
+    parameter_types_match_with(design, implementation, optional_parameter_types_exact_match)
+}
+
+fn parameter_types_match_with(
+    design: &[class_diagram::FunctionArgument],
+    implementation: &[class_diagram::FunctionArgument],
+    parameter_type_matches: impl Fn(&Option<TypeDescription>, &Option<TypeDescription>) -> bool,
+) -> bool {
     parameter_count_matches(design.len(), implementation.len())
         && design
             .iter()
             .zip(implementation)
             .all(|(design, implementation)| {
-                optional_parameter_types_match(&design.param_type, &implementation.param_type)
+                parameter_type_matches(&design.param_type, &implementation.param_type)
                     && design.is_variadic == implementation.is_variadic
                     && design.is_pack_expansion == implementation.is_pack_expansion
             })
+}
+
+fn preferred_parameter_candidate_graph<T>(
+    designs: &[T],
+    implementations: &[T],
+    exact_matches: impl Fn(&T, &T) -> bool,
+    fallback_matches: impl Fn(&T, &T) -> bool,
+) -> (Vec<Vec<usize>>, Vec<bool>) {
+    let exact_candidates = candidate_graph(designs, implementations, &exact_matches);
+    let (candidates, suffix_rows) = designs
+        .iter()
+        .zip(exact_candidates)
+        .map(|(design, exact_candidates)| {
+            if !exact_candidates.is_empty() {
+                return (exact_candidates, false);
+            }
+            let fallback_candidates: Vec<_> = implementations
+                .iter()
+                .enumerate()
+                .filter_map(|(column, implementation)| {
+                    fallback_matches(design, implementation).then_some(column)
+                })
+                .collect();
+            let used_suffix = !fallback_candidates.is_empty();
+            (fallback_candidates, used_suffix)
+        })
+        .unzip();
+    (candidates, suffix_rows)
+}
+
+fn nonempty_suffix_rows(candidates: &[Vec<usize>], suffix_rows: &[bool]) -> Vec<bool> {
+    candidates
+        .iter()
+        .zip(suffix_rows)
+        .filter_map(|(candidates, &used_suffix)| (!candidates.is_empty()).then_some(used_suffix))
+        .collect()
 }
 
 fn parameter_count_matches(design: usize, implementation: usize) -> bool {
@@ -1677,39 +1833,42 @@ fn method_field_differences(
     implementation: &Method,
 ) -> Vec<FieldDifference> {
     let mut differences = Vec::new();
-    if !method_return_types_match(design_entity, implementation_entity, design, implementation) {
+    for field in
+        method_field_mismatches(design_entity, implementation_entity, design, implementation)
+    {
+        let (field, design, implementation) = match field {
+            MethodField::ReturnType => (
+                "return type",
+                render_optional_type(&design.return_type),
+                render_optional_type(&implementation.return_type),
+            ),
+            MethodField::Visibility => (
+                "visibility",
+                format!("{:?}", design.visibility),
+                format!("{:?}", implementation.visibility),
+            ),
+            MethodField::Parameters => {
+                differences.extend(parameter_field_differences(
+                    &design.parameters,
+                    &implementation.parameters,
+                ));
+                continue;
+            }
+            MethodField::TemplateParameters => (
+                "template parameters",
+                render_template_parameters(&design.template_parameters),
+                render_template_parameters(&implementation.template_parameters),
+            ),
+            MethodField::Modifiers => (
+                "modifiers",
+                format!("{:?}", design.modifiers),
+                format!("{:?}", implementation.modifiers),
+            ),
+        };
         differences.push(FieldDifference {
-            field: "return type".to_string(),
-            design: render_optional_type(&design.return_type),
-            implementation: render_optional_type(&implementation.return_type),
-        });
-    }
-    if design.visibility != implementation.visibility {
-        differences.push(FieldDifference {
-            field: "visibility".to_string(),
-            design: format!("{:?}", design.visibility),
-            implementation: format!("{:?}", implementation.visibility),
-        });
-    }
-    differences.extend(parameter_field_differences(
-        &design.parameters,
-        &implementation.parameters,
-    ));
-    if !template_parameters_match(
-        &design.template_parameters,
-        &implementation.template_parameters,
-    ) {
-        differences.push(FieldDifference {
-            field: "template parameters".to_string(),
-            design: render_template_parameters(&design.template_parameters),
-            implementation: render_template_parameters(&implementation.template_parameters),
-        });
-    }
-    if design.modifiers != implementation.modifiers {
-        differences.push(FieldDifference {
-            field: "modifiers".to_string(),
-            design: format!("{:?}", design.modifiers),
-            implementation: format!("{:?}", implementation.modifiers),
+            field: field.to_string(),
+            design,
+            implementation,
         });
     }
     differences
@@ -1753,19 +1912,19 @@ fn render_joined(items: impl Iterator<Item = String>) -> String {
 }
 
 fn render_optional_type(type_name: &Option<TypeDescription>) -> String {
-    render_optional_value(
-        type_name.as_ref().map(|ty| ty.raw_text.as_str()),
-        "None",
-        render_type_name,
-    )
+    render_optional_value(type_name.as_ref(), "None", render_recorded_type)
 }
 
 fn render_parameter_type(type_name: &Option<TypeDescription>) -> String {
-    render_optional_value(
-        type_name.as_ref().map(|ty| ty.raw_text.as_str()),
-        "<unknown>",
-        render_type_name,
-    )
+    render_optional_value(type_name.as_ref(), "<unknown>", render_recorded_type)
+}
+
+fn render_recorded_type(ty: &TypeDescription) -> String {
+    if ty.expression.as_ref().is_some_and(type_has_rooted_name) {
+        ty.raw_text.clone()
+    } else {
+        render_type_name(&ty.raw_text)
+    }
 }
 
 fn format_parameter(parameter: &class_diagram::FunctionArgument) -> String {
@@ -1880,117 +2039,6 @@ fn template_pack_marker(is_pack: bool) -> &'static str {
         "..."
     } else {
         ""
-    }
-}
-
-fn optional_types_match(
-    design: &Option<TypeDescription>,
-    implementation: &Option<TypeDescription>,
-) -> bool {
-    match (design, implementation) {
-        (None, None) => true,
-        (Some(design), Some(implementation)) => implementation_spellings(implementation)
-            .any(|spelling| comparison_types_match(&design.raw_text, &spelling)),
-        _ => false,
-    }
-}
-
-/// Implementation type spellings to compare. Resolved qualified names are
-/// disabled: the resolver also expands aliases and defaulted template
-/// arguments, which this validator must not accept.
-fn implementation_spellings(ty: &TypeDescription) -> impl Iterator<Item = String> {
-    std::iter::once(ty.raw_text.clone())
-    // .chain(ty.expression.as_ref().and_then(render_type_expr))
-}
-
-/// C++ spelling of a resolved type; `None` for function types.
-#[allow(dead_code)]
-fn render_type_expr(expression: &TypeExpr) -> Option<String> {
-    Some(match expression {
-        TypeExpr::Builtin(name) => name.clone(),
-        TypeExpr::NamedType(name) => render_qualified_type_name(name)?,
-        TypeExpr::Template { name, arguments } => format!(
-            "{}<{}>",
-            render_qualified_type_name(name)?,
-            render_type_arguments(arguments)?
-        ),
-        TypeExpr::Array { element, size } => {
-            format!(
-                "{}[{}]",
-                render_type_expr(element)?,
-                size.as_deref().unwrap_or("")
-            )
-        }
-        TypeExpr::Function { .. } => return None,
-        TypeExpr::Pointer(inner) => format!("{}*", render_type_expr(inner)?),
-        TypeExpr::Reference(inner) => format!("{}&", render_type_expr(inner)?),
-        TypeExpr::RValueReference(inner) => format!("{}&&", render_type_expr(inner)?),
-        TypeExpr::Const(inner) => render_cv("const", inner)?,
-        TypeExpr::Volatile(inner) => render_cv("volatile", inner)?,
-    })
-}
-
-fn render_cv(qualifier: &str, inner: &TypeExpr) -> Option<String> {
-    let rendered = render_type_expr(inner)?;
-    Some(if matches!(inner, TypeExpr::Pointer(_)) {
-        format!("{rendered} {qualifier}")
-    } else {
-        format!("{qualifier} {rendered}")
-    })
-}
-
-fn render_qualified_type_name(name: &QualifiedTypeName) -> Option<String> {
-    let segments = name
-        .segments
-        .iter()
-        .map(|segment| match segment {
-            TypeNameSegment::Identifier(identifier) => Some(identifier.clone()),
-            TypeNameSegment::Template { name, arguments } => {
-                Some(format!("{name}<{}>", render_type_arguments(arguments)?))
-            }
-        })
-        .collect::<Option<Vec<_>>>()?;
-    Some(segments.join("::"))
-}
-
-fn render_type_arguments(arguments: &[TypeArgument]) -> Option<String> {
-    let rendered = arguments
-        .iter()
-        .map(|argument| match argument {
-            TypeArgument::Type(ty) => render_type_expr(ty),
-            TypeArgument::Value(value) => Some(value.clone()),
-        })
-        .collect::<Option<Vec<_>>>()?;
-    Some(rendered.join(", "))
-}
-
-fn comparison_types_match(design: &str, implementation: &str) -> bool {
-    // Conservative literal detection also covers raw and character literals.
-    // Never rewrite namespaces, punctuation or whitespace inside their contents.
-    if contains_literal(design) || contains_literal(implementation) {
-        design == implementation
-    } else {
-        normalize_type_name(design) == normalize_type_name(implementation)
-    }
-}
-
-fn optional_parameter_types_match(
-    design: &Option<TypeDescription>,
-    implementation: &Option<TypeDescription>,
-) -> bool {
-    match (design, implementation) {
-        (None, None) => true,
-        (Some(design), Some(implementation)) => {
-            let design = design.raw_text.as_str();
-            implementation_spellings(implementation).any(|implementation| {
-                if contains_literal(design) || contains_literal(&implementation) {
-                    design == implementation
-                } else {
-                    normalize_parameter_type(design) == normalize_parameter_type(&implementation)
-                }
-            })
-        }
-        _ => false,
     }
 }
 

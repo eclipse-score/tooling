@@ -15,6 +15,7 @@
 
 struct Engine {
     + speed : int
+    + value : int const
 }
 
 @enduml

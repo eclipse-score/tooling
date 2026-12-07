@@ -62,6 +62,9 @@ validation log.
 This keeps validators focused on comparison logic instead of file loading or
 model construction.
 
+Class implementation validation keeps type comparisons in the private
+`validators/shared/type_matching.rs` module.
+
 ## Inputs
 
 The CLI accepts a validation profile and a JSON input bundle:

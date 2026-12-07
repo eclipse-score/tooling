@@ -1,0 +1,36 @@
+# *******************************************************************************
+# Copyright (c) 2026 Contributors to the Eclipse Foundation
+#
+# See the NOTICE file(s) distributed with this work for additional
+# information regarding copyright ownership.
+#
+# This program and the accompanying materials are made available under the
+# terms of the Apache License Version 2.0 which is available at
+# https://www.apache.org/licenses/LICENSE-2.0
+#
+# SPDX-License-Identifier: Apache-2.0
+# *******************************************************************************
+should_pass: false
+error_contains:
+  - |-
+    [Implementation] Ambiguous structural suffix overload matching for method Worker::Run.
+      Reason : A design declaration matches multiple implementation declarations in one-to-one assignments satisfying all field checks.
+
+      Design 1
+        Declaration : Worker::Run(data: Payload&)
+        Source file : "validation/core/integration_test/class_design_implementation/negative_ambiguous_scoped_parameter_overloads/class_diagram.puml"
+        Source line : 17
+
+        Candidate 1
+          Declaration  : Worker::Run(data: left::Payload &)
+          Source file  : "validation/core/integration_test/class_design_implementation/negative_ambiguous_scoped_parameter_overloads/implementation.cpp"
+          Source line  : 23
+          Field checks : All fields match
+
+        Candidate 2
+          Declaration  : Worker::Run(data: right::Payload &)
+          Source file  : "validation/core/integration_test/class_design_implementation/negative_ambiguous_scoped_parameter_overloads/implementation.cpp"
+          Source line  : 24
+          Field checks : All fields match
+
+      Fix    : Use more fully qualified parameter type names in the design to identify the intended implementation overloads.

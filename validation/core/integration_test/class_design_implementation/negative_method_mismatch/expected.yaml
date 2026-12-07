@@ -11,14 +11,26 @@
 # SPDX-License-Identifier: Apache-2.0
 # *******************************************************************************
 should_pass: false
-error_contains: |
-  [Implementation] Field method "stop" return type on entity "Engine" differs between the unit design and the C++ class implementation.
-    Entity                     : "Engine"
-    Field                      : method "stop" return type
-    Design value               : int
-    Design source file         : "validation/core/integration_test/class_design_implementation/negative_method_mismatch/class_diagram.puml"
-    Design source line         : 16
-    Implementation value       : void
-    Implementation source file : "validation/core/integration_test/class_design_implementation/negative_method_mismatch/transport.cpp"
-    Implementation source line : 14
-    Fix                        : Make method "stop" return type in entity "Engine" consistent between the unit design and the C++ class implementation.
+error_contains:
+  - |
+    [Implementation] Field method "stop" return type on entity "Engine" differs between the unit design and the C++ class implementation.
+      Entity                     : "Engine"
+      Field                      : method "stop" return type
+      Design value               : int
+      Design source file         : "validation/core/integration_test/class_design_implementation/negative_method_mismatch/class_diagram.puml"
+      Design source line         : 16
+      Implementation value       : void
+      Implementation source file : "validation/core/integration_test/class_design_implementation/negative_method_mismatch/transport.cpp"
+      Implementation source line : 14
+      Fix                        : Make method "stop" return type in entity "Engine" consistent between the unit design and the C++ class implementation.
+  - |
+    [Implementation] Field method "GetCount" return type on entity "Engine" differs between the unit design and the C++ class implementation.
+      Entity                     : "Engine"
+      Field                      : method "GetCount" return type
+      Design value               : int const
+      Design source file         : "validation/core/integration_test/class_design_implementation/negative_method_mismatch/class_diagram.puml"
+      Design source line         : 16
+      Implementation value       : int
+      Implementation source file : "validation/core/integration_test/class_design_implementation/negative_method_mismatch/transport.cpp"
+      Implementation source line : 14
+      Fix                        : Make method "GetCount" return type in entity "Engine" consistent between the unit design and the C++ class implementation.

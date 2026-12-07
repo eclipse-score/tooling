@@ -11,14 +11,26 @@
 # SPDX-License-Identifier: Apache-2.0
 # *******************************************************************************
 should_pass: false
-error_contains: |
-  [Implementation] Field variable "speed" data type on entity "Engine" differs between the unit design and the C++ class implementation.
-    Entity                     : "Engine"
-    Field                      : variable "speed" data type
-    Design value               : int
-    Design source file         : "validation/core/integration_test/class_design_implementation/negative_variable_mismatch/class_diagram.puml"
-    Design source line         : 16
-    Implementation value       : double
-    Implementation source file : "validation/core/integration_test/class_design_implementation/negative_variable_mismatch/transport.cpp"
-    Implementation source line : 14
-    Fix                        : Make variable "speed" data type in entity "Engine" consistent between the unit design and the C++ class implementation.
+error_contains:
+  - |
+    [Implementation] Field variable "speed" data type on entity "Engine" differs between the unit design and the C++ class implementation.
+      Entity                     : "Engine"
+      Field                      : variable "speed" data type
+      Design value               : int
+      Design source file         : "validation/core/integration_test/class_design_implementation/negative_variable_mismatch/class_diagram.puml"
+      Design source line         : 16
+      Implementation value       : double
+      Implementation source file : "validation/core/integration_test/class_design_implementation/negative_variable_mismatch/transport.cpp"
+      Implementation source line : 14
+      Fix                        : Make variable "speed" data type in entity "Engine" consistent between the unit design and the C++ class implementation.
+  - |
+    [Implementation] Field variable "value" data type on entity "Engine" differs between the unit design and the C++ class implementation.
+      Entity                     : "Engine"
+      Field                      : variable "value" data type
+      Design value               : int const
+      Design source file         : "validation/core/integration_test/class_design_implementation/negative_variable_mismatch/class_diagram.puml"
+      Design source line         : 16
+      Implementation value       : int
+      Implementation source file : "validation/core/integration_test/class_design_implementation/negative_variable_mismatch/transport.cpp"
+      Implementation source line : 14
+      Fix                        : Make variable "value" data type in entity "Engine" consistent between the unit design and the C++ class implementation.

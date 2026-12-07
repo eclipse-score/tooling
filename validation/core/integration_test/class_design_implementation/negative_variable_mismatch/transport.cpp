@@ -14,4 +14,5 @@
 struct Engine
 {
     double speed;
+    int value;
 };

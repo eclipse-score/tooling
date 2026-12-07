@@ -68,11 +68,22 @@ pub(in crate::validators) fn unique_covering_matching(
     graph: &[Vec<usize>],
     implementation_count: usize,
 ) -> MatchingOutcome {
-    let Some(matching) = covering_matching(graph, implementation_count, None) else {
+    covering_matching_with_unique_rows(graph, implementation_count, |_| true)
+}
+
+/// Require selected rows to keep the same column in every covering assignment.
+pub(in crate::validators) fn covering_matching_with_unique_rows(
+    graph: &[Vec<usize>],
+    implementation_count: usize,
+    requires_unique: impl Fn(usize) -> bool,
+) -> MatchingOutcome {
+    let Some(matching) = any_covering_matching(graph, implementation_count) else {
         return MatchingOutcome::NoSolution;
     };
     for (row, &column) in matching.iter().enumerate() {
-        if covering_matching(graph, implementation_count, Some((row, column))).is_some() {
+        if requires_unique(row)
+            && covering_matching(graph, implementation_count, Some((row, column))).is_some()
+        {
             return MatchingOutcome::Ambiguous;
         }
     }
@@ -139,6 +150,26 @@ fn covering_matching(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn selected_rows_require_global_uniqueness_only_for_their_own_edges() {
+        assert_eq!(
+            covering_matching_with_unique_rows(&[vec![0], vec![1, 2]], 3, |row| row == 0),
+            MatchingOutcome::Unique(vec![0, 1]),
+        );
+        assert_eq!(
+            covering_matching_with_unique_rows(&[vec![0, 1], vec![1]], 2, |row| row == 0),
+            MatchingOutcome::Unique(vec![0, 1]),
+        );
+        assert_eq!(
+            covering_matching_with_unique_rows(&[vec![0, 1], vec![1, 2]], 3, |row| row == 0),
+            MatchingOutcome::Ambiguous,
+        );
+        assert_eq!(
+            covering_matching_with_unique_rows(&[vec![0], vec![0]], 1, |row| row == 0),
+            MatchingOutcome::NoSolution,
+        );
+    }
 
     #[test]
     fn nonempty_candidate_rows_preserves_alignment_and_column_indices() {

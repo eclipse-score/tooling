@@ -17,10 +17,11 @@ mod bipartite_matching;
 mod callback_bindings;
 mod diagram_analysis;
 mod helpers;
+pub(in crate::validators) mod type_matching;
 
 pub(in crate::validators) use bipartite_matching::{
-    any_covering_matching, candidate_graph, nonempty_candidate_rows, unique_covering_matching,
-    MatchingOutcome,
+    candidate_graph, covering_matching_with_unique_rows, nonempty_candidate_rows,
+    unique_covering_matching, MatchingOutcome,
 };
 pub(in crate::validators) use callback_bindings::{
     collect_callback_bindings, diagram_starts, find_misplaced_registration, CallbackBinding,

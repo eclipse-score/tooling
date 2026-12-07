@@ -15,6 +15,7 @@
 
 struct Engine {
     + stop(force : int) : int
+    + GetCount() : int const
 }
 
 @enduml

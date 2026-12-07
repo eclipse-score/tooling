@@ -411,25 +411,31 @@ function group:
 
 1. Form candidates using positional normalized parameter types, counts, and
   variadic/pack flags under **Method Consistency**. For methods, `const`
-  qualification must also be equal.
+  qualification must also be equal. For each design declaration, prefer exact
+  normalized parameter-type candidates; use structural suffix candidates only
+  when no exact candidate exists. Exact matching still permits trailing omission.
 2. Require an **injective assignment** covering every design declaration:
    each selects a different implementation; implementation-only overloads may
    remain unused.
 3. Check parameter names, return types, template declarations, and applicable
   visibility/remaining modifiers. When parameter-compatible assignments are
-  ambiguous, accept any assignment satisfying all these checks. Multiple valid
-  assignments pass; ambiguity alone is not an error.
+  ambiguous, allow exact-match rows to select different implementations. Each
+  suffix-fallback row must select the same implementation in every field-consistent
+  injective assignment covering the group.
 
-There is no exact-first preference, implicit conversion, template deduction, or
-substitution.
+Exact candidates are not replaced by suffix alternatives when field checks fail.
+There is no implicit conversion, template deduction, or substitution.
 
 | Design declarations | Implementation overloads | Result |
 |---|---|---|
 | `f(int)` | `f(int, int)` | Unique trailing omission, no defaults required |
-| `f(int)` | `f(int)`, `f(int, int)` | Pass if either candidate satisfies all field checks |
+| `f(int)` | `f(int)`, `f(int, int)` | Exact-candidate ambiguity is allowed if either satisfies all field checks |
+| `f(Payload&)` | `f(left::Payload&)`, `f(right::Payload&)` | Fail if both satisfy all field checks: suffix assignment is ambiguous |
+| `f(Payload&)` | `f(Payload&)`, `f(ns::Payload&)` | Use only the exact candidate, even if the suffix alternative also satisfies all field checks |
+| `f(Payload&)`, `f(int)` | `f(ns::Payload&)`, `f(int)`, `f(int, bool)` | Pass if fields match: the suffix row is unique despite exact-row ambiguity |
 | `f(int)`, `f(int, int)` | `f(int)`, `f(int, int)` | Unique group-wide assignment |
 | `f(int)`, `f(int, int)` | `f(int, int)` | Collision: no injective assignment |
-| `f(int)`, `f(int, int)` | `f(int)`, `f(int, int)`, `f(int, int, float)` | Pass if any one-to-one assignment satisfies all field checks |
+| `f(int)`, `f(int, int)` | `f(int)`, `f(int, int)`, `f(int, int, float)` | Exact candidates only: pass if any one-to-one assignment satisfies all field checks |
 | `f()` | `f()`, `f(int)` | Unique zero-parameter candidate |
 | `f()` | `f(int)` | Parameter-count mismatch, not omission |
 | `f(int)` | `f(double, int)` | Type mismatch, no conversion |
@@ -457,8 +463,8 @@ substitution.
 The `template<...> f(...)` notation above describes declaration metadata, not
 template call arguments; return types and parameter names are omitted for brevity.
 A unique parameter-compatible assignment can still fail subsequent field checks.
-For ambiguous candidates, validation fails only if no assignment satisfies every
-field check.
+Multiple field-consistent assignments pass unless a suffix-fallback row can select
+different implementations across them. No field-consistent assignment still fails.
 
 Field-consistency and collision diagnostics include the design and implementation
 declarations, recorded parameter spellings/flags, and source locations.
@@ -484,7 +490,7 @@ pool of methods from all specializations. Two specializations each providing
 | Design contract | Implementation specializations | Result |
 |---|---|---|
 | `Box<T>` with `f(int)` | Partial specialization `Box<T*>` and full specialization `Box<int>`, each with only `f(int)` in that method group | Unique method assignment in each specialization; both are checked |
-| `Box<T>` with `f(int)` | `Box<int>` with `f(int)`; `Box<double>` with `f(int)` and `f(int, double)` | Both pass if each specialization has a field-consistent assignment; ambiguity in `Box<double>` is allowed |
+| `Box<T>` with `f(int)` | `Box<int>` with `f(int)`; `Box<double>` with `f(int)` and `f(int, double)` | Both pass if each specialization has a field-consistent assignment; exact-candidate ambiguity in `Box<double>` is allowed |
 | Design label `Box<int>` with `f(int)` | `Box<int>` with `f(int)`; `Box<double>` without `f` | Both specializations are checked by base name; missing method in `Box<double>` fails validation |
 
 In these examples:
@@ -550,13 +556,26 @@ enclosing namespace IDs, and relationship endpoints of both inputs, so
 sequence validators and this validator compare IDs in the same form. Type
 names are read as written and normalized only here.
 
-All recorded types require **complete normalized equality**, including nested
-template arguments and qualified owner segments. Declaration-list omission does
-not permit omission inside types: `Map<K, V>` does not match `Map<K, V, C>`, even
-with defaults; bare `Map` and `Map<>` are not wildcards. Missing types match only
-missing types. No alias expansion, default-argument insertion, or template
-substitution is performed; **Specialization Interface Matching** does not relax
-member type checks.
+Parameter candidates prefer normalized signatures, then structured name-suffix
+matching; each fallback row's selected implementation must be unique across
+field-consistent group assignments. Return,
+variable and alias target types also support suffix matching, preserving type
+structure. No declaration lookup or alias expansion is performed.
+Root-qualified design type names (`.T` or `::T`) must match the complete
+implementation name, not a suffix. Diagnostics preserve their root markers,
+including inside template arguments.
+When implementation type structure is missing, comparison falls back to existing
+text normalization: `::Payload` matches `Payload`, but `Box<::Payload*>` does not
+match `Box<Payload*>`; root markers inside template arguments are not removed.
+
+Diagnostics distinguish ambiguous suffix assignments from assignments with no
+field-consistent solution.
+
+Template arguments must be complete, with exact value arguments; defaults are
+not inserted and template substitution is not performed. Bare templates are
+not wildcards, and missing types match only missing types. Literal-bearing raw
+text is not normalized. **Specialization Interface Matching** does not relax
+these rules.
 
 ## Failure Cases
 
