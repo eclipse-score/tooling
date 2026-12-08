@@ -31,6 +31,7 @@ load("//bazel/rules/rules_score:providers.bzl", "ArchitecturalDesignInfo", "Sphi
 load("//bazel/rules/rules_score/private:maturity.bzl", "maturity_attr")
 load("//bazel/rules/rules_score/private:puml_parser.bzl", "disambiguated_stems", "run_puml_parser")
 load("//bazel/rules/rules_score/private:puml_utils.bzl", "emit_view_navigation", "plan_view_layout", "relative_source_path")
+load("//bazel/rules/rules_score/private:tags.bzl", "rules_score_tags")
 load("//bazel/rules/rules_score/private:trlc_validation.bzl", "trlc_provider_validation_test")
 load("//bazel/rules/rules_score/private:validation.bzl", "PROFILES", "VALIDATION_TEST_ATTRS", "run_validation_test")
 load("//bazel/rules/rules_score/private:verbosity.bzl", "VERBOSITY_ATTR", "get_log_level")
@@ -558,6 +559,7 @@ def architectural_design(
         )
         ```
     """
+    kwargs["tags"] = rules_score_tags(kwargs.get("tags"))
     if testonly != None:
         print("architectural_design(testonly = ...) is deprecated; architectural_design targets are always testonly. Remove the argument; it will be removed in 4.0.0.")
 

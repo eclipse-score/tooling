@@ -1,4 +1,3 @@
-#!/usr/bin/env bash
 # *******************************************************************************
 # Copyright (c) 2026 Contributors to the Eclipse Foundation
 #
@@ -11,20 +10,7 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 # *******************************************************************************
-set -euo pipefail
 
-# Usage: check_validation_passes.sh <validation log>
-#
-# The dependable element's architecture validation log must report PASS. Under
-# maturity = "development" a failure is only a warning, so the build alone does
-# not prove the architecture matches the diagram.
+load(":tags_test.bzl", "rules_score_tag_test")
 
-log_file="$1"
-
-if [[ "$(cat "${log_file}")" != "PASS" ]]; then
-    echo "Error: validation did not pass:" >&2
-    cat "${log_file}" >&2
-    exit 1
-fi
-
-echo "✓ architecture validation passed"
+rules_score_tag_test(name = "rules_score_tag_test")

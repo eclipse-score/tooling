@@ -21,6 +21,7 @@ Given/When/Then. The RST format is validated at build time.
 
 load("//bazel/rules/rules_score:providers.bzl", "SphinxSourcesInfo", "TestSpecificationInfo")
 load("//bazel/rules/rules_score/private:label_path.bzl", "repo_relative_label")
+load("//bazel/rules/rules_score/private:tags.bzl", "rules_score_tags")
 
 def _test_specification_impl(ctx):
     src = ctx.file.src
@@ -54,30 +55,9 @@ def _test_specification_impl(ctx):
         OutputGroupInfo(_validation = depset([spec_json])),
     ]
 
-test_specification = rule(
+_test_specification = rule(
     implementation = _test_specification_impl,
-    doc = """Formal test specification in RST, referenced by test cases via RecordProperty("test-spec", "<label>").
-
-The file must contain exactly one title section with the subsections
-``Test Goal`` (mandatory), ``Test Focus`` (optional) and ``Test Steps``
-(mandatory, one subsection per step with the fields ``:Precondition:``
-(optional), ``:Action:`` and ``:Expected:``). A malformed file fails the build.
-
-Example:
-    ```python
-    test_specification(
-        name = "conn_fault_spec",
-        src = "conn_fault_spec.rst",
-    )
-
-    unit(
-        name = "my_unit",
-        ...
-        tests = [":my_unit_test"],
-        test_specs = [":conn_fault_spec"],
-    )
-    ```
-""",
+    doc = "Formal test specification in RST; see `test_specification`.",
     attrs = {
         "src": attr.label(
             allow_single_file = [".rst"],
@@ -91,3 +71,33 @@ Example:
         ),
     },
 )
+
+def test_specification(name, **kwargs):
+    """Formal test specification in RST, referenced by test cases via RecordProperty("test-spec", "<label>").
+
+    The file must contain exactly one title section with the subsections
+    ``Test Goal`` (mandatory), ``Test Focus`` (optional) and ``Test Steps``
+    (mandatory, one subsection per step with the fields ``:Precondition:``
+    (optional), ``:Action:`` and ``:Expected:``). A malformed file fails the build.
+
+    Example:
+        ```python
+        test_specification(
+            name = "conn_fault_spec",
+            src = "conn_fault_spec.rst",
+        )
+
+        unit(
+            name = "my_unit",
+            ...
+            tests = [":my_unit_test"],
+            test_specs = [":conn_fault_spec"],
+        )
+        ```
+
+    Args:
+        name: Target name; test cases reference it by label.
+        **kwargs: `src` and common attributes.
+    """
+    kwargs["tags"] = rules_score_tags(kwargs.get("tags"))
+    _test_specification(name = name, **kwargs)

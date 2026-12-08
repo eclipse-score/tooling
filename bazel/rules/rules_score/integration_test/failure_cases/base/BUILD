@@ -40,6 +40,27 @@ component_requirements(
     ],
 )
 
+# Same requirements as above, but `ASR_001` is at version 2 while `FEAT_001` still pins version 1.
+assumed_system_requirements(
+    name = "assumed_system_requirements_bumped",
+    srcs = ["asr_bumped.trlc"],
+)
+
+feature_requirements(
+    name = "feature_requirements_bumped",
+    srcs = ["feature_requirements.trlc"],
+    deps = [":assumed_system_requirements_bumped"],
+)
+
+component_requirements(
+    name = "component_requirements_bumped",
+    srcs = ["component_requirements.trlc"],
+    deps = [
+        ":assumed_system_requirements_bumped",
+        ":feature_requirements_bumped",
+    ],
+)
+
 exports_files([
     "class_design.puml",
     "my_unit.cpp",

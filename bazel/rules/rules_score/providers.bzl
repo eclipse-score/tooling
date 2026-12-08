@@ -187,6 +187,7 @@ ComponentInfo = provider(
         "integration_test_results": "Depset of struct(test_label, xml) of the component test reports of this component and all nested components.",
         "architecture": "Depset of architecture traceability files (.lobster) generated from unit architectural designs, collected transitively from all nested components and units.",
         "dependent_labels": "Depset of per-unit structs containing each unit label and its transitive implementation dependency depset, collected from nested units and components for certification scope validation.",
+        "maturity": "String – 'release' or 'development'; the component verdict maturity.",
     },
 )
 
@@ -231,6 +232,7 @@ DependableElementInfo = provider(
     fields = {
         "integrity_level": "String – one of 'A', 'B', 'C', 'D'.",
         "label": "Label of the dependable element that produced this provider.",
+        "maturity": "String – 'release' or 'development'; the dependable element verdict maturity.",
     },
 )
 
@@ -273,6 +275,7 @@ DependabilityAnalysisInfo = provider(
         "name": "Name of the dependability analysis target.",
         "lobster_files": "Dict mapping canonical lobster file names to lists of File objects collected from all sub-analyses (FM, CM, RC).",
         "aou_targets": "List of the assumptions_of_use Targets consumed by the safety_analysis targets, deduplicated by label.",
+        "maturity": "String – 'release' or 'development'; the dependability analysis verdict maturity.",
     },
 )
 

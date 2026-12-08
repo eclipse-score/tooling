@@ -28,6 +28,7 @@ def fixture(
         internal_api = [],
         design = "//base:class_design.puml",
         implementation_deps = [],
+        requirements_suffix = "",
         test_src = "//base:my_unit_test.cpp"):
     architectural_design(
         name = "my_arch",
@@ -73,10 +74,11 @@ def fixture(
     component(
         name = "SampleComponent",
         components = [":MyUnit"],
+        maturity = maturity,
         requirements = [
-            "//base:component_requirements",
-            "//base:feature_requirements",
-            "//base:assumed_system_requirements",
+            "//base:component_requirements" + requirements_suffix,
+            "//base:feature_requirements" + requirements_suffix,
+            "//base:assumed_system_requirements" + requirements_suffix,
         ],
         test_case_coverage_lock = lock,
         tests = [],
@@ -89,6 +91,6 @@ def fixture(
         dependability_analysis = [],
         integrity_level = "B",
         maturity = maturity,
-        requirements = ["//base:feature_requirements"],
+        requirements = ["//base:feature_requirements" + requirements_suffix],
         tests = [],
     )

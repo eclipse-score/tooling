@@ -16,7 +16,7 @@ load("@lobster//:lobster.bzl", "LobsterProvider")
 load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
 load("@rules_testing//lib:analysis_test.bzl", "analysis_test", "test_suite")
 load("@rules_testing//lib:util.bzl", "util")
-load("@score_tooling//bazel/rules/rules_score:providers.bzl", "ForwardedAoUInfo", "SphinxSourcesInfo")
+load("@score_tooling//bazel/rules/rules_score:providers.bzl", "DependableElementInfo", "ForwardedAoUInfo", "SphinxSourcesInfo")
 load(
     "@score_tooling//bazel/rules/rules_score:rules_score.bzl",
     "architectural_design",
@@ -32,15 +32,15 @@ load(
 )
 load(
     "//lib:analysis.bzl",
-    "argv_of",
     "expect_failure_message",
     "expect_maturity_flags",
+    "expect_verdict_maturity_flags",
     "file_write_json",
     "find_action",
     "flag_value",
     "inputs_of",
-    "output_path",
     "template_substitutions",
+    "verdict_argv",
 )
 load(
     "//lib:fixtures.bzl",
@@ -55,7 +55,8 @@ load(
 
 _TEST_SRC = Label("//analysis/unit:fixture_test.cc")
 _VERBOSITY_FLAG = str(Label("@score_tooling//bazel/rules/rules_score:verbosity"))
-_VALIDATE = "DependableElementValidate"
+_VALIDATION_CLI = "validation_cli"
+_TRLC_CHECK_RUNNER = "trlc_check_runner"
 _ASR_LEVEL = 'requirements "Assumed System Requirements"'
 _ASR_TRACE = 'trace to: "Assumed System Requirements"'
 _FEAT_TRACE = 'trace to: "Feature Requirements"'
@@ -75,9 +76,10 @@ def _validation_bundle_impl(env, target):
     env.expect.that_dict(bundle).keys().contains_exactly(
         ["architecture", "component_diagrams", "sequence_diagrams", "link_diagrams"],
     )
-    env.expect.that_str(bundle["architecture"]).equals(
-        output_path(env, target, "FileWrite", "architecture.json"),
-    )
+    architecture = find_action(env, target, "FileWrite", "architecture.json")
+    if architecture == None:
+        return
+    env.expect.that_str(bundle["architecture"]).equals(architecture.outputs.to_list()[0].short_path)
     env.expect.that_collection(bundle["component_diagrams"]).contains_exactly([])
     env.expect.that_collection(bundle["sequence_diagrams"]).contains_exactly([])
     env.expect.that_collection(bundle["link_diagrams"]).contains_exactly([])
@@ -86,24 +88,33 @@ def _validation_bundle_test(name):
     subject = fixture_dependable_element(name + "_de")
     analysis_test(name = name, impl = _validation_bundle_impl, target = subject)
 
-def _validation_bundle_diagrams_impl(env, target):
-    bundle = file_write_json(env, target, "validation_inputs.json")
-    if bundle == None:
+def _validation_bundle_diagrams_impl(env, targets):
+    inputs_action = find_action(env, targets.index, "FileWrite", "validation_inputs.json")
+    if inputs_action == None:
         return
+    bundle = json.decode(inputs_action.content)
     diagrams = bundle["component_diagrams"]
     env.expect.that_collection(diagrams).has_size(1)
     if len(diagrams) != 1:
         return
     env.expect.that_str(diagrams[0]).contains("design")
-    inputs = inputs_of(env, target, _VALIDATE)
-    env.expect.that_collection([f.path for f in inputs]).contains(diagrams[0])
+    runfiles = [f.short_path for f in targets.de[DefaultInfo].default_runfiles.files.to_list()]
+    env.expect.that_collection(runfiles).contains_at_least([
+        diagrams[0],
+        bundle["architecture"],
+        inputs_action.outputs.to_list()[0].short_path,
+    ])
 
 def _validation_bundle_diagrams_test(name):
-    subject = fixture_dependable_element(
+    index = fixture_dependable_element(
         name + "_de",
         designs = [fixture_architectural_design(name + "_design")],
     )
-    analysis_test(name = name, impl = _validation_bundle_diagrams_impl, target = subject)
+    analysis_test(
+        name = name,
+        impl = _validation_bundle_diagrams_impl,
+        targets = {"de": ":" + name + "_de", "index": index},
+    )
 
 def _architecture_json_impl(env, target):
     architecture_json = file_write_json(env, target, "architecture.json")
@@ -144,15 +155,39 @@ def _architecture_json_test(name):
     analysis_test(name = name, impl = _architecture_json_impl, target = subject)
 
 def _validate_argv_impl(env, target):
-    argv = argv_of(env, target, _VALIDATE)
+    argv = verdict_argv(env, target, _VALIDATION_CLI)
     env.expect.that_str(flag_value(argv, "--profile")).equals("dependable-element")
     env.expect.that_str(flag_value(argv, "--log-level")).equals("warn")
     env.expect.that_str(flag_value(argv, "--inputs")).contains("validation_inputs.json")
-    env.expect.that_str(flag_value(argv, "--output")).contains("validation.log")
+    env.expect.that_collection(argv).contains_none_of(["--output"])
 
 def _validate_argv_test(name):
+    fixture_dependable_element(name + "_de")
+    analysis_test(name = name, impl = _validate_argv_impl, target = ":" + name + "_de")
+
+def _no_build_verdicts_impl(env, target):
+    mnemonics = [action.mnemonic for action in target.actions]
+    env.expect.that_collection(mnemonics).contains_none_of(["DependableElementValidate", "TrlcChecks"])
+
+def _no_build_verdicts_test(name):
+    subject = _maturity_subject(name, "release")
+    analysis_test(name = name, impl = _no_build_verdicts_impl, target = subject)
+
+def _empty_debug_output_group_impl(env, target):
+    env.expect.that_collection(target[OutputGroupInfo].debug.to_list()).contains_exactly([])
+
+def _empty_debug_output_group_test(name):
     subject = fixture_dependable_element(name + "_de")
-    analysis_test(name = name, impl = _validate_argv_impl, target = subject)
+    analysis_test(name = name, impl = _empty_debug_output_group_impl, target = subject)
+
+def _trlc_checks_argv_impl(env, target):
+    argv = verdict_argv(env, target, _TRLC_CHECK_RUNNER)
+    env.expect.that_collection(argv).contains_at_least(["--no-lint", "--brief", "--check"])
+    env.expect.that_bool(any([arg.endswith(".trlc") for arg in argv])).equals(True)
+
+def _trlc_checks_argv_test(name):
+    _maturity_subject(name, "release")
+    analysis_test(name = name, impl = _trlc_checks_argv_impl, target = ":" + name + "_de")
 
 def _maturity_subject(name, maturity):
     return fixture_dependable_element(
@@ -162,17 +197,24 @@ def _maturity_subject(name, maturity):
         components = [fixture_component(name + "_component", with_coverage_lock = True)],
     )
 
-def _maturity_release_impl(env, target):
-    expect_maturity_flags(env, target, "release")
+def _maturity_targets(name, maturity):
+    return {"de": ":" + name + "_de", "index": _maturity_subject(name, maturity)}
+
+def _maturity_release_impl(env, targets):
+    expect_maturity_flags(env, targets.index, "release")
+    expect_verdict_maturity_flags(env, targets.de, "release")
+    env.expect.that_str(targets.de[DependableElementInfo].maturity).equals("release")
 
 def _maturity_release_test(name):
-    analysis_test(name = name, impl = _maturity_release_impl, target = _maturity_subject(name, "release"))
+    analysis_test(name = name, impl = _maturity_release_impl, targets = _maturity_targets(name, "release"))
 
-def _maturity_development_impl(env, target):
-    expect_maturity_flags(env, target, "development")
+def _maturity_development_impl(env, targets):
+    expect_maturity_flags(env, targets.index, "development")
+    expect_verdict_maturity_flags(env, targets.de, "development")
+    env.expect.that_str(targets.de[DependableElementInfo].maturity).equals("development")
 
 def _maturity_development_test(name):
-    analysis_test(name = name, impl = _maturity_development_impl, target = _maturity_subject(name, "development"))
+    analysis_test(name = name, impl = _maturity_development_impl, targets = _maturity_targets(name, "development"))
 
 def _coverage_lock_input_impl(env, target):
     inputs = inputs_of(env, target, "ComponentTestCaseCoverageLockCheck")
@@ -286,14 +328,14 @@ def _integrity_violation_development_test(name):
     analysis_test(name = name, impl = _integrity_violation_development_impl, target = subject)
 
 def _verbosity_impl(env, target):
-    env.expect.that_str(flag_value(argv_of(env, target, _VALIDATE), "--log-level")).equals("debug")
+    env.expect.that_str(flag_value(verdict_argv(env, target, _VALIDATION_CLI), "--log-level")).equals("debug")
 
 def _verbosity_test(name):
-    subject = fixture_dependable_element(name + "_de")
+    fixture_dependable_element(name + "_de")
     analysis_test(
         name = name,
         impl = _verbosity_impl,
-        target = subject,
+        target = ":" + name + "_de",
         config_settings = {_VERBOSITY_FLAG: "debug"},
     )
 
@@ -1085,6 +1127,9 @@ def dependable_element_test_suite(name):
             _validation_bundle_diagrams_test,
             _architecture_json_test,
             _validate_argv_test,
+            _no_build_verdicts_test,
+            _trlc_checks_argv_test,
+            _empty_debug_output_group_test,
             _maturity_release_test,
             _maturity_development_test,
             _coverage_lock_input_test,

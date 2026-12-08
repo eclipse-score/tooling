@@ -24,6 +24,7 @@ load("@lobster//:lobster.bzl", "subrule_gtest_report")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("@rules_rust//rust:defs.bzl", "rust_common")
 load("//bazel/rules/rules_score:providers.bzl", "CcDependencyInfo", "CertifiedScope", "SphinxSourcesInfo", "TestSpecificationInfo", "UnitDesignInfo", "UnitInfo")
+load("//bazel/rules/rules_score/private:tags.bzl", "rules_score_tags")
 load("//cpp/libclang:cpp_parser.bzl", "cpp_parser_action_internal_attrs", "cpp_parser_action_toolchains", "cpp_parser_target_aspects", "has_cpp_parser_inputs", "run_cpp_parser_action")
 load(":cc_dependency_aspect.bzl", "cc_dependencies_aspect")
 load(":label_path.bzl", "repo_relative_label")
@@ -321,6 +322,7 @@ def unit(
         )
         ```
     """
+    kwargs["tags"] = rules_score_tags(kwargs.get("tags"))
     if testonly != None:
         print("unit(testonly = ...) is deprecated; unit targets are always testonly. Remove the argument; it will be removed in 4.0.0.")
 

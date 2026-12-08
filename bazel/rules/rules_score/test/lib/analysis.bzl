@@ -17,8 +17,12 @@ load("@rules_testing//lib:truth.bzl", "matching")
 # Action mnemonic -> flag that is passed only for maturity = "development".
 MATURITY_FLAGS = {
     "ComponentTestCaseCoverageLockCheck": "--allow-check-failures",
-    "DependableElementValidate": "--warn-on-errors",
-    "TrlcChecks": "--warn-only",
+}
+
+# Verdict test tool (basename) -> flag that is passed only for maturity = "development".
+VERDICT_MATURITY_FLAGS = {
+    "trlc_check_runner": "--warn-only",
+    "validation_cli": "--warn-on-errors",
 }
 
 def find_action(env, target, mnemonic, output_basename = None):
@@ -103,6 +107,40 @@ def expect_maturity_flags(env, target, maturity):
     for mnemonic in sorted(MATURITY_FLAGS.keys()):
         flag = MATURITY_FLAGS[mnemonic]
         argv = argv_of(env, target, mnemonic)
+        if maturity == "development":
+            env.expect.that_collection(argv).contains(flag)
+        else:
+            env.expect.that_collection(argv).contains_none_of([flag])
+
+def verdict_steps(env, target):
+    """Returns {tool basename: argv} of the steps in the `<name>_verdict_test` script of `target`."""
+    script = file_content(env, target, target.label.name + "_verdict_test")
+    steps = {}
+    for line in script.split("\n"):
+        for prefix in ("run_step ", "warn_step "):
+            if not line.startswith(prefix):
+                continue
+
+            # Steps are single-quoted tokens; test arguments contain no quotes.
+            tokens = line[len(prefix) + 1:-1].split("' '")
+            if prefix == "warn_step ":
+                tokens = tokens[1:]
+            steps[tokens[0].split("/")[-1]] = tokens[1:]
+    return steps
+
+def verdict_argv(env, target, tool):
+    """Returns the argv of the verdict step running `tool`, or [] if it is missing."""
+    steps = verdict_steps(env, target)
+    if tool not in steps:
+        env.fail("expected verdict step {}, found {}".format(tool, sorted(steps.keys())))
+        return []
+    return steps[tool]
+
+def expect_verdict_maturity_flags(env, target, maturity):
+    """Asserts each verdict step carries its lenient flag iff maturity is development."""
+    for tool in sorted(VERDICT_MATURITY_FLAGS.keys()):
+        flag = VERDICT_MATURITY_FLAGS[tool]
+        argv = verdict_argv(env, target, tool)
         if maturity == "development":
             env.expect.that_collection(argv).contains(flag)
         else:

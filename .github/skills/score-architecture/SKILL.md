@@ -100,9 +100,9 @@ there are no design decisions left here — only faithful transcription.
   the SEooC. What the architecture *actually* is.
 
 Because both views are authored independently they can drift. `rules_score` runs an **architecture
-consistency check** at build time: every component/unit in `dependable_element.components` must
-appear, under the same name, in the `static` PlantUML diagram — and vice versa. A mismatch fails
-the build.
+consistency check** in `bazel test //pkg:<dependable_element>`: every component/unit in
+`dependable_element.components` must appear, under the same name, in the `static` PlantUML diagram
+— and vice versa. A mismatch fails the test.
 
 ---
 

@@ -75,6 +75,7 @@ load("@lobster//:lobster.bzl", "subrule_lobster_trlc")
 load("@trlc//:trlc.bzl", "TrlcProviderInfo")
 load("//bazel/rules/rules_score:providers.bzl", "AnalysisInfo", "AssumptionsOfUseInfo", "ComponentRequirementsInfo", "FailureModesInfo", "FaultTreesInfo", "SafetyAnalysisProviderInfo", "SphinxSourcesInfo")
 load("//bazel/rules/rules_score/private:lobster_config.bzl", "MERGE_LOBSTER_ITEMS_ATTR", "merge_lobster_files")
+load("//bazel/rules/rules_score/private:tags.bzl", "rules_score_tags")
 load("//bazel/rules/rules_score/private:verbosity.bzl", "VERBOSITY_ATTR", "get_log_level")
 
 _LETTERS = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
@@ -472,6 +473,7 @@ def fault_trees(
             testonly.
         **kwargs: Additional arguments (e.g. ``visibility``, ``tags``).
     """
+    kwargs["tags"] = rules_score_tags(kwargs.get("tags"))
     _fault_trees(
         name = name,
         srcs = srcs,
@@ -529,6 +531,7 @@ def safety_analysis(
             are testonly.
         **kwargs: Additional arguments (e.g. ``visibility``, ``tags``).
     """
+    kwargs["tags"] = rules_score_tags(kwargs.get("tags"))
     _safety_analysis(
         name = name,
         spec = spec,

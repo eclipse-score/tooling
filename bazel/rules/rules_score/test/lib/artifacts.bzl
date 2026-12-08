@@ -13,6 +13,7 @@
 """Helpers for TL3 artifact tests: pick a single output of a target and diff it against a golden file."""
 
 load("@aspect_bazel_lib//lib:write_source_files.bzl", "write_source_files")
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
 load("@score_tooling//bazel/rules/rules_score:providers.bzl", "ComponentInfo")
 
 def _single_file_result(ctx, files, description, candidates):
@@ -108,6 +109,45 @@ def output_file(name, src, suffix, output_group = "", **kwargs):
         src = src,
         suffix = suffix,
         output_group = output_group,
+        **kwargs
+    )
+
+def _verdict_executable_impl(ctx):
+    info = ctx.attr.src[DefaultInfo]
+    return [DefaultInfo(
+        files = depset([info.files_to_run.executable]),
+        runfiles = info.default_runfiles,
+    )]
+
+verdict_executable_rule = rule(
+    implementation = _verdict_executable_impl,
+    doc = "Exposes the verdict test executable of `src` with its runfiles, without the Sphinx outputs of `src`.",
+    attrs = {
+        "src": attr.label(
+            mandatory = True,
+            executable = True,
+            cfg = "target",
+            doc = "The dependable element or unit test target.",
+        ),
+    },
+)
+
+def verdict_output_test(name, src, forbidden, **kwargs):
+    """Fails if the verdict test of `src` does not exit 0 or its output matches the regex `forbidden`.
+
+    For `development` targets, whose verdict only warns on findings.
+    """
+    kwargs.setdefault("testonly", True)
+    verdict_executable_rule(
+        name = name + "_verdict",
+        src = src,
+        testonly = True,
+    )
+    sh_test(
+        name = name,
+        srcs = [Label("//lib:check_verdict_output.sh")],
+        args = ["$(rootpath :{}_verdict)".format(name), forbidden],
+        data = [":" + name + "_verdict"],
         **kwargs
     )
 

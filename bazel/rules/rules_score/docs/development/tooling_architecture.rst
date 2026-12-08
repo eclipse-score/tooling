@@ -226,7 +226,7 @@ Diagram links data flow (sequence refinement)
 ---------------------------------------------
 
 The same inputs feed two runs of the Architecture Verifier: validation
-(findings in the validation log) and the links run (``diagram_links.json``).
+(findings in the ``dependable_element`` test output) and the links run (``diagram_links.json``).
 Only refinements that pass the refinement check are linked, so a finding
 removes the link. ``clickable_plantuml`` then patches the UML text before
 ``sphinxcontrib-plantuml`` renders it (see
@@ -235,7 +235,7 @@ removes the link. ``clickable_plantuml`` then patches the UML text before
 .. code-block:: text
 
     .puml --puml_cli--> *.fbs.bin --+
-    architecture.json --------------+--> validation_cli --> validation log
+    architecture.json --------------+--> validation_cli --> test findings
                                     |
                                     +--> diagram_links.json
                                            --> clickable_plantuml --> linked diagram in HTML
@@ -273,7 +273,7 @@ references. A reference holds its participants and its text (``arch-ref <name>``
 
    * - Artefact
      - Content
-   * - Validation log
+   * - Test findings
      - One failure per finding (``ZoomExit*``, ``SameLevelAsync*``, ``InteractionRef*``) with the
        sequence diagram, source file and line, and the enclosing groups as ``sequence context``.
    * - ``diagram_links.json``

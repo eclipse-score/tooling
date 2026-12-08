@@ -71,9 +71,10 @@ load("//bazel/rules/rules_score/private:lobster_report.bzl", "LOBSTER_CI_ATTR", 
 load("//bazel/rules/rules_score/private:maturity.bzl", "is_development", "maturity_attr", "report_violations", "tool_flag")
 load("//bazel/rules/rules_score/private:requirement_sources.bzl", "collect_requirement_sources", "collect_trlc_files")
 load("//bazel/rules/rules_score/private:sphinx_module.bzl", "sphinx_module")
-load("//bazel/rules/rules_score/private:validation.bzl", "PROFILES", "VALIDATION_ATTRS", "run_validation")
+load("//bazel/rules/rules_score/private:tags.bzl", "rules_score_tags")
+load("//bazel/rules/rules_score/private:validation.bzl", "PROFILES", "VALIDATION_ATTRS", "VALIDATION_TEST_ATTRS")
 load("//bazel/rules/rules_score/private:verbosity.bzl", "VERBOSITY_ATTR", "get_log_level")
-load("//bazel/rules/rules_score/private:verdict.bzl", "lobster_ci_test")
+load("//bazel/rules/rules_score/private:verdict.bzl", "lobster_ci_step", "verdict_test")
 load("//bazel/rules/rules_score/private:views.bzl", "ARCH_VIEWS")
 
 # ============================================================================
@@ -1008,35 +1009,34 @@ dependable_element_test_helpers = struct(
     collect_architecture_components = _collect_architecture_components,
 )
 
-def _validation_input_bundle(arch_json, diagram_fbs, link_diagrams):
+_DependableElementVerdictInputsInfo = provider(
+    doc = "Inputs of the dependable-element verdict test, built by `<name>_index`.",
+    fields = {
+        "validation_inputs": "validation_inputs.json File with runfiles-relative paths.",
+        "validation_files": "List of Files referenced by validation_inputs.",
+        "trlc_files": "Depset of TRLC files of all requirement levels for the plugin checks.",
+    },
+)
+
+def _validation_input_bundle(arch_json, diagram_fbs, link_diagrams, path = lambda f: f.path):
     return {
-        "architecture": arch_json.path,
-        "component_diagrams": [f.path for f in diagram_fbs.static],
-        "link_diagrams": [f.path for f in link_diagrams],
-        "sequence_diagrams": [f.path for f in diagram_fbs.dynamic],
+        "architecture": path(arch_json),
+        "component_diagrams": [path(f) for f in diagram_fbs.static],
+        "link_diagrams": [path(f) for f in link_diagrams],
+        "sequence_diagrams": [path(f) for f in diagram_fbs.dynamic],
     }
 
-def _run_validation(ctx, arch_json, diagram_fbs):
-    """Run the dependable-element validation profile.
-
-    Args:
-        ctx: Rule context
-        arch_json: The architecture JSON File object (already declared and written)
-        diagram_fbs: Struct from _collect_diagram_fbs.
-    Returns:
-        validation_log File object
-    """
-
-    return run_validation(
-        ctx = ctx,
-        validation_cli = ctx.executable._validation_cli,
-        profile = PROFILES.DEPENDABLE_ELEMENT,
-        input_bundle = _validation_input_bundle(arch_json, diagram_fbs, []),
-        inputs = [arch_json] + diagram_fbs.static + diagram_fbs.dynamic,
-        mnemonic = "DependableElementValidate",
-        maturity = ctx.attr.maturity,
-        log_level = get_log_level(ctx),
+def _write_validation_inputs(ctx, arch_json, diagram_fbs):
+    """Writes the runfiles-relative validation inputs of the verdict test."""
+    validation_inputs = ctx.actions.declare_file(ctx.label.name + "/validation_inputs.json")
+    ctx.actions.write(
+        output = validation_inputs,
+        content = json.encode_indent(
+            _validation_input_bundle(arch_json, diagram_fbs, [], path = lambda f: f.short_path),
+            indent = "  ",
+        ),
     )
+    return validation_inputs
 
 def _collect_diagram_fbs(ctx, units):
     """Diagram FlatBuffers: `static`/`dynamic` views, other diagrams in `links`."""
@@ -1057,7 +1057,7 @@ def _collect_diagram_fbs(ctx, units):
     return struct(static = static, dynamic = dynamic, links = links)
 
 def _run_diagram_links(ctx, arch_json, diagram_fbs):
-    """Write diagram_links.json; findings are reported by _run_validation."""
+    """Write diagram_links.json; findings are reported by the verdict test."""
     prefix = ctx.label.name + "/diagram_links"
     links_inputs = ctx.actions.declare_file(prefix + "_inputs.json")
     links_json = ctx.actions.declare_file(prefix + ".json")
@@ -1086,58 +1086,13 @@ def _run_diagram_links(ctx, arch_json, diagram_fbs):
     )
     return links_json
 
-def _run_trlc_checks(ctx):
-    """Run the plugin checks that need the requirements of all levels in one TRLC run.
-
-    Args:
-        ctx: Rule context
-
-    Returns:
-        Struct with file and name fields describing the log entry, or None when
-        no TRLC sources are available.
-    """
+def _collect_all_trlc_files(ctx):
+    """TRLC files of all requirement levels, checked together by the TRLC plugin checks."""
     trlc_files = collect_trlc_files(ctx.attr.requirements)
     for comp_target in ctx.attr.components:
         if ComponentInfo in comp_target:
             trlc_files.append(comp_target[ComponentInfo].requirements_trlc)
-    all_trlc_files = depset(transitive = trlc_files)
-    if not all_trlc_files.to_list():
-        return None
-
-    package_name = ctx.label.package.replace("/", "_")
-    log = ctx.actions.declare_file(ctx.label.name + "/trlc_checks.log")
-    args = ctx.actions.args()
-    args.add("--no-lint")
-    args.add("--brief")
-    args.add("--log", log)
-    args.add_all(ctx.attr._trlc_checks, before_each = "--check")
-    args.add_all(tool_flag(ctx.attr.maturity, "--warn-only"))
-    args.add_all(all_trlc_files)
-    ctx.actions.run(
-        inputs = all_trlc_files,
-        outputs = [log],
-        executable = ctx.executable._trlc_check_runner,
-        arguments = [args],
-        progress_message = "Checking TRLC requirements: {}".format(ctx.label.name),
-        mnemonic = "TrlcChecks",
-    )
-    return struct(
-        file = log,
-        name = "trlc_checks.{}{}.log".format(package_name + "." if package_name else "", ctx.label.name),
-    )
-
-def _symlink_validation_log(ctx, validation_log):
-    """Expose a validation log under the dependable-element validation folder."""
-    output_log = ctx.actions.declare_file(
-        ctx.attr.module_name + "_validation/" + validation_log.name,
-    )
-
-    ctx.actions.symlink(
-        output = output_log,
-        target_file = validation_log.file,
-    )
-
-    return output_log
+    return depset(transitive = trlc_files)
 
 # ============================================================================
 # Index Generation Rule Implementation
@@ -1386,7 +1341,7 @@ def _dependable_element_index_impl(ctx):
     )
 
     # =========================================================================
-    # Architecture Verification: build current-architecture JSON and run validation
+    # Architecture evidence: current-architecture JSON and verdict test inputs
     # =========================================================================
 
     # Collect the current architecture from all components (via aspect) and
@@ -1400,22 +1355,13 @@ def _dependable_element_index_impl(ctx):
     )
 
     diagram_fbs = _collect_diagram_fbs(ctx, all_units)
-
-    # Run validation; build fails automatically on non-zero exit
-    validation_logs = [_run_validation(ctx, arch_json, diagram_fbs)]
     output_files.append(_run_diagram_links(ctx, arch_json, diagram_fbs))
-    trlc_checks_log = _run_trlc_checks(ctx)
-    if trlc_checks_log:
-        validation_logs.append(trlc_checks_log)
-
-    validation_output_files = []
-    for log in validation_logs:
-        validation_output_files.append(_symlink_validation_log(ctx, log))
-
-    # Both outputs are included so validation always runs in a default build.
-    # Aggregated validation logs are also exposed in the debug output group for explicit access.
     output_files.append(arch_json)
-    output_files.extend(validation_output_files)
+    verdict_inputs = _DependableElementVerdictInputsInfo(
+        validation_inputs = _write_validation_inputs(ctx, arch_json, diagram_fbs),
+        validation_files = [arch_json] + diagram_fbs.static + diagram_fbs.dynamic,
+        trlc_files = _collect_all_trlc_files(ctx),
+    )
 
     # =========================================================================
     # Safety Certification Validation: certified scope and integrity level checks
@@ -1781,6 +1727,7 @@ def _dependable_element_index_impl(ctx):
         DependableElementInfo(
             integrity_level = ctx.attr.integrity_level,
             label = ctx.label,
+            maturity = ctx.attr.maturity,
         ),
         DependableElementLobsterInfo(
             lobster_report = lobster_report_file,
@@ -1791,7 +1738,9 @@ def _dependable_element_index_impl(ctx):
             own_aou_lobster = own_aou_lobster_depset,
             chain_forwarded_lobster = chain_forwarded_lobster_depset,
         ),
-        OutputGroupInfo(debug = depset(validation_output_files)),
+        verdict_inputs,
+        # Deprecated: always empty, removed in 4.0.0.
+        OutputGroupInfo(debug = depset()),
     ]
 
 def _dependable_element_index_attrs():
@@ -1902,19 +1851,6 @@ def _dependable_element_index_attrs():
             cfg = "exec",
             doc = "test_case_coverage test runner — checks test_case_coverage.lock.yaml for each component; maturity controls error vs. warning.",
         ),
-        "_trlc_check_runner": attr.label(
-            default = Label("//bazel/rules/rules_score:trlc_check_runner"),
-            executable = True,
-            cfg = "exec",
-            doc = "trlc CLI with plugin checks over the requirements of all levels; maturity controls error vs. warning.",
-        ),
-        "_trlc_checks": attr.string_list(
-            default = [
-                "trlc_checks.asil_coverage_check",
-                "trlc_checks.version_pin_check",
-            ],
-            doc = "Plugin modules (check(symbols, mh)) the trlc_check_runner runs, each passed as --check.",
-        ),
     }
     attrs.update(VALIDATION_ATTRS)
     attrs.update(VERBOSITY_ATTR)
@@ -1940,29 +1876,52 @@ _dependable_element_index = rule(
 # Main Dependable Element Rule (test)
 # ============================================================================
 
+def _validation_step(ctx, verdict_inputs):
+    return struct(
+        tool = ctx.attr._validation_cli,
+        args = [
+            "--profile",
+            PROFILES.DEPENDABLE_ELEMENT,
+            "--inputs",
+            verdict_inputs.validation_inputs.short_path,
+            "--log-level",
+            get_log_level(ctx),
+        ] + tool_flag(ctx.attr.maturity, "--warn-on-errors"),
+    )
+
+def _trlc_checks_step(ctx, trlc_files):
+    return struct(
+        tool = ctx.attr._trlc_check_runner,
+        args = ["--no-lint", "--brief"] +
+               [arg for check in ctx.attr._trlc_checks for arg in ("--check", check)] +
+               tool_flag(ctx.attr.maturity, "--warn-only") +
+               [f.short_path for f in trlc_files],
+    )
+
 def _dependable_element_impl(ctx):
     """Implementation for the main dependable_element test rule.
 
     * Forwards SphinxModuleInfo / SphinxNeedsInfo so other modules can use
       this target directly as a Sphinx dependency.
     * Forwards CertifiedScope and DependableElementInfo for safety checks.
-    * Builds a test executable that runs lobster-ci-report on the
-      pre-built lobster JSON report, so ``bazel test <name>`` validates
-      traceability.
+    * Builds the verdict test: dependable-element validation, TRLC plugin
+      checks and lobster-ci-report on the pre-built lobster report.
     """
     sphinx_dep = ctx.attr.sphinx_module_dep
     index_dep = ctx.attr.index_dep
-
-    # --- Lobster traceability test executable --------------------------------
     lobster_info = index_dep[DependableElementLobsterInfo]
-    ci_test = lobster_ci_test(
-        ctx,
-        lobster_info.lobster_report,
-        ctx.attr.maturity,
-        ctx.label.name + "_lobster_test",
-    )
-    test_executable = ci_test.executable
-    runfiles = ci_test.runfiles
+    verdict_inputs = index_dep[_DependableElementVerdictInputsInfo]
+
+    steps = [_validation_step(ctx, verdict_inputs)]
+    inputs = [verdict_inputs.validation_inputs] + verdict_inputs.validation_files
+    trlc_files = verdict_inputs.trlc_files.to_list()
+    if trlc_files:
+        steps.append(_trlc_checks_step(ctx, trlc_files))
+        inputs.extend(trlc_files)
+    if lobster_info.lobster_report:
+        steps.append(lobster_ci_step(ctx, lobster_info.lobster_report, ctx.attr.maturity))
+        inputs.append(lobster_info.lobster_report)
+    verdict = verdict_test(ctx, steps = steps, inputs = inputs)
 
     # Compose default outputs: the lobster JSON report (plus the HTML report
     # when generate_html_report is enabled) and the Sphinx HTML documentation.
@@ -1974,20 +1933,16 @@ def _dependable_element_impl(ctx):
     if lobster_info.lobster_html_report:
         lobster_default_files.append(lobster_info.lobster_html_report)
 
-    # Architecture validation logs: built with "<name>" but kept out of the
-    # index sphinx_module srcs, so modules merging "<name>_doc" don't re-run them.
-    validation_files = index_dep[OutputGroupInfo].debug.to_list()
-
     return [
         # DefaultInfo: lobster report file(s) + Sphinx HTML docs so that
         # ``bazel build <name>`` produces exactly the final user-facing outputs.
         DefaultInfo(
-            executable = test_executable,
+            executable = verdict.executable,
             files = depset(
-                lobster_default_files + validation_files,
+                lobster_default_files,
                 transitive = [sphinx_dep[DefaultInfo].files],
             ),
-            runfiles = runfiles,
+            runfiles = verdict.runfiles,
         ),
         # Sphinx docs providers: forwarded from sphinx_module so callers can use
         # <name> directly as a Sphinx dependency
@@ -2002,11 +1957,11 @@ _dependable_element_test = rule(
     implementation = _dependable_element_impl,
     doc = """Main dependable element target.
 
-    Wraps the sphinx_module and exposes a lobster traceability test.
-    Running ``bazel test <name>`` executes lobster-ci-report to verify
-    that all traceability links are satisfied.
+    Wraps the sphinx_module and exposes the dependable-element verdict test:
+    ``bazel test <name>`` runs the dependable-element validation, the TRLC
+    plugin checks and lobster-ci-report.
     """,
-    attrs = dict(LOBSTER_CI_ATTR, **{
+    attrs = dict(LOBSTER_CI_ATTR | VALIDATION_TEST_ATTRS | VERBOSITY_ATTR, **{
         "index_dep": attr.label(
             mandatory = True,
             doc = "The <name>_index target generated by _dependable_element_index.",
@@ -2016,7 +1971,20 @@ _dependable_element_test = rule(
             doc = "The <name>_doc sphinx_module target providing SphinxModuleInfo.",
         ),
         "maturity": maturity_attr(
-            doc = "Maturity level of the dependable element. 'release' (default) fails ``bazel test`` when traceability links are missing; 'development' emits a warning and continues.",
+            doc = "Maturity level of the dependable element. 'release' (default) fails ``bazel test`` on findings; 'development' reports them as warnings.",
+        ),
+        "_trlc_check_runner": attr.label(
+            default = Label("//bazel/rules/rules_score:trlc_check_runner"),
+            executable = True,
+            cfg = config.exec(exec_group = "test"),
+            doc = "trlc CLI with plugin checks over the requirements of all levels; maturity controls error vs. warning.",
+        ),
+        "_trlc_checks": attr.string_list(
+            default = [
+                "trlc_checks.asil_coverage_check",
+                "trlc_checks.version_pin_check",
+            ],
+            doc = "Plugin modules (check(symbols, mh)) the trlc_check_runner runs, each passed as --check.",
         ),
     }),
     test = True,
@@ -2123,13 +2091,13 @@ def dependable_element(
         <name>_needs: Sphinx-needs JSON target (created by sphinx_module for cross-referencing)
 
     """
+    kwargs["tags"] = rules_score_tags(kwargs.get("tags"))
 
     processed_deps = []
     for dep in deps:
         processed_deps.append("{}_index".format(dep))
 
     # Step 1: Generate index.rst and collect all artifacts
-    # Note: validation runs as a subrule within the index generation
     _dependable_element_index(
         name = name + "_index",
         module_name = name,
@@ -2167,7 +2135,7 @@ def dependable_element(
     )
 
     # Step 3: Create the main <name> target:
-    # - is a test rule (bazel test <name> runs the lobster check)
+    # - is a test rule (bazel test <name> runs the verdict: architecture validation, TRLC checks, lobster)
     # - forwards SphinxModuleInfo / SphinxNeedsInfo so callers can use it as a
     #   sphinx dependency without knowing about the internal _doc split
     _dependable_element_test(
@@ -2196,7 +2164,7 @@ def dependable_element(
     native.alias(
         name = name + ".serve",
         actual = ":" + name + "_doc.serve",
-        tags = ["manual"],
+        tags = rules_score_tags(["manual"]),
         testonly = testonly,
         visibility = kwargs.get("visibility"),
     )

@@ -26,6 +26,7 @@ verification tooling.
 
 load("//bazel/rules/rules_score:providers.bzl", "SphinxSourcesInfo", "UnitDesignInfo")
 load("//bazel/rules/rules_score/private:puml_parser.bzl", "disambiguated_stems", "run_puml_parser")
+load("//bazel/rules/rules_score/private:tags.bzl", "rules_score_tags")
 load("//bazel/rules/rules_score/private:verbosity.bzl", "VERBOSITY_ATTR")
 
 # ============================================================================
@@ -179,6 +180,7 @@ def unit_design(
         )
         ```
     """
+    kwargs["tags"] = rules_score_tags(kwargs.get("tags"))
 
     _unit_design(
         name = name,

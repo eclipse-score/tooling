@@ -28,7 +28,7 @@ LOBSTER_CI_ATTR = {
     "_lobster_ci_report": attr.label(
         default = Label("@lobster//:lobster-ci-report"),
         executable = True,
-        cfg = "exec",
+        cfg = config.exec(exec_group = "test"),
         doc = "lobster-ci-report executable used to validate traceability at test time.",
     ),
 }

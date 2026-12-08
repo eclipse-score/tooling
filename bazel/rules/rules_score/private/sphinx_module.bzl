@@ -21,6 +21,7 @@ load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//sphinxdocs/private:sphinx_docs_library_info.bzl", "SphinxDocsLibraryInfo")
 load("//bazel/rules/rules_score:providers.bzl", "FilteredExecpathInfo", "SphinxIndexFileInfo", "SphinxModuleInfo", "SphinxNeedsInfo")
 load("//bazel/rules/rules_score/private:label_path.bzl", "label_path")
+load("//bazel/rules/rules_score/private:tags.bzl", "rules_score_tags")
 load("//bazel/rules/rules_score/private:verbosity.bzl", "VERBOSITY_ATTR", "get_log_level")
 
 _SPHINX_SERVE_MAIN_SRC = Label("@rules_python//sphinxdocs/private:sphinx_server.py")
@@ -720,6 +721,7 @@ def sphinx_module(
                     _score_needs_impl), or on the HTML merge step, which never invokes Sphinx.
         visibility: Bazel visibility
     """
+    kwargs["tags"] = rules_score_tags(kwargs.get("tags"))
     package = native.package_name()
     resolved_strip_prefix = strip_prefix if strip_prefix != None else (package + "/" if package else "")
 
