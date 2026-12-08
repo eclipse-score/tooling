@@ -14,8 +14,20 @@
 """TRLC check plugins for ``trlc_check_runner``.
 
 A plugin module defines ``check(symbols, mh) -> bool``. It only runs when the
-caller names it with ``--check``; ``dependable_element`` lists them.
+caller names it with ``--check``; ``dependable_element`` lists them. A plugin
+that declares an ``options`` parameter also receives the ``Options`` of the run.
 """
+
+import dataclasses
+
+
+@dataclasses.dataclass(frozen=True)
+class Options:
+    """``config``: JSON object of ``--check-config`` (empty without it).
+    ``warn_only``: report findings as warnings."""
+
+    config: dict = dataclasses.field(default_factory=dict)
+    warn_only: bool = False
 
 
 def model_type_names(record_type):

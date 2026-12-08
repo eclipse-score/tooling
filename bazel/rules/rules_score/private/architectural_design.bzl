@@ -28,6 +28,7 @@ and one per free function), which `FailureMode.interface` references.
 load("@lobster//:lobster.bzl", "subrule_lobster_trlc")
 load("@trlc//:trlc.bzl", "TrlcProviderInfo")
 load("//bazel/rules/rules_score:providers.bzl", "ArchitecturalDesignInfo", "SphinxSourcesInfo")
+load("//bazel/rules/rules_score/private:lobster_config.bzl", "LOBSTER_RELOCATE_ATTR", "relocate_lobster")
 load("//bazel/rules/rules_score/private:maturity.bzl", "maturity_attr")
 load("//bazel/rules/rules_score/private:puml_parser.bzl", "disambiguated_stems", "run_puml_parser")
 load("//bazel/rules/rules_score/private:puml_utils.bzl", "emit_view_navigation", "plan_view_layout", "relative_source_path")
@@ -319,7 +320,12 @@ def _architectural_design_impl(ctx):
     # `ApiMethod` traceability exists only with public API diagrams.
     public_api_lobster = []
     if api_trlc:
-        api_lobster, _ = subrule_lobster_trlc([api_trlc] + ctx.files._spec, ctx.file._api_methods_lobster_config)
+        api_lobster = relocate_lobster(
+            ctx,
+            subrule_lobster_trlc([api_trlc] + ctx.files._spec, ctx.file._api_methods_lobster_config)[0],
+            api_trlc,
+            "{}/public_api.lobster".format(ctx.label.name),
+        )
         public_api_lobster = [api_lobster]
 
     all_source_files = depset(transitive = view_source_files)
@@ -449,6 +455,7 @@ def _architectural_design_attrs():
     }
     attrs.update(VALIDATION_TEST_ATTRS)
     attrs.update(VERBOSITY_ATTR)
+    attrs.update(LOBSTER_RELOCATE_ATTR)
     return attrs
 
 _architectural_design_test = rule(

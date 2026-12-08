@@ -28,7 +28,7 @@ use std::rc::Rc;
 use puml_parser::{Preprocessed, Preprocessor};
 use puml_utils::LogLevel;
 
-use crate::fta::run_fta;
+use crate::fta::{check_fta, run_fta};
 use crate::inputs::{
     collect_include_files, collect_input_files, output_naming_path, output_source_path,
     require_one_per_file_or_none, validate_output_stem, validate_source_name,
@@ -125,6 +125,19 @@ struct Args {
     #[arg(long)]
     fta_package: Option<String>,
 
+    /// Validate the FTA diagrams strictly and write nothing: a duplicate alias,
+    /// a ``$RootCause`` or ``$TransferInGate`` that does not connect to any
+    /// ``$FailureMode`` is an error (all findings are reported together)
+    /// instead of a warning. Every input diagram is treated as an FTA.
+    #[arg(
+        long,
+        conflicts_with_all = [
+            "fta_output_dir", "fta_package", "fbs_output_dir", "api_output_file",
+            "source_name", "output_stem", "include_file", "include_source_name",
+        ]
+    )]
+    fta_check: bool,
+
     /// Deprecated and ignored: no idmap files are written. Cross-diagram links
     /// come from `diagram_links.json` (`validation_cli --links-output`).
     /// Removed in the next major release.
@@ -191,6 +204,10 @@ fn deprecation_warnings(args: &Args) -> Vec<&'static str> {
 }
 
 fn execute(args: &Args, log_level: LogLevel) -> Result<(), Box<dyn std::error::Error>> {
+    if args.fta_check {
+        return check_fta(args, log_level);
+    }
+
     if let Some(dir) = &args.fta_output_dir {
         // FTA mode short-circuits the normal output passes.
         let Some(fta_package) = &args.fta_package else {
@@ -1130,6 +1147,88 @@ mod fta_pipeline_tests {
              $FailureMode(\"transferring\", \"{fm_fqn}\")\n\
              $OrGate(\"OG\", \"{fm_fqn}\")\n{gates}@enduml\n",
         )
+    }
+
+    fn check_fta_diagram(tag: &str, body: &str) -> (PathBuf, Result<(), String>) {
+        let dir = unique_dir(tag);
+        write(&dir.join("fta_metamodel.puml"), TEST_METAMODEL);
+        let a = dir.join("a_fta.puml");
+        write(
+            &a,
+            &format!(
+                "@startuml\n!include fta_metamodel.puml\n\
+                 $FailureMode(\"FM\", \"Lib.Fm\")\n$OrGate(\"OG\", \"Lib.Fm\")\n{body}@enduml\n"
+            ),
+        );
+        let args = Args::parse_from(["puml_cli", "--fta-check", "--file", a.to_str().unwrap()]);
+        let result = check_fta(&args, LogLevel::Warn).map_err(|e| e.to_string());
+        (dir, result)
+    }
+
+    #[test]
+    fn fta_check_turns_diagram_defects_into_errors() {
+        let cases = [
+            (
+                "dangling_rc",
+                "$RootCause(\"cm\", \"Cm\", \"Missing\")\n",
+                "$RootCause \"Cm\"",
+            ),
+            (
+                "dangling_transfer",
+                "$TransferInGate(\"Other.Fm\", \"Missing\")\n",
+                "$TransferInGate \"Other.Fm\"",
+            ),
+            (
+                "dup_alias",
+                "$OrGate(\"OG\", \"Lib.Fm\")\n$RootCause(\"cm\", \"Cm\", \"OG\")\n",
+                "duplicate alias \"OG\"",
+            ),
+        ];
+        for (tag, body, expected) in cases {
+            let (dir, result) = check_fta_diagram(tag, body);
+            let err = result.unwrap_err();
+            assert!(
+                err.contains("a_fta.puml") && err.contains(expected),
+                "{err}"
+            );
+            fs::remove_dir_all(&dir).ok();
+        }
+    }
+
+    #[test]
+    fn fta_check_reports_every_finding() {
+        let (dir, result) = check_fta_diagram(
+            "all_findings",
+            "$RootCause(\"a\", \"A\", \"Missing\")\n$RootCause(\"b\", \"B\", \"AlsoMissing\")\n",
+        );
+        let err = result.unwrap_err();
+        assert!(err.contains("\"A\"") && err.contains("\"B\""), "{err}");
+        fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn fta_check_accepts_valid_diagram_and_writes_nothing() {
+        let (dir, result) = check_fta_diagram("valid", "$RootCause(\"cm\", \"Cm\", \"OG\")\n");
+        result.expect("valid diagram");
+        assert!(!dir.join("out").exists());
+        fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn fta_dangling_root_cause_only_warns_when_generating() {
+        let dir = unique_dir("lenient");
+        write(&dir.join("fta_metamodel.puml"), TEST_METAMODEL);
+        let a = dir.join("a_fta.puml");
+        write(
+            &a,
+            "@startuml\n!include fta_metamodel.puml\n\
+             $FailureMode(\"FM\", \"Lib.Fm\")\n$RootCause(\"cm\", \"Cm\", \"Missing\")\n@enduml\n",
+        );
+        let out = dir.join("out");
+        let args = args_for(&out, &[&a]);
+        run_fta(&args, out.to_str().unwrap(), "TestFta", LogLevel::Warn).expect("lenient run");
+        assert!(out.join("fta_events.trlc").exists());
+        fs::remove_dir_all(&dir).ok();
     }
 
     fn run_transfer_fta(tag: &str, diagrams: &[(&str, String)]) -> (PathBuf, Result<(), String>) {

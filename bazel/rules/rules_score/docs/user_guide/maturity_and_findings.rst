@@ -70,12 +70,15 @@ certification.
        test case coverage lock drift. Architecture, ASIL-coverage, version-pin
        and traceability findings fail ``bazel test``.
      - All of these are warnings.
-   * - ``dependability_analysis``
-     - Traceability findings fail ``bazel test``.
+   * - ``safety_analysis``
+     - Diagram and TRLC check findings, including a ``FailureMode`` without
+       ``interface``, fail ``bazel test``.
      - Findings are warnings.
 
 A ``release`` element rejects ``development`` units because such a unit only
-warns in its verdict test.
+warns in its verdict test. ``dependability_analysis`` is not a test; its
+``maturity`` is deprecated and has no effect, the ``dependable_element`` tests
+the traceability.
 
 Malformed input and invalid attribute values still fail in ``development``. The
 checks themselves are described in :doc:`../reference/checks` and

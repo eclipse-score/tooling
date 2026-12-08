@@ -20,63 +20,69 @@ reference both:
 
   1. ``failure_modes`` – the ``FailureMode`` records and their lobster file
      (see ``failure_modes.bzl``).
-  2. ``fault_trees`` – the root causes.  Takes only ``.puml`` diagrams; the
-     ``failure_modes`` targets they reference are listed in ``deps``.
+  2. ``safety_analysis`` – the root causes, the page and the typed
+     ``SafetyAnalysisInfo``. Takes the ``.puml`` fault-tree diagrams (``srcs``,
+     ``fta_package``; defaults to a name derived from the target), the failure modes, the ``safety_measures``
+     (``assumptions_of_use`` / ``component_requirements`` /
+     ``assumed_system_requirements`` targets) and the
+     ``assessments``: ``.trlc`` files holding the ``RootCauseAssessment`` records
+     that argue why each root cause is addressed by measures, or does not apply.
      ``puml_cli`` (``--fta-output-dir`` mode) parses the
      ``$FailureMode``/``$RootCause``/gate macro calls of each diagram and emits
      ``fta_events.trlc`` — the generated ``ScoreReq.RootCause`` records, each
      linking to the ``FailureMode`` records of its tree (see
-     ``puml_fta::render_trlc_stub``).  The root-cause lobster file is produced
-     here.  The assessments reference the root causes as
-     ``<fta_package>.<RootCause>``.
-  3. ``safety_analysis`` – the page.  Takes the failure modes, the fault trees,
-     the ``safety_measures`` (``assumptions_of_use`` / ``component_requirements``
-     targets) and the ``assessments``: ``.trlc`` files holding the
-     ``RootCauseAssessment`` records that argue why each root cause is
-     addressed by measures, or does not apply.
+     ``puml_fta::render_trlc_stub``). The assessments reference the root causes
+     as ``<fta_package>.<RootCause>``.
+  3. ``fault_trees`` – deprecated (removal in 4.0.0) stand-alone producer of the
+     root causes; ``safety_analysis(fault_trees = ...)`` consumes it.
 
 ``safety_analysis`` generates a single, failure-mode-centric
 ``safety_analysis.rst`` page: an overview summary table followed by one section
 per failure mode.  Each section carries the full failure-mode safety attributes
 and one card per root cause (``RootCause``) with the rationale and the measures
-(``AoU``, ``CompReq``) of its assessment.  A "Fault Trees" section
+(``AoU``, ``CompReq``, ``AssumedSystemReq``) of its assessment.  A "Fault Trees" section
 shows every fault-tree diagram once (``.. uml::``).
 Failure modes not covered by any fault tree, and measures no assessment lists,
 are still rendered so nothing is dropped.
 
 Pipeline of ``safety_analysis``:
 
-  1. **Assembly** (``safety_analysis_assembler``) – a single in-process TRLC parse (via
-     the extended ``TRLCRST`` library) over ``fta_events.trlc`` plus the
-     FailureMode / RootCauseAssessment / AoU / CompReq records renders the
+  1. **Stub** (``puml_cli``) – the root causes from the diagrams. Diagram defects
+     only warn here; the test of the target checks them strictly.
+  2. **Assembly** (``safety_analysis_assembler``) – a single in-process TRLC parse
+     (via the extended ``TRLCRST`` library) over ``fta_events.trlc`` plus the
+     FailureMode / RootCauseAssessment / AoU / CompReq / AssumedSystemReq records renders the
      overview table, the root-cause cards and the fault-tree diagrams into
-     ``safety_analysis.rst``.
+     ``safety_analysis.rst``. It does not judge consistency.
      Each source diagram is staged (symlinked) alongside ``safety_analysis.rst``,
      unmodified, so ``.. uml:: <basename>`` resolves in the Sphinx tree.
-  2. **Lobster** (``lobster-trlc``) – root cause assessment traceability,
+  3. **Lobster** (``lobster-trlc``) – root cause assessment traceability,
      driven by real TRLC references (``root_causes``, ``measures``) rather than
      alias-name matching.
 
 The ``.puml`` diagrams travel as ``aux_srcs`` so Sphinx can
 resolve ``.. uml::`` without adding them to the toctree.
 
-``AnalysisInfo`` carries all lobster traceability files (failuremodes,
-assessments, fta_root_causes) as a ``lobster_files`` dict
-keyed by canonical filename.  ``SafetyAnalysisProviderInfo`` carries the AoU
-targets consumed as measures; the ``dependable_element`` derives its own AoUs
-from them.  All Sphinx source files travel
-via ``SphinxSourcesInfo``.
+``SafetyAnalysisInfo`` carries the lobster files per level and the AoU targets;
+the ``dependability_analysis`` and the ``dependable_element`` consume it.
+``AnalysisInfo`` (lobster files keyed by file name) and
+``SafetyAnalysisProviderInfo`` stay for compatibility.  All Sphinx source files
+travel via ``SphinxSourcesInfo``.
 
-Both rules are **build-only**.  The combined traceability *test* is owned by the
-``dependability_analysis`` rule which wraps ``safety_analysis``.
+``safety_analysis`` is a **test rule**.  ``bazel test`` runs the strict diagram
+check (``puml_cli --fta-check``) and the TRLC consistency checks of
+``safety_analysis_check`` on the analysis itself; ``maturity`` governs both.  The
+traceability from the public API is tested by the ``dependability_analysis``.
 """
 
 load("@lobster//:lobster.bzl", "subrule_lobster_trlc")
 load("@trlc//:trlc.bzl", "TrlcProviderInfo")
-load("//bazel/rules/rules_score:providers.bzl", "AnalysisInfo", "AssumptionsOfUseInfo", "ComponentRequirementsInfo", "FailureModesInfo", "FaultTreesInfo", "SafetyAnalysisProviderInfo", "SphinxSourcesInfo")
-load("//bazel/rules/rules_score/private:lobster_config.bzl", "MERGE_LOBSTER_ITEMS_ATTR", "merge_lobster_files")
+load("//bazel/rules/rules_score:providers.bzl", "AnalysisInfo", "AssumedSystemRequirementsInfo", "AssumptionsOfUseInfo", "ComponentRequirementsInfo", "FailureModesInfo", "FaultTreesInfo", "SafetyAnalysisInfo", "SafetyAnalysisProviderInfo", "SphinxSourcesInfo")
+load("//bazel/rules/rules_score/private:lobster_config.bzl", "LOBSTER_RELOCATE_ATTR", "MERGE_LOBSTER_ITEMS_ATTR", "merge_lobster_files", "relocate_lobster")
+load("//bazel/rules/rules_score/private:maturity.bzl", "is_development", "maturity_attr", "tool_flag")
 load("//bazel/rules/rules_score/private:tags.bzl", "rules_score_tags")
 load("//bazel/rules/rules_score/private:verbosity.bzl", "VERBOSITY_ATTR", "get_log_level")
+load("//bazel/rules/rules_score/private:verdict.bzl", "verdict_test")
 
 _LETTERS = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
 _IDENTIFIER_CHARS = _LETTERS + "0123456789_"
@@ -110,7 +116,20 @@ def _default_fta_package(label):
 # Root-cause (FTA) processing helper
 # ============================================================================
 
-def _process_root_causes(ctx, fta_package):
+def _lobster_trlc(ctx, trlc_files, config, output_name):
+    """Runs lobster-trlc over *trlc_files*; unlike subrule_lobster_trlc the output name is free."""
+    output = ctx.actions.declare_file(output_name)
+    ctx.actions.run(
+        executable = ctx.executable._lobster_trlc,
+        inputs = trlc_files + [config],
+        outputs = [output],
+        arguments = ["--config", config.path, "--out", output.path],
+        mnemonic = "LobsterTrlc",
+        progress_message = "lobster-trlc {}".format(output.path),
+    )
+    return output
+
+def _process_root_causes(ctx, fta_package, puml_inputs):
     """Generate the TRLC stub of the fault-tree diagrams.
 
     ``puml_cli`` (FTA mode) parses the ``$FailureMode``/``$RootCause``/gate macro
@@ -126,16 +145,27 @@ def _process_root_causes(ctx, fta_package):
     Args:
         ctx: Rule context.
         fta_package: TRLC package name for the generated ``fta_events.trlc``.
+        puml_inputs: The authored ``.puml`` diagrams.
 
     Returns:
         Tuple ``(puml_inputs, fta_events_trlc)``.
-        ``puml_inputs`` (the authored ``.puml`` diagrams) is empty when
-        there are no PlantUML inputs; ``fta_events_trlc`` is always a File
-        (an empty stub package when there are no diagrams).
+        ``puml_inputs`` is empty when there are no PlantUML inputs;
+        ``fta_events_trlc`` is always a File (an empty stub package when there
+        are no diagrams).
     """
-    puml_inputs = ctx.files.srcs
-
     fta_events_trlc = ctx.actions.declare_file("{}/fta_events.trlc".format(ctx.label.name))
+
+    # Diagrams are staged and located by basename.
+    by_basename = {}
+    for src in puml_inputs:
+        if src.basename in by_basename:
+            fail("{}: srcs share the file name '{}' ({} and {}); diagrams are staged by file name, so rename one.".format(
+                ctx.label,
+                src.basename,
+                by_basename[src.basename].short_path,
+                src.short_path,
+            ))
+        by_basename[src.basename] = src
 
     if not puml_inputs:
         # No fault trees: the assembler still runs, rendering every failure
@@ -163,10 +193,6 @@ def _process_root_causes(ctx, fta_package):
 
     return puml_inputs, fta_events_trlc
 
-# ============================================================================
-# Private Rule Implementation
-# ============================================================================
-
 def _unseen_files(depsets, known):
     """Files of *depsets* whose path is not in *known*; adds them to *known*."""
     files = []
@@ -176,10 +202,14 @@ def _unseen_files(depsets, known):
             files.append(f)
     return files
 
+# ============================================================================
+# Private Rule Implementation
+# ============================================================================
+
 def _fault_trees_impl(ctx):
     fta_package = ctx.attr.fta_package if ctx.attr.fta_package else _default_fta_package(ctx.label)
 
-    diagrams, fta_events_trlc = _process_root_causes(ctx, fta_package)
+    diagrams, fta_events_trlc = _process_root_causes(ctx, fta_package, ctx.files.srcs)
 
     # fta_events.trlc ``import``s every FailureMode package its RootCause
     # records reference, so the failure mode files travel with it in every
@@ -190,10 +220,16 @@ def _fault_trees_impl(ctx):
 
     lobster_files = {}
     if diagrams:
-        lobster_files["fta_root_causes.lobster"] = subrule_lobster_trlc(
-            [fta_events_trlc] + fm_files.to_list() + spec.to_list(),
-            ctx.file._rc_lobster_config,
-        )[0]
+        lobster_files["fta_root_causes.lobster"] = relocate_lobster(
+            ctx,
+            subrule_lobster_trlc(
+                [fta_events_trlc] + fm_files.to_list() + spec.to_list(),
+                ctx.file._rc_lobster_config,
+            )[0],
+            fta_events_trlc,
+            "{}/fta_root_causes.lobster".format(ctx.label.name),
+            diagrams,
+        )
 
     return [
         DefaultInfo(files = depset([fta_events_trlc] + lobster_files.values())),
@@ -212,9 +248,27 @@ def _fault_trees_impl(ctx):
     ]
 
 def _safety_analysis_impl(ctx):
-    fault_trees = ctx.attr.fault_trees[FaultTreesInfo]
-    fault_trees_trlc = ctx.attr.fault_trees[TrlcProviderInfo]
-    fta_events_trlc = fault_trees.fta_events
+    has_srcs = bool(ctx.files.srcs)
+    if has_srcs and ctx.attr.fault_trees:
+        fail("{}: set either srcs or fault_trees, not both.".format(ctx.label))
+    if not has_srcs and not ctx.attr.fault_trees:
+        fail("{}: set srcs or the deprecated fault_trees.".format(ctx.label))
+    if ctx.attr.fault_trees and ctx.attr.fta_package:
+        fail("{}: fta_package belongs to the fault_trees target when fault_trees is set.".format(ctx.label))
+
+    if ctx.attr.fault_trees:
+        fault_trees = ctx.attr.fault_trees[FaultTreesInfo]
+        fault_trees_trlc = ctx.attr.fault_trees[TrlcProviderInfo]
+        fta_package = fault_trees.fta_package
+        fta_events_trlc = fault_trees.fta_events
+        diagrams = fault_trees.diagrams
+        ft_deps = fault_trees_trlc.deps
+        ft_spec = fault_trees_trlc.spec
+    else:
+        fta_package = ctx.attr.fta_package if ctx.attr.fta_package else _default_fta_package(ctx.label)
+        diagrams, fta_events_trlc = _process_root_causes(ctx, fta_package, ctx.files.srcs)
+        ft_deps = depset()
+        ft_spec = depset()
 
     fm_infos = [fm[TrlcProviderInfo] for fm in ctx.attr.failure_modes]
     failuremode_files = depset(transitive = [info.reqs for info in fm_infos]).to_list()
@@ -223,7 +277,7 @@ def _safety_analysis_impl(ctx):
     # the records of ``failure_modes`` are rendered and traced.
     fm_context_files = [
         f
-        for f in depset(transitive = [fault_trees_trlc.deps] + [info.deps for info in fm_infos]).to_list()
+        for f in depset(transitive = [ft_deps] + [info.deps for info in fm_infos]).to_list()
         if f not in failuremode_files
     ]
     fta_and_fm_files = [fta_events_trlc] + failuremode_files + fm_context_files
@@ -231,7 +285,7 @@ def _safety_analysis_impl(ctx):
     # Stage each authored diagram next to safety_analysis.rst so
     # ``.. uml:: <basename>`` resolves in the Sphinx tree.
     diagram_aux_files = []
-    for src in fault_trees.diagrams:
+    for src in diagrams:
         staged = ctx.actions.declare_file("{}/{}".format(ctx.label.name, src.basename))
         ctx.actions.symlink(output = staged, target_file = src)
         diagram_aux_files.append(staged)
@@ -244,10 +298,12 @@ def _safety_analysis_impl(ctx):
     aou_targets = [m for m in measure_targets if AssumptionsOfUseInfo in m]
     assessment_files = ctx.files.assessments
     infos = [measure[TrlcProviderInfo] for measure in measure_targets]
-    spec_files = depset(ctx.files.spec, transitive = [fault_trees_trlc.spec] + [info.spec for info in fm_infos + infos]).to_list()
+    spec_files = depset(ctx.files.spec, transitive = [ft_spec] + [info.spec for info in fm_infos + infos]).to_list()
     known = {f.path: True for f in fta_and_fm_files + assessment_files + spec_files}
     measure_files = _unseen_files([info.reqs for info in infos], known)
     context_files = _unseen_files([info.deps for info in infos], known)
+    all_trlc = depset(fta_and_fm_files + assessment_files + measure_files + context_files + spec_files)
+    all_trlc_files = all_trlc.to_list()
 
     # 1. Assemble safety_analysis.rst from the generated FTA stub + TRLC records (single in-process parse).
     safety_analysis_rst = ctx.actions.declare_file("{}/safety_analysis.rst".format(ctx.label.name))
@@ -256,7 +312,7 @@ def _safety_analysis_impl(ctx):
     args.add("--output", safety_analysis_rst.path)
     args.add("--template", ctx.file._template.path)
     args.add("--title", ctx.label.name)
-    args.add("--fta-package", fault_trees.fta_package)
+    args.add("--fta-package", fta_package)
     args.add("--fta-events", fta_events_trlc.path)
     args.add_all("--diagrams", [f.basename for f in diagram_aux_files])
     args.add("--log-level", get_log_level(ctx))
@@ -274,13 +330,7 @@ def _safety_analysis_impl(ctx):
         args.add("--dep-files")
         args.add_all(dep_files)
     ctx.actions.run(
-        inputs = depset(
-            failuremode_files +
-            assessment_files +
-            measure_files +
-            dep_files +
-            [fta_events_trlc, ctx.file._template],
-        ),
+        inputs = depset([ctx.file._template], transitive = [all_trlc]),
         outputs = [safety_analysis_rst],
         executable = ctx.executable._safety_analysis_assembler,
         arguments = [args],
@@ -289,7 +339,22 @@ def _safety_analysis_impl(ctx):
 
     # 2. Lobster traceability: failure modes (merged over the failure_modes
     # targets), root causes (from the fault trees) and the assessments.
-    lobster_files = dict(fault_trees.lobster_files)
+    lobster_files = {}
+    if ctx.attr.fault_trees:
+        lobster_files.update(ctx.attr.fault_trees[FaultTreesInfo].lobster_files)
+    elif diagrams:
+        lobster_files["fta_root_causes.lobster"] = relocate_lobster(
+            ctx,
+            _lobster_trlc(
+                ctx,
+                [fta_events_trlc] + failuremode_files + fm_context_files + spec_files,
+                ctx.file._rc_lobster_config,
+                "{}/fta_root_causes.trlc.lobster".format(ctx.label.name),
+            ),
+            fta_events_trlc,
+            "{}/fta_root_causes.lobster".format(ctx.label.name),
+            diagrams,
+        )
     fm_lobster_files, _ = merge_lobster_files(
         ctx,
         depset(transitive = [fm[FailureModesInfo].srcs for fm in ctx.attr.failure_modes]).to_list(),
@@ -300,22 +365,66 @@ def _safety_analysis_impl(ctx):
 
     if assessment_files:
         lobster_files["assessments.lobster"], _ = subrule_lobster_trlc(
-            assessment_files + fta_and_fm_files + measure_files + context_files + spec_files,
+            all_trlc_files,
             ctx.file._assessments_lobster_config,
         )
+
+    # 3. Scope of the analysis for the safety_analysis_check TRLC plugin. The
+    # measures are the own records of the measure targets, whether or not
+    # another list already holds the file.
+    check_config = ctx.actions.declare_file("{}/safety_analysis_check.json".format(ctx.label.name))
+    ctx.actions.write(check_config, json.encode({
+        "failure_modes": [f.short_path for f in failuremode_files],
+        "assessments": [f.short_path for f in assessment_files],
+        "measures": [f.short_path for f in depset(transitive = [info.reqs for info in infos]).to_list()],
+        "fta_events": [fta_events_trlc.short_path],
+    }))
+
+    # 4. Test: strict diagram check, then the TRLC consistency checks.
+    steps = []
+    test_inputs = all_trlc_files + [check_config]
+    if diagrams:
+        steps.append(struct(
+            tool = ctx.attr._puml_cli_check,
+            args = ["--fta-check"] + [arg for f in diagrams for arg in ("--file", f.short_path)],
+            warn_message = "WARNING: fault-tree diagram check failed (maturity=development)" if is_development(ctx.attr.maturity) else None,
+        ))
+        test_inputs.extend(diagrams)
+    steps.append(struct(
+        tool = ctx.attr._trlc_check_runner,
+        args = ["--no-lint", "--brief"] +
+               [arg for check in ctx.attr._trlc_checks for arg in ("--check", check)] +
+               ["--check-config", check_config.short_path] +
+               tool_flag(ctx.attr.maturity, "--warn-only") +
+               [f.short_path for f in all_trlc_files],
+    ))
+    verdict = verdict_test(ctx, steps = steps, inputs = test_inputs)
 
     # The .puml diagrams are referenced inline via ``.. uml::`` but
     # must not be toctree documents, so they travel as aux_srcs (symlinked
     # alongside safety_analysis.rst by dependable_element without being indexed).
     sphinx_srcs = depset([safety_analysis_rst])
 
+    def _single(name):
+        return depset([lobster_files[name]]) if name in lobster_files else depset()
+
     return [
         DefaultInfo(
+            executable = verdict.executable,
             files = depset(diagram_aux_files + [safety_analysis_rst] + lobster_files.values()),
+            runfiles = verdict.runfiles,
         ),
         AnalysisInfo(
             name = ctx.label.name,
             lobster_files = lobster_files,
+        ),
+        SafetyAnalysisInfo(
+            name = ctx.label.name,
+            failure_mode_lobster = _single("failuremodes.lobster"),
+            root_cause_lobster = _single("fta_root_causes.lobster"),
+            assessment_lobster = _single("assessments.lobster"),
+            aou_targets = aou_targets,
+            rst = safety_analysis_rst,
         ),
         SafetyAnalysisProviderInfo(aou_targets = aou_targets),
         SphinxSourcesInfo(
@@ -372,16 +481,16 @@ _fault_trees = rule(
                 doc = "lobster-trlc YAML config for generated RootCause records.",
             ),
         },
-        **VERBOSITY_ATTR
+        **dict(VERBOSITY_ATTR, **LOBSTER_RELOCATE_ATTR)
     ),
     subrules = [subrule_lobster_trlc],
 )
 
-_safety_analysis = rule(
+_safety_analysis_test = rule(
     implementation = _safety_analysis_impl,
-    doc = "Renders a failure-mode-centric safety-analysis page (overview table, one section per " +
+    doc = "Generates the root causes from the fault-tree diagrams and renders a failure-mode-centric safety-analysis page (overview table, one section per " +
           "failure mode with its root causes and measures, and the fault-tree diagrams) and lobster " +
-          "traceability files. Build-only rule; traceability testing is owned by dependability_analysis.",
+          "traceability files. The test runs the diagram and TRLC consistency checks.",
     attrs = dict(
         {
             "failure_modes": attr.label_list(
@@ -389,15 +498,32 @@ _safety_analysis = rule(
                 mandatory = False,
                 doc = "``failure_modes`` targets whose records are rendered and traced.",
             ),
+            "srcs": attr.label_list(
+                allow_files = [".puml"],
+                mandatory = False,
+                doc = "FTA PlantUML diagram files; the root causes (``fta_events.trlc``) are generated from them. " +
+                      "Set either ``srcs`` or ``fault_trees``.",
+            ),
+            "fta_package": attr.string(
+                mandatory = False,
+                default = "",
+                doc = "TRLC package of the root causes generated from ``srcs``; the assessments reference them as " +
+                      "``<fta_package>.<RootCause>``. Defaults to a sanitized form of the target's package and name " +
+                      "with an ``_fta`` suffix; set it explicitly for assessments to reference.",
+            ),
             "fault_trees": attr.label(
                 providers = [[FaultTreesInfo, TrlcProviderInfo]],
-                mandatory = True,
-                doc = "``fault_trees`` target providing the root causes.",
+                mandatory = False,
+                doc = "Deprecated; removal in 4.0.0. ``fault_trees`` target providing the root causes. Use ``srcs`` (and ``fta_package``).",
             ),
             "safety_measures": attr.label_list(
-                providers = [[AssumptionsOfUseInfo, TrlcProviderInfo], [ComponentRequirementsInfo, TrlcProviderInfo]],
+                providers = [
+                    [AssumptionsOfUseInfo, TrlcProviderInfo],
+                    [ComponentRequirementsInfo, TrlcProviderInfo],
+                    [AssumedSystemRequirementsInfo, TrlcProviderInfo],
+                ],
                 mandatory = False,
-                doc = "Measures addressing the root causes: TRLC ``assumptions_of_use`` / ``component_requirements`` " +
+                doc = "Measures addressing the root causes: TRLC ``assumptions_of_use`` / ``component_requirements`` / ``assumed_system_requirements`` " +
                       "targets. Only the own records of a target are rendered; the targets in its ``deps`` are used to resolve references only.",
             ),
             "assessments": attr.label_list(
@@ -413,6 +539,25 @@ _safety_analysis = rule(
                 doc = "TRLC model specification files (``.rsl``) required for import resolution. " +
                       "Defaults to the S-CORE requirements model.",
             ),
+            "maturity": maturity_attr(
+                doc = "'release' (default) fails `bazel test` on diagram or consistency findings; 'development' emits a warning and continues.",
+            ),
+            "_puml_cli_check": attr.label(
+                default = Label("//plantuml/parser/puml_cli:puml_cli"),
+                executable = True,
+                cfg = config.exec(exec_group = "test"),
+                doc = "puml_cli binary running the strict fault-tree diagram check (--fta-check).",
+            ),
+            "_trlc_check_runner": attr.label(
+                default = Label("//bazel/rules/rules_score:trlc_check_runner"),
+                executable = True,
+                cfg = config.exec(exec_group = "test"),
+                doc = "trlc CLI with the safety_analysis_check plugin; maturity controls error vs. warning.",
+            ),
+            "_trlc_checks": attr.string_list(
+                default = ["trlc_checks.safety_analysis_check"],
+                doc = "Plugin modules the trlc_check_runner runs, each passed as --check.",
+            ),
             "_safety_analysis_assembler": attr.label(
                 default = Label("//bazel/rules/rules_score:safety_analysis_assembler"),
                 executable = True,
@@ -425,15 +570,33 @@ _safety_analysis = rule(
                 allow_single_file = True,
                 doc = "lobster-trlc YAML config for RootCauseAssessment records.",
             ),
+            "_puml_cli": attr.label(
+                default = Label("//plantuml/parser/puml_cli:puml_cli"),
+                executable = True,
+                allow_files = True,
+                cfg = "exec",
+                doc = "puml_cli binary used in FTA mode to extract fta_events.trlc.",
+            ),
+            "_rc_lobster_config": attr.label(
+                default = Label("//bazel/rules/rules_score/lobster/config:fta_root_causes_config"),
+                allow_single_file = True,
+                doc = "lobster-trlc YAML config for generated RootCause records.",
+            ),
+            "_lobster_trlc": attr.label(
+                default = Label("@lobster//:lobster-trlc"),
+                executable = True,
+                cfg = "exec",
+            ),
             "_template": attr.label(
                 default = Label("//bazel/rules/rules_score:templates/safety_analysis.template.rst"),
                 allow_single_file = True,
                 doc = "RST template for the safety-analysis page (single ``{body}`` placeholder).",
             ),
         },
-        **dict(VERBOSITY_ATTR, **MERGE_LOBSTER_ITEMS_ATTR)
+        **dict(VERBOSITY_ATTR, **dict(MERGE_LOBSTER_ITEMS_ATTR, **LOBSTER_RELOCATE_ATTR))
     ),
     subrules = [subrule_lobster_trlc],
+    test = True,
 )
 
 # ============================================================================
@@ -474,7 +637,13 @@ def fault_trees(
         testonly: {type}`bool` Defaults to True: the ``failure_modes`` in ``deps`` are
             testonly.
         **kwargs: {type}`dict` Additional arguments (e.g. ``visibility``, ``tags``).
+
+    Deprecated:
+        Pass `srcs` (and `fta_package`) to `safety_analysis`; removal in 4.0.0.
     """
+
+    # buildifier: disable=print
+    print("fault_trees //{}:{} is deprecated; pass srcs (and fta_package) to safety_analysis instead. It will be removed in 4.0.0.".format(native.package_name(), name))
     kwargs["tags"] = rules_score_tags(kwargs.get("tags"))
     _fault_trees(
         name = name,
@@ -488,11 +657,14 @@ def fault_trees(
 
 def safety_analysis(
         name,
-        fault_trees,
+        fault_trees = None,
         failure_modes = [],
         safety_measures = [],
         assessments = [],
         spec = None,
+        srcs = [],
+        fta_package = None,
+        maturity = "release",
         testonly = True,
         **kwargs):
     """Define a safety analysis (FMEA - Failure Mode and Effects Analysis) following S-CORE process guidelines.
@@ -503,24 +675,34 @@ def safety_analysis(
 
     Every root cause is assessed by a ``RootCauseAssessment`` record in
     ``assessments``: a rationale plus the ``AoU`` (own, preventive measure) /
-    ``CompReq`` (control measure) records that address it, or no measures when the
-    root cause does not apply. Pass the targets holding those records as
+    ``CompReq`` (control measure) / ``AssumedSystemReq`` (assumed by the system) records
+    that address it, or no measures when the root cause does not apply. Pass the targets holding those records as
     ``safety_measures``; they appear on the page and in the traceability report.
     The ``AoU`` targets among them are the AoUs the ``dependable_element`` exposes
     and forwards to its dependees.
 
-    This is a **build-only** rule.  The combined traceability test
-    (FM + FTA root causes) is owned by the ``dependability_analysis`` that wraps
-    this target; root-cause coverage by assessments is checked by the
-    ``dependable_element`` traceability report.
+    This is a **test rule**.  ``bazel test`` runs the strict fault-tree diagram
+    check (``puml_cli --fta-check``: duplicate aliases, dangling root causes and
+    transfer gates) and the TRLC consistency checks (references, measures, ASIL
+    rules, one assessment per root cause).  The traceability from the public API
+    is tested by the ``dependability_analysis`` that wraps this target.
+
+    The root causes are generated from the FTA diagrams in ``srcs``
+    (``fta_events.trlc``, package ``fta_package``); the assessments reference them
+    as ``<fta_package>.<RootCause>``.
 
     Args:
         name: {type}`str` Target name.
-        fault_trees: {type}`label` ``fault_trees`` target providing the root causes.
+        fault_trees: {type}`label | None` Deprecated, removal in 4.0.0: ``fault_trees`` target providing
+            the root causes. Use ``srcs`` (and ``fta_package``) instead.
+        srcs: {type}`list[label] | None` FTA PlantUML diagram files (``.puml``). Set either ``srcs`` or ``fault_trees``.
+        fta_package: {type}`str | None` TRLC package of the generated root causes. Defaults to a sanitized
+            form of the target's package and ``name`` with an ``_fta`` suffix; set it explicitly for
+            assessments to reference.
         failure_modes: {type}`list[label]` ``failure_modes`` targets whose records are rendered and
             traced. Every failure mode a root cause references must be listed.
-        safety_measures: {type}`list[label]` TRLC ``assumptions_of_use`` / ``component_requirements``
-            targets whose records the assessments list as measures. Only the
+        safety_measures: {type}`list[label]` TRLC ``assumptions_of_use`` / ``component_requirements`` /
+            ``assumed_system_requirements`` targets whose records the assessments list as measures. Only the
             own records of a target are rendered; the targets in its ``deps``
             are used to resolve references. Sphinx-Needs targets are not accepted.
         assessments: {type}`list[label]` ``.trlc`` files holding the ``RootCauseAssessment`` records.
@@ -530,18 +712,22 @@ def safety_analysis(
         spec: {type}`list[label] | None` TRLC model specification files (``.rsl``) for resolving imports.
             Defaults to the S-CORE requirements model. Override only when using
             a custom TRLC schema.
-        testonly: {type}`bool` Defaults to True: ``failure_modes`` and ``fault_trees``
-            are testonly.
+        maturity: {type}`str` 'release' (default) fails ``bazel test`` on diagram or
+            consistency findings; 'development' only warns.
+        testonly: {type}`bool` Defaults to True: ``failure_modes`` are testonly.
         **kwargs: {type}`dict` Additional arguments (e.g. ``visibility``, ``tags``).
     """
     kwargs["tags"] = rules_score_tags(kwargs.get("tags"))
-    _safety_analysis(
+    _safety_analysis_test(
         name = name,
         spec = spec,
         fault_trees = fault_trees,
+        srcs = srcs,
+        fta_package = fta_package or "",
         failure_modes = failure_modes,
         safety_measures = safety_measures,
         assessments = assessments,
+        maturity = maturity,
         testonly = testonly,
         **kwargs
     )

@@ -106,8 +106,9 @@ free function of the public API class diagrams. The failure modes of the
 :doc:`safety analysis <../../dependability_analysis>` refer to these records, so
 a method cannot be added without becoming visible to the analysis.
 
-The record name is built from the interface UID: the dots become ``_``, then
-``_`` and the method name follow. A free function takes its namespace instead of
+The record name is built from the interface UID: the dots become ``_`` (``.`` is
+the TRLC separator between package and record, so a record name cannot contain
+one), then ``_`` and the method name follow. A free function takes its namespace instead of
 the interface, or the prefix ``Free_`` without one. Failure modes
 reference the record as ``<package>.<record>``, where ``<package>`` is the
 ``package`` attribute of the ``architectural_design``:

@@ -80,7 +80,7 @@ obligation to prevent the root cause moves to the integrator:
 
 The ``safety_analysis`` target lists the ``assumptions_of_use`` target in
 ``safety_measures`` and the assessments in ``assessments``. The
-``assumptions_of_use`` target needs no ``fault_trees`` dep.
+``assumptions_of_use`` target needs no dependency on the analysis.
 
 Exposing AoUs to dependees
 --------------------------

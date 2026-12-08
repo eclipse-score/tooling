@@ -77,6 +77,7 @@ load(
 )
 load(
     "//bazel/rules/rules_score/private:safety_analysis.bzl",
+    # buildifier: disable=deprecated-function
     _fault_trees = "fault_trees",
     _safety_analysis = "safety_analysis",
 )

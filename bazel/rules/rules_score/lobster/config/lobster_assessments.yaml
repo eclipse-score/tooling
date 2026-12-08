@@ -11,7 +11,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # *******************************************************************************
 # lobster-trlc configuration for root cause assessments. An assessment traces
-# to the root causes it covers and to its versioned measures (AoU, CompReq).
+# to the root causes it covers and to its versioned measures (AoU, CompReq, AssumedSystemReq).
 inputs:
   - .
 to-string-rules:

@@ -120,6 +120,23 @@ The ``dependable_element`` build renders the report below
 items it traces and to the source. Traceability completeness is not verification success: a passed
 review or test is a separate result, see :doc:`running`.
 
+Source links
+~~~~~~~~~~~~
+
+An entry shows its source as ``<path>:<line>``. Records that Bazel generates
+from diagrams, the public API methods and the root causes, point at the
+``.puml`` line they come from, not at the generated TRLC file.
+
+A link is the workspace-relative path below a prefix. Set the prefix to your
+hosted source tree so that the links open the file at that line:
+
+.. code-block:: text
+
+   bazel build //... --define=LOBSTER_SOURCE_ROOT=https://github.com/<org>/<repo>/blob/<commit>/
+
+Without it the prefix is relative to the report page, which only resolves when
+the sources are served next to it.
+
 Checklist
 ---------
 

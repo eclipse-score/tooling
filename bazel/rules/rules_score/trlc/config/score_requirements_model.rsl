@@ -200,12 +200,13 @@ tuple CompReqId {
 ///////////////////////////////
 
 // Every fault-tree root cause (RootCause) is assessed by exactly one
-// RootCauseAssessment. The measures are AoUs (preventive) or CompReqs
-// (control); an assessment without measures argues that the root cause does
-// not apply. The measures do not reference the root causes.
+// RootCauseAssessment. The measures are AoUs (preventive), CompReqs (control)
+// or AssumedSystemReqs (the root cause is addressed by the assumed system); an
+// assessment without measures argues that the root cause does not apply. The
+// measures do not reference the root causes.
 
 tuple MeasureId {
-    item    [AoU, CompReq]
+    item    [AoU, CompReq, AssumedSystemReq]
     separator @
     version Integer
 }
@@ -213,7 +214,7 @@ tuple MeasureId {
 type RootCauseAssessment "Argues why fault-tree root causes are sufficiently addressed by measures, or do not apply." {
     root_causes "Fault-tree root causes this assessment covers. A root cause is covered by exactly one assessment."
                 RootCause[1 .. *]
-    measures    "Versioned AoUs and CompReqs addressing the root causes; empty when the root causes do not apply."
+    measures    "Versioned AoUs, CompReqs and AssumedSystemReqs addressing the root causes; empty when the root causes do not apply."
                 MeasureId[0 .. *]
     safety      "ASIL of this assessment: at least the ASIL of the failure modes of its root causes, at most the ASIL of each listed measure."
                 Asil

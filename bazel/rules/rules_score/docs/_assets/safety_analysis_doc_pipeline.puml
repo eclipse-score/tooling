@@ -14,8 +14,8 @@
 @startuml safety_analysis_doc_pipeline
 
 ' Component view of the FMEA build: input artifacts (authored + tooling
-' defaults) flow through the in-process tool actions of the ``failure_modes``,
-' ``fault_trees`` and ``safety_analysis`` rules into the generated files, the
+' defaults) flow through the in-process tool actions of the ``failure_modes``
+' and ``safety_analysis`` rules into the generated files, the
 ' providers, and finally the Sphinx staging tree.
 
 skinparam linetype ortho
@@ -46,7 +46,7 @@ package "Authored by the component team" {
     rectangle "failure_modes srcs\n(FailureMode records)"    <<src>> as fm_trlc
     rectangle "assessments.trlc\n(RootCauseAssessment records)" <<src>> as sm_trlc
     rectangle "aous.trlc\n(AoU records)"                    <<src>> as aou_trlc
-    rectangle "fta_*.puml\n(fault_trees srcs)"              <<src>> as fta_puml
+    rectangle "fta_*.puml\n(safety_analysis srcs)"              <<src>> as fta_puml
 }
 package "Tooling defaults (rules_score / ScoreReq)" {
     rectangle "ScoreReq *.rsl\n(spec attr)"        <<def>> as rsl
@@ -55,21 +55,20 @@ package "Tooling defaults (rules_score / ScoreReq)" {
     rectangle "fm/assessments lobster\nconfigs"      <<def>> as lcfg
 }
 
-' ── failure_modes rule: one tool action ─────────────────────────────────────
+' ── failure_modes rule: one tool action, test target ─────────────────────────
 package "failure_modes rule action" {
     component "lobster-trlc" <<tool>> as ltrlc_fm
 }
 
-' ── fault_trees rule: two tool actions ──────────────────────────────────────
-package "fault_trees rule actions" {
-    component "puml_cli  (FTA mode)\n--fta-output-dir\n[crate: puml_fta]" <<tool>> as puml
-    component "lobster-trlc"                                              <<tool>> as ltrlc_ft
-}
-
-' ── safety_analysis rule: two tool actions ──────────────────────────────────
+' ── safety_analysis rule: three tool actions + test ─────────────────────────
 package "safety_analysis rule actions" {
-    component "safety_analysis_assembler\n[lib: TRLCRST]"                            <<tool>> as asm
+    component "puml_cli  (FTA mode)\n--fta-output-dir\n[crate: puml_fta]" <<tool>> as puml
+    component "safety_analysis_assembler\n[lib: TRLCRST]"                  <<tool>> as asm
     component "lobster-trlc"                                              <<tool>> as ltrlc
+}
+package "safety_analysis test (bazel test)" {
+    component "puml_cli --fta-check" <<tool>> as puml_chk
+    component "trlc_check_runner\n(safety_analysis_check)" <<tool>> as trlc_chk
 }
 
 ' ── Generated files ──────────────────────────────────────────────────────────
@@ -78,12 +77,12 @@ package "Generated files" {
     rectangle "fta_events.trlc\n(RootCause stubs)" <<gen>> as fta_events
     rectangle "safety_analysis.rst"               <<gen>> as safety_analysis_rst
     rectangle "failure_modes lobster"                        <<gen>> as fm_lob
-    rectangle "<fault_trees>.lobster" <<gen>> as ft_lob
-    rectangle "<safety_analysis>.lobster" <<gen>> as sm_lob
+    rectangle "fta_root_causes.lobster" <<gen>> as ft_lob
+    rectangle "assessments.lobster" <<gen>> as sm_lob
 }
 
 ' ── Providers ────────────────────────────────────────────────────────────────
-rectangle "TrlcProviderInfo + FaultTreesInfo\n────────────────\nfta_events.trlc, failure modes (deps)\nlobster_files, diagrams" <<prov>> as ftpi
+rectangle "SafetyAnalysisInfo\n────────────────\nlobster per level, aou_targets, rst" <<prov>> as ftpi
 rectangle "SphinxSourcesInfo\n────────────────\nsrcs:     safety_analysis.rst\ndeps:     safety_analysis.rst\naux_srcs: fta_*.puml" <<prov>> as ssi
 rectangle "AnalysisInfo.lobster_files\n────────────────\nfailuremodes.lobster\nassessments.lobster\nfta_root_causes.lobster" <<prov>> as ai
 rectangle "SafetyAnalysisProviderInfo\n────────────────\naou_targets (safety_measures)" <<prov>> as sapi
@@ -98,10 +97,6 @@ fta_puml --> puml : parse macro calls
 fm_trlc  --> ltrlc_fm
 rsl      --> ltrlc_fm
 lcfg     --> ltrlc_fm
-fm_trlc  --> ltrlc_ft : import context
-fta_events --> ltrlc_ft
-rsl      --> ltrlc_ft
-lcfg     --> ltrlc_ft
 
 fta_events --> asm
 fta_puml --> asm : diagram names\n(one .. uml:: each)
@@ -123,8 +118,13 @@ fta_puml --> puml_inl : symlinked beside safety_analysis.rst
 meta     --> stage : on PlantUML include path
 puml  --> fta_events
 asm   --> safety_analysis_rst
+fta_puml --> puml_chk : strict check
+fta_events --> trlc_chk : scope (check config)
+fm_trlc  --> trlc_chk
+sm_trlc  --> trlc_chk
+aou_trlc --> trlc_chk
 ltrlc_fm --> fm_lob
-ltrlc_ft --> ft_lob
+ltrlc --> ft_lob
 ltrlc --> sm_lob
 
 ' ── Edges: generated -> providers ────────────────────────────────────────────
@@ -133,12 +133,14 @@ puml_inl --> ssi
 ft_lob --> ai
 fm_lob --> ai
 sm_lob --> ai
-fta_events --> ftpi
-fm_trlc    --> ftpi
+ft_lob --> ftpi
+fm_lob --> ftpi
+sm_lob --> ftpi
 aou_trlc   --> sapi
 
 ' ── Edges: providers -> downstream -> staging ────────────────────────────────
 ssi --> da : merge SphinxSourcesInfo
+ftpi --> da : typed lobster files
 ai  --> da : merge lobster_files
 sapi --> da : aou_targets
 da  --> de

@@ -15,16 +15,20 @@
 Dependability Analysis
 ======================
 
-The dependability analysis asks how the SEooC can fail, why, and what prevents
-it. It is anchored in the design: the failures start at the public API of the
-:doc:`architectural_design`, the causes are found in the architecture and the
-:doc:`unit_design`, and the measures return into the design as component
-requirements or as assumptions of use.
+A SEooC has to do what its requirements say, and nothing dangerous besides.
+The dependability analysis checks this with three questions: how can the
+element fail, why would it, and what stops it? It starts where the SEooC meets
+the system, the public API of the :doc:`architectural_design`, and works
+inwards through the architecture and the :doc:`unit_design`. What it finds
+comes back as identified measures: component requirements, assumptions of use
+or assumed system requirements.
 
-The ``dependability_analysis`` rule bundles the analyses of a dependable
-element. Only the ``safety_analysis`` input is implemented; ``security_analysis``
-and ``dfa`` are placeholders that are accepted but not evaluated. This guide
-covers the safety analysis. A complete working example is the
+Dependability covers safety and security. Only the safety analysis is
+implemented so far, so this guide is about safety. The
+``dependability_analysis`` rule bundles the analyses of a dependable element:
+it evaluates the ``safety_analysis`` input, while ``security_analysis`` and
+``dfa`` are placeholders whose files are only staged into the documentation. A
+complete working example is the
 `SEooC example <https://github.com/eclipse-score/tooling/tree/main/bazel/rules/rules_score/examples/seooc/safety_analysis>`_.
 
 .. grid:: 1 1 3 3
@@ -32,13 +36,14 @@ covers the safety analysis. A complete working example is the
 
    .. grid-item-card:: :octicon:`light-bulb;1em` Why
 
-      A SEooC is a leaf of the system FMEA. Its failure modes, their root
-      causes and the measures against them must be analysed and traceable.
+      The element must work as specified. The analysis shows whether it can
+      still introduce safety-critical behaviour into the system, and records
+      why it cannot.
 
    .. grid-item-card:: :octicon:`tools;1em` How
 
-      Identify failure modes per public API method, decompose them into root
-      causes with fault trees, assess every root cause and wire the artifacts
+      Find failure modes at the public API, trace each one down to its root
+      causes with a fault tree, assess every root cause and wire the artifacts
       in Bazel.
 
    .. grid-item-card:: :octicon:`verified;1em` Result
@@ -56,83 +61,62 @@ Concepts
 
 .. _dependability-methods:
 
-Methods and work products
-~~~~~~~~~~~~~~~~~~~~~~~~~
+The analysis in three steps
+~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-A safety analysis identifies failures that could violate a safety goal or
-requirement, finds their root causes and derives measures. Three methods are
-chained; each has its own work product:
+Three methods, one after the other. Each picks up where the previous one
+stops and hands its result on.
 
-.. list-table::
-   :header-rows: 1
-   :widths: 18 30 22 30
+.. steps::
 
-   * - Method
-     - Question
-     - Work product
-     - Guide
-   * - FMEA (*Failure Mode and Effects Analysis*)
-     - Inductive, bottom-up: how can the interface fail and with what effect?
-     - ``FailureMode`` records
-     - :doc:`dependability_analysis/failure_modes`
-   * - FTA (*Fault Tree Analysis*)
-     - Deductive, top-down: which root causes, alone or combined, produce the
-       failure mode?
-     - PlantUML fault trees, generated ``RootCause`` records
-     - :doc:`dependability_analysis/fault_trees`
-   * - Root cause assessment
-     - What addresses each root cause, or why can it not occur?
-     - ``RootCauseAssessment`` records
-     - :doc:`dependability_analysis/root_cause_assessment`
+   .. step:: System FMEA: what can go wrong?
 
-From the system's point of view a SEooC is a leaf of the system FMEA. Its
-failure modes follow from applying the fault models to its interface, the
-public API. The rules verify that records are linked and traced; they cannot
-tell whether the analysis is complete or correct. Identifying failure modes,
-reasoning about causes and choosing measures remains a safety-engineering
-activity.
+      From the system's point of view a SEooC is a leaf of the system FMEA.
+      Apply guidewords such as *too late* or *corrupted* to its intended
+      behaviour, as described by its requirements, and ask what could go
+      wrong. Every answer is a *failure mode*, stated where the SEooC meets
+      the system: at the public API.
 
-.. _dependability-design:
+      Inductive and bottom-up at system level: how can the interface fail,
+      and with what effect? Result: ``FailureMode`` records.
+      → :doc:`dependability_analysis/failure_modes`
 
-Analysis and design
-~~~~~~~~~~~~~~~~~~~
+   .. step:: FTA inside the SEooC: why does it happen?
 
-Each step of the analysis uses a different part of the design:
+      A fault tree starts at one failure mode and works inwards. It looks for
+      failures that can arise from the interaction of the units in the
+      architectural design. Everything outside the SEooC is assumed to work as
+      specified: the assumed system (working ECC RAM, to name one example) and
+      the connected components. The tree therefore stops at the system
+      boundary, just as the FMEA did.
 
-.. list-table::
-   :header-rows: 1
-   :widths: 24 50 26
+      Deductive and top-down: which causes, alone or combined, produce the
+      failure mode? Result: PlantUML fault trees and the generated
+      ``RootCause`` records.
+      → :doc:`dependability_analysis/fault_trees`
 
-   * - Design element
-     - Role in the analysis
-     - Link
-   * - Public API
-     - Entry points: one generated ``ApiMethod`` per method, each referenced by
-       a ``FailureMode``.
-     - Enforced by the build
-   * - Static and dynamic design, internal API
-     - Where causes are looked for: the units and interfaces a call passes
-       through and the sequences it follows.
-     - Guidance
-   * - Unit design
-     - Ownership, state and collaboration inside a unit that can fail.
-     - Guidance
-   * - Component requirements
-     - Measures of a root cause assessment; allocated to a component, verified
-       by tests.
-     - Enforced by the build
-   * - Assumptions of use
-     - Obligations for conditions the SEooC cannot guarantee itself.
-     - Enforced by the build
+   .. step:: Root cause assessment: what stops it?
 
-:doc:`dependability_analysis/design_inputs` describes how to use each element.
+      For every root cause, explain how the measures work together to prevent
+      it, or why it cannot occur at all. The measures are component
+      requirements (the SEooC closes the cause itself), assumptions of use
+      (the integrator closes it) or assumed system requirements (the assumed
+      system already guarantees it). Result: ``RootCauseAssessment`` records.
+      → :doc:`dependability_analysis/root_cause_assessment`
+
+Each step reads a different part of the design. :doc:`dependability_analysis/design_inputs`
+shows where to look and where the measures land.
+
+The rules verify that records are linked and traced; they cannot tell whether
+the analysis is complete or correct. Identifying failure modes, reasoning
+about causes and choosing measures remains a safety-engineering activity.
 
 .. _dependability-artifacts:
 
 Artifacts and traceability
 ~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-The ``failure_modes``, ``fault_trees`` and ``safety_analysis`` targets bundle
+The ``failure_modes`` and ``safety_analysis`` targets bundle
 four linked artifacts:
 
 .. list-table::
@@ -183,7 +167,8 @@ Arrows point from the referencing record to the referenced one:
 Checks
 ~~~~~~
 
-``bazel test`` of the ``dependability_analysis`` checks the chain from the
+``bazel test`` of the ``safety_analysis`` checks the diagrams and TRLC
+consistency. The ``dependability_analysis`` checks the chain from the
 public API down to the root causes; the traceability report of the enclosing
 ``dependable_element`` checks the assessments. Both are described in
 :doc:`dependability_analysis/checks`; the complete list is in
@@ -214,7 +199,8 @@ Workflow
 
    .. step:: Assess every root cause
 
-      Argue with a ``CompReq``, an ``AoU`` or a rationale why it is addressed.
+      Argue with a ``CompReq``, an ``AoU``, an ``AssumedSystemReq`` or a
+      rationale why it is addressed.
       → :doc:`dependability_analysis/root_cause_assessment`
 
    .. step:: Wire the targets
@@ -242,7 +228,8 @@ Rule reference
 --------------
 
 - :bzl:obj:`failure_modes`
-- :bzl:obj:`fault_trees`
+- :bzl:obj:`fault_trees` (deprecated, removal in 4.0.0; use
+  ``safety_analysis(srcs, fta_package)``)
 - :bzl:obj:`safety_analysis`
 - :bzl:obj:`dependability_analysis`
 - :bzl:obj:`dependable_element`

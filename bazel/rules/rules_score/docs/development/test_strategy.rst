@@ -118,7 +118,7 @@ TL3 conventions
 
 * One package per rule in ``test/artifacts/<rule>/``. Its ``BUILD`` builds a
   real chain (requirements → rule) and checks the output with a golden or a
-  focused artifact assertion. ``component``, ``dependable_element`` and ``dependability_analysis``
+  focused artifact assertion. ``component`` and ``dependable_element``
   fixtures are test rules: tag them ``manual`` so ``bazel test //...`` only runs
   the golden and output checks. They stay ``maturity = "development"``; checks of
   their verdict output replace the release gate, which the maturity fixtures in

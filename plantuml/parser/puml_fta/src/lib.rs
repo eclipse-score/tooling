@@ -144,6 +144,7 @@ pub struct RootCauseStub {
 }
 
 #[derive(Debug, thiserror::Error)]
+#[non_exhaustive]
 pub enum FtaError {
     #[error("FTA macro {macro_name} requires at least {expected} argument(s)")]
     MissingArgs { macro_name: String, expected: usize },
@@ -182,7 +183,7 @@ pub enum FtaError {
     },
     #[error(
         "FTA {diagram}:{line}: $TransferInGate {target:?} does not name a failure mode of any \
-         $FailureMode in the diagrams of this fault_trees target"
+         $FailureMode in the diagrams of this safety analysis"
     )]
     UnknownTransferTarget {
         diagram: String,
@@ -200,9 +201,39 @@ pub enum FtaError {
         owners: String,
     },
     #[error(
+        "FTA {diagram}:{line}: duplicate alias {alias:?} (first defined at line {first_line}) \
+         [check mode]"
+    )]
+    DuplicateAlias {
+        diagram: String,
+        line: usize,
+        first_line: usize,
+        alias: String,
+    },
+    #[error(
+        "FTA {diagram}:{line}: $RootCause {alias:?} does not connect to any failure mode \
+         [check mode]"
+    )]
+    DanglingRootCause {
+        diagram: String,
+        line: usize,
+        alias: String,
+    },
+    #[error(
+        "FTA {diagram}:{line}: $TransferInGate {alias:?} does not connect to any failure mode \
+         [check mode]"
+    )]
+    DanglingTransferGate {
+        diagram: String,
+        line: usize,
+        alias: String,
+    },
+    #[error(
         "FTA $TransferInGate cycle (failure mode, diagram:line of its transferring gate): {cycle}"
     )]
     TransferCycle { cycle: String },
+    #[error("{}", join_errors(.0))]
+    Multiple(Vec<FtaError>),
     #[error(
         "FTA root cause {name:?} has a different title in {first_diagram} ({first_title:?}) than \
          in {second_diagram} ({second_title:?}); use the same title everywhere the same root \
@@ -215,6 +246,14 @@ pub enum FtaError {
         second_diagram: String,
         second_title: String,
     },
+}
+
+fn join_errors(errors: &[FtaError]) -> String {
+    errors
+        .iter()
+        .map(ToString::to_string)
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 fn is_transfer_in(node: &FtaNode) -> bool {
@@ -354,14 +393,28 @@ impl FtaModel {
     }
 
     /// Index nodes by alias for O(1) parent lookups during the upward walk.
-    /// On a duplicate alias the last node wins; a warning is emitted so
-    /// malformed diagrams with repeated aliases are visible in the build log.
+    /// On a duplicate alias the last node wins and a warning is emitted; in
+    /// `strict` mode a [`FtaError::DuplicateAlias`] is pushed to `findings` instead.
     /// `$TransferInGate` nodes are left out: nothing connects below them and
     /// their alias is a failure-mode name that may repeat or equal another node's.
-    fn alias_index(&self) -> HashMap<&str, &FtaNode> {
+    fn alias_index(
+        &self,
+        diagram: &str,
+        strict: bool,
+        findings: &mut Vec<FtaError>,
+    ) -> HashMap<&str, &FtaNode> {
         let mut map = HashMap::with_capacity(self.nodes.len());
         for node in self.nodes.iter().filter(|n| !is_transfer_in(n)) {
             if let Some(prev) = map.insert(node.alias.as_str(), node) {
+                if strict {
+                    findings.push(FtaError::DuplicateAlias {
+                        diagram: diagram.to_string(),
+                        line: node.line.unwrap_or(0),
+                        first_line: prev.line.unwrap_or(0),
+                        alias: node.alias.clone(),
+                    });
+                    continue;
+                }
                 warn!(
                     "FTA diagram has duplicate alias {:?} at lines {} and {}; \
                      the later definition wins",
@@ -405,7 +458,20 @@ impl FtaModel {
     /// node's alias is an error (PlantUML would merge both into one shape).
     /// Transfers are linked across trees by [`merge_root_causes`].
     pub fn fault_trees(&self, puml_basename: &str) -> Result<Vec<FaultTree>, FtaError> {
-        let by_alias = self.alias_index();
+        self.fault_trees_with(puml_basename, false)
+    }
+
+    /// Like [`fault_trees`](Self::fault_trees); in `strict` mode a duplicate
+    /// alias, a root cause or a transfer gate that does not connect to any
+    /// failure mode is an error instead of a warning. All such findings of the
+    /// diagram are reported together in a [`FtaError::Multiple`].
+    pub fn fault_trees_with(
+        &self,
+        puml_basename: &str,
+        strict: bool,
+    ) -> Result<Vec<FaultTree>, FtaError> {
+        let mut findings = Vec::new();
+        let by_alias = self.alias_index(puml_basename, strict, &mut findings);
         if let Some(gate) = self
             .iter_kind(NodeKind::Gate)
             .filter(|g| is_transfer_in(g))
@@ -438,6 +504,14 @@ impl FtaModel {
                 });
             }
             let Some(top) = self.root_for(rc, &by_alias) else {
+                if strict {
+                    findings.push(FtaError::DanglingRootCause {
+                        diagram: puml_basename.to_string(),
+                        line,
+                        alias: rc.alias.clone(),
+                    });
+                    continue;
+                }
                 warn!(
                     "FTA {}:{}: root cause {:?} does not connect to any failure mode; \
                      it is dropped from the generated TRLC stub",
@@ -463,6 +537,14 @@ impl FtaModel {
         for gate in transfer_gates {
             let line = gate.line.unwrap_or(0);
             let Some(top) = self.root_for(gate, &by_alias) else {
+                if strict {
+                    findings.push(FtaError::DanglingTransferGate {
+                        diagram: puml_basename.to_string(),
+                        line,
+                        alias: gate.alias.clone(),
+                    });
+                    continue;
+                }
                 warn!(
                     "FTA {}:{}: transfer gate {:?} does not connect to any failure mode; \
                      it is ignored",
@@ -482,7 +564,11 @@ impl FtaModel {
             }
         }
 
-        Ok(trees)
+        match findings.len() {
+            0 => Ok(trees),
+            1 => Err(findings.remove(0)),
+            _ => Err(FtaError::Multiple(findings)),
+        }
     }
 }
 
@@ -991,6 +1077,73 @@ $RootCause("No More Coffee", "NoMoreCoffee", "AG2")
         let trees = model.fault_trees("d.puml").expect("fault trees");
         assert_eq!(trees.len(), 1);
         assert!(trees[0].root_causes.is_empty());
+    }
+
+    #[test]
+    fn strict_rejects_dangling_root_cause() {
+        let model = model_from_stmts(vec![
+            mk_call(FAILURE_MODE, &["FM", "Lib.Fm"], 1),
+            mk_call(ROOT_CAUSE, &["cm", "Cm", "MissingGate"], 2),
+        ]);
+        let err = model.fault_trees_with("d.puml", true).unwrap_err();
+        assert!(matches!(
+            &err,
+            FtaError::DanglingRootCause { diagram, line: 2, alias }
+                if diagram == "d.puml" && alias == "Cm"
+        ));
+        assert!(err.to_string().contains("d.puml:2"));
+        assert!(model.fault_trees_with("d.puml", false).is_ok());
+    }
+
+    #[test]
+    fn strict_rejects_dangling_transfer_gate() {
+        let model = model_from_stmts(vec![
+            mk_call(FAILURE_MODE, &["FM", "Lib.Fm"], 1),
+            mk_call(TRANSFER_IN_GATE, &["Other.Fm", "MissingGate"], 2),
+        ]);
+        let err = model.fault_trees_with("d.puml", true).unwrap_err();
+        assert!(matches!(
+            &err,
+            FtaError::DanglingTransferGate { diagram, line: 2, alias }
+                if diagram == "d.puml" && alias == "Other.Fm"
+        ));
+        assert!(model.fault_trees_with("d.puml", false).is_ok());
+    }
+
+    #[test]
+    fn strict_rejects_duplicate_alias() {
+        let model = model_from_stmts(vec![
+            mk_call(FAILURE_MODE, &["FM", "Lib.Fm"], 1),
+            mk_call(OR_GATE, &["OG", "Lib.Fm"], 2),
+            mk_call(OR_GATE, &["OG", "Lib.Fm"], 3),
+            mk_call(ROOT_CAUSE, &["cm", "Cm", "OG"], 4),
+        ]);
+        let err = model.fault_trees_with("d.puml", true).unwrap_err();
+        assert!(matches!(
+            &err,
+            FtaError::DuplicateAlias { diagram, line: 3, first_line: 2, alias }
+                if diagram == "d.puml" && alias == "OG"
+        ));
+        assert!(model.fault_trees_with("d.puml", false).is_ok());
+    }
+
+    #[test]
+    fn strict_reports_all_findings_together() {
+        let model = model_from_stmts(vec![
+            mk_call(FAILURE_MODE, &["FM", "Lib.Fm"], 1),
+            mk_call(ROOT_CAUSE, &["a", "A", "Missing"], 2),
+            mk_call(ROOT_CAUSE, &["b", "B", "AlsoMissing"], 3),
+            mk_call(TRANSFER_IN_GATE, &["Other.Fm", "MissingGate"], 4),
+        ]);
+        let err = model.fault_trees_with("d.puml", true).unwrap_err();
+        let FtaError::Multiple(findings) = &err else {
+            panic!("expected Multiple, got {err}");
+        };
+        assert_eq!(findings.len(), 3);
+        let text = err.to_string();
+        assert!(
+            text.contains("d.puml:2") && text.contains("d.puml:3") && text.contains("d.puml:4")
+        );
     }
 
     fn tree(diagram: &str, fms: &[&str], rcs: &[(&str, &str, usize)]) -> FaultTree {

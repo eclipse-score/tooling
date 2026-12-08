@@ -44,10 +44,30 @@ pytest_test(
 )
 
 pytest_test(
+    name = "safety_analysis_check_test",
+    src = "safety_analysis_check_test.py",
+    data = ["//bazel/rules/rules_score/trlc/config:score_requirements_model"],
+    env = {"SCORE_REQUIREMENTS_MODEL": "$(rlocationpaths //bazel/rules/rules_score/trlc/config:score_requirements_model)"},
+    deps = [
+        "//bazel/rules/rules_score:trlc_check_runner",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+pytest_test(
     name = "merge_lobster_items_test",
     src = "merge_lobster_items_test.py",
     deps = [
         "//bazel/rules/rules_score:merge_lobster_items",
+        "@lobster//lobster/common",
+    ],
+)
+
+pytest_test(
+    name = "lobster_relocate_test",
+    src = "lobster_relocate_test.py",
+    deps = [
+        "//bazel/rules/rules_score:lobster_relocate",
         "@lobster//lobster/common",
     ],
 )

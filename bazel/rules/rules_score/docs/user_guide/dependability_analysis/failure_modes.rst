@@ -17,17 +17,17 @@
 Failure Modes
 =============
 
-A failure mode states how a public API method can fail and what that does to
-the caller. It is the FMEA part of the analysis and the root of a
+A failure mode says how a public API method can fail and what that does to the
+caller. It is the FMEA part of the analysis and the root of a
 :doc:`fault tree <fault_trees>`. For the overall workflow see
 :doc:`../dependability_analysis`.
 
 Applying the fault models
 -------------------------
 
-Apply the relevant fault models to each public API method. Ask whether each
-failure could occur and violate a safety goal or requirement. The SCORE process
-defines the
+Take each public API method and run the fault models over it: could this
+failure occur, and would it violate a safety goal or requirement? The SCORE
+process defines the
 `fault models <https://eclipse-score.github.io/process_description/main/process_areas/safety_analysis/guidance/fault_models_guideline.html>`_;
 ``ScoreReq.Guideword`` records their category:
 
@@ -57,10 +57,10 @@ and units behind a method is in :doc:`design_inputs`.
 Recording a failure mode
 ------------------------
 
-Record each failure mode as a ``ScoreReq.FailureMode`` in a ``.trlc`` file. The
+Write each failure mode as a ``ScoreReq.FailureMode`` in a ``.trlc`` file. The
 TRLC ``package`` name is free; it is neither derived from the Bazel target name
-nor enforced (only the generated ``<fta_package>`` is fixed, see
-:doc:`fault_trees`):
+nor enforced. Only the package of the generated root causes is fixed, by the
+``fta_package`` of the ``safety_analysis``, see :doc:`fault_trees`:
 
 .. tab-set::
    :sync-group: failure-mode
@@ -96,8 +96,10 @@ nor enforced (only the generated ``<fta_package>`` is fixed, see
    * - ``failureeffect``
      - Consequence for the caller or system.
    * - ``interface``
-     - Optional. ``ApiMethod`` records of the affected public API methods,
-       written ``<package>.<record>``.
+     - ``ApiMethod`` records of the affected public API methods,
+       written ``<package>.<record>``. Optional in the model, but the
+       ``safety_analysis`` test requires at least one (warning with
+       ``maturity = "development"``).
    * - ``safety``
      - ASIL of the safety goal the failure mode can violate.
    * - ``version``
@@ -105,16 +107,22 @@ nor enforced (only the generated ``<fta_package>`` is fixed, see
    * - ``rationale``
      - Optional. Why the failure mode is considered relevant.
 
-Describe ``failureeffect`` from the caller or system perspective, in worst-case
-terms relative to the safety goal. "Returns a stale value that the controller
-uses to actuate" is a usable effect; "function returns wrong data" is not.
+Describe ``failureeffect`` from the caller's or system's perspective, in
+worst-case terms relative to the safety goal. "Returns a stale value that the
+controller uses to actuate" is a usable effect; "function returns wrong data"
+is not.
 
 Linking to the public API
 -------------------------
 
 The ``ApiMethod`` records live in the TRLC package set by
-``architectural_design(package = ...)``, see :ref:`api-method-records`. Their
-names are ``<namespace>_<Interface>_<method>`` with ``.`` replaced by ``_``.
+``architectural_design(package = ...)``, see :ref:`api-method-records`. A
+record is named after the interface and the method, for example
+``safety_software_seooc_example.SampleLibraryAPI`` and ``GetNumber`` give
+``safety_software_seooc_example_SampleLibraryAPI_GetNumber``. The dots become
+``_`` because ``.`` is the TRLC separator between package and record: a record
+name cannot contain one.
+
 Import that package in the failure mode file and add the
 ``architectural_design`` target to ``failure_modes.deps``.
 

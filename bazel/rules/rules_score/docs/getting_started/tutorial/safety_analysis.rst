@@ -89,7 +89,7 @@ The ``dependable_element`` references the ``dependability_analysis`` target
 
 .. code-block:: shell
 
-   bazel test //:my_dependability_analysis //:my_element
+   bazel test //:my_safety_analysis //:my_element
 
 .. note::
 

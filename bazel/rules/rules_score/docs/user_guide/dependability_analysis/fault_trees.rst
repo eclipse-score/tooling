@@ -15,18 +15,28 @@
 Fault Trees
 ===========
 
-Use an FTA to decompose a failure mode into actionable root causes. Describe
-the effect first (:doc:`failure_modes`), then build the tree top-down from the
-failure mode to its root causes. The architecture, sequences and unit design
-tell where to look, see :doc:`design_inputs`:
+A failure mode tells you *what* goes wrong; a fault tree tells you *why*. Start
+at the failure mode and keep asking what could cause it, and what could cause
+that, until every leaf is something you can put a measure on.
 
-- Use an **OR gate** when any single child cause is sufficient to produce the
-  parent; this is the default for independent causes.
-- Use an **AND gate** only when all children must occur together, such as a
-  fault plus the failure of a safety mechanism; this is what justifies a lower
-  residual risk.
-- Decompose until every leaf is an actionable root cause you can place a
-  measure on, not a vague restatement of the failure.
+The tree looks inside the SEooC. It covers failures that arise from the
+interaction of the units in the architectural design; the static design, the
+sequences and the unit design tell where to look, see :doc:`design_inputs`.
+Everything outside is taken as given: the assumed system (working ECC RAM, for
+example) and the connected components behave as specified, so the tree stops at
+the system boundary.
+
+Two kinds of gate combine the causes:
+
+- An **OR gate** says any single child cause is enough to produce the parent.
+  It is the default for independent causes.
+- An **AND gate** says all children must occur together, such as a fault plus
+  the failure of a safety mechanism. Only an AND gate justifies a lower
+  residual risk, so use it only when the combination is real.
+
+Stop decomposing at an actionable root cause, not at a vague restatement of the
+failure. "Memory corrupted" is a restatement; "unit A writes past the end of
+its buffer" is a cause you can place a measure on.
 
 See :doc:`../dependability_analysis` for the overall workflow and
 :doc:`root_cause_assessment` for assessing each leaf.
@@ -37,28 +47,48 @@ See :doc:`../dependability_analysis` for the overall workflow and
    .. grid-item-card:: :octicon:`light-bulb;1em` Why
 
       A failure mode is only actionable once its root causes are known. A tree
-      shows which causes alone or in combination produce it.
+      shows which causes, alone or combined, produce it.
 
    .. grid-item-card:: :octicon:`tools;1em` How
 
-      Draw one PlantUML tree per failure mode with the FTA metamodel and list
-      the files in a ``fault_trees`` target.
+      Draw one PlantUML tree per failure mode with the SCORE FTA procedures
+      and list the files in ``safety_analysis.srcs`` (distinct file names).
 
    .. grid-item-card:: :octicon:`verified;1em` Result
 
       Generated ``RootCause`` records linked to their failure modes, ready to
       be assessed. ``bazel test`` checks every link down to the root causes.
 
-Model the tree in PlantUML
---------------------------
+A SCORE language on top of PlantUML
+-----------------------------------
 
-Each failure mode gets its own diagram. The
-`FTA metamodel <https://github.com/eclipse-score/tooling/blob/main/plantuml/fta_metamodel.puml>`_
-(``plantuml/fta_metamodel.puml``) provides the graphical elements as
-procedures; no standard PlantUML shapes are needed. Every FTA ``.puml`` file
-must begin with ``!include fta_metamodel.puml``.
+PlantUML has no fault-tree notation, so SCORE added one: a small language made
+of PlantUML procedures (macros), defined in
+`fta_metamodel.puml <https://github.com/eclipse-score/tooling/blob/main/plantuml/fta_metamodel.puml>`_.
+You do not draw boxes and arrows. You call one procedure per node and name its
+parent, and the same calls do two jobs: PlantUML renders them as the diagram,
+and the ``puml_cli`` parser reads them to check the tree and to generate the
+root cause records. Plain PlantUML shapes mean nothing to the analysis.
 
-The tree of ``SampleLibrary.SampleFailureMode``:
+.. note::
+
+   Start every FTA diagram with ``!include fta_metamodel.puml``. The Sphinx
+   build finds the file by itself. For a live preview, the editor needs the
+   folder too. With the VS Code PlantUML extension, add it to
+   ``.vscode/settings.json``, relative to the workspace root:
+
+   .. code-block:: json
+
+      {
+        "plantuml.includepaths": ["bazel-<workspace>/external/score_tooling+/plantuml"]
+      }
+
+   Replace ``<workspace>`` with the name of your workspace folder; inside the
+   ``score_tooling`` repository itself the folder is ``plantuml``. Build once
+   first so that Bazel has fetched the module.
+
+Each tree gets its own diagram. This is the tree of
+``SampleLibrary.SampleFailureMode``:
 
 .. tab-set::
    :sync-group: diagram
@@ -77,40 +107,53 @@ The tree of ``SampleLibrary.SampleFailureMode``:
          :language: text
          :start-at: !include
 
-``JustBadLuck`` and ``ShmemCreatedWrongName`` alone are sufficient to cause the
-failure mode (OR gate), while ``NoMoreCookies`` and ``NoMoreCoffee`` must occur
-together (AND gate) to cause the intermediate event. Each root cause needs an
-assessment (:doc:`root_cause_assessment`).
+Read it from the top. ``JustBadLuck`` and ``ShmemCreatedWrongName`` each suffice
+to cause the failure mode (OR gate). The intermediate event needs
+``NoMoreCookies`` and ``NoMoreCoffee`` together (AND gate). Every root cause,
+the ovals, needs an assessment (:doc:`root_cause_assessment`).
 
-Each element points to its parent through ``connection``:
+The vocabulary
+~~~~~~~~~~~~~~
+
+Six procedures make up the language. Every node except the ``$FailureMode``
+names its parent in ``connection``:
 
 .. list-table::
    :header-rows: 1
+   :widths: 34 12 54
 
    * - Procedure
-     - Purpose
+     - Shape
+     - Meaning
    * - ``$FailureMode(name, fm1, ..., fm8)``
-     - Root node. Each ``fm*`` is the fully qualified TRLC name
-       (``Package.RecordName``) of a ``FailureMode`` record the node covers;
+     - Box
+     - The root of the tree. Each ``fm*`` is the fully qualified TRLC name
+       (``Package.RecordName``) of a ``FailureMode`` record the tree covers;
        ``fm1`` is required, up to eight in total. ``fm1`` doubles as the
-       node's alias, the connection point of its gates.
+       node's alias: the gates below connect to it.
    * - ``$OrGate(alias, connection)``
+     - OR gate
      - Any single child is sufficient for the parent to occur.
    * - ``$AndGate(alias, connection)``
+     - AND gate
      - All children must occur for the parent to occur.
    * - ``$IntermediateEvent(name, alias, connection)``
-     - Intermediate cause, decomposed further by gates.
+     - Box
+     - A cause that is not yet a root cause and is decomposed further by a
+       gate below it.
    * - ``$RootCause(name, alias, connection)``
-     - Leaf. ``alias`` is a plain TRLC identifier; it becomes the record name
-       of a generated ``RootCause`` that an assessment references.
+     - Oval
+     - A leaf. ``name`` is the label, ``alias`` a plain TRLC identifier that
+       becomes the record name of a generated ``RootCause`` which an
+       assessment references.
    * - ``$TransferInGate(alias, connection)``
+     - Triangle
      - The root causes of another tree count as causes of this tree; see
        :ref:`fta-transfer-in`.
 
-``connection`` is the alias of the parent node. Declare the tree from the top
-down:
+Declare the tree from the top down:
 
-1. The ``$FailureMode`` first; it is the root and has no ``connection``.
+1. The ``$FailureMode`` first. It is the root and has no ``connection``.
 2. The gates, with ``connection`` set to the ``$FailureMode`` alias (``fm1``).
 3. The ``$IntermediateEvent`` and ``$RootCause`` nodes, with ``connection`` set
    to the enclosing gate's alias.
@@ -122,16 +165,17 @@ down:
                +-- $RootCause(alias="RootCauseA", connection="OG_1")
                +-- $RootCause(alias="RootCauseB", connection="OG_1")
 
-Gate and intermediate-event aliases (e.g. ``OG_1``) are local identifiers of
-the diagram; they do not refer to TRLC records.
+Only the ``$FailureMode`` and ``$RootCause`` aliases refer to TRLC records.
+Gate and intermediate-event aliases (e.g. ``OG_1``) are local identifiers of the
+diagram.
 
 .. _fta-failure-mode-links:
 
 Several failure modes in one tree
 ---------------------------------
 
-Pass every failure mode a node covers directly as ``$FailureMode`` arguments.
-Related failure modes then share one tree instead of duplicating it:
+Pass every failure mode a tree covers as ``$FailureMode`` arguments. Related
+failure modes then share one tree instead of duplicating it:
 
 .. code-block:: text
 
@@ -143,13 +187,19 @@ Related failure modes then share one tree instead of duplicating it:
 Generated root causes
 ---------------------
 
-A Rust tool (the ``puml_cli`` FTA parser) reads every ``$FailureMode`` and
-``$RootCause`` of the ``fault_trees`` ``srcs`` and generates a TRLC package
-(``fta_events.trlc``, imported as ``<fta_package>``) with one ``RootCause``
-record per reachable ``$RootCause`` alias. Its ``failure_modes`` field lists
-the failure modes of the ``$FailureMode`` root it hangs under. No manual
-linking is needed beyond importing that package and referencing its records
-from the assessments; see :doc:`root_cause_assessment`.
+You never write a root cause record by hand. The ``puml_cli`` FTA parser reads
+every ``$FailureMode`` and ``$RootCause`` of the ``safety_analysis`` ``srcs``
+and generates a TRLC package, named by the ``fta_package`` attribute (default: a
+name derived from the ``safety_analysis`` target; set it explicitly to reference
+the package from assessments), with one
+``RootCause`` record per reachable ``$RootCause`` alias. Its ``failure_modes``
+field lists the failure modes of the ``$FailureMode`` root it hangs under. All
+that is left for you is to import the package and reference its records from
+the assessments, see :doc:`root_cause_assessment`.
+
+A ``$RootCause`` alias reused in several diagrams of one ``safety_analysis``
+yields one record whose ``failure_modes`` are the union of all its trees. All
+uses must have the same title, otherwise the build fails.
 
 .. _fta-transfer-in:
 
@@ -157,7 +207,7 @@ Transferring root causes
 ------------------------
 
 ``$TransferInGate(alias, connection)`` reuses a fault tree instead of copying
-it: the root causes of the tree whose ``$FailureMode`` covers ``alias``, and of
+it. The root causes of the tree whose ``$FailureMode`` covers ``alias``, and of
 every tree that tree transfers into in turn, become root causes of the
 transferring tree.
 
@@ -185,9 +235,9 @@ Limitations:
   diagram that defines the target.
 - ``alias`` must be a failure-mode name (``Package.RecordName``); free labels
   such as ``Transfer1`` fail the build.
-- The target tree must be in a diagram of the same ``fault_trees`` target (the
+- The target tree must be in a diagram of the same ``safety_analysis`` target (the
   same diagram or another one of its ``srcs``). Transfers into another
-  ``fault_trees`` target are not possible.
+  ``safety_analysis`` target are not possible.
 - A target that no ``$FailureMode`` covers, that several ``$FailureMode`` calls
   cover, or that leads back to the transferring tree (also through other
   trees) fails the build.
@@ -198,11 +248,13 @@ Limitations:
   ``$FailureMode`` of its own diagram; the build fails. Name another failure
   mode (``fm2`` .. ``fm8``) of that tree or move the tree into its own diagram.
 - A gate whose ``connection`` does not lead to a ``$FailureMode`` is ignored
-  with a warning.
+  with a warning when the root causes are generated; ``bazel test`` fails on it.
+  The same holds for a ``$RootCause`` that does not lead to a ``$FailureMode``
+  and for a duplicate alias.
 
 For complete examples and the BUILD wiring, see :doc:`wiring` and the
 `SEooC safety-analysis example <https://github.com/eclipse-score/tooling/tree/main/bazel/rules/rules_score/examples/seooc/safety_analysis>`_.
 
 .. seealso::
 
-   :bzl:obj:`fault_trees`
+   :bzl:obj:`safety_analysis`

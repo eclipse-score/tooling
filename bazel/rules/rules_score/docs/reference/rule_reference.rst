@@ -149,6 +149,9 @@ failure_modes
 fault_trees
 ~~~~~~~~~~~
 
+Deprecated, removal in 4.0.0. Pass ``srcs`` (and ``fta_package``) to
+``safety_analysis`` instead.
+
 :bzl:obj:`fault_trees`
 
 .. _rule-safety-analysis:

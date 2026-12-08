@@ -178,104 +178,6 @@ class ChainDerivationTest(unittest.TestCase):
         self.assertEqual(fa._root_causes_for_failure_mode(self.obj_map, "Lib.FM_Orphan"), [])
 
 
-class CheckInputsTest(unittest.TestCase):
-    def test_consistent_inputs_have_no_errors(self):
-        self.assertEqual(fa._check_inputs(_objs(), []), [])
-
-    def test_root_cause_failure_mode_outside_failure_modes_is_reported(self):
-        objs = {fqn: obj for fqn, obj in _objs().items() if fqn != "Lib.FM_A"}
-        errors = fa._check_inputs(objs, [])
-        self.assertEqual(len(errors), 1)
-        self.assertIn("Lib.RC_A", errors[0])
-        self.assertIn("Lib.FM_A", errors[0])
-
-    def test_assessment_in_assessments_file_is_accepted(self):
-        objs = _objs()
-        objs["Lib.Asm_A"] = _assessment("Asm_A", ["Lib.RC_A"], ["Lib.AoU_1"], file_name="a.trlc")
-        self.assertEqual(fa._check_inputs(objs, ["a.trlc"]), [])
-
-    def test_non_assessment_in_assessments_file_is_reported(self):
-        objs = _objs()
-        objs["Lib.AoU_1"] = _Obj("AoU_1", "AoU", {"safety": "B"}, file_name="a.trlc")
-        errors = fa._check_inputs(objs, ["a.trlc"])
-        self.assertEqual(len(errors), 1)
-        self.assertIn("AoU Lib.AoU_1", errors[0])
-
-    def test_root_cause_in_assessments_file_is_reported(self):
-        objs = _objs()
-        objs["Lib.RC_A"] = _Obj(
-            "RC_A",
-            "RootCause",
-            {"title": "Root cause A", "diagram": "fta_a.puml", "line": 2, "failure_modes": ["Lib.FM_A"]},
-            file_name="a.trlc",
-        )
-        errors = fa._check_inputs(objs, ["a.trlc"])
-        self.assertEqual(len(errors), 1)
-        self.assertIn("RootCause Lib.RC_A", errors[0])
-
-    def test_non_assessment_outside_assessments_file_is_accepted(self):
-        objs = _objs()
-        objs["Lib.AoU_1"] = _Obj("AoU_1", "AoU", {"safety": "B"}, file_name="m.trlc")
-        self.assertEqual(fa._check_inputs(objs, ["a.trlc"]), [])
-
-    def test_root_cause_in_several_assessments_is_reported(self):
-        objs = _objs()
-        objs["Lib.Asm_B"] = _assessment("Asm_B", ["Lib.RC_A"], [])
-        errors = fa._check_inputs(objs, [])
-        self.assertEqual(len(errors), 1)
-        self.assertIn("Lib.RC_A", errors[0])
-        self.assertIn("Lib.Asm_A", errors[0])
-        self.assertIn("Lib.Asm_B", errors[0])
-
-    def test_grouped_assessment_is_accepted(self):
-        objs = _objs()
-        objs["Lib.RC_B"] = _root_cause("RC_B")
-        objs["Lib.Asm_A"] = _assessment("Asm_A", ["Lib.RC_A", "Lib.RC_B"], ["Lib.AoU_1"])
-        self.assertEqual(fa._check_inputs(objs, []), [])
-
-    def test_assessment_root_cause_not_generated_is_reported(self):
-        objs = _objs()
-        objs["Lib.Asm_A"] = _assessment("Asm_A", ["Lib.RC_A", "Lib.RC_Foreign"], ["Lib.AoU_1"])
-        errors = fa._check_inputs(objs, [])
-        self.assertEqual(len(errors), 1)
-        self.assertIn("Lib.Asm_A", errors[0])
-        self.assertIn("Lib.RC_Foreign", errors[0])
-
-    def test_assessment_measure_outside_safety_measures_is_reported(self):
-        objs = _objs()
-        objs["Lib.Asm_A"] = _assessment("Asm_A", ["Lib.RC_A"], ["Lib.AoU_1", "Lib.AoU_Foreign"])
-        errors = fa._check_inputs(objs, [])
-        self.assertEqual(len(errors), 1)
-        self.assertIn("Lib.Asm_A", errors[0])
-        self.assertIn("Lib.AoU_Foreign", errors[0])
-
-    def test_assessment_without_measures_is_accepted(self):
-        objs = _objs()
-        objs["Lib.Asm_A"] = _assessment("Asm_A", ["Lib.RC_A"], [])
-        self.assertEqual(fa._check_inputs(objs, []), [])
-
-    def test_assessment_asil_below_failure_mode_is_reported(self):
-        objs = _objs()
-        objs["Lib.Asm_A"] = _assessment("Asm_A", ["Lib.RC_A"], [], safety="QM")
-        errors = fa._check_inputs(objs, [])
-        self.assertEqual(len(errors), 1)
-        self.assertIn("Lib.Asm_A has ASIL QM, below ASIL B", errors[0])
-        self.assertIn("Lib.FM_A", errors[0])
-        self.assertIn("Lib.RC_A", errors[0])
-
-    def test_assessment_asil_above_measure_is_reported(self):
-        objs = _objs()
-        objs["Lib.Asm_A"] = _assessment("Asm_A", ["Lib.RC_A"], ["Lib.AoU_1"], safety="D")
-        errors = fa._check_inputs(objs, [])
-        self.assertEqual(len(errors), 1)
-        self.assertIn("Lib.Asm_A has ASIL D, above ASIL B of measure Lib.AoU_1", errors[0])
-
-    def test_assessment_asil_above_failure_mode_without_measures_is_accepted(self):
-        objs = _objs()
-        objs["Lib.Asm_A"] = _assessment("Asm_A", ["Lib.RC_A"], [], safety="D")
-        self.assertEqual(fa._check_inputs(objs, []), [])
-
-
 class BuildBodyTest(unittest.TestCase):
     def setUp(self):
         self.renderer = _renderer(_objs())
@@ -365,6 +267,24 @@ class BuildBodyTest(unittest.TestCase):
         body = fa._build_body(_renderer(objs), "Title", "Lib", self.diagrams)
         self.assertEqual(body.count("**Asm_A**"), 2)
         self.assertEqual(body.count("shared rationale"), 2)
+
+    def test_listed_assumed_system_req_is_rendered_as_measure(self):
+        objs = _objs()
+        objs["Lib.Asr_1"] = _Obj("Asr_1", "AssumedSystemReq", {"safety": "B", "description": "asr one", "version": 1})
+        objs["Lib.Asm_A"] = _assessment("Asm_A", ["Lib.RC_A"], ["Lib.AoU_1", "Lib.Asr_1"])
+        body = fa._build_body(_renderer(objs), "Title", "Lib", self.diagrams)
+        self.assertIn("**Asr_1** :bdg-primary:`Assumed System Requirement`", body)
+        self.assertNotIn(
+            "Asr_1** :bdg-primary:`Assumed System Requirement` "
+            ":bdg-warning:`ASIL B` :bdg-light:`v1` :bdg-warning:`Not in an assessment`",
+            body,
+        )
+
+    def test_unlisted_assumed_system_req_is_not_rendered(self):
+        objs = _objs()
+        objs["Lib.Asr_1"] = _Obj("Asr_1", "AssumedSystemReq", {"safety": "B", "description": "asr one", "version": 1})
+        body = fa._build_body(_renderer(objs), "Title", "Lib", self.diagrams)
+        self.assertNotIn("Asr_1", body)
 
     def test_assessment_card_shows_pinned_measure_version(self):
         body = fa._build_body(self.renderer, "Title", "Lib", self.diagrams)
@@ -709,50 +629,15 @@ class MainIntegrationTest(unittest.TestCase):
         ]
         self._run_main(argv)
 
-    def test_root_cause_failure_mode_outside_failure_modes_exits_nonzero(self):
+    def test_inconsistent_inputs_are_rendered_not_rejected(self):
+        # Consistency is checked by safety_analysis_check; the assembler only renders.
         with tempfile.TemporaryDirectory() as tmp:
             fm = self._write(tmp, "fm.trlc", _FM_TRLC)
-            with self.assertRaises(SystemExit) as ctx:
-                self._assemble(tmp, spec=[fm])
-            self.assertEqual(ctx.exception.code, 1)
-
-    def test_non_assessment_in_assessments_file_exits_nonzero(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            fm = self._write(tmp, "fm.trlc", _FM_TRLC)
-            aou = self._write(tmp, "aou.trlc", _AOU_TRLC)
-            with self.assertRaises(SystemExit) as ctx:
-                self._assemble(tmp, failuremodes=[fm], assessments=[aou])
-            self.assertEqual(ctx.exception.code, 1)
-
-    def test_assessment_asil_below_failure_mode_exits_nonzero(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            fm = self._write(tmp, "fm.trlc", _FM_TRLC)
-            aou = self._write(tmp, "aou.trlc", _AOU_TRLC)
-            cr = self._write(tmp, "cr.trlc", _COMPREQ_TRLC)
-            asm = self._write(tmp, "asm.trlc", _ASSESSMENTS_TRLC.replace("safety = Asil.D", "safety = Asil.B"))
-            with self.assertRaises(SystemExit) as ctx:
-                self._assemble(tmp, failuremodes=[fm], assessments=[asm], safetymeasures=[aou, cr])
-            self.assertEqual(ctx.exception.code, 1)
-
-    def test_root_cause_in_several_assessments_exits_nonzero(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            fm = self._write(tmp, "fm.trlc", _FM_TRLC)
-            aou = self._write(tmp, "aou.trlc", _AOU_TRLC)
             asm = self._write(tmp, "asm.trlc", _ASSESSMENTS_TRLC + _DUPLICATE_ASSESSMENT)
-            with self.assertRaises(SystemExit) as ctx:
-                self._assemble(tmp, failuremodes=[fm], assessments=[asm], safetymeasures=[aou])
-            self.assertEqual(ctx.exception.code, 1)
-
-    def test_measure_outside_safety_measures_exits_nonzero(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            fm = self._write(tmp, "fm.trlc", _FM_TRLC)
             aou = self._write(tmp, "aou.trlc", _AOU_TRLC)
             cr = self._write(tmp, "cr.trlc", _COMPREQ_TRLC)
-            asm = self._write(tmp, "asm.trlc", _ASSESSMENTS_TRLC)
-            # The AoU / CompReq are only parsed for reference resolution, so they are no own measures.
-            with self.assertRaises(SystemExit) as ctx:
-                self._assemble(tmp, failuremodes=[fm], assessments=[asm], spec=[aou, cr])
-            self.assertEqual(ctx.exception.code, 1)
+            self._assemble(tmp, failuremodes=[fm], assessments=[asm], spec=[aou, cr])
+            self.assertTrue(os.path.exists(os.path.join(tmp, "safety_analysis.rst")))
 
     def test_malformed_fta_events_exits_nonzero(self):
         with tempfile.TemporaryDirectory() as tmp:

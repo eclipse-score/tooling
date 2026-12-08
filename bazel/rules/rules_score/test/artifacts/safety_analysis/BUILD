@@ -21,6 +21,7 @@ load(
 )
 load("@trlc//:trlc.bzl", "trlc_requirements", "trlc_requirements_test")
 load("//:lobster_ci_report_test.bzl", "lobster_ci_report_test")
+load("//lib:artifacts.bzl", "verdict_result_test")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -70,12 +71,17 @@ lobster_ci_report_test(
     name = "assessed_root_cause_ci_report_test",
     index = "//:assessment_release_example_lib_index",
     lacks = ["missing reference to Root Cause Assessments"],
+    # The Public API and root-cause items link to the authored diagrams.
+    report_contains = [
+        "\"file\":\"fixtures/clickable_example/public_api_detail.puml\",\"line\":18",
+        "\"file\":\"fixtures/aou_root_cause/fta.puml\",\"line\":20",
+    ],
 )
 
 lobster_ci_report_test(
     name = "unassessed_root_cause_ci_report_test",
     contains = [
-        "fta_events.trlc",
+        "fixtures/aou_root_cause/fta.puml:20",
         "missing reference to Root Cause Assessments",
     ],
     expect_ci_failure = True,
@@ -90,6 +96,22 @@ lobster_ci_report_test(
     ],
     expect_ci_failure = True,
     index = "//:unused_aou_example_lib_index",
+)
+
+lobster_ci_report_test(
+    name = "asr_measure_ci_report_test",
+    index = "//:asr_measure_example_lib_index",
+    lacks = ["missing reference to Root Cause Assessments"],
+)
+
+lobster_ci_report_test(
+    name = "stale_asr_measure_ci_report_test",
+    contains = [
+        "assessments_asr_stale_version.trlc",
+        "has version 1 (expected 2)",
+    ],
+    expect_ci_failure = True,
+    index = "//:stale_asr_measure_example_lib_index",
 )
 
 lobster_ci_report_test(
@@ -111,4 +133,67 @@ trlc_requirements(
 trlc_requirements_test(
     name = "root_cause_assessment_types_test",
     reqs = [":root_cause_assessment_fixtures"],
+)
+
+# The safety_analysis test itself, run on analyses with a finding.
+safety_analysis(
+    name = "duplicate_assessment_safety_analysis",
+    srcs = ["//:fixtures/aou_root_cause/fta.puml"],
+    assessments = ["duplicate_assessments.trlc"],
+    failure_modes = [":duplicate_assessment_failure_modes"],
+    fta_package = "AouRootCauseFta",
+    tags = ["manual"],
+)
+
+failure_modes(
+    name = "duplicate_assessment_failure_modes",
+    srcs = ["//:fixtures/aou_root_cause/failure_modes.trlc"],
+    tags = ["manual"],
+    deps = ["//:arch_design_public_api_example"],
+)
+
+verdict_result_test(
+    name = "duplicate_assessment_test",
+    src = ":duplicate_assessment_safety_analysis",
+    contains = "RootCause AouRootCauseFta.UserProvidedWrongConfiguration is listed by several assessments",
+    expect = "fail",
+)
+
+failure_modes(
+    name = "no_interface_failure_modes",
+    srcs = ["no_interface_failure_modes.trlc"],
+    tags = ["manual"],
+)
+
+safety_analysis(
+    name = "no_interface_safety_analysis",
+    srcs = ["//:fixtures/aou_root_cause/fta.puml"],
+    assessments = ["no_interface_assessments.trlc"],
+    failure_modes = [":no_interface_failure_modes"],
+    fta_package = "AouRootCauseFta",
+    tags = ["manual"],
+)
+
+safety_analysis(
+    name = "no_interface_development_safety_analysis",
+    srcs = ["//:fixtures/aou_root_cause/fta.puml"],
+    assessments = ["no_interface_assessments.trlc"],
+    failure_modes = [":no_interface_failure_modes"],
+    fta_package = "AouRootCauseFta",
+    maturity = "development",
+    tags = ["manual"],
+)
+
+verdict_result_test(
+    name = "no_interface_test",
+    src = ":no_interface_safety_analysis",
+    contains = "FailureMode AouRootCauseSafetyAnalysis.ConfigurationWrong has no interface",
+    expect = "fail",
+)
+
+verdict_result_test(
+    name = "no_interface_development_test",
+    src = ":no_interface_development_safety_analysis",
+    contains = "FailureMode AouRootCauseSafetyAnalysis.ConfigurationWrong has no interface",
+    expect = "pass",
 )

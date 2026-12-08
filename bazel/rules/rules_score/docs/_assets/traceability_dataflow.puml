@@ -15,7 +15,9 @@
 
 ' End-to-end traceability data flow: every artefact is normalised into a
 ' .lobster file, aggregated against a generated lobster config, and gated by
-' lobster-ci-report at the dependable_element level.
+' lobster-ci-report at the dependable_element level (requirements, tests,
+' architecture, failure modes, root causes, assessments) and the
+' dependability_analysis level (public API, failure modes, root causes).
 
 skinparam linetype ortho
 skinparam ArrowFontSize 10
@@ -34,18 +36,18 @@ skinparam rectangle {
 rectangle "Assumed System Req\nFeature Req\nComponent Req\n(.trlc)" <<src>> as reqs_in
 rectangle "public_api.puml\n(architectural_design)" <<src>> as api_in
 rectangle "failuremodes.trlc\nassessments.trlc\naous.trlc" <<src>> as fmcm_in
-rectangle "fta.puml" <<src>> as fta_in
+rectangle "fta_*.puml" <<src>> as fta_in
 rectangle "Unit tests\n(cc_test / gtest)" <<src>> as test_in
 
 ' ── Lobster artefacts (one per source kind) ───────────────────────────────────
 rectangle "requirements.lobster" <<lob>> as reqs_lob
 rectangle "<architectural_design>.lobster" <<lob>> as api_lob
 rectangle "failuremodes.lobster\n<safety_analysis>.lobster" <<lob>> as fmcm_lob
-rectangle "<fault_trees>.lobster" <<lob>> as rc_lob
+rectangle "<safety_analysis>.lobster\n(root causes)" <<lob>> as rc_lob
 rectangle "<unit>.lobster\n(test results)" <<lob>> as test_lob
 
 ' ── Aggregation + gate ────────────────────────────────────────────────────────
-rectangle "lobster_de.conf\n(generated)" <<lob>> as conf
+rectangle "lobster_de.conf / lobster_sa.conf\n(generated)" <<lob>> as conf
 rectangle "report.json" <<rep>> as json
 rectangle "report.html\n+ RST report" <<rep>> as html
 rectangle "PASS / FAIL\n(bazel test gate)" <<rep>> as gate

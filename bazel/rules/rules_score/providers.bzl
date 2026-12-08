@@ -128,6 +128,18 @@ AnalysisInfo = provider(
     },
 )
 
+SafetyAnalysisInfo = provider(
+    doc = "Provider on safety_analysis targets: the typed inputs of the dependability_analysis and dependable_element.",
+    fields = {
+        "name": "Name of the safety_analysis target.",
+        "failure_mode_lobster": "Depset with the merged failure-mode .lobster file (empty without failure modes).",
+        "root_cause_lobster": "Depset with the root-cause .lobster file (empty without fault-tree diagrams).",
+        "assessment_lobster": "Depset with the root-cause-assessment .lobster file (empty without assessments).",
+        "aou_targets": "List of the assumptions_of_use Targets passed as `safety_measures`.",
+        "rst": "File: the rendered safety_analysis.rst page.",
+    },
+)
+
 SafetyAnalysisProviderInfo = provider(
     doc = "Provider on safety_analysis targets: the AoU targets the analysis consumes as safety measures.",
     fields = {
@@ -270,14 +282,14 @@ DependabilityAnalysisInfo = provider(
       * **security_analysis** – security analysis targets (placeholder).
     """,
     fields = {
-        "safety_analysis": "Depset of output files from safety_analysis targets.",
-        "security_analysis": "Depset of output files from security analysis targets.",
-        "dfa": "Depset of DFA documentation files (placeholder).",
-        "arch_design": "ArchitecturalDesignInfo from the linked architectural design (placeholder).",
+        "safety_analysis": "Deprecated, unused by the rules; removal in 4.0.0. Depset of output files from safety_analysis targets.",
+        "security_analysis": "Deprecated, unused by the rules; removal in 4.0.0. Depset of output files from security analysis targets.",
+        "dfa": "Deprecated, unused by the rules; removal in 4.0.0. Depset of DFA documentation files (placeholder).",
+        "arch_design": "ArchitecturalDesignInfo of the linked architectural design, or None.",
         "name": "Name of the dependability analysis target.",
-        "lobster_files": "Dict mapping canonical lobster file names to lists of File objects collected from all sub-analyses (FM, CM, RC).",
+        "lobster_files": "Dict mapping canonical lobster file names to lists of File objects collected from all sub-analyses (FM, RC, assessments); the dependable_element traces them.",
         "aou_targets": "List of the assumptions_of_use Targets consumed by the safety_analysis targets, deduplicated by label.",
-        "maturity": "String – 'release' or 'development'; the dependability analysis verdict maturity.",
+        "maturity": "Deprecated, unused by the rules; removal in 4.0.0. The deprecated maturity attribute.",
     },
 )
 

@@ -21,7 +21,6 @@ load(
     "dependability_analysis",
     "dependable_element",
     "failure_modes",
-    "fault_trees",
     "safety_analysis",
     "unit",
 )
@@ -67,18 +66,12 @@ failure_modes(
     deps = [":sample_seooc_design"],
 )
 
-fault_trees(
-    name = "other_library_fault_trees",
-    srcs = ["fta.puml"],
-    fta_package = "other_library_fta",
-    deps = [":other_library_failure_modes"],
-)
-
 safety_analysis(
     name = "other_library_safety_analysis",
+    srcs = ["fta.puml"],
     assessments = ["assessments.trlc"],
     failure_modes = [":other_library_failure_modes"],
-    fault_trees = ":other_library_fault_trees",
+    fta_package = "other_library_fta",
     safety_measures = [":other_library_aous"],
 )
 

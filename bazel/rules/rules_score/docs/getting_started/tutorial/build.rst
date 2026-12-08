@@ -90,10 +90,10 @@ the test:
        # ...
    )
 
-Maturity acts per target. ``architectural_design``, ``unit``, ``component``
-and ``dependability_analysis`` take their own ``maturity``; each downgrades
-only the findings of that target. A ``release`` element rejects ``development``
-units. Malformed input still fails.
+Maturity acts per target and is never inherited. ``architectural_design``,
+``unit``, ``component``, ``safety_analysis`` and ``dependable_element`` take
+their own ``maturity``; each downgrades only the findings of that target. A
+``release`` element rejects ``development`` units. Malformed input still fails.
 
 .. hint::
 

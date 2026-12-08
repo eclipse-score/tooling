@@ -109,6 +109,7 @@ py_library(
     srcs = [
         "src/trlc_checks/__init__.py",
         "src/trlc_checks/asil_coverage_check.py",
+        "src/trlc_checks/safety_analysis_check.py",
         "src/trlc_checks/version_pin_check.py",
     ],
     imports = ["src"],
@@ -161,6 +162,16 @@ py_binary(
     srcs = ["src/merge_lobster_items.py"],
     imports = ["src"],
     main = "src/merge_lobster_items.py",
+    visibility = ["//visibility:public"],
+    deps = ["@lobster//lobster/common"],
+)
+
+# Points lobster items of generated TRLC back at their diagram source
+py_binary(
+    name = "lobster_relocate",
+    srcs = ["src/lobster_relocate.py"],
+    imports = ["src"],
+    main = "src/lobster_relocate.py",
     visibility = ["//visibility:public"],
     deps = ["@lobster//lobster/common"],
 )

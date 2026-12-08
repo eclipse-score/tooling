@@ -14,7 +14,6 @@
 load(
     "@score_tooling//bazel/rules/rules_score:rules_score.bzl",
     "failure_modes",
-    "fault_trees",
     "safety_analysis",
 )
 
@@ -35,23 +34,16 @@ failure_modes(
     deps = ["//design:sample_seooc_design"],
 )
 
-# Root causes of the failure modes. The assessments reference them as
-# `sample_safety_analysis_fta.<RootCause>`.
-fault_trees(
-    name = "sample_fault_trees",
-    srcs = [":sample_fta"],
-    fta_package = "sample_safety_analysis_fta",
-    visibility = ["//visibility:public"],
-    deps = [":sample_failure_modes"],
-)
-
-# The failure modes with the assessments of their root causes. The AoUs in
-# `safety_measures` are the measures the assessments may list.
+# The failure modes with the assessments of their root causes. The diagrams
+# generate the root causes; the assessments reference them as
+# `sample_safety_analysis_fta.<RootCause>`. The AoUs in `safety_measures` are
+# the measures the assessments may list.
 safety_analysis(
     name = "sample_safety_analysis",
+    srcs = [":sample_fta"],
     assessments = ["sample_safety_analysis_assessments.trlc"],
     failure_modes = [":sample_failure_modes"],
-    fault_trees = ":sample_fault_trees",
+    fta_package = "sample_safety_analysis_fta",
     safety_measures = ["//docs:sample_aous"],
     visibility = ["//visibility:public"],
 )

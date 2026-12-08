@@ -15,8 +15,8 @@
 Failure Modes build rule for S-CORE projects.
 
 Holds the ``ScoreReq.FailureMode`` records of a safety analysis. The fault-tree
-diagrams reference them as the top events of their trees (``fault_trees`` lists
-the target in ``deps``); ``safety_analysis`` renders and traces them.
+diagrams reference them as the top events of their trees (``safety_analysis``
+lists the target in ``failure_modes``) and renders and traces them.
 """
 
 load("//bazel/rules/rules_score/private:requirements.bzl", "score_requirements_test")
