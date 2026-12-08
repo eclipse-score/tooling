@@ -65,17 +65,19 @@ manual_analysis_context_from_cc_library(
 
 filegroup(
     name = "integration_review_inputs",
+    testonly = True,
     srcs = [
         "BUILD",
         "static_design.puml",
-        "//docs/requirements:component_requirements",
-        "@seooc//docs:sample_aous",
-        "@some_other_library//:other_library_aous",
+        "//docs/requirements:component_requirements_sources",
+        "@seooc//docs:sample_aous_sources",
+        "@some_other_library//:other_library_aou_sources",
     ],
 )
 
 manual_analysis_context_from_filegroup(
     name = "integration_review_context",
+    testonly = True,
     filegroup = ":integration_review_inputs",
     visibility = ["//manual_analysis:__subpackages__"],
 )

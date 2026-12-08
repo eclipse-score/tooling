@@ -21,8 +21,8 @@ def _shell_quote(value):
 def render_verdict_script(steps):
     """Renders an executable script that runs every tool and fails on any error.
 
-    Each step has `tool` (runfiles-relative path), `args` (argument strings),
-    and optional `warn_message`: a failing step then only prints the message.
+    Each step has `tool`, `args`, optional `warn_message`, and optional
+    `forward_args` to pass the test's arguments to the tool.
     """
     lines = [
         "#!/usr/bin/env bash",
@@ -33,6 +33,8 @@ def render_verdict_script(steps):
 
     for step in steps:
         command = [_shell_quote(step.tool)] + [_shell_quote(arg) for arg in step.args]
+        if getattr(step, "forward_args", False):
+            command.append('"$@"')
         warn_message = getattr(step, "warn_message", None)
         if warn_message:
             lines.append("warn_step " + _shell_quote(warn_message) + " " + " ".join(command))
@@ -63,6 +65,7 @@ def verdict_test(ctx, steps, inputs, executable_name = None):
         rendered_steps.append(struct(
             tool = path if "/" in path else "./" + path,
             args = step.args,
+            forward_args = getattr(step, "forward_args", False),
             warn_message = getattr(step, "warn_message", None),
         ))
         runfiles = runfiles.merge(ctx.runfiles(files = [executable]))

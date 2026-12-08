@@ -121,6 +121,9 @@ def verdict_steps(env, target):
             if not line.startswith(prefix):
                 continue
 
+            if line.endswith(' "$@"'):
+                line = line[:-len(' "$@"')]
+
             # Steps are single-quoted tokens; test arguments contain no quotes.
             tokens = line[len(prefix) + 1:-1].split("' '")
             if prefix == "warn_step ":

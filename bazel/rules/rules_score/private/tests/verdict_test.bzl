@@ -55,6 +55,17 @@ def verdict_test_suite(name):
 
     loadingtest.equals(
         env,
+        "forwards_test_args_to_selected_step",
+        _safe_for_loadingtest(_PREAMBLE +
+                              "run_step 'tools/trlc' '--verify' \"$@\"\n" +
+                              "exit \"$verdict_status\"\n"),
+        _safe_for_loadingtest(render_verdict_script([
+            struct(tool = "tools/trlc", args = ["--verify"], forward_args = True),
+        ])),
+    )
+
+    loadingtest.equals(
+        env,
         "renders_empty_step_list",
         _safe_for_loadingtest(_PREAMBLE + "exit \"$verdict_status\"\n"),
         _safe_for_loadingtest(render_verdict_script([])),

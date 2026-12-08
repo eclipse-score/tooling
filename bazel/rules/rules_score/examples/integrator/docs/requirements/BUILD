@@ -13,6 +13,13 @@
 
 load("@score_tooling//bazel/rules/rules_score:rules_score.bzl", "assumed_system_requirements", "component_requirements", "feature_requirements")
 
+filegroup(
+    name = "component_requirements_sources",
+    testonly = True,
+    srcs = [":component_requirements"],
+    visibility = ["//visibility:public"],
+)
+
 assumed_system_requirements(
     name = "assumed_system_requirements",
     srcs = [

@@ -37,6 +37,13 @@ filegroup(
     visibility = ["//visibility:public"],
 )
 
+filegroup(
+    name = "other_library_aou_sources",
+    testonly = True,
+    srcs = [":other_library_aous"],
+    visibility = ["//visibility:public"],
+)
+
 architectural_design(
     name = "sample_seooc_design",
     package = "other_library_api",

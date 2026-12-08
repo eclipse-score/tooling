@@ -12,8 +12,8 @@
 # *******************************************************************************
 """TL2 tests of the requirements macros' analysis contract (rules_testing).
 
-Covers assumed_system_requirements, feature_requirements, component_requirements
-and assumptions_of_use.
+Covers assumed_system_requirements, feature_requirements, component_requirements,
+assumptions_of_use and failure_modes.
 """
 
 load("@rules_testing//lib:analysis_test.bzl", "analysis_test", "test_suite")
@@ -23,6 +23,7 @@ load(
     "AssumedSystemRequirementsInfo",
     "AssumptionsOfUseInfo",
     "ComponentRequirementsInfo",
+    "FailureModesInfo",
     "FeatureRequirementsInfo",
     "SphinxSourcesInfo",
 )
@@ -31,20 +32,25 @@ load(
     "assumed_system_requirements",
     "assumptions_of_use",
     "component_requirements",
+    "failure_modes",
     "feature_requirements",
     "rst_to_trlc",
 )
 load("@trlc//:trlc.bzl", "TrlcProviderInfo", "trlc_specification")
-load("//lib:analysis.bzl", "argv_of", "flag_value", "output_path")
+load("//lib:analysis.bzl", "argv_of", "flag_value", "output_path", "verdict_argv")
 
 _TRLC = {
     "aou": Label("//:fixtures/aou_root_cause/aou.trlc"),
     "asr": Label("//artifacts/requirements:multi_spec/assumed_system_requirements.trlc"),
     "comp": Label("//artifacts/requirements:multi_spec/component_requirements.trlc"),
     "feat": Label("//artifacts/requirements:multi_spec/feature_requirements.trlc"),
+    "fm": Label("//:fixtures/aou_root_cause/failure_modes.trlc"),
 }
 _EXTRA_RSL = Label("//fixtures/spec_extras:extra_model.rsl")
 _SCORE_RSL = "score_requirements_model.rsl"
+_TRLC_CHECKS = [
+    "trlc_checks.version_pin_check",
+]
 
 def _basenames(files):
     return [f.basename for f in files.to_list()]
@@ -68,7 +74,7 @@ def _trlc_fixture(name, macro, kind, deps = []):
     util.helper_target(macro, name = name, srcs = [_TRLC[kind]], deps = deps)
     return ":" + name
 
-def _expect_trlc_info(env, target, reqs, deps):
+def _expect_trlc_info(env, target, reqs, deps, maturity = "release"):
     info = target[TrlcProviderInfo]
     env.expect.that_collection(_short_paths(info.reqs)).contains_exactly(reqs)
     env.expect.that_collection(_short_paths(info.deps)).contains_exactly(deps)
@@ -76,6 +82,19 @@ def _expect_trlc_info(env, target, reqs, deps):
     env.expect.that_collection(_short_paths(target[DefaultInfo].files)).contains_exactly(
         reqs + deps + _short_paths(info.spec),
     )
+    env.expect.that_str(target[DefaultInfo].files_to_run.executable.basename).equals(
+        target.label.name + "_verdict_test",
+    )
+    files = _short_paths(info.reqs) + _short_paths(info.deps) + _short_paths(info.spec)
+    args = ["--verify"]
+    for check in _TRLC_CHECKS:
+        args.extend(["--check", check])
+    if maturity == "development":
+        args.append("--warn-only")
+    env.expect.that_collection(verdict_argv(env, target, "trlc_check_runner")).contains_exactly(
+        args + files,
+    )
+    env.expect.that_collection(_short_paths(target[DefaultInfo].default_runfiles.files)).contains_at_least(files)
 
 def _expect_sphinx(env, target, deps):
     info = target[SphinxSourcesInfo]
@@ -202,6 +221,92 @@ def _aou_impl(env, target):
 def _aou_test(name):
     subject = _trlc_fixture(name + "_aou", assumptions_of_use, "aou")
     analysis_test(name = name, impl = _aou_impl, target = subject)
+
+def _aou_development_impl(env, target):
+    _expect_trlc_info(
+        env,
+        target,
+        reqs = [_fixture_path("aou")],
+        deps = [],
+        maturity = "development",
+    )
+
+def _aou_development_test(name):
+    util.helper_target(
+        assumptions_of_use,
+        name = name + "_aou",
+        srcs = [_TRLC["aou"]],
+        maturity = "development",
+    )
+    analysis_test(name = name, impl = _aou_development_impl, target = name + "_aou")
+
+def _failure_modes_impl(env, target):
+    info = target[FailureModesInfo]
+    env.expect.that_collection(_basenames(info.srcs)).contains_exactly([target.label.name + ".lobster"])
+    _expect_trlc_info(env, target, reqs = [_fixture_path("fm")], deps = [])
+    _expect_sphinx(env, target, deps = [])
+
+def _failure_modes_test(name):
+    subject = _trlc_fixture(name + "_fm", failure_modes, "fm")
+    analysis_test(name = name, impl = _failure_modes_impl, target = subject)
+
+def _legacy_suite_problems(subject, expect_manual):
+    suite = subject + "_test"
+    legacy = native.existing_rule(suite)
+    if legacy == None or legacy["kind"] != "test_suite":
+        return [suite + " is not a test_suite"]
+    problems = []
+    if "propagated" not in legacy["tags"]:
+        problems.append(suite + " does not inherit tags")
+    if expect_manual and "manual" not in legacy["tags"]:
+        problems.append(suite + " is not manual")
+    if ":" + subject not in legacy["deprecation"] or "4.0.0" not in legacy["deprecation"]:
+        problems.append(suite + " deprecation does not name the replacement and removal release")
+    if len(legacy["tests"]) != 1 or str(legacy["tests"][0]).split(":")[-1] != subject:
+        problems.append(suite + " does not run " + subject)
+    return problems
+
+def _legacy_compatibility_impl(env, _target):
+    env.expect.that_collection(env.ctx.attr.problems).contains_exactly([])
+
+def _legacy_compatibility_test(name):
+    macros = [
+        ("asr", assumed_system_requirements),
+        ("feat", feature_requirements),
+        ("comp", component_requirements),
+        ("aou", assumptions_of_use),
+        ("fm", failure_modes),
+    ]
+    problems = []
+    for kind, macro in macros:
+        subject = name + "_" + kind
+        util.helper_target(macro, name = subject, srcs = [_TRLC[kind]], tags = ["propagated"])
+        problems += _legacy_suite_problems(subject, expect_manual = False)
+
+    # helper_target already adds `manual`; a direct call shows the macro adds it.
+    direct = name + "_direct"
+    assumed_system_requirements(name = direct, srcs = [_TRLC["asr"]], tags = ["propagated"])
+    problems += _legacy_suite_problems(direct, expect_manual = True)
+
+    analysis_test(
+        name = name,
+        impl = _legacy_compatibility_impl,
+        target = ":" + direct,
+        attrs = {"problems": attr.string_list()},
+        attr_values = {"problems": problems},
+    )
+
+def _deprecated_testonly_test(name):
+    util.helper_target(
+        component_requirements,
+        name = name + "_subject",
+        srcs = [_TRLC["comp"]],
+        testonly = False,
+    )
+    analysis_test(name = name, impl = _deprecated_testonly_impl, target = name + "_subject")
+
+def _deprecated_testonly_impl(env, target):
+    _expect_trlc_info(env, target, reqs = [_fixture_path("comp")], deps = [])
 
 # ============================================================================
 # srcs routing
@@ -356,6 +461,10 @@ def requirements_test_suite(name):
             _feat_test,
             _comp_test,
             _aou_test,
+            _aou_development_test,
+            _failure_modes_test,
+            _legacy_compatibility_test,
+            _deprecated_testonly_test,
             _provider_srcs_routed_to_deps_test,
             _generated_src_test,
             _rst_to_trlc_test,

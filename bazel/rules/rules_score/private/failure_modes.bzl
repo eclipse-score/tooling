@@ -19,7 +19,7 @@ diagrams reference them as the top events of their trees (``fault_trees`` lists
 the target in ``deps``); ``safety_analysis`` renders and traces them.
 """
 
-load("//bazel/rules/rules_score/private:requirements.bzl", "score_requirements_with_test")
+load("//bazel/rules/rules_score/private:requirements.bzl", "score_requirements_test")
 load("//bazel/rules/rules_score/private:tags.bzl", "rules_score_tags")
 
 def failure_modes(
@@ -27,12 +27,12 @@ def failure_modes(
         srcs,
         deps = [],
         lobster_config = Label("//bazel/rules/rules_score/lobster/config:failuremodes_config"),
-        testonly = True,
+        testonly = None,
         **kwargs):
     """Define the failure modes of a safety analysis.
 
-    Creates a target providing FailureModesInfo, TrlcProviderInfo and
-    SphinxSourcesInfo, plus a validation test target ``<name>_test``.
+    Creates a test target providing FailureModesInfo, TrlcProviderInfo and
+    SphinxSourcesInfo. ``bazel test`` runs ``trlc --verify`` and the version-pin check.
 
     Args:
         name: The name of the target.
@@ -43,13 +43,14 @@ def failure_modes(
             other target whose records are referenced.
         lobster_config: Lobster YAML configuration for FailureMode traceability
             extraction. Defaults to the standard S-CORE failure mode config.
-        testonly: Defaults to True: an ``architectural_design`` in ``deps``
-            is a test target.
-        **kwargs: Additional arguments (e.g. ``visibility``, ``tags``).
+        testonly: Deprecated and ignored; targets are always testonly. Removed in 4.0.0.
+        **kwargs: Additional arguments (e.g. ``visibility``, ``tags``,
+            ``maturity``: ``"release"`` (default) fails on version-pin findings,
+            ``"development"`` reports them as warnings).
 
     Generated Targets:
-        <name>:      Main target providing FailureModesInfo and TrlcProviderInfo.
-        <name>_test: TRLC validation test (runs ``trlc --verify``).
+        <name>: Test target providing FailureModesInfo and TrlcProviderInfo.
+        <name>_test: Deprecated compatibility suite; use ``<name>``. Removed in 4.0.0.
 
     Example:
         ```starlark
@@ -60,7 +61,7 @@ def failure_modes(
         ```
     """
     kwargs["tags"] = rules_score_tags(kwargs.get("tags"))
-    score_requirements_with_test(
+    score_requirements_test(
         name = name,
         srcs = srcs,
         deps = deps,

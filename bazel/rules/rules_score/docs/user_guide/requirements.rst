@@ -249,8 +249,29 @@ reference more than one parent requirement, as ``REQ_COMP_004`` does below. Take
 Validation
 ----------
 
-Every requirement target generates a ``<name>_test`` target that runs ``trlc --verify``
-on your ``.trlc`` sources. This check runs automatically as part of ``bazel test ...``.
+Each TRLC requirement target is a test. ``bazel test //pkg:<name>`` runs
+``trlc --verify`` and the version-pin check on its sources, specifications and
+dependencies. ``maturity`` defaults to ``"release"``;
+``maturity = "development"`` reports version-pin findings as warnings. TRLC
+parse, resolution and model errors remain fatal. The ``maturity`` of a
+``dependable_element`` does not apply to its requirement targets. A version
+pin mismatch is reported by every target that loads the affected records,
+including targets that only depend on them.
+Targets are always ``testonly``; the ``testonly`` argument is deprecated and
+ignored, with removal in 4.0.0. Non-test rules consuming them must be
+``testonly`` too.
+
+The ``<name>_test`` compatibility suite is deprecated, excluded from wildcard
+tests and removed in 4.0.0. Use ``<name>`` instead. Arguments after
+``--test_arg`` are passed on to ``trlc``.
+
+A ``$(locations)`` expansion of a requirement target yields its test
+executable, not its TRLC files, so ``trlc_requirements_test(reqs = [...])``
+fails on it. Wrap the target in a ``testonly`` filegroup to get the TRLC files:
+
+.. code-block:: starlark
+
+    filegroup(name = "feature_req_files", srcs = [":my_feature_req"], testonly = True)
 
 The validation catches:
 
@@ -265,7 +286,7 @@ To run the validation for a single target:
 
 .. code-block:: bash
 
-    bazel test //my/package:my_feature_req_test
+    bazel test //my/package:my_feature_req
 
 Version pins
 ~~~~~~~~~~~~
@@ -287,17 +308,20 @@ Parents without children and ``AoU`` parents are not checked.
 TRLC checks only see forward references, so this reverse check cannot be part
 of the requirements model. It is a Python plugin (``trlc_checks/asil_coverage_check.py``)
 of ``trlc_check_runner``, the ``trlc`` CLI extended with plugin checks.
-``dependable_element`` runs it once over all
-requirement levels (its ``requirements`` targets and the requirements of its
-components) in ``bazel test //pkg:<name>`` and fails the test on a violation;
-with ``maturity = "development"`` the violation is only reported. Errors of
-``trlc`` itself (parse errors, model ``checks``) fail at every maturity.
+Only ``dependable_element`` runs it, because it needs all requirement levels
+(its ``requirements`` targets and the requirements of its components) in one
+run; a single requirement target would flag parents whose children are in other
+targets. It runs in ``bazel test //pkg:<name>``. At ``maturity = "development"``
+plugin findings are only reported. TRLC parse, resolution and model ``checks``
+errors fail at every maturity.
 
 To add a check of this kind, put a module with a function
 ``check(symbols, mh) -> bool`` into ``bazel/rules/rules_score/src/trlc_checks/``,
 list it in the ``srcs`` of the ``trlc_checks`` target in
 ``bazel/rules/rules_score/BUILD`` and in the ``_trlc_checks`` attribute of
-``dependable_element``; each listed module is passed to ``trlc_check_runner`` as
+``dependable_element``. Also list it in ``_TRLC_CHECKS`` of
+``private/requirements.bzl`` if it is correct on the records of a single
+requirement target. Each listed module is passed to ``trlc_check_runner`` as
 ``--check MODULE[:FUNC]``. The function reports findings through
 ``mh.error(..., fatal=False)``.
 

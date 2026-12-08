@@ -228,6 +228,9 @@ filegroup(
 
 ## Step 5 — Validate
 
+Run `bazel test //pkg:<failure_modes>` and `bazel test //pkg:<assumptions_of_use>`
+to verify their TRLC records.
+
 **Pass criteria:** zero errors in `failure_modes.trlc`, `assessments.trlc`, `aous.trlc`.
 Pre-existing RSL union-type errors (`expected identifier, encountered '['`) are a known trlc v2 / RSL version mismatch — ignore if they appear only in the tooling RSL, not in component files.
 

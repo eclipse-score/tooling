@@ -18,7 +18,7 @@ This module provides a macro for defining Assumptions of Use (AoU) following
 S-CORE process guidelines. Assumptions of Use define the safety-relevant
 operating conditions and constraints for a Safety Element out of Context (SEooC).
 
-Implemented as the "aou" kind of the shared score_requirements_rule (see
+Implemented as the "aou" kind of the shared score_requirements_test (see
 requirements.bzl), so raw .trlc files, targets generating them, and
 existing TrlcProviderInfo-emitting targets (e.g.
 trlc_requirements) may all be passed as srcs, matching the conventions of
@@ -30,7 +30,7 @@ The root causes an AoU addresses are listed by a `RootCauseAssessment`
 record of a `safety_analysis`, not by the AoU itself.
 """
 
-load("//bazel/rules/rules_score/private:requirements.bzl", "score_requirements_with_test")
+load("//bazel/rules/rules_score/private:requirements.bzl", "score_requirements_test")
 load("//bazel/rules/rules_score/private:tags.bzl", "rules_score_tags")
 
 # ============================================================================
@@ -61,11 +61,14 @@ def assumptions_of_use(
             needed for cross-reference parsing.
         lobster_config: Lobster YAML configuration for AoU traceability
             extraction. Defaults to the standard S-CORE AoU config.
+        testonly: Deprecated and ignored; targets are always testonly. Removed in 4.0.0.
+        maturity: ``"release"`` (default) fails on version-pin findings;
+            ``"development"`` reports them as warnings.
         visibility: Bazel visibility specification for the generated targets.
 
     Generated Targets:
-        <name>: Main assumptions of use target providing AssumptionsOfUseInfo
-        <name>_test: TRLC validation test for the assumptions of use sources
+        <name>: Test target providing AssumptionsOfUseInfo; runs ``trlc --verify`` and the version-pin check.
+        <name>_test: Deprecated compatibility suite; use ``<name>``. Removed in 4.0.0.
 
     Example using raw TRLC sources directly:
         ```starlark
@@ -76,7 +79,7 @@ def assumptions_of_use(
         ```
     """
     kwargs["tags"] = rules_score_tags(kwargs.get("tags"))
-    score_requirements_with_test(
+    score_requirements_test(
         name = name,
         srcs = srcs,
         req_kind = "aou",

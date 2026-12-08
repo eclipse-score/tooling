@@ -52,6 +52,13 @@ feature_requirements(
     deps = [":assumed_system_requirements_bumped"],
 )
 
+feature_requirements(
+    name = "feature_requirements_bumped_dev",
+    srcs = ["feature_requirements.trlc"],
+    maturity = "development",
+    deps = [":assumed_system_requirements_bumped"],
+)
+
 component_requirements(
     name = "component_requirements_bumped",
     srcs = ["component_requirements.trlc"],

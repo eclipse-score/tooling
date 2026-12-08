@@ -183,7 +183,11 @@ These are too broad to be assigned to a single component.
      - no
      - Bazel visibility (default ``["//visibility:public"]``)
 
-**Generated targets:** ``<name>`` (documentation), ``<name>_test`` (TRLC syntax/type validation)
+**Generated targets:** ``<name>`` (TRLC test and documentation providers);
+``<name>_test`` is a deprecated compatibility suite, removed in 4.0.0.
+
+TRLC requirement, AoU and failure-mode targets are always ``testonly``.
+Their ``testonly`` argument is deprecated and ignored, removed in 4.0.0.
 
 .. _rule-feature-requirements:
 
@@ -230,7 +234,8 @@ integration level; can only be satisfied by multiple components working together
      - no
      - Bazel visibility (default ``["//visibility:public"]``)
 
-**Generated targets:** ``<name>`` (documentation), ``<name>_test`` (TRLC validation including cross-reference checks)
+**Generated targets:** ``<name>`` (TRLC test and documentation providers);
+``<name>_test`` is a deprecated compatibility suite, removed in 4.0.0.
 
 .. _rule-component-requirements:
 
@@ -277,7 +282,8 @@ testable within that component.
      - no
      - Bazel visibility (default ``["//visibility:public"]``)
 
-**Generated targets:** ``<name>`` (documentation), ``<name>_test`` (TRLC validation)
+**Generated targets:** ``<name>`` (TRLC test and documentation providers);
+``<name>_test`` is a deprecated compatibility suite, removed in 4.0.0.
 
 A ``CompReq`` record's ``derived_from`` field (``CompReqSourceId``) may also
 reference an AoU *received* from another dependable element, alongside its usual
@@ -332,7 +338,8 @@ Conditions that the *integrating project* must fulfil when using this SEooC.
      - no
      - Bazel visibility
 
-**Generated targets:** ``<name>`` (documentation), ``<name>_test`` (TRLC validation)
+**Generated targets:** ``<name>`` (TRLC test and documentation providers);
+``<name>_test`` is a deprecated compatibility suite, removed in 4.0.0.
 
 .. _rule-requirements-spn:
 
@@ -751,13 +758,14 @@ target, which therefore belongs in ``deps``.
    * - ``testonly``
      - bool
      - no
-     - Default ``True``, as it depends (directly or transitively) on a testonly ``architectural_design``
+     - Deprecated and ignored; failure modes are always testonly. Removed in 4.0.0
    * - ``visibility``
      - —
      - no
      - Bazel visibility
 
-**Generated targets:** ``<name>``, ``<name>_test`` (TRLC validation)
+**Generated targets:** ``<name>`` (TRLC test and documentation providers);
+``<name>_test`` is a deprecated compatibility suite, removed in 4.0.0.
 
 .. _rule-fault-trees:
 

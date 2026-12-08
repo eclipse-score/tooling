@@ -16,7 +16,6 @@ load(
     "assumptions_of_use",
     "glossary",
 )
-load("@trlc//:trlc.bzl", "trlc_requirements_test")
 
 assumptions_of_use(
     name = "sample_aous",
@@ -26,11 +25,10 @@ assumptions_of_use(
     visibility = ["//visibility:public"],
 )
 
-trlc_requirements_test(
-    name = "aous_test",
-    reqs = [
-        ":sample_aous",
-    ],
+filegroup(
+    name = "sample_aous_sources",
+    testonly = True,
+    srcs = [":sample_aous"],
     visibility = ["//visibility:public"],
 )
 

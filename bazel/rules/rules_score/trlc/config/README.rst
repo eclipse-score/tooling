@@ -76,7 +76,8 @@ parent) with the same ``safety``. Further children may carry a different ASIL.
 
 The rule needs the reverse relation (a record does not see its referrers), so it cannot be a
 ``checks`` block. It is checked by the ``asil_coverage_check`` plugin (``src/trlc_checks``) of
-``//bazel/rules/rules_score:trlc_check_runner`` in ``dependable_element``.
+``//bazel/rules/rules_score:trlc_check_runner`` in ``dependable_element`` only (it needs all
+requirement levels in one run).
 
 TRLC reports ``union_single_type`` and ``union_partial_field_access`` lint warnings for the
 tuple item types that carry them; these are expected.
