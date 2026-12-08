@@ -137,7 +137,7 @@ _DOC_TARGET_SUFFIX = "_doc"
 # Integrity Level Definitions
 # ============================================================================
 
-# Allowed integrity levels in ascending order of stringency (A = lowest, D = highest).
+# Allowed integrity levels in ascending order of stringency (QM = lowest, D = highest).
 _INTEGRITY_LEVELS = ["QM", "A", "B", "C", "D"]
 
 # Maps each integrity level to a numeric rank for comparison.
@@ -1393,7 +1393,7 @@ def _dependable_element_index_impl(ctx):
     )
 
     # Integrity-level check: a dependable element must not depend on elements
-    # with a lower integrity level than its own (D > C > B > A).
+    # with a lower integrity level than its own (D > C > B > A > QM).
     own_rank = _INTEGRITY_LEVEL_RANK[ctx.attr.integrity_level]
     for dep in ctx.attr.processed_deps:
         if DependableElementInfo in dep:
@@ -1813,7 +1813,7 @@ def _dependable_element_index_attrs():
         "integrity_level": attr.string(
             mandatory = True,
             values = _INTEGRITY_LEVELS,
-            doc = "Integrity level of the dependable element. Allowed values: 'A', 'B', 'C', 'D' (D > C > B > A).",
+            doc = "Integrity level of the dependable element. Allowed values: 'QM', 'A', 'B', 'C', 'D' (D > C > B > A > QM).",
         ),
         "maturity": maturity_attr(
             doc = "Maturity level of the dependable element. 'release' (default) treats certified scope violations as errors; 'development' emits warnings and continues.",
@@ -2023,46 +2023,54 @@ def dependable_element(
     independently and integrated into different systems. It includes comprehensive
     documentation covering all aspects required for safety certification.
 
+    Generated targets:
+
+    - `<name>_index`: generated sources and cross-element providers. Dependencies
+      resolve against `<dep>_index`.
+    - `<name>`: main test target with HTML documentation.
+    - `<name>_rst`: sources for an external Sphinx build.
+    - `<name>.serve`: local documentation preview.
+    - `<name>_doc_needs`: Sphinx-Needs JSON for cross-referencing.
+
     Args:
-        name: The name of the dependable element. Used as the base name for
+        name: {type}`str` The name of the dependable element. Used as the base name for
             all generated targets.
-        requirements: List of labels to requirements targets (component_requirements,
-            feature_requirements, etc.) that define functional and safety requirements.
-        architectural_design: List of labels to architectural_design targets that
+        requirements: {type}`list[label]` Feature or assumed-system requirements targets.
+        architectural_design: {type}`list[label]` List of labels to architectural_design targets that
             describe the software architecture and design decisions.
-        dependability_analysis: List of labels to dependability_analysis targets
+        dependability_analysis: {type}`list[label]` List of labels to dependability_analysis targets
             containing safety analysis results (FMEA, FMEDA, FTA, DFA, etc.).
             The AoUs the element exposes to its dependees are the `safety_measures`
             of their safety_analysis targets.
-        components: List of labels to component and/or unit targets that implement
-            this dependable element.
-        tests: List of labels to Bazel test targets that verify the dependable
-            element at the system level (integration tests, system tests).
-        integrity_level: Integrity level of the dependable element. Allowed values:
-            'A', 'B', 'C', 'D' (D > C > B > A). A dependable element must not
+        components: {type}`list[label]` Component targets that implement this element. Wrap units
+            in a component; units cannot be attached directly.
+        tests: {type}`list[label]` System-level test labels. These are neither executed nor traced;
+            attach GoogleTest targets to components for traced integration tests.
+        integrity_level: {type}`str` Integrity level of the dependable element. Allowed values:
+            'QM', 'A', 'B', 'C', 'D' (D > C > B > A > QM). A dependable element must not
             depend on elements with a lower integrity level than its own.
-        checklists: Optional list of labels to .rst or .md files containing
+        checklists: {type}`list[label]` Optional list of labels to .rst or .md files containing
             safety checklists and verification documents.
-        manual_analysis: Optional manual analysis targets whose LOBSTER evidence
+        manual_analysis: {type}`list[label]` Optional manual analysis targets whose LOBSTER evidence
             traces directly to received AoUs in the aggregated report.
             Every LobsterProvider input must also be exported in DefaultInfo.files;
             evidence available only through runfiles is not supported.
-        glossary: Optional list of labels to .rst files containing
-            terminology and definitions for the dependable element.
-        deps: Optional list of other module targets this element depends on.
+        glossary: {type}`list[label]` Optional glossary targets providing terminology and definitions.
+        deps: {type}`list[str]` Optional list of other module targets this element depends on,
+            given as label strings (the macro derives `<dep>_index` and `<dep>_doc`).
             Cross-references will work automatically.
-        aou_forwarding: Optional label to a YAML file listing received AoU IDs
+        aou_forwarding: {type}`label | None` Optional label to a YAML file listing received AoU IDs
             to further-forward to this element's own dependees. Only needed for
             chain-forwarding received AoUs that this element cannot handle.
-        maturity: 'release' (default) fails the build/test on certified-scope,
+        maturity: {type}`str` 'release' (default) fails the build/test on certified-scope,
             architecture-consistency, ASIL-coverage, or traceability violations. 'development'
             downgrades all of these to warnings so the build/test still succeeds.
-        generate_html_report: If True, additionally generate a standalone
+        generate_html_report: {type}`bool` If True, additionally generate a standalone
             LOBSTER HTML traceability report. Off by default: it is not
             consumed anywhere (Sphinx renders the multi-page RST report
             instead) and only adds a build action.
-        testonly: If True, only testonly targets can depend on this target.
-        docs_prefix: Prefix under which the generated `<name>_rst` sphinx_docs_library
+        testonly: {type}`bool` If True, only testonly targets can depend on this target.
+        docs_prefix: {type}`str` Prefix under which the generated `<name>_rst` sphinx_docs_library
             exposes its RST sources, so that an external Sphinx build can embed it via
             `docs_library_deps`. Defaults to "docs/sphinx/" (the doc root convention used
             by the communication repo); override when consuming from a different
@@ -2073,23 +2081,11 @@ def dependable_element(
             "bazel/rules/rules_score/docs/sphinx/"), or the generated RST will
             land outside the embedding build's source directory and be
             unreachable.
-        allow_persistent_workers: (experimental) If True, the `<name>_doc` HTML Sphinx
+        allow_persistent_workers: {type}`bool` (experimental) If True, the `<name>_doc` HTML Sphinx
             build may run as a Bazel persistent worker. Off by default: removed source
             pages can survive as stale output across worker-reused builds. See
             `sphinx_module.allow_persistent_workers`.
-
-    Generated Targets:
-        <name>_index: Generates index.rst and copies artifacts. Also the actual
-            cross-element provider API — ForwardedAoUInfo, CertifiedScope and
-            DependableElementLobsterInfo are only exposed here, so a sibling
-            dependable_element's `deps` are resolved against `<dep>_index`
-            (see `processed_deps`), not against `<dep>` itself.
-        <name>: Main dependable element target (sphinx_module) with HTML documentation
-        <name>.serve: Alias to <name>_doc.serve, a binary that locally serves
-            <name>'s HTML output for previewing docs during development
-            (`bazel run //:<name>.serve`).
-        <name>_needs: Sphinx-needs JSON target (created by sphinx_module for cross-referencing)
-
+        **kwargs: {type}`dict` Common Bazel attributes, including `visibility` and `tags`.
     """
     kwargs["tags"] = rules_score_tags(kwargs.get("tags"))
 

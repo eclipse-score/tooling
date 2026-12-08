@@ -71,6 +71,49 @@ pytest_test(
 )
 
 pytest_test(
+    name = "validator_findings_test",
+    src = "validator_findings_test.py",
+    data = [
+        "//validation/core:validator_finding_sources",
+        "//validation/core:validator_finding_specifications",
+    ],
+    env = {
+        "VALIDATOR_SOURCES": "$(rlocationpaths //validation/core:validator_finding_sources)",
+        "VALIDATOR_SPECS": "$(rlocationpaths //validation/core:validator_finding_specifications)",
+    },
+    deps = [
+        "//bazel/rules/rules_score:generate_validator_findings",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+# Need the root-module-only API/site targets (see _ROOT_ONLY_TAGS in
+# //bazel/rules/rules_score:BUILD); run through :root_only_tests.
+pytest_test(
+    name = "generated_api_test",
+    src = "generated_api_test.py",
+    data = [
+        "//bazel/rules/rules_score:rules_score_api_test_data",
+        "//bazel/rules/rules_score:sphinx_toolchain_api_test_data",
+    ],
+    env = {
+        "RULES_SCORE_API": "$(rlocationpath //bazel/rules/rules_score:rules_score_api_test_data)",
+        "SPHINX_TOOLCHAIN_API": "$(rlocationpath //bazel/rules/rules_score:sphinx_toolchain_api_test_data)",
+    },
+    tags = ["manual"],
+    deps = ["@rules_python//python/runfiles"],
+)
+
+pytest_test(
+    name = "docs_site_test",
+    src = "docs_site_test.py",
+    data = ["//bazel/rules/rules_score:rules_score_doc"],
+    env = {"RULES_SCORE_SITE": "$(rlocationpath //bazel/rules/rules_score:rules_score_doc)"},
+    tags = ["manual"],
+    deps = ["@rules_python//python/runfiles"],
+)
+
+pytest_test(
     name = "score_theme_test",
     src = "score_theme_test.py",
     deps = [
@@ -133,3 +176,13 @@ pytest_test(
 )
 
 test_suite(name = "tests")
+
+test_suite(
+    name = "root_only_tests",
+    tests = [
+        ":docs_site_test",
+        ":generated_api_test",
+        "//bazel/rules/rules_score:rules_score_api_build_test",
+        "//bazel/rules/rules_score:sphinx_toolchain_api_build_test",
+    ],
+)

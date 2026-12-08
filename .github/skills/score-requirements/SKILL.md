@@ -77,7 +77,7 @@ Requirements work has **two phases, in order** — do not jump straight to TRLC 
 
 Decide *what* the requirement says and *at which level* it belongs. This is an engineering
 decision governed by the definition of the requirements process in
-[`docs/user_guide/requirements.rst`](../../../bazel/rules/rules_score/docs/user_guide/requirements.rst)
+[Requirements guide](https://eclipse-score.github.io/tooling/latest/user_guide/requirements.html)
 (*Writing Good Requirements*). Refine **top-down**: `AssumedSystemReq` → `FeatReq` → `CompReq`.
 
 **Collaborate when the level or intent is unclear — do NOT silently invent a requirement.**
@@ -463,5 +463,5 @@ trlc_requirements_ai_test(
 
 - [`score_requirements_model.rsl`](../../../bazel/rules/rules_score/trlc/config/score_requirements_model.rsl) — the `ScoreReq` schema (source of truth)
 - [`examples/seooc/`](../../../bazel/rules/rules_score/examples/seooc) — complete working example
-- [`docs/user_guide/requirements.rst`](../../../bazel/rules/rules_score/docs/user_guide/requirements.rst) — narrative guide
+- [Requirements guide](https://eclipse-score.github.io/tooling/latest/user_guide/requirements.html)
 - [TRLC](https://github.com/bmw-software-engineering/trlc) — language and tooling

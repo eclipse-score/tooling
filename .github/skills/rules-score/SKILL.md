@@ -25,7 +25,7 @@ then **delegates the details of each work product to a specialized skill**.
 
 > **Source of truth**: the rule macros under `bazel/rules/rules_score/private/`, the aggregator
 > [`bazel/rules/rules_score/rules_score.bzl`](../../../bazel/rules/rules_score/rules_score.bzl), the
-> validator specs in [`validation/core/docs/specifications/`](../../../validation/core/docs/specifications),
+> [validator specs](https://eclipse-score.github.io/tooling/latest/development/validator_specs.html),
 > and the runnable examples in [`bazel/rules/rules_score/examples/`](../../../bazel/rules/rules_score/examples)
 > (`minimal/` and `seooc/`). When source and documentation disagree, the source wins.
 
@@ -236,5 +236,5 @@ targets named on the command line or to dependencies.
 - [`examples/minimal/`](../../../bazel/rules/rules_score/examples/minimal) — smallest end-to-end SEooC
 - [`examples/seooc/`](../../../bazel/rules/rules_score/examples/seooc) — full-featured SEooC
 - [`rules_score.bzl`](../../../bazel/rules/rules_score/rules_score.bzl) — the rule aggregator (all public symbols)
-- [`docs/getting_started/general.rst`](../../../bazel/rules/rules_score/docs/getting_started/general.rst) — dependable-element concept + validations
-- [`validation/core/docs/specifications/`](../../../validation/core/docs/specifications) — normative validator specs
+- [Concepts and checks](https://eclipse-score.github.io/tooling/latest/getting_started/general.html)
+- [Validator specifications](https://eclipse-score.github.io/tooling/latest/development/validator_specs.html)

@@ -27,8 +27,13 @@ from pathlib import Path
 from typing import Any, Dict
 
 from bazel_sphinx_needs import load_external_needs
+from docutils import nodes
 from sphinx.errors import ExtensionError
 from sphinx_conf_helpers import init_hermetic_tools
+from plantuml_lexer import PlantUmlLexer
+from trlc_lexer import TrlcLexer
+
+_PLANTUML_SUFFIXES = (".puml", ".plantuml", ".iuml")
 
 
 def init_external_needs(app: Any, config: Any) -> None:
@@ -62,6 +67,20 @@ def enable_llms_txt(app: Any, config: Any) -> None:
     app.setup_extension("sphinx_llms_txt")
 
 
+def enable_bzl_domain(app: Any, config: Any) -> None:
+    """Load the Starlark domain and MyST syntax when requested."""
+    if not config.score_bzl_domain:
+        return
+    if "myst_parser" not in app.extensions:
+        raise ExtensionError("score_bzl_domain requires myst_parser")
+    app.setup_extension("sphinx_bzl.bzl")
+    extensions = list(config.myst_enable_extensions)
+    for extension in ("fieldlist", "deflist"):
+        if extension not in extensions:
+            extensions.append(extension)
+    config.myst_enable_extensions = extensions
+
+
 _ABSOLUTE_IMAGE_LINK = re.compile(r"(?<![\w.\-/])/_images/")
 
 
@@ -79,6 +98,17 @@ def finish_llms_txt(app: Any, exception: Exception | None) -> None:
         full.write_text(_ABSOLUTE_IMAGE_LINK.sub("_images/", full.read_text(encoding="utf-8")), encoding="utf-8")
 
 
+def highlight_plantuml_includes(app: Any, doctree: Any) -> None:
+    """Highlight included PlantUML files that carry no explicit language."""
+    for node in doctree.findall(nodes.literal_block):
+        if str(node.get("source", "")).endswith(_PLANTUML_SUFFIXES) and node.get("language", "default") in (
+            "default",
+            "text",
+            "none",
+        ):
+            node["language"] = "plantuml"
+
+
 def setup(app: Any) -> Dict[str, Any]:
     """
     Sphinx setup hook to register event listeners.
@@ -91,8 +121,14 @@ def setup(app: Any) -> Dict[str, Any]:
     """
     app.connect("config-inited", init_external_needs)
     app.connect("config-inited", init_hermetic_tools)
+    app.add_lexer("trlc", TrlcLexer)
+    app.add_lexer("plantuml", PlantUmlLexer)
+    app.add_lexer("puml", PlantUmlLexer)
+    app.connect("doctree-read", highlight_plantuml_includes)
     app.add_config_value("score_llms_txt", False, "env", bool)
     app.connect("config-inited", enable_llms_txt)
+    app.add_config_value("score_bzl_domain", False, "env", bool)
+    app.connect("config-inited", enable_bzl_domain)
     # After sphinx_llms_txt writes its files (default priority 500).
     app.connect("build-finished", finish_llms_txt, priority=900)
 

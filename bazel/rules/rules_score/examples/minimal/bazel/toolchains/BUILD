@@ -16,6 +16,8 @@ load(
     "libclang_toolchain",
 )
 
+exports_files(["BUILD"])
+
 libclang_toolchain(
     name = "minimal_libclang",
     cc_toolchain = "@llvm_toolchain//:cc-clang-x86_64-linux",

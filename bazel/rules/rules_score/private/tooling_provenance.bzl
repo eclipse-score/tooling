@@ -21,7 +21,7 @@ def resolved_tooling_version(modules):
     fail("Tooling provenance requires the score_tooling module to use this extension.")
 
 def _tooling_provenance_repo_impl(repository_ctx):
-    repository_ctx.file("BUILD.bazel", "")
+    repository_ctx.file("BUILD.bazel", "exports_files([\"provenance.bzl\"])\n")
     repository_ctx.file(
         "provenance.bzl",
         "TOOLING_VERSION = {}\n".format(repr(repository_ctx.attr.version)),

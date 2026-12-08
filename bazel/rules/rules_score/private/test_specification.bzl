@@ -81,23 +81,24 @@ def test_specification(name, **kwargs):
     (optional), ``:Action:`` and ``:Expected:``). A malformed file fails the build.
 
     Example:
-        ```python
-        test_specification(
-            name = "conn_fault_spec",
-            src = "conn_fault_spec.rst",
-        )
 
-        unit(
-            name = "my_unit",
-            ...
-            tests = [":my_unit_test"],
-            test_specs = [":conn_fault_spec"],
-        )
-        ```
+    ```starlark
+    test_specification(
+        name = "conn_fault_spec",
+        src = "conn_fault_spec.rst",
+    )
+
+    unit(
+        name = "my_unit",
+        ...
+        tests = [":my_unit_test"],
+        test_specs = [":conn_fault_spec"],
+    )
+    ```
 
     Args:
-        name: Target name; test cases reference it by label.
-        **kwargs: `src` and common attributes.
+        name: {type}`str` Target name; test cases reference it by label.
+        **kwargs: {type}`dict` `src` and common attributes.
     """
     kwargs["tags"] = rules_score_tags(kwargs.get("tags"))
     _test_specification(name = name, **kwargs)

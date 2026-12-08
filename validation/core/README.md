@@ -187,7 +187,7 @@ its own `design_name` is rejected when reading the JSON.
 
 For `unit`, the design constrains the implementation; this is not C++ call resolution.
 
-See the [class design implementation specification](docs/specifications/class_design_implementation.md)
+See the [class design implementation specification](https://eclipse-score.github.io/tooling/latest/development/validator_specs/class_design_implementation.html)
 for detailed rules and current limitations.
 
 ## Run

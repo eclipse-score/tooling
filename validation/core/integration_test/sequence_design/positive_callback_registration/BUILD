@@ -38,3 +38,13 @@ filegroup(
     ],
     visibility = ["//visibility:public"],
 )
+
+filegroup(
+    name = "documentation_sources",
+    testonly = True,
+    srcs = [
+        "public_api_diagram.puml",
+        "sequence_diagram.puml",
+    ],
+    visibility = ["//bazel/rules/rules_score:__pkg__"],
+)

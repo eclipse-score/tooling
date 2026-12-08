@@ -15,189 +15,224 @@
 Software Unit Design
 =====================
 
-The ``unit_design`` documents the **internal implementation** of a single
-software unit — how its source code is structured, what data flows through it,
-and how it behaves at the code level. This is distinct from the higher-level
-architectural design diagrams (see :doc:`architectural_design`), which describe
-the intended component structure of the SEooC as a whole.
+The unit design describes the **internals of one software unit**: its classes,
+their members and relationships, and how they collaborate. It is modeled as
+PlantUML class and sequence diagrams and passed to a ``unit_design`` target that
+a ``unit`` references.
 
-A ``unit_design`` is referenced by a ``unit`` target (see
-:doc:`architectural_design` — *Implementation Architecture in Bazel*) to attach
-code-level design artefacts to the unit.
+The build parses the C++ implementation of the unit with **libclang**, extracts
+its classes, members and relationships, and aligns them with the PlantUML class
+diagrams. The check is **one-directional**: everything the PlantUML diagrams
+declare must exist in the C++ code, but C++ code that is not modeled is not
+reported. Not every C++ method has to appear in the design, only what a
+reviewer needs.
 
-The intent of a unit design is not to be a 1:1 representation of the code —
-it is an abstraction that conveys the concept: the classes, relationships and
-behaviour. It should mainly help to understand the unit´s intention and abstraction.
+.. grid:: 1 1 3 3
+   :gutter: 3
 
-Designing the internals of a unit
-----------------------------------
+   .. grid-item-card:: :octicon:`light-bulb;1em` Why
 
-Before drawing the class diagram, decide *what belongs inside the unit*. Follow
-the unit criteria in :doc:`architectural_design` (*Determining Components and
-Units*). At the code level, aim for:
+      A reviewer must understand a unit's intention and abstraction without
+      reading every source line, and must be able to trust that the diagram
+      matches the code.
 
-- **One cohesive responsibility per class** — the class diagram should read as a
-  small set of classes that share data and collaborate for a single purpose. If
-  two clusters of classes never reference each other, the unit is probably two
-  units.
-- **A narrow, intentional interface** — expose only the methods the unit's
-  requirements and the internal/public API demand. Every public method becomes a
-  test obligation and, for public interfaces, a safety-analysis entry point.
-- **Explicit ownership of resources and lifetime** — model how objects are
-  constructed and owned (e.g. ``unique_ptr`` composition, as ``Bar`` owns
-  ``Foo`` below). Unclear ownership is a frequent source of failure modes.
-- **Design is the contract** — the diagram is validated against the code:
-  implementation-only members are allowed, but design-only members that do not
-  exist in the code fail the build. Model what must be reviewed and traced; leave
-  purely incidental helpers out.
+   .. grid-item-card:: :octicon:`tools;1em` How
 
-Keep the unit design focused on structure that a reviewer needs to reason about
-the unit's correctness and testability — not an exhaustive dump of every private
-helper.
+      Draw PlantUML class and sequence diagrams for the unit, attach them with
+      a ``unit_design`` target and reference the target from the ``unit``.
 
-``unit_design`` — Code-Level Design Diagrams
------------------------------------------------
+   .. grid-item-card:: :octicon:`verified;1em` Result
 
-The ``unit_design`` rule attaches PlantUML diagrams to a unit. It uses the same
-``static`` / ``dynamic`` category split as ``architectural_design``, but scoped
-to a single unit's implementation.
+      ``bazel test`` checks the diagrams against the implementation, so design
+      and code cannot drift silently.
 
-PlantUML
-~~~~~~~~~
+This page explains the concepts. Each topic has its own subpage, listed under
+:ref:`unit-design-workflow`.
 
-The example below is taken from ``examples/seooc``: ``unit_1`` implements a
-class ``Foo``, and ``unit_2`` implements a class ``Bar`` that composes
-``unit_1::Foo``.
+.. _unit-design-concepts:
 
-.. uml:: ../_assets/SeoocExample_UnitClassDiagram.puml
-   :align: center
-   :alt: SEooC example unit class diagram
+Concepts
+--------
 
-.. code-block:: text
+.. _unit-design-parts:
 
-    @startuml unit_class_diagram
-
-    namespace unit_1 {
-        class Foo <<final>>{
-            --
-            + GetNumber() const : uint8_t
-            + SetNumber(value : uint8_t) : void
-        }
-    }
-
-    namespace unit_2 {
-        class Bar <<final>>{
-            --
-            - foo_ : unique_ptr<unit_1::Foo>
-            --
-            + Bar(foo : unique_ptr<unit_1::Foo>)
-            + AssertNumber() : bool
-        }
-    }
-
-    Bar --> Foo : uses
-
-    @enduml
-
-Implementation
+Parts of a unit
 ~~~~~~~~~~~~~~~
 
-The class diagram above is generated from, and validated against, the real
-unit implementation. ``foo.h`` declares the interface documented in the
-diagram; ``// trace:`` comments tie each symbol to a requirement:
+A ``unit`` is the smallest independently verifiable element of the architecture,
+see :ref:`architecture-hierarchy`. It bundles four things:
 
-.. code-block:: cpp
+.. list-table::
+   :header-rows: 1
+   :widths: 20 30 50
 
-    #ifndef FOO_H
-    #define FOO_H
+   * - Part
+     - Attribute of ``unit``
+     - Meaning
+   * - Design
+     - ``unit_design``
+     - The class and sequence diagrams of the unit, collected by a
+       ``unit_design`` target. This is the subject of this guide.
+   * - Implementation
+     - ``implementation``
+     - The source targets, for example ``cc_library``, that realise the design.
+   * - Tests
+     - ``tests``
+     - The test targets that verify the implementation, see
+       :doc:`verification`.
+   * - Certified scope
+     - ``scope``
+     - Code the implementation depends on that the safety documentation also
+       covers, see :doc:`unit_design/certified_scope`.
 
-    #include <cstdint>
+.. _unit-design-vs-architecture:
 
-    namespace unit_1 {
+Unit design and architectural design
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-    // trace: SampleComponent.REQ_COMP_002
-    class Foo final {
-    public:
-      // trace: SampleComponent.REQ_COMP_001 SampleLibraryAPI.GetNumber
-      std::uint8_t GetNumber() const;
-      // trace: SampleLibraryAPI.SetNumber
-      void SetNumber(std::uint8_t value);
-    };
+The :doc:`architectural_design` shows the SEooC from outside: which components
+and units exist and how they interact. The unit design opens **one** unit and
+shows how it is built. Both use PlantUML and the same ``static`` / ``dynamic``
+split of views.
 
-    } // namespace unit_1
+.. list-table::
+   :header-rows: 1
+   :widths: 20 40 40
 
-    #endif // FOO_H
+   * -
+     - Architectural design
+     - Unit design
+   * - Describes
+     - Components, units, interfaces and their interaction.
+     - Classes, members, relationships and their collaboration inside a unit.
+   * - Diagrams
+     - Component diagram, API class diagrams, sequences between units.
+     - Class diagrams, sequences between classes.
+   * - Checked against
+     - The Bazel targets of the ``dependable_element``.
+     - The C++ implementation of the ``unit``.
+   * - Bazel rule
+     - ``architectural_design``
+     - ``unit_design``
 
-``foo.cpp`` provides the implementation:
+The unit design is an **abstraction**, not a 1:1 copy of the code. It conveys
+the concept of the unit: the classes, relationships and behaviour a reviewer
+needs to judge its intention and testability.
 
-.. code-block:: cpp
+.. _unit-design-modeled-implemented:
 
-    #include "unit_1/foo.h"
+Modeled and implemented unit
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-    namespace unit_1 {
+As in the architecture, the unit exists twice:
 
-    // trace: SampleComponent.REQ_COMP_001 SampleLibraryAPI.GetNumber
-    std::uint8_t Foo::GetNumber() const { return 42u; }
-    } // namespace unit_1
+- **Modeled unit**: the PlantUML diagrams passed to ``unit_design``. They state
+  what the unit is *supposed* to be.
+- **Implemented unit**: the source code behind ``unit(implementation = [...])``.
 
-Bazel
+The **design is the contract**. Every class, member and relationship in the
+design must exist in the code. Members that exist only in the code are allowed,
+so you model what must be reviewed and traced and leave incidental helpers out.
+How to author and wire both sides is described in :doc:`unit_design/modeling`.
+
+.. _unit-design-views:
+
+Views
+~~~~~
+
+Each view shows the unit from one perspective. The static view is compared with
+the C++ code; the dynamic view is rendered only. Draw the static view first.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 12 28 30 16 14
+
+   * - View
+     - Describes
+     - Checked against
+     - Needs first
+     - Attribute
+   * - Static
+     - Structure: classes, members, type aliases, enums, free functions and
+       relationships.
+     - The C++ implementation of the unit.
+     - Nothing
+     - ``static``
+   * - Dynamic
+     - Behaviour: calls between the classes as sequences.
+     - Nothing; rendered only, see :doc:`unit_design/sequence_diagrams`.
+     - Static
+     - ``dynamic``
+
+.. _unit-design-checks:
+
+Checks
 ~~~~~~
 
-.. code-block:: starlark
+The design is checked when the ``unit`` target is tested (``bazel test``). The
+certified scope is checked when the ``dependable_element`` is built. Each
+subpage ends with the checks of its topic; the complete list is in
+:doc:`../reference/checks`, the details in the
+:doc:`validator specs <../development/validator_specs>`.
 
-    load(
-        "@score_tooling//bazel/rules/rules_score:rules_score.bzl",
-        "unit",
-        "unit_design",
-    )
+.. _unit-design-workflow:
 
-    unit_design(
-        name = "unit_design",
-        static = glob(["*.puml", "*.rst"]),
-    )
+Workflow
+--------
 
-    cc_library(
-        name = "unit_1_lib",
-        srcs = ["foo.cpp"],
-        hdrs = ["foo.h"],
-    )
+.. steps::
 
-    unit(
-        name           = "unit_1",
-        scope          = ["//unit_1:unit_1_lib"],
-        implementation = [":unit_1_lib"],
-        unit_design    = ["//unit_1/docs:unit_design"],
-        tests          = [":unit_1_test"],
-    )
+   .. step:: Design the internals
 
-``unit_design`` Rule Reference
----------------------------------
+      Decide which classes belong in the unit and what the design has to show.
+      → :doc:`unit_design/internals`
 
-For the complete ``unit_design`` attribute reference, see
-:ref:`unit_design <rule-unit-design>` in the rule index.
+   .. step:: Declare the certified scope
 
-Splitting a unit design across files
--------------------------------------
+      Decide which code the unit's safety documentation covers, including
+      everything the implementation pulls in transitively.
+      → :doc:`unit_design/certified_scope`
 
-``static`` and ``dynamic`` each accept several files and resolve them as one
-group per view:
+   .. step:: Model and implement the unit
 
-- **Class diagrams:** an overview nests a class without a body; the detail file
-  declares it with its members and needs no wrapper. Two files with a body for
-  the same class are an error.
-- **Sequence diagrams:** one file declares the participants (the cast);
-  scenario files use only the aliases.
+      Understand how the diagrams, the C++ code and the Bazel targets
+      correspond, and wire them.
+      → :doc:`unit_design/modeling`
 
-.. code-block:: text
+   .. step:: Draw the class diagram
 
-    ' overview.puml                  ' detail.puml
-    @startuml                        @startuml
-    namespace unit_1 {               class Foo {
-        class Foo                        + GetNumber() : uint8_t
-    }                                }
-    @enduml                          @enduml
+      Model classes, members and relationships so that they match the C++ code.
+      → :doc:`unit_design/class_diagrams`
 
-Always write the ``class`` keyword (class diagrams) or ``activate`` /
-``participant`` (sequence diagrams): the diagram kind is detected per file, and
-a file without such a construct may be read as a component diagram. The rules
-are in :ref:`multiple-files-other-views`.
+   .. step:: Describe the interactions
+
+      Show how the classes collaborate as sequence diagrams.
+      → :doc:`unit_design/sequence_diagrams`
+
+   .. step:: Keep diagrams readable
+
+      Split large diagrams and format them.
+      → :doc:`unit_design/structuring`
+
+   .. step:: Render the unit page
+
+      Add prose around the diagrams and show them on the unit page.
+      → :doc:`unit_design/design_pages`
+
+.. toctree::
+   :hidden:
+   :maxdepth: 1
+
+   unit_design/internals
+   unit_design/certified_scope
+   unit_design/modeling
+   unit_design/class_diagrams
+   unit_design/sequence_diagrams
+   unit_design/structuring
+   unit_design/design_pages
+
+Rule reference
+--------------
+
+- :bzl:obj:`unit_design`
+- :bzl:obj:`unit`

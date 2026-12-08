@@ -106,12 +106,33 @@ _filter_execpath_rule = rule(
 
 def filter_execpath(name, flag, target, filter_pattern, **kwargs):
     """Resolve and filter an execpath from a target's outputs at analysis time.
+
+    Provides `FilteredExecpathInfo` for `sphinx_module.extra_opts_targets`.
+
+    Example (point Breathe at a generated Doxygen XML directory):
+
+    ```starlark
+    filter_execpath(
+        name = "breathe_doxygen_xml",
+        flag = "-Dbreathe_projects.doxygen_build",
+        target = "//docs/sphinx:doxygen_xml",
+        filter_pattern = "doxygen_build/xml",
+    )
+
+    sphinx_module(
+        name = "sphinx_doc",
+        extra_opts_targets = [":breathe_doxygen_xml"],
+        extra_opts = ["-Dbreathe_default_project=doxygen_build"],
+        ...
+    )
+    ```
+
     Args:
-        name: Name for this target.
-        flag: The Sphinx -D flag prefix (e.g. "-Dbreathe_projects.doxygen_build").
-        target: The Bazel label whose output files to search.
-        filter_pattern: Substring to match when filtering the target's output file paths.
-        **kwargs: Additional keyword arguments passed to the underlying rule (e.g. visibility).
+        name: {type}`str` Name for this target.
+        flag: {type}`str` The Sphinx -D flag prefix (e.g. "-Dbreathe_projects.doxygen_build").
+        target: {type}`label` The Bazel label whose output files to search.
+        filter_pattern: {type}`str` Substring to match when filtering the target's output file paths.
+        **kwargs: {type}`dict` Additional keyword arguments passed to the underlying rule (e.g. visibility).
     """
     kwargs["tags"] = rules_score_tags(kwargs.get("tags"))
     _filter_execpath_rule(

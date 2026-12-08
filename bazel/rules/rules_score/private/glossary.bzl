@@ -72,10 +72,35 @@ _glossary = rule(
 def glossary(name, srcs, **kwargs):
     """Define a glossary artifact for documentation assembly.
 
+    The `.rst` sources are published through `SphinxSourcesInfo` for
+    `dependable_element(glossary = [...])`. Requirements may then use
+    `:term:` roles for the terms defined in them.
+
+    Example:
+
+    ```starlark
+    glossary(
+        name = "project_glossary",
+        srcs = ["docs/glossary.rst"],
+    )
+    ```
+
+    Source file (`docs/glossary.rst`):
+
+    ```rst
+    Glossary
+    ========
+
+    .. glossary::
+
+        integrity level
+            ASIL rating (QM, A, B, C, D) indicating required safety rigor.
+    ```
+
     Args:
-        name: Target name.
-        srcs: List of glossary source files (.rst).
-        visibility: Bazel visibility specification.
+        name: {type}`str` Target name.
+        srcs: {type}`list[label]` List of glossary source files (.rst).
+        **kwargs: {type}`dict` Common Bazel attributes, including `visibility` and `tags`.
     """
     kwargs["tags"] = rules_score_tags(kwargs.get("tags"))
 

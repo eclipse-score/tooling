@@ -53,3 +53,14 @@ filegroup(
     ],
     visibility = ["//validation/core/integration_test:__subpackages__"],
 )
+
+filegroup(
+    name = "documentation_sources",
+    testonly = True,
+    srcs = [
+        "class_diagram.puml",
+        "expected.yaml",
+        "transport.cpp",
+    ],
+    visibility = ["//bazel/rules/rules_score:__pkg__"],
+)

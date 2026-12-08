@@ -1,0 +1,52 @@
+' *******************************************************************************
+' Copyright (c) 2026 Contributors to the Eclipse Foundation
+'
+' See the NOTICE file(s) distributed with this work for additional
+' information regarding copyright ownership.
+'
+' This program and the accompanying materials are made available under the
+' terms of the Apache License Version 2.0 which is available at
+' https://www.apache.org/licenses/LICENSE-2.0
+'
+' SPDX-License-Identifier: Apache-2.0
+' *******************************************************************************
+
+@startuml aou_tracing
+
+skinparam shadowing false
+skinparam defaultTextAlignment center
+skinparam ArrowColor #555555
+skinparam packageStyle rectangle
+skinparam rectangle {
+    BackgroundColor<<analysis>> #FFF8E1
+    BorderColor<<analysis>> #F9A825
+    BackgroundColor<<aou>> #E3F2FD
+    BorderColor<<aou>> #1565C0
+    BackgroundColor<<handled>> #E8F5E9
+    BorderColor<<handled>> #2E7D32
+}
+left to right direction
+hide stereotype
+
+package "Dependency" {
+    rectangle "Root cause\n//fault tree//" <<analysis>> as rc
+    rectangle "Own AoU" <<aou>> as own
+}
+
+package "This element" {
+    rectangle "Received AoU" <<aou>> as recv
+    rectangle "Component requirement\nor manual analysis" <<handled>> as handled
+    rectangle "Forwarded AoU" <<aou>> as fwd
+}
+
+package "Integrator" {
+    rectangle "Received AoU" <<aou>> as recv2
+}
+
+rc --> own : "measure of\nroot cause assessment"
+own --> recv : "deps"
+recv --> handled : "handled locally"
+recv --> fwd : "forwarded"
+fwd --> recv2 : "deps"
+
+@enduml

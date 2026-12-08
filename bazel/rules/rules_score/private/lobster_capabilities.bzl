@@ -45,7 +45,7 @@ SUPPORTS_DERIVE_GWT_FROM_TEST_NAME = {derive_gwt_from_test_name}
 
 def _lobster_capabilities_repo_impl(repository_ctx):
     definition = repository_ctx.read(repository_ctx.path(_LOBSTER_GTEST_BZL))
-    repository_ctx.file("BUILD.bazel", "")
+    repository_ctx.file("BUILD.bazel", "exports_files([\"capabilities.bzl\"])\n")
     repository_ctx.file(
         "capabilities.bzl",
         _CAPABILITIES_TEMPLATE.format(

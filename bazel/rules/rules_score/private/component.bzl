@@ -523,14 +523,24 @@ def component(
 
     A component is a collection of related units that together provide
     a specific functionality. It consists of:
+
     - Component requirements: Requirements specification for the component
     - Components: Nested components (for hierarchical structures)
     - Tests: Component tests that verify the component as a whole
     - Coverage: Optional test case coverage traceability (if test_case_coverage_lock provided)
 
+    The full Bazel label identifies the component in documentation;
+    `design_name` matches it to the static diagram.
+
+    Example:
+
+    ```starlark
+    component(name = "MyComponent", components = [":MyUnit"])
+    ```
+
     Args:
-        name: The name of the component. Used as the target name.
-        requirements: List of labels to component_requirements targets
+        name: {type}`str` The name of the component. Used as the target name.
+        requirements: {type}`list[label] | None` List of labels to component_requirements targets
             that define the requirements for this component. A
             feature_requirements or assumed_system_requirements target may
             also be listed here so its .lobster file is available to resolve
@@ -542,42 +552,29 @@ def component(
             Assumed System Requirements (without an intermediate feature
             requirements layer) lists the assumed_system_requirements target
             here.
-        components: List of labels to nested component targets (for hierarchical
-            component structures).
-        tests: List of googletest targets that verify the component as a
+        components: {type}`list[label]` List of unit or nested component targets.
+        tests: {type}`list[label]` List of googletest targets that verify the component as a
             whole. They run as build actions of the `<name>.integration_tests`
             helper target and are traced as the "Integration Test" level.
             A target without an executable (e.g. a filegroup) fails the
             analysis; at `maturity = "development"` it is skipped with a
             warning. A test must not also be a unit test or a test of another
             component.
-        test_specs: Optional list of labels to test_specification targets that
-            the component tests reference with RecordProperty("test-spec", "<label>"),
-            spelled as written here (a package-relative ":name" is spelled
-            "//<package>:name"). Specs of units are available as well.
-        test_case_coverage_lock: Optional label to committed test_case_coverage.lock.yaml file.
+        test_specs: {type}`list[label]` Optional list of labels to test_specification targets that
+            the component tests reference with `RecordProperty("test-spec", "<label>")`,
+            spelled as written here (a package-relative `":name"` is spelled
+            `"//<package>:name"`). Specs of units are available as well.
+        test_case_coverage_lock: {type}`label | None` Optional label to committed test_case_coverage.lock.yaml file.
             If provided, the component rule generates test_case_coverage.lobster by comparing
             computed test coverage against the committed lock. Enables `.update`
             target for refreshing coverage.
-        design_name: Optional name matched against the PlantUML component-diagram
+        design_name: {type}`str | None` Optional name matched against the PlantUML component-diagram
             alias, decoupled from the Bazel target name (analogous to py_binary's
             `main`). Defaults to name.
-        maturity: "release" (default): traceability findings fail
+        maturity: {type}`str` "release" (default): traceability findings fail
             `bazel test`. "development": they are reported as a warning.
-        testonly: If true, only testonly targets can depend on this component.
-        visibility: Bazel visibility specification for the component target.
-
-    Example:
-        ```python
-        component(
-            name = "kvs_component",
-            requirements = [":kvs_component_requirements"],
-            components = [":kvs_unit1", ":kvs_unit2"],
-            tests = ["//persistency/kvs/tests:kvs_component_gtest"],
-            test_case_coverage_lock = "test_case_coverage.lock.yaml",
-            visibility = ["//visibility:public"],
-        )
-        ```
+        testonly: {type}`bool` If true, only testonly targets can depend on this component.
+        **kwargs: {type}`dict` Common Bazel attributes, including `visibility` and `tags`.
     """
     kwargs["tags"] = rules_score_tags(kwargs.get("tags"))
 

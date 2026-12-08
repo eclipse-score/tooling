@@ -459,19 +459,20 @@ def fault_trees(
     ``assessments`` reference the root causes.
 
     Args:
-        name: Target name.
-        srcs: FTA PlantUML diagram files (``.puml``).
-        deps: ``failure_modes`` targets holding the failure modes the diagrams
+        name: {type}`str` Target name.
+        srcs: {type}`list[label]` FTA PlantUML diagram files (``.puml``).
+        deps: {type}`list[label]` ``failure_modes`` targets holding the failure modes the diagrams
             reference.
-        spec: TRLC model specification files (``.rsl``) for resolving imports.
+        spec: {type}`list[label] | None` TRLC model specification files (``.rsl``) for resolving imports.
             Defaults to the S-CORE requirements model. Override only when using
             a custom TRLC schema.
-        fta_package: TRLC package name for the generated ``fta_events.trlc``
+        fta_package: {type}`str | None` TRLC package name for the generated ``fta_events.trlc``
             stub file. Defaults to a sanitized form of the target's package
-            and ``name``.
-        testonly: Defaults to True: the ``failure_modes`` in ``deps`` are
+            and ``name`` with an ``_fta`` suffix. Set it explicitly if targets
+            from different repositories or similarly named packages would collide.
+        testonly: {type}`bool` Defaults to True: the ``failure_modes`` in ``deps`` are
             testonly.
-        **kwargs: Additional arguments (e.g. ``visibility``, ``tags``).
+        **kwargs: {type}`dict` Additional arguments (e.g. ``visibility``, ``tags``).
     """
     kwargs["tags"] = rules_score_tags(kwargs.get("tags"))
     _fault_trees(
@@ -513,23 +514,24 @@ def safety_analysis(
     ``dependable_element`` traceability report.
 
     Args:
-        name: Target name.
-        fault_trees: ``fault_trees`` target providing the root causes.
-        failure_modes: ``failure_modes`` targets whose records are rendered and
+        name: {type}`str` Target name.
+        fault_trees: {type}`label` ``fault_trees`` target providing the root causes.
+        failure_modes: {type}`list[label]` ``failure_modes`` targets whose records are rendered and
             traced. Every failure mode a root cause references must be listed.
-        safety_measures: TRLC ``assumptions_of_use`` / ``component_requirements``
+        safety_measures: {type}`list[label]` TRLC ``assumptions_of_use`` / ``component_requirements``
             targets whose records the assessments list as measures. Only the
             own records of a target are rendered; the targets in its ``deps``
-            are used to resolve references.
-        assessments: ``.trlc`` files holding the ``RootCauseAssessment`` records.
+            are used to resolve references. Sphinx-Needs targets are not accepted.
+        assessments: {type}`list[label]` ``.trlc`` files holding the ``RootCauseAssessment`` records.
             Each root cause is listed by exactly one assessment; other record
-            types in these files are rejected.
-        spec: TRLC model specification files (``.rsl``) for resolving imports.
+            types in these files are rejected. An assessment's ASIL must be at
+            least that of its failure modes and no greater than its measures' ASIL.
+        spec: {type}`list[label] | None` TRLC model specification files (``.rsl``) for resolving imports.
             Defaults to the S-CORE requirements model. Override only when using
             a custom TRLC schema.
-        testonly: Defaults to True: ``failure_modes`` and ``fault_trees``
+        testonly: {type}`bool` Defaults to True: ``failure_modes`` and ``fault_trees``
             are testonly.
-        **kwargs: Additional arguments (e.g. ``visibility``, ``tags``).
+        **kwargs: {type}`dict` Additional arguments (e.g. ``visibility``, ``tags``).
     """
     kwargs["tags"] = rules_score_tags(kwargs.get("tags"))
     _safety_analysis(

@@ -19,17 +19,19 @@ Architecture map: [docs/development/tooling_architecture.rst](docs/development/t
 ## Layout
 
 - `private/*.bzl`: rule implementations. `providers.bzl`: provider contracts between rules.
-  `rules_score.bzl`: the only public entry point; every public rule or provider is re-exported there.
+  `rules_score.bzl` aggregates the public rules and providers; `sphinx_toolchain.bzl` exposes the
+  documentation toolchain.
 - `src/`: Python helpers run by actions (tests live in `src/tests/<tool>_test.py`; the
   `src/test_case_coverage/` package keeps its tests next to its sources).
   `templates/`: Sphinx/RST templates. `lobster/config/`: LOBSTER configs. `trlc/config/`: metamodel
   (`.rsl`) and tool qualification records (`tools.trlc`).
-- `README.md` (per-rule reference), `docs/` (user guide, architecture, tool qualification).
+- `README.md` points to the generated API; `docs/` holds the user guide, architecture and qualification.
 
 ## Changing a Rule
 
 - New or changed rule/attr: implement in `private/`, re-export in `rules_score.bzl`, add the
-  provider to `providers.bzl` if data flows to other rules, and update the `README.md` section.
+  provider to `providers.bzl` if data flows to other rules, and update the public docstrings.
+  The generated API is the attribute reference.
 - Tests: layered by level, see [docs/development/test_strategy.rst](docs/development/test_strategy.rst). TL2 analysis
   tests are in `test/analysis/<rule>/`; `test/BUILD` holds the legacy fixtures,
   `lobster_ci_report` and manual-analysis checks. Reuse the helpers in `test/lib`

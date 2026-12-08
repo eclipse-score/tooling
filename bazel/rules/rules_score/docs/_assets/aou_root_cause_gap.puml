@@ -1,0 +1,53 @@
+' *******************************************************************************
+' Copyright (c) 2026 Contributors to the Eclipse Foundation
+'
+' See the NOTICE file(s) distributed with this work for additional
+' information regarding copyright ownership.
+'
+' This program and the accompanying materials are made available under the
+' terms of the Apache License Version 2.0 which is available at
+' https://www.apache.org/licenses/LICENSE-2.0
+'
+' SPDX-License-Identifier: Apache-2.0
+' *******************************************************************************
+
+@startuml aou_root_cause_gap
+
+skinparam shadowing false
+skinparam defaultTextAlignment center
+skinparam ArrowColor #555555
+skinparam packageStyle rectangle
+skinparam rectangle {
+    BackgroundColor<<analysis>> #FFF8E1
+    BorderColor<<analysis>> #F9A825
+    BackgroundColor<<handled>> #E8F5E9
+    BorderColor<<handled>> #2E7D32
+    BackgroundColor<<aou>> #E3F2FD
+    BorderColor<<aou>> #1565C0
+    BackgroundColor<<gap>> #FFEBEE
+    BorderColor<<gap>> #C62828
+}
+left to right direction
+hide stereotype
+
+package "This element" {
+    rectangle "Failure mode\n//fault tree//" <<analysis>> as fm
+    rectangle "Root cause A" <<analysis>> as rcA
+    rectangle "Root cause B" <<analysis>> as rcB
+    rectangle "Component requirement\n//prevented inside the element//" <<handled>> as req
+    rectangle "Missing:\n//the element cannot prevent it//" <<gap>> as gap
+    rectangle "Own AoU" <<aou>> as aou
+}
+
+package "Integrating project" {
+    rectangle "Fulfils the AoU" <<aou>> as integ
+}
+
+fm --> rcA
+fm --> rcB
+rcA --> req : "measure"
+rcB --> gap
+gap --> aou : "closed by\nAoU as measure"
+aou --> integ : "deps"
+
+@enduml

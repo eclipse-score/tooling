@@ -17,6 +17,7 @@ filegroup(
     name = "class_design_sequence_test_data",
     testonly = True,
     srcs = [
+        "//validation/core/integration_test/class_design_sequence/negative_participant_actor_call_method_missing:case_data",
         "//validation/core/integration_test/class_design_sequence/negative_participant_alias_not_matched:case_data",
         "//validation/core/integration_test/class_design_sequence/negative_participant_ambiguous_short_name:case_data",
         "//validation/core/integration_test/class_design_sequence/negative_participant_method_missing:case_data",
@@ -28,11 +29,13 @@ filegroup(
         "//validation/core/integration_test/class_design_sequence/positive_participant_abstract_base_method_match:case_data",
         "//validation/core/integration_test/class_design_sequence/positive_participant_alias_display_name_namespace_match:case_data",
         "//validation/core/integration_test/class_design_sequence/positive_participant_cast_across_files:case_data",
+        "//validation/core/integration_test/class_design_sequence/positive_participant_inheritance_cycle:case_data",
         "//validation/core/integration_test/class_design_sequence/positive_participant_multilevel_inherited_method_match:case_data",
         "//validation/core/integration_test/class_design_sequence/positive_participant_namespace_callee_method_match:case_data",
         "//validation/core/integration_test/class_design_sequence/positive_participant_qualified_label_with_newline_match:case_data",
         "//validation/core/integration_test/class_design_sequence/positive_participant_qualified_reference:case_data",
         "//validation/core/integration_test/class_design_sequence/positive_participant_short_name_namespace_match:case_data",
+        "//validation/core/integration_test/class_design_sequence/positive_participant_skipped_messages:case_data",
     ],
 )
 

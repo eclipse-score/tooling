@@ -16,9 +16,72 @@ User Guide
 ==========
 
 One guide per work product of a dependable element, plus the toolchain setup
-for consuming ``rules_score``.
+for consuming ``rules_score``. Each guide opens with the concept and three
+cards: *Why* the work product exists, *How* to create it, and the *Result* the
+build checks.
+
+Work products
+-------------
+
+.. grid:: 1 1 2 2
+   :gutter: 3
+
+   .. grid-item-card:: Requirements
+      :link: requirements
+      :link-type: doc
+
+      Write and trace the element's requirements.
+
+   .. grid-item-card:: Assumptions of use
+      :link: assumptions_of_use
+      :link-type: doc
+
+      Record conditions for integration.
+
+   .. grid-item-card:: Architectural design
+      :link: architectural_design
+      :link-type: doc
+
+      Model structure, behavior and interfaces.
+
+   .. grid-item-card:: Unit design
+      :link: unit_design
+      :link-type: doc
+
+      Connect designs to implementation.
+
+   .. grid-item-card:: Dependability analysis
+      :link: dependability_analysis
+      :link-type: doc
+
+      Analyze failures, root causes and measures.
+
+   .. grid-item-card:: Verification
+      :link: verification
+      :link-type: doc
+
+      Link tests and review coverage.
+
+Supporting guides
+-----------------
+
+.. grid:: 1 1 2 2
+   :gutter: 3
+
+   .. grid-item-card:: Maturity and findings
+      :link: maturity_and_findings
+      :link-type: doc
+
+      Understand checks during development and release.
+
+   .. grid-item-card:: Sphinx integration
+      :link: documentation
+      :link-type: doc
+
+      Configure the documentation toolchain and generated site.
 
 .. toctree::
+   :hidden:
    :caption: Work Products
    :maxdepth: 2
 
@@ -27,10 +90,18 @@ for consuming ``rules_score``.
    architectural_design
    unit_design
    dependability_analysis
-   validation
+   verification
 
 .. toctree::
+   :hidden:
+   :caption: Checks
+   :maxdepth: 2
+
+   maturity_and_findings
+
+.. toctree::
+   :hidden:
    :caption: Integration
    :maxdepth: 2
 
-   integration_guide
+   documentation

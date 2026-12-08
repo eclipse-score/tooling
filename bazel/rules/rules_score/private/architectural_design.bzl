@@ -21,7 +21,7 @@ documents describe the software architecture including static and dynamic views.
 The rule automatically invokes the PlantUML parser on .puml files
 to produce FlatBuffers binary representations of the parsed diagrams. The
 class diagrams of the `public_api` view also yield a `public_api.trlc` of
-`ScoreReq.ApiMethod` records (one per public method name, overloads collapsed,
+`ScoreReq.ApiMethod` records (one per public method name, with overload signatures,
 and one per free function), which `FailureMode.interface` references.
 """
 
@@ -403,7 +403,7 @@ def _architectural_design_attrs():
             mandatory = False,
             doc = "Public API class diagrams (.puml; the .svg/.rst/.md pages are staged as documentation). " +
                   "The diagrams yield the ScoreReq.ApiMethod records " +
-                  "(one per public method name, overloads collapsed, and one " +
+                  "(one per public method name, retaining overload signatures, and one " +
                   "per free function) that FailureMode.interface references; " +
                   "their lobster items are exposed via public_api_lobster_files, " +
                   "enabling failure-mode-to-interface traceability at the " +
@@ -471,6 +471,7 @@ def architectural_design(
         public_api = [],
         internal_api = [],
         maturity = "release",
+        package = None,
         testonly = None,
         **kwargs):
     """Define architectural design following S-CORE process guidelines.
@@ -480,9 +481,8 @@ def architectural_design(
     views (sequence/activity/state diagrams), plus public/internal API
     diagrams. Each view's diagrams are auto-wrapped into a generated,
     directory-matching navigation tree; hand-authored index/`<stem>` pages
-    compose with or override that generated navigation -- see
-    docs/user_guide/architectural_design.rst for the full authoring-mode
-    reference.
+    compose with or override that generated navigation. See
+    {doc}`/user_guide/architecture/diagram_pages`.
 
     A `.iuml` file in any view is an include fragment, not a diagram:
     `!include` directives of the diagrams of any view may name it. It is
@@ -492,11 +492,29 @@ def architectural_design(
     path is relative to the directory of the file holding it, as in PlantUML.
     Errors inside a fragment are reported at its own file and line.
 
+    Generated targets: `<name>` is a test target providing `ArchitecturalDesignInfo`;
+    `bazel build` generates the documentation and API records, `bazel test` runs
+    the validation. `<name>_public_api_trlc_test` (with `public_api`) runs
+    `trlc --verify` on the generated API records.
+
+    Example:
+
+    ```starlark
+    architectural_design(
+        name = "my_arch",
+        static = ["component_diagram.puml", "component_overview.svg"],
+        dynamic = ["sequence_diagram.puml"] + glob(["dynamic_design/subdiagrams/*.iuml"]),
+        public_api = ["public_api.puml"],
+        internal_api = ["internal_api.puml"],
+        package = "MyPkg_api",
+    )
+    ```
+
     Args:
-        name: The name of the architectural design target. Used as the base
+        name: {type}`str` The name of the architectural design target. Used as the base
             name for all generated targets.
-        static: Optional list of labels to diagram files (.puml,
-            .png, .svg) or documentation files (.rst, .md) containing static
+        static: {type}`list[label]` Optional list of labels to design files (.puml,
+            .iuml, .svg) or documentation files (.rst, .md) containing static
             architecture views -- component diagrams or package diagrams as
             defined in the S-CORE process. Component diagrams only: class
             diagrams belong in the elaborating unit's own
@@ -504,65 +522,44 @@ def architectural_design(
             here. All `static` files resolve together as one group: a
             top-level element with a body in one file is reparented onto the
             nested declaration it matches in another file.
-        dynamic: Optional list of labels to diagram files (.puml,
-            .png, .svg) or documentation files (.rst, .md) containing dynamic
+        dynamic: {type}`list[label]` Optional list of labels to design files (.puml,
+            .iuml, .svg) or documentation files (.rst, .md) containing dynamic
             architecture views such as sequence diagrams, activity diagrams,
             or state diagrams as defined in the S-CORE process.
-        public_api: Optional list of .puml class diagrams describing the public
+        public_api: {type}`list[label]` Optional list of .puml class diagrams describing the public
             interface of this element, classified separately from the other
             views: the diagrams yield the
-            ScoreReq.ApiMethod records (one per public method name, overloads
-            collapsed, and one per free function) that FailureMode.interface
+            ScoreReq.ApiMethod records (one per public method name, retaining
+            every distinct overload signature, and one per free function) that FailureMode.interface
             references, and their lobster items are exposed via
             public_api_lobster_files, enabling failure-mode-to-interface
             traceability at the dependable element level. A `failure_modes`
             target lists this target in its `deps` to resolve the records.
-            Constructors and destructors are public methods like any other and
-            get a record each.
-        internal_api: Optional list of .puml files describing internal
+            Constructors and destructors get records; attributes, enums,
+            typedefs and non-public members do not. Reports locate records in
+            the generated `public_api.trlc`, not the source diagram.
+        internal_api: {type}`list[label]` Optional list of .puml files describing internal
             interfaces of this element. These are parsed identically to
             static/dynamic diagrams but classified separately so their
             FlatBuffers outputs are exposed via ArchitecturalDesignInfo.
             internal_api for downstream validation.
-        maturity: Maturity level of the architectural design. 'release'
-            (default) fails `bazel test //pkg:<name>` on validation findings;
-            'development' reports them as warnings and passes. `bazel build`
-            never runs the validation.
-        package: TRLC package of the generated `public_api.trlc` (passed via
-            kwargs); required with `public_api` diagrams. Failure mode files
+        maturity: {type}`str` Maturity level of the architectural design.
+            "release" (default) fails `bazel test //pkg:<name>` on validation
+            findings; "development" reports them as warnings and passes.
+            `bazel build` never runs the validation.
+        package: {type}`str | None` TRLC package of the generated `public_api.trlc`;
+            required with `public_api` diagrams. Failure mode files
             `import` it.
-        testonly: Deprecated, removed in 4.0.0. Architectural design targets
+        testonly: {type}`bool | None` Deprecated, removed in 4.0.0. Architectural design targets
             are always testonly; omit this argument.
-        visibility: Bazel visibility specification for the generated targets.
-
-    Generated Targets:
-        <name>: Test target providing ArchitecturalDesignInfo. `bazel build`
-            parses the diagrams and generates the documentation and API
-            records; `bazel test` runs the architectural-design validation.
-        <name>_public_api_trlc_test: Present when `public_api` is nonempty;
-            runs `trlc --verify` on the generated API records.
-
-    Example:
-        ```starlark
-        architectural_design(
-            name = "my_architectural_design",
-            static = [
-                "class_diagram.puml",
-                "component_diagram.puml",
-                "component_overview.svg",
-            ],
-            dynamic = [
-                "sequence_diagram.puml",
-                "activity_diagram.puml",
-            ] + glob(["dynamic_design/subdiagrams/*.iuml"]),
-            internal_api = ["internal_api.puml"],
-        )
-        ```
+        **kwargs: {type}`dict` Common Bazel attributes, including `visibility` and `tags`.
     """
     kwargs["tags"] = rules_score_tags(kwargs.get("tags"))
     if testonly != None:
         print("architectural_design(testonly = ...) is deprecated; architectural_design targets are always testonly. Remove the argument; it will be removed in 4.0.0.")
 
+    if package != None:
+        kwargs["package"] = package
     _architectural_design_test(
         name = name,
         static = static,

@@ -43,44 +43,34 @@ def assumed_system_requirements(
     (e.g. feature_requirements) can reference it directly in their ``deps``
     without any intermediate trlc_requirements wrapper.
 
-    Args:
-        name: The name of the target.
-        srcs: List of .trlc source files containing AssumedSystemReq records as
-            defined in the S-CORE requirements model. Targets generating .trlc
-            files are accepted as well.
-        deps: Optional list of requirement targets whose TRLC records are needed
-            for cross-reference parsing.  These targets must provide
-            TrlcProviderInfo.  Typically empty for top-level system requirements.
-        spec: TRLC specification target(s) providing RSL type definitions.
-            Accepts a single label or a list of labels; all are merged into the
-            spec passed to TRLC.  Defaults to the S-CORE requirements model
-            (``@score_tooling//bazel/rules/rules_score/trlc/config:score_requirements_model``).
-            Override this when using a custom requirements model.
-        lobster_config: Optional Lobster extraction config label. Defaults to the
-            S-CORE assumed system requirement config.
-        testonly: Deprecated and ignored; targets are always testonly. Removed in 4.0.0.
-        maturity: ``"release"`` (default) fails on version-pin findings;
-            ``"development"`` reports them as warnings.
-        visibility: Bazel visibility specification for the generated targets.
+    Generated targets:
 
-    Generated Targets:
-        <name>: Test target providing AssumedSystemRequirementsInfo,
-            TrlcProviderInfo and SphinxSourcesInfo.
-        <name>_test: Deprecated compatibility suite; use ``<name>``. Removed in 4.0.0.
+    - `<name>` is a test target providing `AssumedSystemRequirementsInfo`, `TrlcProviderInfo`, and `SphinxSourcesInfo`; `bazel test` runs `trlc --verify` and the version-pin check.
+    - `<name>_test` is a deprecated compatibility suite; use `<name>`. Removed in 4.0.0.
 
     Example:
-        ```starlark
-        assumed_system_requirements(
-            name = "asr",
-            srcs = ["assumed_system_requirements.trlc"],
-        )
 
-        feature_requirements(
-            name = "feat_req",
-            srcs = ["feature_requirements.trlc"],
-            deps = [":asr"],
-        )
-        ```
+    ```starlark
+    assumed_system_requirements(name = "asr", srcs = ["assumed_system_requirements.trlc"])
+    ```
+
+    Args:
+        name: {type}`str` The name of the target.
+        srcs: {type}`list[label]` List of .trlc source files containing AssumedSystemReq records as
+            defined in the S-CORE requirements model. Targets generating .trlc
+            files are accepted as well.
+        deps: {type}`list[label]` Optional list of requirement targets whose TRLC records are needed
+            for cross-reference parsing.  These targets must provide
+            TrlcProviderInfo.  Typically empty for top-level system requirements.
+        spec: {type}`label | list[label]` Additional TRLC specification target or list. The S-CORE
+            requirements model is always included.
+        lobster_config: {type}`label` Optional Lobster extraction config label. Defaults to the
+            S-CORE assumed system requirement config.
+        image_srcs: {type}`list[label]` Image and diagram files staged next to the rendered requirements.
+        **kwargs: {type}`dict` Common Bazel attributes, including `visibility`, `tags` and
+            `maturity` (`"release"` (default) fails on version-pin findings; `"development"`
+            reports them as warnings). `testonly` is deprecated and ignored; targets are
+            always testonly. Removed in 4.0.0.
     """
     kwargs["tags"] = rules_score_tags(kwargs.get("tags"))
     score_requirements_test(

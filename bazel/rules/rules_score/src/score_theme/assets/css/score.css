@@ -276,3 +276,17 @@ nav.bd-links li.current > a {
 .bd-sidebar-primary li.has-children > details > summary .toctree-toggle {
     right: 1em;
 }
+
+ul.checklist {
+    list-style: none;
+    padding-left: 0;
+}
+
+ul.checklist > li > p {
+    margin-bottom: 0.3em;
+}
+
+ul.checklist .sd-octicon {
+    margin-right: 0.3em;
+    vertical-align: -0.15em;
+}

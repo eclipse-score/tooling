@@ -17,6 +17,7 @@ load("@rules_python//python:defs.bzl", "py_binary", "py_library")
 load("@rules_python//python:pip.bzl", "compile_pip_requirements")
 load("@rules_python//sphinxdocs:sphinx.bzl", "sphinx_build_binary")
 load("@rules_python//sphinxdocs:sphinx_docs_library.bzl", "sphinx_docs_library")
+load("@rules_python//sphinxdocs:sphinx_stardoc.bzl", "sphinx_stardoc")
 load(
     "//bazel/rules/rules_score:rules_score.bzl",
     "sphinx_module",
@@ -183,12 +184,17 @@ py_binary(
 
 py_library(
     name = "sphinx_module_ext",
-    srcs = ["src/sphinx_module_ext.py"],
+    srcs = [
+        "src/plantuml_lexer.py",
+        "src/sphinx_module_ext.py",
+        "src/trlc_lexer.py",
+    ],
     imports = ["src"],
     visibility = ["//visibility:public"],
     deps = [
         ":bazel_sphinx_needs",
         ":sphinx_conf_helpers",
+        requirement("pygments"),
         requirement("sphinx"),
     ],
 )
@@ -253,8 +259,67 @@ sphinx_docs_library(
 sphinx_docs_library(
     name = "validation_specs",
     srcs = ["//validation/core:specifications"],
-    prefix = "docs/reference/tools/specs/",
+    prefix = "docs/development/validator_specs/",
     strip_prefix = "validation/core/docs/specifications/",
+)
+
+sphinx_docs_library(
+    name = "validator_model_patterns",
+    testonly = True,
+    srcs = [
+        "//validation/core/integration_test/class_design_implementation/negative_conflicting_class_redeclaration:documentation_sources",
+        "//validation/core/integration_test/class_design_implementation/negative_duplicate_class_id_case:documentation_sources",
+        "//validation/core/integration_test/class_design_implementation/negative_group_not_cpp_namespace:documentation_sources",
+        "//validation/core/integration_test/class_design_implementation/negative_method_missing:documentation_sources",
+        "//validation/core/integration_test/class_design_implementation/negative_template_missing_in_design:documentation_sources",
+        "//validation/core/integration_test/class_design_implementation/negative_template_parameter_mismatch:documentation_sources",
+        "//validation/core/integration_test/class_design_implementation/positive_class_features:documentation_sources",
+        "//validation/core/integration_test/class_design_implementation/positive_class_template_forms:documentation_sources",
+        "//validation/core/integration_test/class_design_implementation/positive_conversion_operators:documentation_sources",
+        "//validation/core/integration_test/class_design_implementation/positive_east_const_types:documentation_sources",
+        "//validation/core/integration_test/class_design_implementation/positive_free_function_features:documentation_sources",
+        "//validation/core/integration_test/class_design_implementation/positive_keyword_operators:documentation_sources",
+        "//validation/core/integration_test/class_design_implementation/positive_method_features:documentation_sources",
+        "//validation/core/integration_test/class_design_implementation/positive_method_final_features:documentation_sources",
+        "//validation/core/integration_test/class_design_implementation/positive_method_inheritance_features:documentation_sources",
+        "//validation/core/integration_test/class_design_implementation/positive_method_template_pack_features:documentation_sources",
+        "//validation/core/integration_test/class_design_implementation/positive_move_only_function_defined_primary:documentation_sources",
+        "//validation/core/integration_test/class_design_implementation/positive_namespace_package_forms:documentation_sources",
+        "//validation/core/integration_test/class_design_implementation/positive_overview_and_detail_merge:documentation_sources",
+        "//validation/core/integration_test/class_design_implementation/positive_partial_specializations_share_design_id:documentation_sources",
+        "//validation/core/integration_test/class_design_implementation/positive_relationship_features:documentation_sources",
+        "//validation/core/integration_test/class_design_implementation/positive_return_multiplicities:documentation_sources",
+        "//validation/core/integration_test/class_design_implementation/positive_scoped_type_names:documentation_sources",
+        "//validation/core/integration_test/class_design_implementation/positive_top_level_const_features:documentation_sources",
+        "//validation/core/integration_test/class_design_implementation/positive_variable_features:documentation_sources",
+        "//validation/core/integration_test/class_design_sequence/positive_participant_inheritance_cycle:documentation_sources",
+        "//validation/core/integration_test/class_design_sequence/positive_participant_multilevel_inherited_method_match:documentation_sources",
+        "//validation/core/integration_test/class_design_sequence/positive_participant_skipped_messages:documentation_sources",
+        "//validation/core/integration_test/sequence_design/negative_gate_message_undeclared_method:documentation_sources",
+        "//validation/core/integration_test/sequence_design/positive_callback_registration:documentation_sources",
+        "//validation/core/integration_test/sequence_design/positive_create_message:documentation_sources",
+        "//validation/core/integration_test/sequence_design/positive_create_statement:documentation_sources",
+        "//validation/core/integration_test/sequence_design/positive_external_participant:documentation_sources",
+        "//validation/core/integration_test/sequence_design/positive_gate_message_declared_method:documentation_sources",
+    ],
+    prefix = "docs/patterns/",
+    strip_prefix = "validation/core/integration_test/",
+)
+
+py_binary(
+    name = "generate_validator_findings",
+    srcs = ["src/validator_findings.py"],
+    imports = ["src"],
+    main = "src/validator_findings.py",
+    visibility = ["//bazel/rules/rules_score/src/tests:__pkg__"],
+)
+
+genrule(
+    name = "validator_findings",
+    srcs = ["//validation/core:validator_finding_specifications"],
+    outs = ["docs/reference/findings.md"],
+    cmd = "$(location :generate_validator_findings) --output $@ $(SRCS)",
+    tools = [":generate_validator_findings"],
 )
 
 # PlantUML diagrams referenced by clickable_plantuml/README.md
@@ -270,9 +335,82 @@ sphinx_docs_library(
 # source tree so that general.rst can reference them via literalinclude.
 sphinx_docs_library(
     name = "minimal_example_srcs",
-    srcs = ["//bazel/rules/rules_score/examples/minimal:doc_sources"],
+    srcs = [
+        "//bazel/rules/rules_score/examples/minimal:doc_sources",
+        "//bazel/rules/rules_score/examples/minimal/bazel/toolchains:BUILD",
+    ],
     prefix = "docs/examples/minimal/",
     strip_prefix = "bazel/rules/rules_score/examples/minimal/",
+)
+
+# The API reference and the documentation site are built from the root module
+# only: stardoc needs the .bzl sources of @lobster, @trlc and rules_python's
+# sphinxdocs, which upstream does not expose; MODULE.bazel adds them with
+# root-only overrides. Targets are tagged "manual" so that wildcards in
+# consumer workspaces skip them; the tests that use them run via
+# //bazel/rules/rules_score/src/tests:root_only_tests.
+_ROOT_ONLY_TAGS = ["manual"]
+
+_API_BZL_DEPS = [
+    ":bzl_srcs",
+    "//bazel/rules/rules_score/private:bzl_srcs",
+    "//cpp/libclang:cpp_parser.bzl",
+    "//cpp/libclang:libclang_toolchain.bzl",
+    "@bazel_skylib//lib:paths",
+    "@bazel_skylib//rules:common_settings",
+    "@lobster//:lobster.bzl",
+    "@lobster//bazel:providers.bzl",
+    "@lobster//bazel/private:gtest_report.bzl",
+    "@lobster//bazel/private:lobster_gtest.bzl",
+    "@lobster//bazel/private:lobster_raw.bzl",
+    "@lobster//bazel/private:lobster_test.bzl",
+    "@lobster//bazel/private:lobster_trlc.bzl",
+    "@lobster_capabilities//:capabilities.bzl",
+    "@rules_cc//cc:action_names_bzl",
+    "@rules_cc//cc/common",
+    "@rules_python//python:py_binary_bzl",
+    "@rules_python//sphinxdocs:sphinx_bzl",
+    "@rules_python//sphinxdocs:sphinx_docs_library_bzl",
+    "@rules_python//sphinxdocs/private:sphinx_docs_library_info_bzl",
+    "@rules_rust//rust:bzl_lib",
+    "@tooling_provenance//:provenance.bzl",
+    "@trlc//:trlc.bzl",
+]
+
+sphinx_stardoc(
+    name = "rules_score_api",
+    testonly = True,
+    src = "rules_score.bzl",
+    output = "docs/reference/api/rules_score.md",
+    public_load_path = "@score_tooling//bazel/rules/rules_score:rules_score.bzl",
+    tags = _ROOT_ONLY_TAGS,
+    deps = _API_BZL_DEPS,
+)
+
+sphinx_stardoc(
+    name = "sphinx_toolchain_api",
+    testonly = True,
+    src = "sphinx_toolchain.bzl",
+    output = "docs/reference/api/sphinx_toolchain.md",
+    public_load_path = "@score_tooling//bazel/rules/rules_score:sphinx_toolchain.bzl",
+    tags = _ROOT_ONLY_TAGS,
+    deps = _API_BZL_DEPS,
+)
+
+filegroup(
+    name = "rules_score_api_test_data",
+    testonly = True,
+    srcs = [":rules_score_api"],
+    tags = _ROOT_ONLY_TAGS,
+    visibility = ["//bazel/rules/rules_score/src/tests:__pkg__"],
+)
+
+filegroup(
+    name = "sphinx_toolchain_api_test_data",
+    testonly = True,
+    srcs = [":sphinx_toolchain_api"],
+    tags = _ROOT_ONLY_TAGS,
+    visibility = ["//bazel/rules/rules_score/src/tests:__pkg__"],
 )
 
 sphinx_module(
@@ -288,6 +426,7 @@ sphinx_module(
         ],
         allow_empty = True,
     ) + [
+        ":validator_findings",
         "//bazel/rules/rules_score/docs/requirements:potential_errors_rst",
         "//bazel/rules/rules_score/docs/requirements:tool_requirements_rst",
         "//bazel/rules/rules_score/docs/requirements:traceability_rst",
@@ -295,13 +434,26 @@ sphinx_module(
     ],
     docs_library_deps = [
         ":minimal_example_srcs",
+        ":rules_score_api",
+        ":sphinx_toolchain_api",
         ":tool_readme_ai_checker_assets",
+        ":validator_model_patterns",
         ":validation_specs",
         ":clickable_plantuml_doc_assets",
+        "@rules_score_example_sources//:example_sources",
     ],
     extra_opts = [
+        "-W",
         "-Dhtml_theme_options.github_url=https://github.com/eclipse-score/tooling",
+        "-Dscore_bzl_domain=1",
         "-Dscore_llms_txt=1",
+        "-Dscore_version_switcher=1",
+        "-Dscore_edit_links=1",
+        "-Dhtml_theme_options.show_toc_level=2",
+        "-Dhtml_context.github_user=eclipse-score",
+        "-Dhtml_context.github_repo=tooling",
+        "-Dhtml_context.github_version=main",
+        "-Dhtml_context.doc_path=bazel/rules/rules_score/docs",
         # Published next to this site by examples/build_example_docs.sh.
         "-Dscore_search_merge_indexes=examples/minimal,examples/some_other_library,examples/seooc,examples/integrator",
     ],
@@ -315,6 +467,7 @@ sphinx_module(
         "//manual_analysis:readme_md": "docs/reference/tools/manual_analysis.md",
         "//validation/core/docs/requirements:requirements_rst": "docs/requirements/validation_core_requirements_rst.rst",
     },
+    tags = _ROOT_ONLY_TAGS,
     visibility = ["//visibility:public"],
 )
 
@@ -330,6 +483,7 @@ py_library(
         ":sphinx_conf_helpers",
         ":sphinx_module_ext",
         "@lobster//sphinx_lobster:sphinx_lobster_builder",
+        "@rules_python//sphinxdocs/src/sphinx_bzl",
         "@score_tooling//plantuml/sphinx/clickable_plantuml",
         "@trlc//tools/sphinx/extensions/trlc",
         requirement("sphinx"),

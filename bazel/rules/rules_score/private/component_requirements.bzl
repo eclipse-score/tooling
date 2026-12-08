@@ -42,45 +42,41 @@ def component_requirements(
     reference it directly in their ``deps`` without any intermediate
     trlc_requirements wrapper.
 
+    Generated targets:
+
+    - `<name>` is a test target providing `ComponentRequirementsInfo`, `TrlcProviderInfo`, and `SphinxSourcesInfo`; `bazel test` runs `trlc --verify` and the version-pin check.
+    - `<name>_test` is a deprecated compatibility suite; use `<name>`. Removed in 4.0.0.
+
+    Example:
+
+    ```starlark
+    component_requirements(name = "comp_req", srcs = ["component_requirements.trlc"], deps = [":features"])
+    ```
+
     Args:
-        name: The name of the target.
-        srcs: List of .trlc source files containing CompReq records as defined
+        name: {type}`str` The name of the target.
+        srcs: {type}`list[label]` List of .trlc source files containing CompReq records as defined
             in the S-CORE requirements model. Targets generating .trlc files
             are accepted as well.
-        deps: Optional list of requirement targets (e.g. assumed_system_requirements,
+        deps: {type}`list[label]` Optional list of requirement targets (e.g. assumed_system_requirements,
             feature_requirements) whose TRLC records are needed for cross-reference
             parsing. Also list the assumptions_of_use target of an AoU
             received/forwarded from a dependable_element dependency here to
             resolve AoU references in `derived_from`
             (CompReqSourceId).
             These targets must provide TrlcProviderInfo.
-        spec: TRLC specification target(s) providing RSL type definitions.
-            Accepts a single label or a list of labels; all are merged into the
-            spec passed to TRLC.  Defaults to the S-CORE requirements model
-            (``@score_tooling//bazel/rules/rules_score/trlc/config:score_requirements_model``).
-        lobster_config: Optional Lobster extraction config label. Defaults to the
+        spec: {type}`label | list[label]` Additional TRLC specification target or list. The S-CORE
+            requirements model is always included.
+        lobster_config: {type}`label` Optional Lobster extraction config label. Defaults to the
             S-CORE component requirement config. Its conversion rules always
             include `derived_from` as a tracing target, including any AoU
             entries within it (resolved only at the dependable_element level,
             which has a "Received AoUs" level).
-        testonly: Deprecated and ignored; targets are always testonly. Removed in 4.0.0.
-        maturity: ``"release"`` (default) fails on version-pin findings;
-            ``"development"`` reports them as warnings.
-        visibility: Bazel visibility specification for the generated targets.
-
-    Generated Targets:
-        <name>: Test target providing ComponentRequirementsInfo, TrlcProviderInfo
-            and SphinxSourcesInfo.
-        <name>_test: Deprecated compatibility suite; use ``<name>``. Removed in 4.0.0.
-
-    Example:
-        ```starlark
-        component_requirements(
-            name = "comp_req",
-            srcs = ["component_requirements.trlc"],
-            deps = [":asr", ":feat_req"],
-        )
-        ```
+        image_srcs: {type}`list[label]` Image and diagram files staged next to the rendered requirements.
+        **kwargs: {type}`dict` Common Bazel attributes, including `visibility`, `tags` and
+            `maturity` (`"release"` (default) fails on version-pin findings; `"development"`
+            reports them as warnings). `testonly` is deprecated and ignored; targets are
+            always testonly. Removed in 4.0.0.
     """
     kwargs["tags"] = rules_score_tags(kwargs.get("tags"))
     score_requirements_test(

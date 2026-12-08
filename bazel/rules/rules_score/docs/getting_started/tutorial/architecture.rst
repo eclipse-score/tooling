@@ -15,75 +15,100 @@
 Step 2 — SW Architectural Design
 ================================
 
-Once the requirements are in place, add a static architecture diagram that names:
+.. grid:: 1 1 3 3
+   :gutter: 3
 
-- the SEooC
-- its components, and
-- its units
+   .. grid-item-card:: :octicon:`pencil;1em` What we do
 
-This PlantUML Diagram represents the targetted architecture. During the build process every PlantUML diagram will be parsed and checked for consistency
-with the implemented architecture / design. To enable this certain rules and guidelines have
-to be followed while implementing the architecture diagram.
+      Draw the static design and the public API in PlantUML. Mirror them in
+      ``architectural_design``, ``component`` and ``unit`` targets.
 
-The conventions to define those architectural elements are displayed in the following example.
+   .. grid-item-card:: :octicon:`light-bulb;1em` Why do we do it
 
-static_design.puml
-------------------
+      Structure and boundary are agreed before code exists. The public API is
+      the interface the safety analysis examines.
 
-.. literalinclude:: ../../examples/minimal/docs/static_design.puml
-   :language: text
-   :lines: 14-
+   .. grid-item-card:: :octicon:`verified;1em` What does it solve?
 
-BUILD
-------
+      Diagram and build structure drifting apart; no defined interface to
+      analyse. ``bazel test`` of the element fails when a target is missing in
+      the diagram or the reverse.
 
-.. code-block:: starlark
+Static design
+-------------
 
-   load(
-       "@score_tooling//bazel/rules/rules_score:rules_score.bzl",
-       "architectural_design",
-   )
+Draw the structure first: a dependable element contains a component, which
+contains a unit. The Bazel targets must match the diagram's names and nesting.
 
-   architectural_design(
-       name = "my_arch",
-       static = ["docs/static_design.puml"],
-   )
+.. tab-set::
 
-After designing the target architecture in plantuml the real architecture has to be implemented
-in Bazel. Therefore following bazel rules are available:
+   .. tab-item:: Rendered
 
-.. code-block:: starlark
+      .. uml:: ../../examples/minimal/docs/static_design.puml
+         :align: center
+         :alt: Static design of the minimal example
 
-   load(
-       "@score_tooling//bazel/rules/rules_score:rules_score.bzl",
-       "component",
-       "dependable_element",
-       "unit",
-   )
+   .. tab-item:: PlantUML
 
-   dependable_element(
-       name = "my_element",
-       ...
-       architectural_design = [":my_arch"],
-       components = [":MyComponent"],
-       requirements = [":feature_requirements"],
-       ...
-   )
+      .. literalinclude:: ../../examples/minimal/docs/static_design.puml
+         :language: text
+         :lines: 14-
 
-      unit(
-       name = "MyUnit",
-       implementation = [],
-       unit_design = [],
-       tests = [],
-   )
+   .. tab-item:: BUILD
 
-   component(
-       name = "MyComponent",
-       components = [":MyUnit"],
-       requirements = [":feature_requirements"],
-       tests = [],
-   )
+      .. literalinclude:: ../../examples/minimal/BUILD
+         :language: starlark
+         :start-after: # tutorial: architecture
+         :end-before: # tutorial: libraries
+         :emphasize-lines: 5
 
-Once the architecture is in place, the build of the dependable element parses the PlantUML diagram and validates it against the Bazel model. It verifies element names, structural hierarchy, and consistency between the declared diagram and the implemented architecture.
+      .. literalinclude:: ../../examples/minimal/BUILD
+         :language: starlark
+         :start-after: # tutorial: component
+         :end-before: # tutorial: safety
 
-→ Full guide: :doc:`../../user_guide/architectural_design`
+The ``component`` lists its component requirements and, so that
+``derived_from`` resolves, the feature requirements above them.
+``test_case_coverage_lock`` records the test coverage claim (:doc:`validation`).
+
+Public API
+----------
+
+The public API is the interface the element exposes. Each public method becomes
+an ``ApiMethod`` record that failure modes reference in the
+:doc:`safety analysis <safety_analysis>`. ``package`` names the TRLC package of
+these records; both attributes are set in the ``architectural_design``.
+
+.. tab-set::
+
+   .. tab-item:: Rendered
+
+      .. uml:: ../../examples/minimal/docs/public_api.puml
+         :align: center
+         :alt: Public API of the minimal example
+
+   .. tab-item:: PlantUML
+
+      .. literalinclude:: ../../examples/minimal/docs/public_api.puml
+         :language: text
+         :lines: 14-
+
+   .. tab-item:: BUILD
+
+      .. literalinclude:: ../../examples/minimal/BUILD
+         :language: starlark
+         :start-after: # tutorial: architecture
+         :end-before: # tutorial: libraries
+         :emphasize-lines: 3,4
+
+.. hint::
+
+   **Dynamic views, internal APIs, nested components?** The
+   :doc:`architecture guide <../../user_guide/architectural_design>` covers
+   every view.
+
+.. button-ref:: unit_design
+   :ref-type: doc
+   :color: primary
+
+   Next: unit design

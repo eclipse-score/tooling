@@ -17,9 +17,10 @@ Architecture
 
 This page is the developer-facing map of ``rules_score``: how the Bazel
 rules/macros are wired together, **which tool each rule invokes**, how the
-tools interrelate, and what every tool does. It complements the user-facing
-:doc:`../overview` (rule catalogue) and :doc:`../user_guide/integration_guide` (how to consume
-the rules).
+tools interrelate, and what every tool does. It complements the
+:doc:`rule reference <../reference/index>` and
+:doc:`documentation guide <../user_guide/documentation>`. See
+:doc:`build_flow` for staging and diagram tools.
 
 Three layers
 ------------
@@ -36,12 +37,56 @@ build wires layers 2 and 3 automatically.
    between rules (e.g. ``ArchitecturalDesignInfo``, ``AnalysisInfo``,
    ``FailureModesInfo``, ``FaultTreesInfo``,
    ``SphinxSourcesInfo``). The provider graph is the "API" between rules; see
-   :doc:`../overview` for the provider-flow diagram.
+   :doc:`../getting_started/general` for the rule map.
 #. **Tools** — the executables each action runs. Some are vendored third-party
    tools (TRLC, Lobster, the PlantUML parser, Sphinx); some are local helpers
    under ``src/`` (``lobster_sphinx_needs.py``, ``safety_analysis_assembler.py``,
    ``sphinx_html_merge.py``). The FMEA fault-tree processing lives in the Rust
    ``puml_cli`` (FTA mode, backed by the ``puml_fta`` crate).
+
+Rule → provider map
+-------------------
+
+.. list-table::
+   :header-rows: 1
+   :widths: 35 65
+
+   * - Rule
+     - Providers emitted
+   * - ``assumed_system_requirements``
+     - ``AssumedSystemRequirementsInfo``
+   * - ``feature_requirements``
+     - ``FeatureRequirementsInfo``
+   * - ``component_requirements``
+     - ``ComponentRequirementsInfo``
+   * - ``assumptions_of_use``
+     - ``AssumptionsOfUseInfo``
+   * - ``*_requirements_spn``
+     - Same as the TRLC counterpart
+   * - ``architectural_design``
+     - ``ArchitecturalDesignInfo``
+   * - ``unit_design``
+     - ``UnitDesignInfo``
+   * - ``unit``
+     - ``UnitInfo``, ``CertifiedScope``
+   * - ``test_specification``
+     - ``TestSpecificationInfo``
+   * - ``component``
+     - ``ComponentInfo``, ``CertifiedScope``
+   * - ``failure_modes``
+     - ``FailureModesInfo``, ``TrlcProviderInfo``
+   * - ``fault_trees``
+     - ``FaultTreesInfo``, ``TrlcProviderInfo``
+   * - ``safety_analysis``
+     - ``AnalysisInfo``, ``SafetyAnalysisProviderInfo``
+   * - ``dependability_analysis``
+     - ``DependabilityAnalysisInfo``
+   * - ``dependable_element``
+     - ``DependableElementInfo``, ``CertifiedScope``, ``SphinxModuleInfo`` and
+       ``SphinxNeedsInfo`` on ``<name>``; ``DependableElementLobsterInfo`` on
+       ``<name>_index``
+
+All documentation rules also emit ``SphinxSourcesInfo`` for the Sphinx assembly.
 
 Rule → tool invocation map
 --------------------------
@@ -312,9 +357,22 @@ test and to other rules.
 #. **Splice** — the parent ``index.rst`` gets a ``Traceability`` toctree entry
    pointing at that directory, but only if it was actually produced.
 #. **Publish** — ``report.json`` (plus HTML/RST) are exposed via
-   ``DependableElementLobsterInfo`` and an output group, so the sibling
-   ``<name>`` test can gate on it (``lobster-ci-report``) and the sibling
+   ``DependableElementLobsterInfo`` and an output group on ``<name>_index``, so
+   the sibling ``<name>`` test can gate on it (``lobster-ci-report``) and the
+   sibling
    ``<name>_doc`` ``sphinx_module`` can render it into the final HTML.
+
+Validation and coverage propagation
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+- ``ArchitecturalDesignInfo.validation_logs``: deprecated and always empty;
+  removed in 4.0.0.
+- ``ComponentTestCaseCoverageInfo``: a component that sets
+  ``test_case_coverage_lock`` carries it; its presence enables the
+  dependable-element-level coverage-lock build action.
+- Validation and TRLC check findings are printed by
+  ``bazel test //pkg:<dependable_element>``; the ``debug`` output group of
+  ``<name>_index`` is deprecated, always empty, and removed in 4.0.0.
 
 .. _two-phase-sphinx-build:
 
@@ -382,8 +440,7 @@ dependency's HTML.
 
 After the HTML build, ``src/sphinx_html_merge.py`` copies each dependency's
 output directory into ``<name>/html/<repo>/<package>/<dep-name>/`` (the
-dependency's label path; ``<repo>`` is ``_main`` for the main repository and the
-module name for an external module) so
+dependency's label path, see :doc:`../reference/outputs`) so
 the final site is self-contained and same-named dependencies from different
 packages or repositories stay apart. Sites built with ``score_theme`` are then
 indexed with Pagefind into ``<name>/html/_pagefind/``; Sphinx writes no

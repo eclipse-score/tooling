@@ -20,8 +20,49 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
+from docutils import nodes
+from docutils.utils import new_document
+from plantuml_lexer import PlantUmlLexer
+from pygments.token import Comment, Error, Keyword, Name, Number, Operator
 from sphinx.errors import ExtensionError
-from sphinx_module_ext import enable_llms_txt, finish_llms_txt, init_external_needs
+from sphinx_module_ext import (
+    enable_bzl_domain,
+    enable_llms_txt,
+    finish_llms_txt,
+    highlight_plantuml_includes,
+    init_external_needs,
+    setup,
+)
+from trlc_lexer import TrlcLexer
+
+
+class TestEnableBzlDomain(unittest.TestCase):
+    def test_opt_in_preserves_existing_myst_extensions(self) -> None:
+        app = mock.Mock(extensions={"myst_parser": None})
+        original = ["colon_fence", "fieldlist"]
+        config = SimpleNamespace(score_bzl_domain=True, myst_enable_extensions=original)
+
+        enable_bzl_domain(app, config)
+
+        app.setup_extension.assert_called_once_with("sphinx_bzl.bzl")
+        self.assertEqual(config.myst_enable_extensions, ["colon_fence", "fieldlist", "deflist"])
+        self.assertEqual(original, ["colon_fence", "fieldlist"])
+
+    def test_off_does_not_change_consumer_configuration(self) -> None:
+        app = mock.Mock(extensions={})
+        config = SimpleNamespace(score_bzl_domain=False)
+
+        enable_bzl_domain(app, config)
+
+        app.setup_extension.assert_not_called()
+        self.assertFalse(hasattr(config, "myst_enable_extensions"))
+
+    def test_requires_myst_when_enabled(self) -> None:
+        app = mock.Mock(extensions={})
+        config = SimpleNamespace(score_bzl_domain=True)
+
+        with self.assertRaisesRegex(ExtensionError, "requires myst_parser"):
+            enable_bzl_domain(app, config)
 
 
 class TestEnableLlmsTxt(unittest.TestCase):
@@ -116,3 +157,101 @@ class TestInitExternalNeeds(unittest.TestCase):
                 os.chdir(old_cwd)
 
             self.assertEqual(len(config.needs_external_needs), 1)
+
+
+class TestTrlcLexer(unittest.TestCase):
+    SOURCE = """package Demo
+import ScoreReq
+
+/* header */
+ScoreReq.CompReq COMP_001 {
+    description = "text"
+    safety = ScoreReq.Asil.B
+    derived_from = [Demo.FEAT_001@1]
+    version = 1
+}
+"""
+
+    def _tokens(self) -> list:
+        return [(t, v) for t, v in TrlcLexer().get_tokens(self.SOURCE) if v.strip()]
+
+    def test_no_error_tokens(self) -> None:
+        self.assertFalse([v for t, v in self._tokens() if t is Error])
+
+    def test_record_reference_and_keywords(self) -> None:
+        tokens = self._tokens()
+        self.assertIn((Keyword.Namespace, "package"), tokens)
+        self.assertIn((Name.Class, "ScoreReq.CompReq"), tokens)
+        self.assertIn((Name.Variable, "COMP_001"), tokens)
+        self.assertIn((Name.Attribute, "derived_from"), tokens)
+        self.assertIn((Name.Constant, "FEAT_001"), tokens)
+        self.assertIn((Number.Integer, "1"), tokens)
+
+    def test_registered_by_extension(self) -> None:
+        app = mock.Mock()
+
+        setup(app)
+
+        app.add_lexer.assert_any_call("trlc", TrlcLexer)
+
+
+class TestTrlcLexerSections(unittest.TestCase):
+    def test_record_inside_section_is_highlighted(self) -> None:
+        source = 'section "Group" {\n    ScoreReq.CompReq COMP_002 {\n        version = 1\n    }\n}\n'
+
+        tokens = [(t, v) for t, v in TrlcLexer().get_tokens(source) if v.strip()]
+
+        self.assertIn((Name.Class, "ScoreReq.CompReq"), tokens)
+        self.assertIn((Name.Variable, "COMP_002"), tokens)
+        self.assertFalse([v for t, v in tokens if t is Error])
+
+
+class TestPlantUmlLexer(unittest.TestCase):
+    SOURCE = """@startuml
+' comment
+namespace demo {
+    class Bar <<final>> {
+        - foo_ : int* const
+        + Run(x: int) const : bool
+    }
+}
+Bar *-- Foo : owns
+Controller -> Bar : Run(x)
+@enduml
+"""
+
+    def _tokens(self) -> list:
+        return [(t, v) for t, v in PlantUmlLexer().get_tokens(self.SOURCE) if v.strip()]
+
+    def test_no_error_tokens(self) -> None:
+        self.assertFalse([v for t, v in self._tokens() if t is Error])
+
+    def test_declarations_members_and_arrows(self) -> None:
+        tokens = self._tokens()
+        self.assertIn((Comment.Single, "' comment"), tokens)
+        self.assertIn((Keyword.Declaration, "namespace"), tokens)
+        self.assertIn((Keyword.Declaration, "class"), tokens)
+        self.assertIn((Name.Decorator, "final"), tokens)
+        self.assertIn((Keyword.Type, "-"), tokens)
+        self.assertIn((Name.Function, "Run"), tokens)
+        self.assertIn((Operator, "*--"), tokens)
+        self.assertIn((Operator, "->"), tokens)
+
+    def test_included_puml_files_use_plantuml_lexer(self) -> None:
+        explicit = nodes.literal_block("x", "x", source="a.puml", language="text")
+        other = nodes.literal_block("x", "x", source="a.cpp", language="text")
+        doctree = new_document("<test>")
+        doctree += [explicit, other]
+
+        highlight_plantuml_includes(mock.Mock(), doctree)
+
+        self.assertEqual(explicit["language"], "plantuml")
+        self.assertEqual(other["language"], "text")
+
+    def test_registered_by_extension(self) -> None:
+        app = mock.Mock()
+
+        setup(app)
+
+        app.add_lexer.assert_any_call("plantuml", PlantUmlLexer)
+        app.add_lexer.assert_any_call("puml", PlantUmlLexer)

@@ -18,18 +18,38 @@ Getting Started
 New to ``rules_score``? Read the concept, build a minimal dependable element
 step by step, then look at the published examples.
 
+.. grid:: 1 1 2 2
+   :gutter: 3
+
+   .. grid-item-card:: Concepts
+      :link: general
+      :link-type: doc
+
+      Meet the work products and checks.
+
+   .. grid-item-card:: Installation
+      :link: installation
+      :link-type: doc
+
+      Add ``rules_score``, build your first target and set up AI skills.
+
+   .. grid-item-card:: Tutorial
+      :link: tutorial/index
+      :link-type: doc
+
+      Follow a minimal dependable element, step by step.
+
+   .. grid-item-card:: Examples
+      :link: examples
+      :link-type: doc
+
+      Explore four working modules.
+
 .. toctree::
+   :hidden:
    :maxdepth: 2
 
-   Concept <general>
+   Concepts <general>
+   installation
    tutorial/index
-   skills_setup
-
-.. toctree::
-   :maxdepth: 1
-   :caption: Examples
-
-   Minimal <https://eclipse-score.github.io/tooling/latest/examples/minimal/index.html>
-   Other Library <https://eclipse-score.github.io/tooling/latest/examples/some_other_library/index.html>
-   SEooC <https://eclipse-score.github.io/tooling/latest/examples/seooc/index.html>
-   Integrator <https://eclipse-score.github.io/tooling/latest/examples/integrator/index.html>
+   examples
