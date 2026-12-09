@@ -41,8 +41,7 @@ package vehicle {
         --
         + start(mode : int) : void
         + configure(mode : int, force : int) : void
-        ' temporary adapted, will be reverted once namespace validation finished
-        + current_speed() : Speed
+        + current_speed() : vehicle::Engine::Speed
         - calibrate() : void
         + {static} Reset() : void
     }
