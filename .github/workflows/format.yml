@@ -43,4 +43,4 @@ jobs:
           external-cache-save: false
       - name: Run formatting checks
         run: |
-          bazel test //:format.check
+          bazel test //:format.check //:buildifier_lint.check

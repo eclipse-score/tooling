@@ -12,7 +12,6 @@
 # *******************************************************************************
 
 load("@bazel_skylib//rules:diff_test.bzl", "diff_test")
-load("@pip_tooling_test//:requirements.bzl", "requirement")
 load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
 load(
     "@score_tooling//bazel/rules/rules_score:rules_score.bzl",

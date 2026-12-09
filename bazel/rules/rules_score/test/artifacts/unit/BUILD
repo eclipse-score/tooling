@@ -21,7 +21,7 @@ load(
     "unit",
     "unit_design",
 )
-load("//lib:artifacts.bzl", "output_file", "verdict_output_test")
+load("//lib:artifacts.bzl", "verdict_output_test")
 
 # TL3: rendered unit and component pages of real dependable_element sites.
 
