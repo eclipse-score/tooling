@@ -159,12 +159,18 @@ the call links follow the sequence refinement rule of
   (a *namespace define*). All other elements, all relation endpoints and all
   sequence participants are *references*.
 - **Element links** – A reference links to the one other diagram that
-  defines its id. Without one, the last id segment is matched (a bare
-  `unit_1` finds the diagram that defines `pkg.comp.unit_1`). Namespace
+  defines its exact id. If only the source diagram defines that exact id,
+  there is no link or fallback. If no diagram defines the exact id, the
+  complete reference id must match a suffix at an id-segment boundary
+  (`unit_1` matches `pkg.comp.unit_1`,
+  but `other.unit_1` does not). Qualified references never fall back to bare
+  names: `pkg.comp.unit_1` does not match `unit_1`. No matching candidate means
+  no link or ambiguity warning. Namespace
   defines lose against diagrams that draw the element; remaining ties go to
-  the closest path, then to the diagram with most elements below the id. A
-  tie after that gives no link and a warning (safe over wrong). The first
-  reference per alias that has a definer is linked.
+  the closest path, then to the diagram with most entries below its matching
+  full definition ids, counting each entry once. A
+  tie after that gives no link and a warning. The first reference per alias
+  that has a definer is linked.
 - **Call links** – A call links to the sequence diagrams that refine it, in
   any architectural design of the dependable element. Only refinements that
   pass the refinement check are linked: synchronous windows must be closed,
@@ -179,6 +185,28 @@ the call links follow the sequence refinement rule of
   `!include` fragment get no link.
 - **Window-end markers** – A one-line `ref over ... : score-window-end` box is
   removed from every PlantUML diagram of the HTML build, with or without links.
+
+### Warning: suffix matching can create incorrect links
+
+> **Suffix matching does not verify the omitted namespace prefix. A single
+> candidate can produce an incorrect link without an ambiguity warning.**
+
+If no exact definition exists, `impl.HandleType` can link to
+`other.impl.HandleType`, even if the intended id is `score.impl.HandleType`.
+All reference segments must match; existing namespace qualifiers are never
+discarded. For example, `billing.Dispatcher` cannot link to a bare `Dispatcher`
+or to `logging.Dispatcher`.
+
+A bare reference such as `Dispatcher` can still match a qualified definition
+such as `logging.Dispatcher`. Diagram file paths are only tie-breakers, not
+proof of namespace identity; an unresolved final tie gives no link, but an
+incorrect candidate need not tie.
+
+**Use the same fully qualified ids in references and definitions when
+namespace identity matters.** Review fallback-generated links; matching
+display names or nearby file paths do not establish element identity.
+The current implementation enables suffix matching automatically; there is
+no exact-match-only configuration.
 
 ### Concrete example
 
@@ -247,7 +275,7 @@ to assert one element link in the Bazel-built `diagram_links.json`:
 - **Unit to its class diagram** — `unit_overview.puml` references
   `unit_one`, `unit_class_detail.puml` defines it
   (`unit_example_link_json_test`); variants match by namespace
-  (`namespace_unit_example_link_json_test`) and by last id segment
+  (`namespace_unit_example_link_json_test`) and by fully qualified unit namespace
   (`leaf_unit_example_link_json_test`).
 - **Dynamic architecture** — participants of `dynamic_overview.puml` and units
   of `dynamic_component_detail.puml` link to their class diagrams, and

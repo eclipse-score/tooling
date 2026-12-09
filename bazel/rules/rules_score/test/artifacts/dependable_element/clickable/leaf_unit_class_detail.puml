@@ -11,13 +11,11 @@
 ' SPDX-License-Identifier: Apache-2.0
 ' *******************************************************************************
 
-' Seooc shape: the unit id is package_lf.component_lf.unit_x, the class
-' namespace id is unit_x. The ids differ; the link falls back on the shared
-' last segment (the unit name).
+' The namespace matches the fully qualified unit id.
 
 @startuml leaf_unit_class_detail
 
-namespace unit_x {
+namespace package_lf::component_lf::unit_x {
     class Impl {
         + DoWork()
     }

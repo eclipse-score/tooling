@@ -464,9 +464,7 @@ sh_test(
     data = [":namespace_unit_example_links"],
 )
 
-# Seooc-shaped unit link (unit id package_lf.component_lf.unit_x, class
-# namespace id unit_x; the ids differ). The link is the clickable fallback on
-# the shared last segment, the unit name.
+# Seooc-shaped unit link through a matching fully qualified class namespace.
 unit_design(
     name = "leaf_unit_design",
     static = ["clickable/leaf_unit_class_detail.puml"],
