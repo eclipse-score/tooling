@@ -23,6 +23,12 @@ def render_verdict_script(steps):
 
     Each step has `tool`, `args`, optional `warn_message`, and optional
     `forward_args` to pass the test's arguments to the tool.
+
+    Args:
+        steps: Ordered tool steps to render.
+
+    Returns:
+        Executable shell script text.
     """
     lines = [
         "#!/usr/bin/env bash",
@@ -50,6 +56,15 @@ def verdict_test(ctx, steps, inputs, executable_name = None):
     A step's `tool` is an executable target. `inputs` are files needed by the
     script in addition to the tools and their runfiles. `executable_name`
     defaults to `<name>_verdict_test`.
+
+    Args:
+        ctx: Rule implementation context.
+        steps: Ordered tool steps to run.
+        inputs: Additional files required by the test.
+        executable_name: Optional name for the generated test executable.
+
+    Returns:
+        Struct containing the test executable and its runfiles.
     """
     rendered_steps = []
     runfiles = ctx.runfiles(files = inputs)

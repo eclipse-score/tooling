@@ -10,6 +10,9 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 # *******************************************************************************
+
+"""Adapt C++ targets for hermetic libclang parsing actions."""
+
 load("@bazel_skylib//rules:common_settings.bzl", "BuildSettingInfo")
 load("@rules_cc//cc:action_names.bzl", "ACTION_NAMES")
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
@@ -317,6 +320,19 @@ def run_cpp_parser_action(
     the action fails loudly instead of silently emitting clang's own
     error-recovery placeholder types (e.g. an unresolved field type reported
     as `int`).
+
+    Args:
+        ctx: Rule implementation context.
+        target: Target carrying parser source and compilation providers.
+        output_prefix: Prefix for declared parser output paths.
+        tool: Executable parser target.
+        log_level: Logging level passed to the parser.
+        extra_args: Additional compiler arguments for the parser.
+        emit_debug_json: Whether to declare and emit debug JSON.
+        allow_parse_errors: Whether parser errors are non-fatal.
+
+    Returns:
+        Struct containing the class diagram FlatBuffer and optional debug JSON.
     """
 
     libclang_info = ctx.toolchains[LIBCLANG_TOOLCHAIN_TYPE].libclang_info

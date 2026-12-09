@@ -21,7 +21,11 @@ load(
 )
 
 def certified_scope_matching_test_suite(name):
-    """Defines loading-phase tests for package scope matching semantics."""
+    """Defines loading-phase tests for package scope matching semantics.
+
+    Args:
+        name: Prefix for generated test names.
+    """
     env = loadingtest.make(name)
     scope_index = build_scope_index([Label("//:__pkg__")])
 
@@ -170,7 +174,11 @@ def certified_scope_matching_test_suite(name):
         )
 
 def certified_scope_index_test_suite(name):
-    """Defines loading-phase tests for certified-scope index construction."""
+    """Defines loading-phase tests for certified-scope index construction.
+
+    Args:
+        name: Prefix for generated test names.
+    """
     env = loadingtest.make(name)
     mixed_depth_scope_index = build_scope_index([
         Label("//a/b:lib"),

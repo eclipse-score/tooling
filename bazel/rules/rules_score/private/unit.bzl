@@ -245,6 +245,8 @@ _unit_test = rule(
 # Public Macro
 # ============================================================================
 
+# This helper returns a label string; it does not instantiate a macro target.
+# buildifier: disable=unnamed-macro
 def test_spec_reference(spec):
     """Spell a test_specs entry as an absolute label of the calling repository.
 
@@ -252,6 +254,12 @@ def test_spec_reference(spec):
     repository names as seen from the unit's BUILD file (e.g. ``//pkg:name`` or
     ``@spec_repo//pkg:name``), so it does not depend on canonical repository
     names, which differ when the SEooC is built as an external dependency.
+
+    Args:
+        spec: Test specification label or package-relative target name.
+
+    Returns:
+        Label string relative to the calling repository.
     """
     if type(spec) == "Label":
         if spec.repo_name == native.repo_name():
@@ -324,6 +332,8 @@ def unit(
     """
     kwargs["tags"] = rules_score_tags(kwargs.get("tags"))
     if testonly != None:
+        # Keep the deprecated argument warning visible to callers.
+        # buildifier: disable=print
         print("unit(testonly = ...) is deprecated; unit targets are always testonly. Remove the argument; it will be removed in 4.0.0.")
 
     if maturity != None:

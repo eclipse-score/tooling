@@ -18,7 +18,8 @@ load("//bazel/rules/rules_score:providers.bzl", "FilteredExecpathInfo")
 load("//bazel/rules/rules_score/private:tags.bzl", "rules_score_tags")
 
 def _filter_execpath_impl(ctx):
-    """Implementation of the filter_execpath rule.
+    """Implement the filter_execpath rule.
+
     Iterates over the output files of the target, finds the one matching
     filter_pattern, and computes the resolved path suffix after /bin/.
     """

@@ -25,7 +25,11 @@ load(
 )
 
 def rules_score_tag_test(name):
-    """Instantiates rules_score macros and fails if a generated target lacks the tag."""
+    """Instantiates rules_score macros and fails if a generated target lacks the tag.
+
+    Args:
+        name: Prefix for generated target names.
+    """
     prefix = name + "_"
     asr = fixture_asr(prefix + "asr")
     feat = fixture_feature_requirements(prefix + "feat", deps = [asr])

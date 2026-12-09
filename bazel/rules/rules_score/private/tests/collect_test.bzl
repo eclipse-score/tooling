@@ -20,7 +20,11 @@ def _target(label, name):
     return struct(label = Label(label), name = name)
 
 def collect_test_suite(name):
-    """Defines loading-phase tests for collection and deduplication."""
+    """Defines loading-phase tests for collection and deduplication.
+
+    Args:
+        name: Prefix for generated test names.
+    """
     env = loadingtest.make(name)
 
     unique = unique_by_label([

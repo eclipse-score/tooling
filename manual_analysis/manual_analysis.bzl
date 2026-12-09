@@ -11,10 +11,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # *******************************************************************************
 
-load("@lobster//:lobster.bzl", "LobsterProvider")
-load("//manual_analysis:lock_identity.bzl", "lock_file_id", "lock_rule_entry")
-
-"""Bazel rule to create a manual verification analysis.
+"""Bazel rules for recording and validating manual analysis results.
 
 A manual analysis consists of context (the implementation under review) and
 verification steps. It is verification evidence that checks whether the
@@ -22,6 +19,9 @@ implementation gathered by the context satisfies the referenced requirements.
 This rule adds a lockfile that ensures manual verification is redone when the
 context changes.
 """
+
+load("@lobster//:lobster.bzl", "LobsterProvider")
+load("//manual_analysis:lock_identity.bzl", "lock_file_id", "lock_rule_entry")
 
 # =============================================================================
 # Context provider

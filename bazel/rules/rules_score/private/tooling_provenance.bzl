@@ -14,7 +14,14 @@
 
 # lobster-trace: UseCases.Report_Tooling_Version
 def resolved_tooling_version(modules):
-    """Return the tooling version, not the consuming module's version."""
+    """Return the tooling version, not the consuming module's version.
+
+    Args:
+        modules: Modules resolved by the current module extension context.
+
+    Returns:
+        score_tooling version, or an explanatory value for an unversioned module.
+    """
     for module in modules:
         if module.name == "score_tooling":
             return module.version or "unavailable (unversioned module)"

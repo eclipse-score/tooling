@@ -11,9 +11,13 @@
 # SPDX-License-Identifier: Apache-2.0
 # *******************************************************************************
 
+"""Define the DASH license-checker macro."""
+
 load("@rules_java//java:java_binary.bzl", "java_binary")
 load("@score_tooling//dash/tool/formatters:dash_format_converter.bzl", "dash_format_converter")
 
+# The macro deliberately creates the fixed-name `license_check` target.
+# buildifier: disable=unnamed-macro
 def dash_license_checker(
         visibility,
         src,
@@ -21,7 +25,8 @@ def dash_license_checker(
         project_config = None,
         skip_source_filter = False,
         filter_keywords = ["dummy-source-keyword"]):
-    """
+    """Create the fixed-name `license_check` target and `license-check` alias.
+
     Defines a Bazel macro for creating a `java_binary` target that integrates the DASH license checker.
     The generated target is always named 'license_check', and an alias 'license-check' is automatically
     created pointing to it.
@@ -52,6 +57,14 @@ def dash_license_checker(
              skip_source_filter = False,    # set to True to include all packages regardless of source
              filter_keywords = ["qorix-group", "eclipse-score"]  # keywords to filter from package sources
          )
+
+    Args:
+        visibility: Visibility for the generated binary and alias.
+        src: Dependency file or target consumed by the checker.
+        file_type: Source format; inferred from `project_config` when empty.
+        project_config: Project configuration used to infer source format.
+        skip_source_filter: Whether to include packages from all sources.
+        filter_keywords: Source keywords used by the package filter.
     """
     name = "license_check"
 

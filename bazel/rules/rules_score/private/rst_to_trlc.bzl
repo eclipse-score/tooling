@@ -84,6 +84,9 @@ def rst_to_trlc(name, srcs, ref_package = "", package = "", **kwargs):
         **kwargs: {type}`dict` Common Bazel attributes, including `visibility` and `tags`.
     """
     kwargs["tags"] = rules_score_tags(kwargs.get("tags"))
+
+    # Keep the migration warning visible to callers.
+    # buildifier: disable=print
     print("WARNING: rst_to_trlc is deprecated and will be removed in the next major release; use Sphinx-Needs and *_spn macros.")
     _rst_to_trlc_rule(
         name = name,

@@ -10,6 +10,9 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 # *******************************************************************************
+
+"""Define test rules that verify cpp_parser integration behavior."""
+
 load("@rules_rust//rust:defs.bzl", "rust_test")
 load("//cpp/libclang:cpp_parser.bzl", "CppParserInfo", "cpp_parser")
 
@@ -43,6 +46,17 @@ def cpp_parser_integration_test(
         extra_args = None,
         allow_parse_errors = False,
         visibility = None):
+    """Create a test that checks parser output for a C++ target.
+
+    Args:
+        name: Prefix for targets created by this macro.
+        target: Target whose source files are parsed.
+        expected_output: Expected parser output file or files.
+        srcs: Rust test sources; defaults to the bundled integration test.
+        extra_args: Additional arguments forwarded to the parser.
+        allow_parse_errors: Whether parser diagnostics are allowed.
+        visibility: Visibility for generated targets.
+    """
     if srcs == None:
         srcs = ["run_test.rs"]
     if extra_args == None:

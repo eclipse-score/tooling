@@ -17,7 +17,11 @@ load("@bazel_skylib//lib:unittest.bzl", "loadingtest")
 load("//bazel/rules/rules_score/private:label_path.bzl", "label_display", "label_path", "lobster_label", "repo_relative_label", "repo_segment")
 
 def label_path_test_suite(name):
-    """Defines loading-phase tests for repo_segment, label_path, label_display, lobster_label and repo_relative_label."""
+    """Defines loading-phase tests for repo_segment, label_path, label_display, lobster_label and repo_relative_label.
+
+    Args:
+        name: Prefix for generated test names.
+    """
     env = loadingtest.make(name)
 
     for case, repo_name, expected in [

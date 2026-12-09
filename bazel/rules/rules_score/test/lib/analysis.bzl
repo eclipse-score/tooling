@@ -30,6 +30,15 @@ def find_action(env, target, mnemonic, output_basename = None):
 
     `output_basename` is a file name or a trailing path of an output, for example `static/index.rst`.
     Fails the test if zero or several actions match.
+
+    Args:
+        env: rules_testing analysis-test environment.
+        target: Target whose actions are inspected.
+        mnemonic: Action mnemonic to match.
+        output_basename: Optional output basename or trailing path to match.
+
+    Returns:
+        The matching action, or None after reporting a failed expectation.
     """
     matches = [
         action
@@ -55,21 +64,49 @@ def find_action(env, target, mnemonic, output_basename = None):
     return matches[0]
 
 def file_write_json(env, target, output_basename):
-    """Returns the decoded JSON content of the FileWrite action producing `output_basename`."""
+    """Returns the decoded JSON content of the FileWrite action producing `output_basename`.
+
+    Args:
+        env: rules_testing analysis-test environment.
+        target: Target whose action is inspected.
+        output_basename: Output basename to match.
+
+    Returns:
+        Decoded JSON value, or None if the action is missing.
+    """
     action = find_action(env, target, "FileWrite", output_basename)
     if action == None:
         return None
     return json.decode(action.content)
 
 def template_substitutions(env, target, output_basename):
-    """Returns the substitutions dict of the TemplateExpand action producing `output_basename`."""
+    """Returns the substitutions dict of the TemplateExpand action producing `output_basename`.
+
+    Args:
+        env: rules_testing analysis-test environment.
+        target: Target whose action is inspected.
+        output_basename: Output basename to match.
+
+    Returns:
+        Substitutions dictionary, or an empty dictionary if the action is missing.
+    """
     action = find_action(env, target, "TemplateExpand", output_basename)
     if action == None:
         return {}
     return action.substitutions
 
 def output_path(env, target, mnemonic, output_basename):
-    """Returns the exec-root relative path of an action output."""
+    """Returns the exec-root relative path of an action output.
+
+    Args:
+        env: rules_testing analysis-test environment.
+        target: Target whose action is inspected.
+        mnemonic: Action mnemonic to match.
+        output_basename: Output basename to return.
+
+    Returns:
+        Output path, or None if no matching action exists.
+    """
     action = find_action(env, target, mnemonic, output_basename)
     if action == None:
         return None
@@ -96,14 +133,28 @@ def file_content(env, target, output_basename):
     return "" if action == None else action.content
 
 def flag_value(argv, flag):
-    """Returns the argument following `flag` in `argv`, or None if absent."""
+    """Returns the argument following `flag` in `argv`, or None if absent.
+
+    Args:
+        argv: Argument list to search.
+        flag: Flag whose following value is requested.
+
+    Returns:
+        Value following `flag`, or None if the flag or value is absent.
+    """
     if flag not in argv:
         return None
     index = argv.index(flag) + 1
     return argv[index] if index < len(argv) else None
 
 def expect_maturity_flags(env, target, maturity):
-    """Asserts each maturity gate action carries its lenient flag iff maturity is development."""
+    """Asserts each maturity gate action carries its lenient flag iff maturity is development.
+
+    Args:
+        env: rules_testing analysis-test environment.
+        target: Target whose actions are inspected.
+        maturity: Maturity value being tested.
+    """
     for mnemonic in sorted(MATURITY_FLAGS.keys()):
         flag = MATURITY_FLAGS[mnemonic]
         argv = argv_of(env, target, mnemonic)
@@ -113,7 +164,15 @@ def expect_maturity_flags(env, target, maturity):
             env.expect.that_collection(argv).contains_none_of([flag])
 
 def verdict_steps(env, target):
-    """Returns {tool basename: argv} of the steps in the `<name>_verdict_test` script of `target`."""
+    """Returns {tool basename: argv} of the steps in the `<name>_verdict_test` script of `target`.
+
+    Args:
+        env: rules_testing analysis-test environment.
+        target: Target whose generated verdict script is inspected.
+
+    Returns:
+        Mapping from tool basename to argument list.
+    """
     script = file_content(env, target, target.label.name + "_verdict_test")
     steps = {}
     for line in script.split("\n"):
@@ -132,7 +191,16 @@ def verdict_steps(env, target):
     return steps
 
 def verdict_argv(env, target, tool):
-    """Returns the argv of the verdict step running `tool`, or [] if it is missing."""
+    """Returns the argv of the verdict step running `tool`, or [] if it is missing.
+
+    Args:
+        env: rules_testing analysis-test environment.
+        target: Target whose generated verdict script is inspected.
+        tool: Tool basename to find.
+
+    Returns:
+        Tool argument list, or an empty list if no step matches.
+    """
     steps = verdict_steps(env, target)
     if tool not in steps:
         env.fail("expected verdict step {}, found {}".format(tool, sorted(steps.keys())))
@@ -140,7 +208,13 @@ def verdict_argv(env, target, tool):
     return steps[tool]
 
 def expect_verdict_maturity_flags(env, target, maturity):
-    """Asserts each verdict step carries its lenient flag iff maturity is development."""
+    """Asserts each verdict step carries its lenient flag iff maturity is development.
+
+    Args:
+        env: rules_testing analysis-test environment.
+        target: Target whose generated verdict script is inspected.
+        maturity: Maturity value being tested.
+    """
     for tool in sorted(VERDICT_MATURITY_FLAGS.keys()):
         flag = VERDICT_MATURITY_FLAGS[tool]
         argv = verdict_argv(env, target, tool)

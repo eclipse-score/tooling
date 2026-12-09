@@ -63,8 +63,7 @@ def disambiguated_stems(ctx, files):
     return stems
 
 def run_puml_parser(ctx, files, stems, diagram_type = None, public_api_package = None, progress_label = None, include_files = []):
-    """Runs `puml_cli` once for a whole `.puml` file list, so the files resolve
-    as one group.
+    """Run `puml_cli` once for a whole `.puml` file list, resolving the files as one group.
 
     `--output-stem` is each file's disambiguated stem, so the output names
     match the declared outputs. `--source-name` is each file's `short_path`:

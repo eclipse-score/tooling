@@ -28,8 +28,8 @@ def build_scope_index(certified_scopes):
     scope_index = {}
     for certified_scope in certified_scopes:
         certified_scope = Label(certified_scope)
-        repository = scope_index.setdefault(certified_scope.workspace_name, default = {})
-        package_scope = repository.setdefault(certified_scope.package, default = {
+        repository = scope_index.setdefault(certified_scope.workspace_name, {})
+        package_scope = repository.setdefault(certified_scope.package, {
             "targets": {},
             "covers_package": False,
             "covers_subpackages": False,

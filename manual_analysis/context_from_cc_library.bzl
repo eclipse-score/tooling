@@ -11,6 +11,8 @@
 # SPDX-License-Identifier: Apache-2.0
 # *******************************************************************************
 
+"""Collect C++ library sources and rule identities for manual analysis."""
+
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load(":manual_analysis.bzl", "ManualAnalysisContextInfo")
 

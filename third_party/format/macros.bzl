@@ -10,6 +10,9 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 # *******************************************************************************
+
+"""Define workspace targets for formatting and Starlark lint checks."""
+
 load("@aspect_rules_lint//format:defs.bzl", "format_multirun", "format_test")
 load("@buildifier_prebuilt//:rules.bzl", "buildifier", "buildifier_test")
 

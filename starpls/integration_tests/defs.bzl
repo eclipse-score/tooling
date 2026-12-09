@@ -10,6 +10,9 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 # *******************************************************************************
+
+"""Define Python test targets for starpls integration tests."""
+
 load("@rules_python//python:defs.bzl", "py_test")
 
 def starpls_py_integration_test(name, srcs, data, **kwargs):

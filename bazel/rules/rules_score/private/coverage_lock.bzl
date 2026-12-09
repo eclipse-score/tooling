@@ -34,6 +34,9 @@ def coverage_env(path_attr, requirement_manifest_file, gtest_lobster, spec_manif
         spec_manifest_file: File written from `test_spec_manifest`.
         label: Label of the component.
         integration_lobster: Optional integration test `.lobster` File.
+
+    Returns:
+        Environment variables consumed by the coverage check and update tools.
     """
     env = {}
     if integration_lobster:

@@ -147,16 +147,6 @@ _INTEGRITY_LEVEL_RANK = {level: rank for rank, level in enumerate(_INTEGRITY_LEV
 # Helper Functions for Documentation Generation
 # ============================================================================
 
-def _make_toctree(caption, entries, maxdepth = 1):
-    """Return a toctree RST block with a caption, or empty string if entries is empty."""
-    if not entries:
-        return ""
-    return ".. toctree::\n   :maxdepth: {maxdepth}\n   :caption: {caption}\n\n   {entries}".format(
-        maxdepth = maxdepth,
-        caption = caption,
-        entries = "\n   ".join(entries),
-    )
-
 def _label_title(label):
     """Return `label` as an RST inline literal, so a trailing `_` or `*` stays plain text."""
     return "``" + label_display(label) + "``"
@@ -291,9 +281,10 @@ def _is_document_file(file):
     return file.extension in ["rst", "md"]
 
 def _check_staged_path(seen_paths, declared_relative_path, source_label, errors):
-    """Record one path this dependable_element is about to stage, appending a
-    readable message (naming both source labels) to `errors` if a different
-    label already claimed the same path.
+    """Record one path this dependable_element is about to stage.
+
+    A readable message (naming both source labels) is appended to `errors` if
+    a different label already claimed the same path.
 
     Bazel's own `declare_file()` collision ("conflicting actions") error
     names only actions/outputs, not the two source labels a documentation
@@ -893,7 +884,6 @@ def _generate_component_doc(ctx, comp_target, comp_path, unit_paths):
     Returns:
         Tuple of (rst_file, list_of_output_files)
     """
-    comp_info = comp_target[ComponentInfo]
 
     # Create RST file for this component
     comp_dir = "components/" + comp_path

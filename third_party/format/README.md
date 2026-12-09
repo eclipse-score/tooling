@@ -89,6 +89,9 @@ warnings (e.g. `unused-variable`, `native-*`, `module-docstring`):
 - `bazel run //:buildifier_lint.fix` — applies formatting and auto-fixable lint warnings
 - `bazel test //:buildifier_lint.check` — fails on lint warnings and unformatted files
 
+Run both `//:format.check` and `//:buildifier_lint.check` in CI to enforce
+formatting and Starlark lint findings.
+
 Their names can be changed with `starlark_lint_fix_name` and
 `starlark_lint_check_name`.
 

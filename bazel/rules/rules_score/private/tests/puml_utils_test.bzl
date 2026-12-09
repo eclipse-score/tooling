@@ -28,7 +28,9 @@ load(
 )
 
 def _fake_file(short_path, owner_repo = None):
-    """`owner_repo` fakes `File.owner.workspace_name` -- omitted (None) for
+    """Create a file-like struct for layout planning tests.
+
+    `owner_repo` fakes `File.owner.workspace_name` -- omitted (None) for
     plain same-build-main-repo fakes used by most cases below; set it to
     model a file whose owning label lives in a specific repository, for the
     `own_repo`-aware short_path-marker-stripping tests."""

@@ -27,7 +27,11 @@ _PREAMBLE = (
 )
 
 def verdict_test_suite(name):
-    """Defines loading-phase tests for verdict script generation."""
+    """Defines loading-phase tests for verdict script generation.
+
+    Args:
+        name: Prefix for generated test names.
+    """
     env = loadingtest.make(name)
     loadingtest.equals(
         env,
