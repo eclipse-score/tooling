@@ -82,8 +82,9 @@ _LETTERS = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
 _IDENTIFIER_CHARS = _LETTERS + "0123456789_"
 
 def _default_fta_package(label):
-    """Best-effort conversion of a Bazel *label* into a valid TRLC package
-    identifier (an ASCII letter followed by ASCII letters, digits and ``_``).
+    """Convert a Bazel *label* into a valid TRLC package identifier, best effort.
+
+    A valid identifier is an ASCII letter followed by ASCII letters, digits and ``_``.
 
     Package and name are joined with ``__`` so equally named targets of
     different packages get distinct packages in one TRLC build. The repository
@@ -189,10 +190,10 @@ def _fault_trees_impl(ctx):
 
     lobster_files = {}
     if diagrams:
-        lobster_files["fta_root_causes.lobster"], _ = subrule_lobster_trlc(
+        lobster_files["fta_root_causes.lobster"] = subrule_lobster_trlc(
             [fta_events_trlc] + fm_files.to_list() + spec.to_list(),
             ctx.file._rc_lobster_config,
-        )
+        )[0]
 
     return [
         DefaultInfo(files = depset([fta_events_trlc] + lobster_files.values())),

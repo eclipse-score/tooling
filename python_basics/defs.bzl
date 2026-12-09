@@ -10,6 +10,9 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 # *******************************************************************************
+
+"""Provide shared Python test and virtual-environment macros."""
+
 # load("//tools:ruff.bzl", "ruff_binary")
 # load("//score_venv/py_pyvenv.bzl", "score_virtualenv")
 

@@ -10,6 +10,9 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 # *******************************************************************************
+
+"""Re-export the Lobster linker rules for workspace users."""
+
 load("//lobster_bazel/private:lobster_linker.bzl", _lobster_linker = "lobster_linker", _subrule_lobster_linker = "subrule_lobster_linker")
 
 # Re-export LobsterProvider so it can be loaded from this file

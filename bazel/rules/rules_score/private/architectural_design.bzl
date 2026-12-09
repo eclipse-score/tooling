@@ -49,8 +49,9 @@ _VIEW_DIAGRAM_TYPES = {
 }
 
 def _colocate_view_files(ctx, staged_files, view_output_dir):
-    """Symlink each (source File, staged relative path) pair from a view's
-    layout plan into `view_output_dir`.
+    """Symlink each view source at its planned relative path into `view_output_dir`.
+
+    The (source File, staged relative path) pairs come from a view's layout plan.
 
     emit_view_navigation() declares wrappers and per-directory indexes under
     this same `view_output_dir`, at the paths plan_view_layout() computed.
@@ -556,6 +557,8 @@ def architectural_design(
     """
     kwargs["tags"] = rules_score_tags(kwargs.get("tags"))
     if testonly != None:
+        # Keep the deprecated argument warning visible to callers.
+        # buildifier: disable=print
         print("architectural_design(testonly = ...) is deprecated; architectural_design targets are always testonly. Remove the argument; it will be removed in 4.0.0.")
 
     if package != None:

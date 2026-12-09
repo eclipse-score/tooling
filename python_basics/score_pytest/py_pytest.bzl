@@ -16,6 +16,19 @@ load("@pip_tooling//:requirements.bzl", "all_requirements")
 load("@rules_python//python:defs.bzl", "py_test")
 
 def score_py_pytest(name, srcs, args = [], data = [], deps = [], env = {}, plugins = [], pytest_config = None, **kwargs):
+    """Create a `py_test` target configured to run pytest.
+
+    Args:
+        name: Name of the test target.
+        srcs: Python test source files.
+        args: Additional arguments forwarded to pytest.
+        data: Runtime data dependencies.
+        deps: Python dependencies.
+        env: Environment variables passed to the test.
+        plugins: Pytest plugins to enable.
+        pytest_config: Optional pytest configuration file.
+        **kwargs: Additional attributes forwarded to `py_test`.
+    """
     pytest_bootstrap = Label("@score_tooling//python_basics/score_pytest:main.py")
 
     if not pytest_config:

@@ -17,10 +17,11 @@ indexes for one architectural design view (static/dynamic/public_api/internal_ap
 load("@bazel_skylib//lib:paths.bzl", "paths")
 
 def relative_source_path(file, package, own_repo = None):
-    """Return `file`'s path relative to `package`, or its full workspace-relative
-    short_path when it doesn't live under `package` -- never just the bare
-    basename, which would silently collide two same-named files that live in
-    different directories outside the package.
+    """Return `file`'s path relative to `package`, or its workspace-relative short_path.
+
+    A file outside `package` keeps its full workspace-relative short_path --
+    never just the bare basename, which would silently collide two same-named
+    files that live in different directories outside the package.
 
     `file.short_path` carries a "../<repo>/" marker whenever `file` doesn't
     live in the build's *main* (root) repository -- even when it lives in the
@@ -31,6 +32,14 @@ def relative_source_path(file, package, own_repo = None):
     label's repository, that marker is stripped first so staging paths are
     keyed off the rule's own repository, not whichever repository happens to
     be the build's root.
+
+    Args:
+        file: Source file being staged.
+        package: Package path of the consuming rule.
+        own_repo: Optional repository name of the consuming rule.
+
+    Returns:
+        File path relative to the package or workspace root.
     """
     short_path = file.short_path
     owner = file.owner
@@ -55,11 +64,11 @@ def _directory_title(directory, root_title):
     return directory.split("/")[-1].replace("_", " ").title()
 
 def plan_view_layout(view_files, package, own_repo = None):
-    """Plan how one architectural design view's files are staged, which
-    diagram wrappers are generated, and which per-directory navigation
-    indexes are generated -- reconciling generated navigation against any
-    hand-authored ``.rst``/``.md`` pages so neither is silently dropped nor
-    collides with the other on a staged path.
+    """Plan staged files, diagram wrappers and navigation indexes of one architectural view.
+
+    Generated navigation is reconciled against any hand-authored
+    ``.rst``/``.md`` pages so neither is silently dropped nor collides with
+    the other on a staged path.
 
     Two coexistence rules:
 
@@ -245,8 +254,7 @@ def plan_view_layout(view_files, package, own_repo = None):
     return struct(staged = staged, wrappers = wrappers, indexes = indexes, errors = errors)
 
 def emit_view_navigation(ctx, plan, output_dir, template, root_title, colocated_by_relative_path):
-    """Declare the wrapper and per-directory index files described by a
-    `plan_view_layout()` plan.
+    """Declare the wrapper and per-directory index files of a `plan_view_layout()` plan.
 
     Args:
         ctx:        Rule context.

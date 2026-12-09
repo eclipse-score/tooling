@@ -120,11 +120,11 @@ def _dependability_analysis_impl(ctx):
 
     # Safety analyses sharing a measure each carry its item; keep it once.
     for name in list(lobster_files.keys()):
-        lobster_files[name], _ = merge_lobster_files(
+        lobster_files[name] = merge_lobster_files(
             ctx,
             lobster_files[name],
             "{}/{}".format(ctx.label.name, name),
-        )
+        )[0]
 
     all_rst_srcs = depset(transitive = rst_srcs_transitive)
     all_rst_deps = depset(transitive = rst_deps_transitive)

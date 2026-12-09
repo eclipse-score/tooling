@@ -21,17 +21,17 @@ and collects all labels that they depend on transitively.
 load("//bazel/rules/rules_score:providers.bzl", "CcDependencyInfo")
 
 def _cc_dependencies_aspect_impl(target, ctx):
-    collected_dependencies = depset([target.label])
+    transitive_dependencies = []
 
     for attr_name in ["deps", "implementation_deps", "exported_deps"]:
         if hasattr(ctx.rule.attr, attr_name):
             deps = getattr(ctx.rule.attr, attr_name)
             for dep in deps:
                 if CcDependencyInfo in dep:
-                    collected_dependencies = depset(transitive = [collected_dependencies, dep[CcDependencyInfo].dependencies])
+                    transitive_dependencies.append(dep[CcDependencyInfo].dependencies)
 
     return [CcDependencyInfo(
-        dependencies = collected_dependencies,
+        dependencies = depset([target.label], transitive = transitive_dependencies),
     )]
 
 cc_dependencies_aspect = aspect(

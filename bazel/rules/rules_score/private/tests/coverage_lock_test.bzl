@@ -19,7 +19,11 @@ def _file(name):
     return struct(path = "bazel-out/" + name, short_path = name)
 
 def coverage_lock_test_suite(name):
-    """Defines loading-phase tests for the coverage runner inputs."""
+    """Defines loading-phase tests for the coverage runner inputs.
+
+    Args:
+        name: Prefix for generated test names.
+    """
     env = loadingtest.make(name)
 
     files = [_file("a.lobster"), _file("b.lobster")]

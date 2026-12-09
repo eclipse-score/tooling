@@ -11,9 +11,12 @@
 # SPDX-License-Identifier: Apache-2.0
 # *******************************************************************************
 
+"""Declare dependencies required by the change-request checker."""
+
 load("@bazel_tools//tools/build_defs/repo:http.bzl", "http_archive")
 
 def score_cr_checker_deps():
+    """Declare repository dependencies used by the change-request checker."""
     if not native.existing_rule("rules_cc"):
         http_archive(
             name = "rules_cc",

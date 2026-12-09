@@ -41,6 +41,6 @@ jobs:
           disk-cache-key: format
           recreate-cache: ${{ inputs.recreate-cache == true }}
           external-cache-save: false
-      - name: Run formatting checks
+      - name: Run formatting and lint checks
         run: |
           bazel test //:format.check //:buildifier_lint.check

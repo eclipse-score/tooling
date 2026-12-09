@@ -10,6 +10,9 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 # *******************************************************************************
+
+"""Collect Lobster files transitively and link generated reports."""
+
 load("@lobster//:lobster.bzl", "LobsterProvider")
 
 # ---------------------------------------------------------------------------

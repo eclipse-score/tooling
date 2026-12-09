@@ -11,6 +11,8 @@
 # SPDX-License-Identifier: Apache-2.0
 # *******************************************************************************
 
+"""Provide manual-analysis context from a filegroup."""
+
 load(":manual_analysis.bzl", "ManualAnalysisContextInfo")
 
 def _manual_analysis_context_from_filegroup_impl(ctx):

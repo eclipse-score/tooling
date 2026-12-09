@@ -19,6 +19,12 @@ def normalize_repo_name(repo):
     `seooc+`, `seooc~` and `seooc~1.0` become `seooc`; the extension repository
     `rules_foo++ext+repo` (or `rules_foo~~ext~repo`) becomes `rules_foo+ext+repo`.
     A root-module extension repository (`+ext+repo`) is kept unchanged.
+
+    Args:
+        repo: Canonical repository name.
+
+    Returns:
+        Repository name with module version decoration removed.
     """
     parts = repo.replace("~", "+").split("+")
     if len(parts) == 1 or not parts[0]:
@@ -30,6 +36,13 @@ def lock_file_id(file, repository):
 
     Files of the analysis repository are repository-relative; other external
     files keep `../<repo>/` with a normalized repo name.
+
+    Args:
+        file: Input file whose lock identity is needed.
+        repository: Repository name used by the manual analysis.
+
+    Returns:
+        Repository-relative path or normalized external repository path.
     """
     path = file.short_path
     if not path.startswith("../"):
@@ -40,7 +53,15 @@ def lock_file_id(file, repository):
     return "../{}/{}".format(normalize_repo_name(repo), relative_path)
 
 def lock_rule_entry(entry, repository_prefix):
-    """Returns a `<label>\\t<canonical_form>` entry with a normalized repo name."""
+    """Returns a `<label>\\t<canonical_form>` entry with a normalized repo name.
+
+    Args:
+        entry: Tab-separated label and canonical attribute form.
+        repository_prefix: Prefix identifying labels in the analysis repository.
+
+    Returns:
+        Tab-separated entry with stable repository spelling.
+    """
     label, canonical_form = entry.split("\t", 1)
     prefix, relative_label = label.split("//", 1)
     if prefix == repository_prefix:

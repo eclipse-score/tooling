@@ -46,7 +46,14 @@ def collect_requirement_sources(targets):
     )
 
 def collect_trlc_files(targets):
-    """Returns the TRLC `spec`, `reqs` and `deps` depsets of every target providing `TrlcProviderInfo`."""
+    """Returns the TRLC `spec`, `reqs` and `deps` depsets of every target providing `TrlcProviderInfo`.
+
+    Args:
+        targets: Targets to inspect.
+
+    Returns:
+        List containing each provider's `spec`, `reqs`, and `deps` depsets.
+    """
     files = []
     for target in targets:
         if TrlcProviderInfo in target:

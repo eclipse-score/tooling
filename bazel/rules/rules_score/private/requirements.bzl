@@ -278,13 +278,23 @@ def score_requirements_test(
     """Create a requirement test and a deprecated compatibility suite.
 
     Args:
+        name: Name of the requirement target and compatibility suite.
         srcs: Raw TRLC files, targets producing TRLC files,
             and/or targets providing TrlcProviderInfo (treated as deps).
+        req_kind: Requirement kind used to select the provider and checks.
+        lobster_config: Lobster configuration used for traceability extraction.
+        deps: Requirement targets needed for cross-reference parsing.
         spec: Additional TRLC specification target(s) (single label or list)
             to merge in on top of the S-CORE requirements model, which is
             always included automatically -- do not re-list it here.
+        image_srcs: Images referenced by requirement documentation.
+        maturity: Maturity policy controlling finding severity.
+        testonly: Deprecated compatibility argument; targets are always test-only.
+        **kwargs: Additional common Bazel attributes forwarded to the test rule.
     """
     if testonly != None:
+        # Keep the deprecated argument warning visible to callers.
+        # buildifier: disable=print
         print("{}(testonly = ...) on //{}:{} is deprecated; targets are always testonly. Remove the argument; it will be removed in 4.0.0.".format(
             _REQ_KIND_MACROS[req_kind],
             native.package_name(),

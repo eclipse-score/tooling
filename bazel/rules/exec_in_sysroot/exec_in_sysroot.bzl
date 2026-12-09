@@ -10,6 +10,9 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 # *******************************************************************************
+
+"""Run commands against files extracted from a sysroot archive."""
+
 _TAR_TOOLCHAIN_TYPE = "@tar.bzl//tar/toolchain:type"
 
 def _merge_default_and_data_runfiles(target, runfiles):
@@ -21,8 +24,9 @@ def _merge_default_and_data_runfiles(target, runfiles):
     return runfiles
 
 def _extract_and_clean(tar_bin, src, dest):
-    """POSIX-sh snippet: extract `src` into `dest`, then drop the symlinks that
-    break Bazel TreeArtifact validation:
+    """Emit a POSIX-sh snippet that extracts `src` into `dest` and drops invalid symlinks.
+
+    The dropped symlinks break Bazel TreeArtifact validation:
       * self-referential links (e.g. Debian x11-common's `usr/bin/X11 -> .`),
         which make validation recurse infinitely; and
       * now-dangling links, which validation also rejects.
@@ -35,8 +39,10 @@ def _extract_and_clean(tar_bin, src, dest):
     )
 
 def _setup_block(sysroot_dir, exec_wrapper, host_setup_commands, sysroot_setup_commands):
-    """POSIX-sh snippet running the optional post-extract setup against
-    `sysroot_dir` (an unquoted shell path expression) while it is still writable.
+    """Emit a POSIX-sh snippet running the optional post-extract sysroot setup.
+
+    The setup runs against `sysroot_dir` (an unquoted shell path expression)
+    while it is still writable.
 
     host_setup_commands run in the outer shell with $SYSROOT set to sysroot_dir.
     Use them for pure filesystem edits that only need the host shell.

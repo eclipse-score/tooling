@@ -44,7 +44,11 @@ def _flat(depsets):
     return [f for d in depsets for f in d.to_list()]
 
 def requirement_sources_test_suite(name):
-    """Defines loading-phase tests for the requirement collection helpers."""
+    """Defines loading-phase tests for the requirement collection helpers.
+
+    Args:
+        name: Prefix for generated test names.
+    """
     env = loadingtest.make(name)
 
     sources = collect_requirement_sources([])

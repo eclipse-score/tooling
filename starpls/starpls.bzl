@@ -10,10 +10,20 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 # *******************************************************************************
+
+"""Define a Bazel target that downloads the starpls executable."""
+
 def setup_starpls(name, visibility = ["//visibility:public"]):
+    """Create the starpls executable target.
+
+    Args:
+        name: Name of the generated target.
+        visibility: Visibility assigned to the generated target.
+    """
     native.genrule(
         name = name,
         outs = [name + "_bin"],
+        visibility = visibility,
         cmd = """
             echo "Downloading starpls binary via genrule defined in macro..." >&2
             curl -fsSL "https://github.com/withered-magic/starpls/releases/download/v0.1.21/starpls-linux-amd64" -o "$@" && \

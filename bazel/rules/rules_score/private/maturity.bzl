@@ -35,7 +35,12 @@ def tool_flag(maturity, flag):
     return [flag] if is_development(maturity) else []
 
 def report_violations(maturity, violations):
-    """Warns about `violations` at development maturity, else fails with all of them."""
+    """Warns about `violations` at development maturity, else fails with all of them.
+
+    Args:
+        maturity: Maturity policy controlling whether violations are fatal.
+        violations: Diagnostic strings to report.
+    """
     if not violations:
         return
 

@@ -11,6 +11,8 @@
 # SPDX-License-Identifier: Apache-2.0
 # *******************************************************************************
 
+"""Validate TRLC provider contents using rules_score test targets."""
+
 load("@trlc//:trlc.bzl", "TrlcProviderInfo", "trlc_requirements_test")
 
 def _trlc_provider_files_impl(ctx):

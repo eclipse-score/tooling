@@ -17,7 +17,11 @@ load("@bazel_skylib//lib:unittest.bzl", "loadingtest")
 load("//bazel/rules/rules_score/private:maturity.bzl", "is_development", "report_violations", "tool_flag")
 
 def maturity_test_suite(name):
-    """Defines loading-phase tests for the maturity helpers."""
+    """Defines loading-phase tests for the maturity helpers.
+
+    Args:
+        name: Prefix for generated test names.
+    """
     env = loadingtest.make(name)
 
     for maturity, expected in [("development", True), ("release", False)]:

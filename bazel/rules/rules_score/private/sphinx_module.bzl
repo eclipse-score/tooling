@@ -13,11 +13,16 @@
 # Copyright 2023 The Bazel Authors. All rights reserved.
 # https://github.com/bazel-contrib/rules_python/blob/release/1.8/sphinxdocs/private/sphinx.bzl
 
+"""Build Sphinx documentation modules and propagate generated outputs."""
+
 # ======================================================================================
 # Helpers
 # ======================================================================================
 load("@bazel_skylib//lib:paths.bzl", "paths")
 load("@rules_python//python:py_binary.bzl", "py_binary")
+
+# SphinxDocsLibraryInfo is not publicly exported by rules_python.
+# buildifier: disable=bzl-visibility
 load("@rules_python//sphinxdocs/private:sphinx_docs_library_info.bzl", "SphinxDocsLibraryInfo")
 load("//bazel/rules/rules_score:providers.bzl", "FilteredExecpathInfo", "SphinxIndexFileInfo", "SphinxModuleInfo", "SphinxNeedsInfo")
 load("//bazel/rules/rules_score/private:label_path.bzl", "label_path")
@@ -370,7 +375,8 @@ def _score_needs_impl(ctx):
     ]
 
 def _score_html_impl(ctx):
-    """Implementation for building a Sphinx module with two-phase build.
+    """Build HTML for a Sphinx module with a two-phase build.
+
     Phase 1: Generate needs.json for this module and collect from all deps
     Phase 2: Generate HTML with external needs and merge all dependency HTML
     """
@@ -653,8 +659,7 @@ _score_html = rule(
 # Rule wrappers
 # ======================================================================================
 def _copy_propagating_kwargs(from_kwargs):
-    """Return the subset of macro kwargs that must stay consistent across
-    sibling targets with a dependency relationship.
+    """Return the macro kwargs that must stay consistent across dependent sibling targets.
 
     Deliberately excludes `visibility`: callers of this helper want their
     generated sub-target to NOT inherit the macro's own (often public)

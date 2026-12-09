@@ -11,6 +11,8 @@
 # SPDX-License-Identifier: Apache-2.0
 # *******************************************************************************
 
+"""Provide shared rules_score targets for integration failure fixtures."""
+
 load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
 load(
     "@score_tooling//bazel/rules/rules_score:rules_score.bzl",
@@ -30,6 +32,18 @@ def fixture(
         implementation_deps = [],
         requirements_suffix = "",
         test_src = "//base:my_unit_test.cpp"):
+    """Instantiate a standard rules_score integration fixture.
+
+    Args:
+        maturity: Maturity level assigned to the fixture.
+        lock: Optional test-case coverage lock input.
+        static: Static architecture diagram label.
+        internal_api: Internal API diagram labels.
+        design: Unit design diagram label.
+        implementation_deps: Dependencies supplied to the implementation.
+        requirements_suffix: Suffix used when selecting requirement targets.
+        test_src: Unit test source label.
+    """
     architectural_design(
         name = "my_arch",
         maturity = maturity,

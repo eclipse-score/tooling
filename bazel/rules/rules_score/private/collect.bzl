@@ -14,7 +14,14 @@
 """Helpers for collecting and deduplicating rule inputs."""
 
 def unique_by_label(targets):
-    """Returns first occurrence of each target label, preserving input order."""
+    """Returns first occurrence of each target label, preserving input order.
+
+    Args:
+        targets: Targets to deduplicate.
+
+    Returns:
+        Targets with duplicate labels removed.
+    """
     seen = {}
     unique = []
     for target in targets:
@@ -24,7 +31,15 @@ def unique_by_label(targets):
     return unique
 
 def merge_file_lists_by_name(dst, src):
-    """Merges source file lists into destination lists keyed by name, without duplicates."""
+    """Merges source file lists into destination lists keyed by name, without duplicates.
+
+    Args:
+        dst: Destination mapping from names to file lists; updated in place.
+        src: Source mapping from names to file lists.
+
+    Returns:
+        Updated destination mapping.
+    """
     for name, files in src.items():
         merged = dst.setdefault(name, [])
         for file in files:

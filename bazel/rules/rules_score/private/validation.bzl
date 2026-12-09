@@ -47,7 +47,19 @@ def run_validation_test(
         inputs,
         maturity,
         log_level):
-    """Create a direct-executable validation test with runfiles-relative inputs."""
+    """Create a direct-executable validation test with runfiles-relative inputs.
+
+    Args:
+        ctx: Rule implementation context.
+        profile: Validation profile name.
+        input_bundle: Structured validation input data.
+        inputs: Files required by the validation action and test runfiles.
+        maturity: Maturity policy controlling validation error handling.
+        log_level: Logging level passed to the validation CLI.
+
+    Returns:
+        Struct containing the test executable, runfiles, and environment.
+    """
 
     validation_inputs = ctx.actions.declare_file(ctx.label.name + "/validation_inputs.json")
     ctx.actions.write(

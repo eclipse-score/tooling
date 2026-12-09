@@ -11,6 +11,8 @@
 # SPDX-License-Identifier: Apache-2.0
 # *******************************************************************************
 
+"""Integration tests for manual-analysis generation and lock validation."""
+
 load("@lobster//:lobster.bzl", "LobsterProvider")
 load("@rules_python//python:defs.bzl", "py_test")
 load("@score_tooling//bazel/rules/rules_score:providers.bzl", "DependableElementLobsterInfo")
@@ -95,6 +97,14 @@ _manual_analysis_integration_config = rule(
 )
 
 def manual_analysis_integration_test(name, passed = True, stale_lock = False, expected_error = ""):
+    """Create a manual-analysis integration test.
+
+    Args:
+        name: Prefix for targets created by this macro.
+        passed: Result recorded by the analysis' final assertion.
+        stale_lock: Whether the lock should represent stale inputs.
+        expected_error: Expected diagnostic when the test is meant to fail.
+    """
     _manual_analysis_inputs(name = name + "_inputs", passed = passed, stale_lock = stale_lock, testonly = True)
     for group in ["analysis", "results", "lock"]:
         native.filegroup(name = name + "_" + group, srcs = [":" + name + "_inputs"], output_group = group, testonly = True)

@@ -22,6 +22,8 @@ build rules to enable consistent Sphinx documentation generation.
 # Provider Definitions
 # ============================================================================
 
+# Preserve public provider name for existing consumers.
+# buildifier: disable=name-conventions
 CertifiedScope = provider(
     doc = """Holds the scope labels that are certified by this target.
 

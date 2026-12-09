@@ -10,6 +10,9 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 # *******************************************************************************
+
+"""Define the workspace CLI helper target."""
+
 load("@aspect_rules_py//py:defs.bzl", "py_binary")
 
 def cli_helper(name, visibility):
