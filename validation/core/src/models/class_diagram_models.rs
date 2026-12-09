@@ -589,7 +589,7 @@ mod tests {
     fn method(name: &str) -> Method {
         Method {
             name: name.to_string(),
-            conversion_target: None,
+            is_conversion: false,
             return_type: None,
             return_multiplicity: None,
             source_location: SourceLocation::new("test.puml", 1),

@@ -194,11 +194,7 @@ impl FunctionVisitor {
 
         let method = Method {
             name: id.name.clone(),
-            conversion_target: if Self::is_conversion(entity) {
-                Self::conversion_target(entity)
-            } else {
-                None
-            },
+            is_conversion: Self::is_conversion(entity),
             return_type,
             return_multiplicity: None,
             visibility: parse_visibility(entity),
@@ -349,9 +345,8 @@ impl FunctionVisitor {
         Some(FunctionId {
             scope: callable_scope(entity)?,
             name: if Self::is_conversion(entity) {
-                // The semantic result spelling retains aliases and dependent parameter
-                // names, unlike get_name() on member-template conversion cursors.
-                format!("operator {}", Self::conversion_target(entity)?)
+                let original = entity.get_result_type()?;
+                format!("operator {}", original.get_display_name())
             } else {
                 entity.get_name()?
             },
@@ -362,12 +357,6 @@ impl FunctionVisitor {
         entity.get_kind() == EntityKind::ConversionFunction
             || (entity.get_kind() == EntityKind::FunctionTemplate
                 && entity.get_template_kind() == Some(EntityKind::ConversionFunction))
-    }
-
-    fn conversion_target(entity: &Entity) -> Option<String> {
-        entity
-            .get_result_type()
-            .map(|original| resolve_declared_type(entity, &original).render_for_display())
     }
 
     fn extract_function_kind(entity: &Entity, scope: &Scope) -> Option<FunctionKind> {

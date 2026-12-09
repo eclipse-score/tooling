@@ -65,12 +65,10 @@ pub(crate) fn render_type_name(type_name: &str) -> String {
 pub(crate) fn normalized_method(method: &Method) -> Method {
     let mut normalized = method.clone();
     normalized.source_location = SourceLocation::new("", 0);
-    normalized.conversion_target = normalized
-        .conversion_target
-        .as_deref()
-        .map(render_type_name);
-    if let Some(target) = &normalized.conversion_target {
-        normalized.name = format!("operator {target}");
+    if normalized.is_conversion {
+        if let Some(return_type) = &normalized.return_type {
+            normalized.name = format!("operator {}", render_type_name(&return_type.raw_text));
+        }
     }
     normalize_callable_types(
         &mut normalized.return_type,

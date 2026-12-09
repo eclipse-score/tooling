@@ -47,7 +47,7 @@ fn enable_trace_diagnostics() {
 fn method(name: &str) -> Method {
     Method {
         name: name.to_string(),
-        conversion_target: None,
+        is_conversion: false,
         return_type: None,
         return_multiplicity: None,
         source_location: SourceLocation::new("test.puml", 1),
@@ -274,14 +274,13 @@ fn conversion_alias_names_match_without_expansion() {
         assert_eq!(normalize_conversion_type_name(&owner, ty), expected);
     }
 
-    owner.methods.push(Method {
-        conversion_target: Some("pointer".into()),
-        ..method_with_return_type("operator pointer", "pointer")
-    });
+    owner
+        .methods
+        .push(method_with_return_type("operator pointer", "pointer"));
+    owner.methods[0].is_conversion = true;
     let design = index(vec![owner.clone()]);
-    // libclang qualifies the alias even though the C++ source uses `pointer`.
+    // Both local and explicitly owner-qualified conversion names match.
     owner.methods[0].name = "operator ns::Owner::pointer".into();
-    owner.methods[0].conversion_target = Some("ns::Owner::pointer".into());
     owner.methods[0].return_type = Some("ns::Owner::pointer".into());
     let result = validate_class_design_implementation(&design, &index(vec![owner]));
     assert!(result.failures.is_empty(), "{:?}", result.failures);

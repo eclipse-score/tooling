@@ -13,7 +13,7 @@
 
 //! TRLC record names of API items.
 
-use class_diagram::MethodModifier;
+use class_diagram::{Method, MethodModifier};
 use puml_utils::is_trlc_identifier;
 
 use crate::ApiError;
@@ -64,16 +64,20 @@ fn operator_name(symbol: &str) -> Option<&'static str> {
 
 /// Member part of a record name: `destructor`, `operator_<name>` or the method
 /// name (a `::` qualification becomes `_`).
-pub(crate) fn method_part(
-    name: &str,
-    conversion_target: Option<&str>,
-    modifiers: &[MethodModifier],
-    origin: &str,
-) -> Result<String, ApiError> {
-    if modifiers.contains(&MethodModifier::Destructor) {
+pub(crate) fn method_part(method: &Method, origin: &str) -> Result<String, ApiError> {
+    let name = &method.name;
+    if method.modifiers.contains(&MethodModifier::Destructor) {
         return Ok("destructor".to_string());
     }
-    if let Some(target) = conversion_target {
+    if method.is_conversion {
+        let target = &method
+            .return_type
+            .as_ref()
+            .ok_or_else(|| ApiError::UnsupportedOperator {
+                origin: origin.to_string(),
+                operator: format!("{name} (missing return type)"),
+            })?
+            .raw_text;
         // Use readable type tokens for record names, not semantic type identity.
         // ApiCollector reports collisions under TRLC's case/underscore rules.
         let readable = target
@@ -171,7 +175,11 @@ mod tests {
             ("operator_x", "operator_x"),
             ("ns::f", "ns_f"),
         ] {
-            assert_eq!(method_part(name, None, &[], "A::f").as_deref(), Ok(part));
+            let method = Method {
+                name: name.into(),
+                ..Default::default()
+            };
+            assert_eq!(method_part(&method, "A::f").as_deref(), Ok(part));
         }
     }
 
@@ -185,7 +193,13 @@ mod tests {
             ("operator co_await", "co_await"),
         ] {
             assert_eq!(
-                method_part(name, None, &[], "A::f"),
+                method_part(
+                    &Method {
+                        name: name.into(),
+                        ..Default::default()
+                    },
+                    "A::f"
+                ),
                 Err(ApiError::UnsupportedOperator {
                     origin: "A::f".to_string(),
                     operator: operator.to_string(),
@@ -195,7 +209,23 @@ mod tests {
     }
 
     #[test]
-    fn conversion_metadata_has_readable_names() {
+    fn conversion_record_names_require_a_return_type() {
+        let method = Method {
+            name: "operator bool".into(),
+            is_conversion: true,
+            ..Default::default()
+        };
+        assert_eq!(
+            method_part(&method, "A::operator bool"),
+            Err(ApiError::UnsupportedOperator {
+                origin: "A::operator bool".into(),
+                operator: "operator bool (missing return type)".into(),
+            })
+        );
+    }
+
+    #[test]
+    fn conversion_names_have_readable_record_names() {
         for (target, suffix) in [
             ("bool", "bool"),
             ("pointer", "pointer"),
@@ -211,13 +241,15 @@ mod tests {
             ("ns::Value<T>", "ns_Value_of_T_end"),
             ("Pair<T, U>", "Pair_of_T_and_U_end"),
         ] {
-            let part = method_part(&format!("operator {target}"), Some(target), &[], "A").unwrap();
+            let method = Method {
+                name: format!("operator {target}"),
+                is_conversion: true,
+                return_type: Some(target.into()),
+                ..Default::default()
+            };
+            let part = method_part(&method, "A").unwrap();
             assert!(is_trlc_identifier(&part));
             assert_eq!(part, format!("operator_conversion_{suffix}"));
         }
-        assert_eq!(
-            method_part("unrelated_name", Some("bool"), &[], "A").unwrap(),
-            "operator_conversion_bool"
-        );
     }
 }

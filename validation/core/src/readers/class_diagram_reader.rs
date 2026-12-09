@@ -378,7 +378,7 @@ fn read_method(
 
     Ok(Method {
         name: method.name().to_string(),
-        conversion_target: method.conversion_target().map(str::to_string),
+        is_conversion: method.is_conversion(),
         return_type: read_optional_type_description(
             method.return_type(),
             &format!(

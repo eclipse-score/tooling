@@ -100,8 +100,8 @@
       ],
       "methods": [
         {
-          "name": "operator score::memory::shared::OffsetPtr::pointer",
-          "conversion_target": "score::memory::shared::OffsetPtr::pointer",
+          "name": "operator pointer",
+          "is_conversion": true,
           "return_type": {
             "raw_text": "pointer",
             "expression": { "NamedType": { "segments": ["score", "memory", "shared", "OffsetPtr", "pointer"] } }
@@ -145,7 +145,7 @@
         },
         {
           "name": "operator bool",
-          "conversion_target": "bool",
+          "is_conversion": true,
           "return_type": { "raw_text": "bool", "expression": { "Builtin": "bool" } },
           "visibility": "public",
           "parameters": [],
@@ -272,7 +272,7 @@
             ]
           }
         },
-        "name": "operator score::memory::shared::OffsetPtr::pointer"
+        "name": "operator pointer"
       },
       "kind": "ConversionFunction",
       "return_type": {

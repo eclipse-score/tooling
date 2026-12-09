@@ -170,6 +170,12 @@ relationships remain separate from instantiated type names. Existing ordinary
 name segments and simple `Template` expressions retain their JSON format.
 Unresolvable types remain raw-only.
 
+Conversion operators use `operator <target>` with the target's source spelling,
+for example `operator pointer`. Their return type carries the structured type
+identity; no separate conversion-target field is emitted.
+`is_conversion` is set from libclang's cursor kind and carried through serialization;
+consumers do not infer it from the method name.
+
 ## Configure debug logging
 
 To enable debug output for parser actions, set the Bazel build setting:
