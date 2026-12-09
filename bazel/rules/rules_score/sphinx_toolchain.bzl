@@ -35,13 +35,16 @@ def _sphinx_toolchain_impl(ctx):
 
 sphinx_toolchain = rule(
     implementation = _sphinx_toolchain_impl,
+    doc = "Provide the Sphinx executable and configuration template for documentation builds.",
     attrs = {
         "sphinx": attr.label(
             default = Label("//bazel/rules/rules_score:raw_build"),
+            doc = "Sphinx build executable.",
         ),
         "conf_template": attr.label(
             allow_single_file = True,
             default = Label("//bazel/rules/rules_score:templates/conf.template.py"),
+            doc = "Template used to generate Sphinx configuration.",
         ),
     },
 )
@@ -69,21 +72,21 @@ def score_sphinx_toolchain(
         register_toolchains("//:<name>")
 
     Args:
-        name: Name of the emitted `toolchain()` target.
-        extra_deps: Extend mode. Extra Python deps added on top of
+        name: {type}`str` Name of the emitted `toolchain()` target.
+        extra_deps: {type}`list[label]` Extend mode. Extra Python deps added on top of
             `@score_tooling//bazel/rules/rules_score:sphinx_base_deps` — the
             same deps used by score_tooling's own default toolchain. Mutually
             exclusive with `deps`.
-        deps: Replace mode. Exact list of Python deps for the Sphinx build
+        deps: {type}`list[label] | None` Replace mode. Exact list of Python deps for the Sphinx build
             binary, bypassing `sphinx_base_deps` entirely. Use this when a
             package version conflicts with the shared deps (e.g. a separate
             pip hub). Mutually exclusive with `extra_deps`.
-        extra_data: Extra data files/targets for the Sphinx build binary.
-        conf_template: Label of a conf.py template. Defaults to score_tooling's
+        extra_data: {type}`list[label]` Extra data files/targets for the Sphinx build binary.
+        conf_template: {type}`label | None` Label of a conf.py template. Defaults to score_tooling's
             generic template if not given.
-        package_collisions: Forwarded to the generated py_binary, if
-            `py_binary_rule` accepts it (e.g. aspect_rules_py's `py_binary`,
-            which uses it to control venv-collision handling). The default
+        package_collisions: {type}`str | None` Forwarded to the generated py_binary, if
+            `py_binary_rule` accepts it. aspect_rules_py's `py_binary`
+            accepts a string to control venv-collision handling. The default
             `py_binary_rule` (rules_python's own) has no such attr --
             passing this without also overriding `py_binary_rule` fails with
             a clear error instead of a raw "unexpected keyword" from Bazel.
@@ -94,7 +97,7 @@ def score_sphinx_toolchain(
             rule) here if a consumer's deps need its venv semantics -- e.g.
             deps whose imports rely on aspect's runfiles layout rather than
             rules_python's.
-        **kwargs: Forwarded to the `toolchain()` target (e.g. `visibility`,
+        **kwargs: {type}`dict` Forwarded to the `toolchain()` target (e.g. `visibility`,
             `exec_compatible_with`, `target_compatible_with`).
     """
     if deps != None and extra_deps:

@@ -22,7 +22,7 @@ Code Coverage
 
 The combined Rust + Python HTML coverage report is generated using:
 
-.. code-block:: bash
+.. code-block:: shell
 
    bazel run //coverage:combined_report
 

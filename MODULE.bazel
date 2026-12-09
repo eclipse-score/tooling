@@ -33,8 +33,8 @@ bazel_dep(name = "rules_java", version = "8.15.1")  # required for dash
 bazel_dep(name = "buildifier_prebuilt", version = "8.2.0.2")
 
 ## Rules Score
-bazel_dep(name = "rules_cc", version = "0.2.14")
-bazel_dep(name = "rules_python", version = "1.8.5")
+bazel_dep(name = "rules_cc", version = "0.2.25")
+bazel_dep(name = "rules_python", version = "1.9.3")
 bazel_dep(name = "platforms", version = "1.0.0")
 bazel_dep(name = "rules_shell", version = "0.5.0")
 bazel_dep(name = "rules_rust", version = "0.68.1-score")
@@ -422,6 +422,36 @@ register_toolchains(
     "//bazel/rules/rules_score:sphinx_default_toolchain",
 )
 
+# Files of the standalone example modules (separate local modules, not part of
+# this module) that the rules_score user guide quotes via literalinclude.
+example_sources = use_repo_rule(
+    "//bazel/rules/rules_score:example_sources.bzl",
+    "example_sources",
+)
+
+example_sources(
+    name = "rules_score_example_sources",
+    srcs = [
+        "bazel/rules/rules_score/examples/integrator/BUILD",
+        "bazel/rules/rules_score/examples/integrator/static_design.puml",
+        "bazel/rules/rules_score/examples/seooc/BUILD",
+        "bazel/rules/rules_score/examples/seooc/aou_forwarding.yaml",
+        "bazel/rules/rules_score/examples/seooc/test_case_coverage.lock.yaml",
+    ],
+    dirs = [
+        "bazel/rules/rules_score/examples/integrator/docs/requirements",
+        "bazel/rules/rules_score/examples/integrator/manual_analysis/received_timing",
+        "bazel/rules/rules_score/examples/seooc/design",
+        "bazel/rules/rules_score/examples/seooc/docs",
+        "bazel/rules/rules_score/examples/seooc/manual_analysis/received_input_pointer",
+        "bazel/rules/rules_score/examples/seooc/safety_analysis",
+        "bazel/rules/rules_score/examples/seooc/unit_1",
+        "bazel/rules/rules_score/examples/seooc/unit_2/docs",
+        "bazel/rules/rules_score/examples/some_other_library",
+    ],
+    strip_prefix = "bazel/rules/rules_score/examples/",
+)
+
 ###############################################################################
 # Blueprint Maven
 ###############################################################################
@@ -523,3 +553,24 @@ llvm.sysroot(
     targets = ["linux-x86_64"],
 )
 use_repo(llvm, "llvm_toolchain", "llvm_toolchain_llvm")
+
+# Root-module only: these overrides patch dependencies for the testonly docs targets.
+single_version_override(
+    module_name = "trlc",
+    patch_cmds = ["printf 'exports_files([\"trlc.bzl\"], visibility = [\"//visibility:public\"])\\n' >> BUILD"],
+)
+
+single_version_override(
+    module_name = "lobster",
+    patch_cmds = [
+        "printf 'exports_files([\"lobster.bzl\"], visibility = [\"//visibility:public\"])\\n' >> BUILD.bazel",
+        "printf 'exports_files([\"providers.bzl\"], visibility = [\"//visibility:public\"])\\n' >> bazel/BUILD",
+        "printf 'exports_files([\"gtest_report.bzl\", \"lobster_gtest.bzl\", \"lobster_raw.bzl\", \"lobster_test.bzl\", \"lobster_trlc.bzl\"], visibility = [\"//visibility:public\"])\\n' >> bazel/private/BUILD",
+    ],
+)
+
+single_version_override(
+    module_name = "rules_python",
+    patch_strip = 1,
+    patches = ["//bazel/rules/rules_score/patches:rules_python_sphinxdocs.patch"],
+)

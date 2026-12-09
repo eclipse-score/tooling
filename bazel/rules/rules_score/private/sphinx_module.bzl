@@ -680,12 +680,14 @@ def sphinx_module(
         testonly = False,
         **kwargs):
     """Build a Sphinx module with transitive HTML dependencies.
+
     This rule builds documentation modules into complete HTML sites with
     transitive dependency collection. Each dependency's HTML is copied into
-    its own <repo>/<package>/<name>/ subdirectory of the merged site for
+    its own `<repo>/<package>/<name>/` subdirectory of the merged site for
     intersphinx/sphinx-needs cross-referencing.
 
     Generates targets:
+
     * `<name>`: The merged HTML site (this module's own HTML plus every
       transitive dependency's HTML, each under its `<repo>/<package>/<name>/`
       subdirectory; `<repo>` is `_main` for the main repository).
@@ -693,24 +695,36 @@ def sphinx_module(
       for previewing docs during development (`bazel run //:<name>.serve`).
     * `<name>_needs`: This module's `needs.json` build (see SphinxNeedsInfo).
 
+    Example:
+
+    ```starlark
+    sphinx_module(
+        name = "my_doc",
+        srcs = glob(["docs/*.rst"]),
+        index = "docs/index.rst",
+        strip_prefix = "docs/",
+        deps = ["//other:other_doc"],
+    )
+    ```
+
     Args:
-        name: Name of the target
-        srcs: List of source files (.rst, .md) with index file first
-        index: Label to index.rst file
-        deps: List of other sphinx_module targets this module depends on
+        name: {type}`str` Name of the target
+        srcs: {type}`list[label]` List of source files (.rst, .md) with index file first
+        index: {type}`label` Label to index.rst file
+        deps: {type}`list[str]` Label strings of other sphinx_module targets this module depends on
         docs_library_deps: {type}`list[label]` of {obj}`sphinx_docs_library` targets.
         renamed_srcs: {type}`dict[label, str]` Doc source files that are renamed
                     on their way into the Sphinx source tree.
         strip_prefix: {type}`str | None` A prefix to remove from the file paths of the
                     source files. e.g., given `//sphinxdocs/docs:foo.md`, stripping `docs/` makes
                     Sphinx see `foo.md` in its generated source directory. If not
-                specified (None, the default), {any}`native.package_name` + "/" is
+                specified (None, the default), `native.package_name()` + "/" is
                 used. Pass "" explicitly to strip nothing -- unlike a plain string
                 default, None lets that explicit "" survive, since "" and "not
                 specified" are different intents.
         extra_opts: {type}`list[str]` Additional string options to pass onto Sphinx building.
                     On each provided option, a location expansion is performed.
-                    See {any}`ctx.expand_location`.
+                    See `ctx.expand_location()`.
         extra_opts_targets: {type}`list[label]` Label targets that resolve to extra Sphinx
                     arguments at analysis time. Each target must provide FilteredExecpathInfo
                     (e.g. filter_execpath targets).
@@ -719,7 +733,8 @@ def sphinx_module(
                     Has no effect on the needs.json build, which never runs as a worker (its
                     source directory is the real checkout, not a generated tree -- see
                     _score_needs_impl), or on the HTML merge step, which never invokes Sphinx.
-        visibility: Bazel visibility
+        testonly: {type}`bool` If true, only test-only targets may depend on this module.
+        **kwargs: {type}`dict` Common Bazel attributes, including `visibility` and `tags`.
     """
     kwargs["tags"] = rules_score_tags(kwargs.get("tags"))
     package = native.package_name()

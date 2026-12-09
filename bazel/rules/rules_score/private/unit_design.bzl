@@ -142,17 +142,6 @@ def unit_design(
     that references it via ``.. uml::`` so that Sphinx renders the diagram.
     Unit design diagrams are also parsed into FlatBuffers during the build.
 
-    Args:
-        name: The name of the unit design target.
-        static: Optional list of labels to diagram files (.puml,
-            .svg) or documentation files (.rst, .md) containing static
-            design views such as class diagrams. Include both the RST wrapper
-            and the referenced .puml file(s) together.
-        dynamic: Optional list of labels to diagram files (.puml,
-            .svg) or documentation files (.rst, .md) containing dynamic
-            design views such as sequence diagrams.
-        visibility: Bazel visibility specification for the generated targets.
-
     RST Fragment Convention:
         Design RST and Markdown files are inlined into the generated unit page
         via ``.. include::``.  Because the parent document already uses ``=``
@@ -168,17 +157,21 @@ def unit_design(
             .. uml:: my_diagram.puml
 
     Example:
-        ```starlark
-        unit_design(
-            name = "my_unit_design",
-            static = [
-                "class_diagram.rst",  # RST fragment (use ^ for headings)
-            ],
-            dynamic = [
-                "sequence_diagram.puml",
-            ],
-        )
-        ```
+
+    ```starlark
+    unit_design(name = "design", static = ["class_diagram.rst", "class_diagram.puml"])
+    ```
+
+    Args:
+        name: {type}`str` The name of the unit design target.
+        static: {type}`list[label]` Optional list of labels to diagram files (.puml,
+            .svg) or documentation files (.rst, .md) containing static
+            design views such as class diagrams. Include both the RST wrapper
+            and the referenced .puml file(s) together.
+        dynamic: {type}`list[label]` Optional list of labels to diagram files (.puml,
+            .svg) or documentation files (.rst, .md) containing dynamic
+            design views such as sequence diagrams.
+        **kwargs: {type}`dict` Common Bazel attributes, including `visibility` and `tags`.
     """
     kwargs["tags"] = rules_score_tags(kwargs.get("tags"))
 

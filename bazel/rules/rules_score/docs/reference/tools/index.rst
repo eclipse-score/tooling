@@ -15,38 +15,94 @@
 Tool Reference
 ==============
 
-Per-tool documentation for the executables that :doc:`../../development/tooling_architecture`
-wires together. Each page below is the tool's own ``README.md`` rendered into
-this documentation — the README next to the tool source stays the single source
-of truth.
+Explore the tools that :doc:`../../development/tooling_architecture` wires together.
+
+.. grid:: 1 1 2 2
+   :gutter: 3
+
+   .. grid-item-card:: Manual analysis
+      :link: manual_analysis
+      :link-type: doc
+
+      Capture reviews alongside automated checks.
+
+   .. grid-item-card:: AI checker
+      :link: ai_checker
+      :link-type: doc
+
+      Assess requirement quality.
+
+   .. grid-item-card:: External tools
+      :link: external_tools
+      :link-type: doc
+
+      Meet Bazel, TRLC and LOBSTER.
+
+   .. grid-item-card:: PlantUML parser
+      :link: plantuml_parser
+      :link-type: doc
+
+      Turn diagrams into structured models.
+
+   .. grid-item-card:: Validation core
+      :link: validation_core
+      :link-type: doc
+
+      Check diagrams for consistency.
+
+   .. grid-item-card:: Clickable PlantUML
+      :link: clickable_plantuml
+      :link-type: doc
+
+      Link diagrams to deeper views.
+
+   .. grid-item-card:: Scope check
+      :link: scope_check
+      :link-type: doc
+
+      Check implementation dependencies.
+
+   .. grid-item-card:: LOBSTER Bazel
+      :link: lobster_bazel
+      :link-type: doc
+
+      Trace work products through Bazel.
+
+   .. grid-item-card:: Test case coverage
+      :link: test_case_coverage
+      :link-type: doc
+
+      Inspect coverage locks and data flow.
 
 .. toctree::
+   :hidden:
    :maxdepth: 1
    :caption: Workflow
 
    manual_analysis
 
 .. toctree::
+   :hidden:
    :maxdepth: 1
    :caption: Requirements
 
    ai_checker
-   trlc
+   external_tools
 
 .. toctree::
+   :hidden:
    :maxdepth: 1
    :caption: Architecture
 
    plantuml_parser
    validation_core
    Clickable PlantUML <clickable_plantuml>
-   bazel
    scope_check
 
 .. toctree::
+   :hidden:
    :maxdepth: 1
    :caption: Tracing
 
    lobster_bazel
-   lobster
    test_case_coverage

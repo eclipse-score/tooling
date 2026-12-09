@@ -51,7 +51,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
-          DOCS_PATHS: ^(bazel/rules/rules_score/|coverage/|docs/|plantuml/|third_party/docs_runtime/|MODULE\.bazel|\.github/actions/setup_ci_cache/|\.github/workflows/deploy_docs\.yml$)
+          DOCS_PATHS: ^(bazel/rules/rules_score/|coverage/|docs/|plantuml/|validation/|third_party/docs_runtime/|MODULE\.bazel|\.github/actions/setup_ci_cache/|\.github/workflows/deploy_docs\.yml$)
         run: |
           set -euo pipefail
           # Everything except pull requests builds the documentation.
@@ -270,9 +270,9 @@ jobs:
           # Prevent Jekyll from ignoring _static directories
           touch docs_output/.nojekyll
 
-          # Inject version flyout CSS and JS into all HTML files
+          # Example and coverage sites use the legacy flyout.
           REPO_NAME="${{ github.event.repository.name }}"
-          find docs_output -name '*.html' -exec sed -i \
+          find docs_output/examples docs_output/coverage -name '*.html' -exec sed -i \
             -e "s|</head>|<link rel=\"stylesheet\" type=\"text/css\" href=\"/${REPO_NAME}/_shared/css/version_flyout.css\" />\n</head>|" \
             -e "s|</body>|<script src=\"/${REPO_NAME}/_shared/js/version_flyout.js\"></script>\n</body>|" \
             {} +

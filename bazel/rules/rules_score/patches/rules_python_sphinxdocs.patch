@@ -1,0 +1,24 @@
+diff --git a/sphinxdocs/BUILD.bazel b/sphinxdocs/BUILD.bazel
+--- a/sphinxdocs/BUILD.bazel
++++ b/sphinxdocs/BUILD.bazel
+@@ -17,7 +17,7 @@
+ load("//sphinxdocs/private:sphinx.bzl", "repeated_string_list_flag")
+ 
+ package(
+-    default_visibility = ["//:__subpackages__"],
++    default_visibility = ["//visibility:public"],
+ )
+ 
+ # Additional -D values to add to every Sphinx build.
+diff --git a/sphinxdocs/private/BUILD.bazel b/sphinxdocs/private/BUILD.bazel
+--- a/sphinxdocs/private/BUILD.bazel
++++ b/sphinxdocs/private/BUILD.bazel
+@@ -18,7 +18,7 @@
+ load("//python:py_library.bzl", "py_library")
+ 
+ package(
+-    default_visibility = ["//sphinxdocs:__subpackages__"],
++    default_visibility = ["//visibility:public"],
+ )
+ 
+ # These are only exported because they're passed as files to the //sphinxdocs

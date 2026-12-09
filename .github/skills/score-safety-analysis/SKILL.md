@@ -53,7 +53,7 @@ analysis, not the analysis itself:
 
 Reason about failures *before* writing records. This is a safety-engineering activity governed by
 the S-CORE Safety Analysis in
-[`docs/user_guide/dependability_analysis.rst`](../../../bazel/rules/rules_score/docs/user_guide/dependability_analysis.rst)
+[Safety analysis guide](https://eclipse-score.github.io/tooling/latest/user_guide/dependability_analysis.html)
 (*Performing the Analysis*). See **Authoring guidance** below.
 
 **Collaborate when severity, plausibility, or measure sufficiency is uncertain** — propose the

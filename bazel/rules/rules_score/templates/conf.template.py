@@ -151,7 +151,6 @@ needs_id_regex = _needs_schema["needs_id_regex"]
 graphviz_output_format = "svg"
 plantuml_output_format = "svg_obj"
 
-# Note: version_flyout.css and version_flyout.js are injected by the
-# deploy workflow via _shared/ paths so they load once across all versions.
+# Published legacy sites load version-flyout assets from `_shared/`.
 
 logger.debug("#" * 80)

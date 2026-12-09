@@ -27,6 +27,7 @@ load(
     "unit",
     "unit_design",
 )
+load("//lib:analysis.bzl", "argv_of")
 
 _LIB_SRC = Label("//analysis/unit:fixture_lib.cc")
 _TEST_SRC = Label("//analysis/unit:fixture_test.cc")
@@ -103,6 +104,7 @@ def _provider_impl(env, target):
     env.expect.that_str(
         target[RunEnvironmentInfo].environment["SCORE_VALIDATION_INPUTS"],
     ).contains("validation_inputs.json")
+    env.expect.that_collection(argv_of(env, target, "CppAnalyze")).contains_none_of(["--allow-parse-errors"])
 
 def _provider_test(name):
     analysis_test(name = name, impl = _provider_impl, target = _full_unit(name))
@@ -177,12 +179,27 @@ def _development_maturity_impl(env, target):
     env.expect.that_str(
         target[RunEnvironmentInfo].environment["SCORE_VALIDATION_WARN_ON_ERRORS"],
     ).equals("true")
+    env.expect.that_collection(argv_of(env, target, "CppAnalyze")).contains("--allow-parse-errors")
 
 def _development_maturity_test(name):
     analysis_test(
         name = name,
         impl = _development_maturity_impl,
-        target = _full_unit(name, maturity = "development"),
+        target = _full_unit(name, maturity = "development", allow_parse_errors = False),
+    )
+
+def _allow_parse_errors_impl(env, target):
+    env.expect.that_str(target[UnitInfo].maturity).equals("release")
+    env.expect.that_collection(
+        target[RunEnvironmentInfo].environment.keys(),
+    ).contains_none_of(["SCORE_VALIDATION_WARN_ON_ERRORS"])
+    env.expect.that_collection(argv_of(env, target, "CppAnalyze")).contains("--allow-parse-errors")
+
+def _allow_parse_errors_test(name):
+    analysis_test(
+        name = name,
+        impl = _allow_parse_errors_impl,
+        target = _full_unit(name, maturity = "release", allow_parse_errors = True),
     )
 
 def _deprecated_testonly_impl(env, target):
@@ -207,6 +224,7 @@ def unit_test_suite(name):
             _sphinx_sources_test,
             _test_specs_test,
             _development_maturity_test,
+            _allow_parse_errors_test,
             _deprecated_testonly_test,
         ],
     )

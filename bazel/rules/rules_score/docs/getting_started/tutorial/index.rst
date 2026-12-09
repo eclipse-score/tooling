@@ -16,57 +16,56 @@
 Tutorial: Your First Dependable Element
 ========================================
 
-This tutorial walks you through building a minimal
-**Safety Element out of Context (SEooC)** step by step.  All examples are taken
-from the standalone module at
+Build a minimal **Safety Element out of Context (SEooC)** by following the
+tested example at
 `bazel/rules/rules_score/examples/minimal/ <https://github.com/eclipse-score/tooling/tree/main/bazel/rules/rules_score/examples/minimal>`_
-(standalone module) — you can run each step there with
-``bazel build //:my_element``.
+(a standalone Bazel module). Run the commands from that directory.
 
-By the end you will have a fully validated SEooC with requirements, a static
-architecture diagram, a unit design, and a passing build.
+Follow the evidence trail from requirements to a checked, buildable SEooC. Each
+step states what we do, why we do it and what it solves:
 
-**Workflow:**
+.. steps::
 
-The tutorial follows the S-CORE development flow top-down: specify *what* the
-element must do, design *how* it is structured, implement and verify it, and let
-the build check that every artefact stays consistent.
+   .. step:: Set the frame
 
-::
+      See how the ``dependable_element`` gathers the work products.
+      → :doc:`setup`
 
-    Step 0     Step 1              Step 2                 Step 3            Step 4          Step 5
-    Setup  →   Requirements   →    SW Architectural   →   Unit Design  →   Validation  →   Build
-                                   Design
-    ───────    ───────────         ───────────────        ───────────      ──────────      ─────────
-    dependable AssumedSystemReq    static diagram         class/sequence   unit &          bazel build
-    _element   FeatReq             (components + units)    diagram per      component       (runs every
-    target     CompReq             →  Bazel targets        unit  →  code    tests +         consistency
-               (.trlc records)     modelled after it       it validates    lobster-        check)
-                                                           against          tracing
+   .. step:: State the need
 
-Each step builds on the previous one, and each has an automatic check:
+      Add versioned TRLC requirements down to the component and wire their targets.
+      → :doc:`requirements`
 
-0. **Setup** — declare the empty ``dependable_element`` target that later steps
-   fill in. → :doc:`setup`
-1. **Requirements** — write ``AssumedSystemReq`` / ``FeatReq`` / ``CompReq`` TRLC
-   records and wire their Bazel targets. Traceability is type-checked by
-   ``trlc --verify``. → :doc:`requirements`
-2. **SW Architectural Design** — draw the static PlantUML diagram naming every
-   component and unit, then model it 1:1 as ``dependable_element`` / ``component``
-   / ``unit`` targets. The diagram is the design; the Bazel model follows it, and
-   the architecture-consistency check enforces the match. → :doc:`architecture`
-3. **Unit Design** — add a class/sequence diagram for each unit; it is validated
-   against the real C++ implementation. → :doc:`unit_design`
-4. **Validation** — attach unit/component/system tests and annotate them with
-   ``lobster-tracing`` to link test cases back to requirements. → :doc:`validation`
-5. **Build** — run ``bazel build //:my_element`` to execute all checks at once and
-   assemble the documentation. → :doc:`build`
+   .. step:: Sketch the structure
 
-.. note::
+      Draw components, units and the public API, then mirror them in Bazel.
+      → :doc:`architecture`
 
-   The Examples are setup as a standalone Bazel module, this means you have to run it from
-   within the example folder, e.g. ``cd bazel/rules/rules_score/examples/minimal`` and then run
-   ``bazel build //:my_element``.
+   .. step:: Match design to code
+
+      Describe a unit with PlantUML; compare it with C++ in tests.
+      → :doc:`unit_design`
+
+   .. step:: Prove the links
+
+      Tag tests with requirements and lock the coverage claim.
+      → :doc:`validation`
+
+   .. step:: Analyse the failures
+
+      Derive failure modes from the public API, trace root causes, assess them.
+      → :doc:`safety_analysis`
+
+   .. step:: Build the evidence
+
+      Generate the docs, then run ``bazel test //...``.
+      → :doc:`build`
+
+.. button-ref:: setup
+   :ref-type: doc
+   :color: primary
+
+   Start the tutorial
 
 .. toctree::
    :hidden:
@@ -77,4 +76,5 @@ Each step builds on the previous one, and each has an automatic check:
    architecture
    unit_design
    validation
+   safety_analysis
    build

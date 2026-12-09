@@ -323,7 +323,7 @@ appears in the lock file with at least one covering test case.
 
 ## References
 
-- [`docs/user_guide/validation.rst`](../../../bazel/rules/rules_score/docs/user_guide/validation.rst) — annotation & coverage guide
-- [`docs/reference/tools/test_case_coverage.rst`](../../../bazel/rules/rules_score/docs/reference/tools/test_case_coverage.rst) — lock format, phases, data flow
+- [Test and traceability guide](https://eclipse-score.github.io/tooling/latest/user_guide/verification.html) — annotation and coverage
+- [Coverage reference](https://eclipse-score.github.io/tooling/latest/reference/tools/test_case_coverage.html) — lock format and data flow
 - [`examples/minimal/`](../../../bazel/rules/rules_score/examples/minimal) — minimal annotated test
 - [`examples/seooc/`](../../../bazel/rules/rules_score/examples/seooc) — full SEooC with `test_case_coverage.lock.yaml`

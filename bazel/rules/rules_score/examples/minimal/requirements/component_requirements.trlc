@@ -1,0 +1,37 @@
+/********************************************************************************
+ * Copyright (c) 2026 Contributors to the Eclipse Foundation
+ *
+ * See the NOTICE file(s) distributed with this work for additional
+ * information regarding copyright ownership.
+ *
+ * This program and the accompanying materials are made available under the
+ * terms of the Apache License Version 2.0 which is available at
+ * https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ ********************************************************************************/
+
+package MinimalExample
+
+import ScoreReq
+
+ScoreReq.CompReq COMP_001 {
+    description  = "MyUnit shall keep the value passed to configure() under the given key"
+    safety       = ScoreReq.Asil.B
+    derived_from = [MinimalExample.FEAT_001@1]
+    version      = 1
+}
+
+ScoreReq.CompReq COMP_002 {
+    description  = "MyUnit shall return from get() the value stored for the given key"
+    safety       = ScoreReq.Asil.B
+    derived_from = [MinimalExample.FEAT_002@1]
+    version      = 1
+}
+
+ScoreReq.CompReq COMP_003 {
+    description  = "MyUnit shall return an empty string from get() for a key that was never configured"
+    safety       = ScoreReq.Asil.B
+    derived_from = [MinimalExample.FEAT_002@1]
+    version      = 1
+}

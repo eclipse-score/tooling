@@ -70,3 +70,8 @@ rust_binary(
         "@crates_score_tooling//:serde_json",
     ],
 )
+
+exports_files([
+    "cpp_parser.bzl",
+    "libclang_toolchain.bzl",
+])

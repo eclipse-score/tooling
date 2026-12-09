@@ -17,24 +17,59 @@ Reference
 
 Rule attributes, the tools behind them and the validation rules they enforce.
 
+.. grid:: 1 1 2 2
+   :gutter: 3
+
+   .. grid-item-card:: Generated API
+      :link: api/index
+      :link-type: doc
+
+      Look up rules, providers and toolchains.
+
+   .. grid-item-card:: Findings
+      :link: findings
+      :link-type: doc
+
+      Find validation failures and their causes.
+
+   .. grid-item-card:: Outputs
+      :link: outputs
+      :link-type: doc
+
+      Locate generated targets and files.
+
+   .. grid-item-card:: Glossary
+      :link: glossary
+      :link-type: doc
+
+      Decode terms used throughout the docs.
+
+   .. grid-item-card:: Automatic validations
+      :link: checks
+      :link-type: doc
+
+      See which check runs at build and which at test time.
+
+   .. grid-item-card:: Tools
+      :link: tools/index
+      :link-type: doc
+
+      Explore the tools behind the rules.
+
+   .. grid-item-card:: Rule index
+      :link: rule_reference
+      :link-type: doc
+
+      Jump from a rule name to its generated API.
+
 .. toctree::
+   :hidden:
    :maxdepth: 1
 
+   api/index
    rule_reference
+   findings
+   checks
+   outputs
+   glossary
    tools/index
-
-.. toctree::
-   :maxdepth: 1
-   :caption: Validation Rules
-
-   tools/specs/bazel_component
-   tools/specs/class_design_implementation
-   tools/specs/component_model
-   tools/specs/component_internal_api
-   tools/specs/component_public_api
-   tools/specs/component_sequence
-   tools/specs/sequence_internal_api
-   tools/specs/sequence_public_api
-   tools/specs/class_design_sequence
-   tools/specs/sequence_design
-   tools/specs/sequence_refinement

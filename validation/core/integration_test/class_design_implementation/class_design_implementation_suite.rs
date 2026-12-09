@@ -168,6 +168,11 @@ fn positive_method_features() {
 }
 
 #[test]
+fn positive_namespace_package_forms() {
+    assert_case("positive_namespace_package_forms");
+}
+
+#[test]
 fn positive_method_final_features() {
     assert_case("positive_method_final_features");
 }
@@ -280,6 +285,11 @@ fn positive_partial_specializations_share_design_id() {
 #[test]
 fn negative_duplicate_class_entity_implementation_input() {
     assert_case("negative_duplicate_class_entity_implementation_input");
+}
+
+#[test]
+fn negative_duplicate_class_id_case() {
+    assert_case("negative_duplicate_class_id_case");
 }
 
 #[test]
@@ -408,6 +418,11 @@ fn negative_overview_relationship_missing() {
 }
 
 #[test]
+fn negative_group_not_cpp_namespace() {
+    assert_case("negative_group_not_cpp_namespace");
+}
+
+#[test]
 fn negative_relationship_type_mismatch() {
     assert_case("negative_relationship_type_mismatch");
 }
@@ -430,6 +445,11 @@ fn negative_enum_literal_missing() {
 #[test]
 fn negative_enum_literal_mismatch() {
     assert_case("negative_enum_literal_mismatch");
+}
+
+#[test]
+fn negative_template_missing_in_design() {
+    assert_case("negative_template_missing_in_design");
 }
 
 #[test]

@@ -15,66 +15,83 @@
 Step 1 — Requirements
 ======================
 
-A ``dependable_element`` starts with TRLC requirement files and their
-corresponding Bazel targets. Dependent on it´s size and complexity, a dependable element can have two
-or three levels of requirements. This means that a component requirement can be linked both to an
-assumed system and feature requirement.
+.. grid:: 1 1 3 3
+   :gutter: 3
 
-Assumed System Requirements
-----------------------------
+   .. grid-item-card:: :octicon:`pencil;1em` What we do
 
-``requirements/asr.trlc`` captures the constraints imposed on this element by the
-surrounding system context:
+      Write TRLC requirements, refined level by level, with one Bazel target
+      per level. Component requirements are mandatory.
 
-.. literalinclude:: ../../examples/minimal/requirements/asr.trlc
-   :language: text
-   :lines: 14-
+   .. grid-item-card:: :octicon:`light-bulb;1em` Why do we do it
 
-Feature Requirements
----------------------
+      Requirements state what the element must do, in pieces small enough to
+      implement and test. Design, tests and safety measures trace to them.
 
-``requirements/feature_requirements.trlc`` lists the functional and safety
-requirements for this element, each referencing its parent assumed system
-requirement via ``derived_from``:
+   .. grid-item-card:: :octicon:`verified;1em` What does it solve?
 
-.. literalinclude:: ../../examples/minimal/requirements/feature_requirements.trlc
-   :language: text
-   :lines: 14-
+      Untestable needs, children that go stale when a parent changes, a safety
+      level lost while refining. Version pins and ASIL coverage fail
+      ``bazel test`` of the element; TRLC errors fail ``bazel test`` of
+      their requirements target.
 
-BUILD
-------
+**Assumed system** and **feature** requirements are optional: use either, both
+or neither, depending on what you are given. **Component requirements** are
+always required: tests and safety measures trace to them. This example uses all
+three levels.
 
-.. code-block:: starlark
+.. tab-set::
 
-   load(
-       "@score_tooling//bazel/rules/rules_score:rules_score.bzl",
-       "assumed_system_requirements",
-       "dependable_element",
-       "feature_requirements",
-   )
+   .. tab-item:: Assumed system
 
-   assumed_system_requirements(
-       name = "assumed_system_requirements",
-       srcs = ["requirements/asr.trlc"],
-   )
+      The surrounding system sets the context:
 
-   feature_requirements(
-       name = "feature_requirements",
-       srcs = ["requirements/feature_requirements.trlc"],
-       deps = [":assumed_system_requirements"],
-   )
+      .. literalinclude:: ../../examples/minimal/requirements/asr.trlc
+         :language: trlc
+         :lines: 14-
 
-   dependable_element(
-       name = "my_element",
-       integrity_level = "B",
-       requirements = [":feature_requirements"],
-       architectural_design = [],
-       components = [],
-       dependability_analysis = [],
-       tests = [],
-   )
+   .. tab-item:: Feature
 
-To validate TRLC syntax and traceability, run the requirement target itself:
-``bazel test //:assumed_system_requirements``.
+      ``derived_from`` connects each feature to its versioned parent:
 
-→ Full guide: :doc:`../../user_guide/requirements`
+      .. literalinclude:: ../../examples/minimal/requirements/feature_requirements.trlc
+         :language: trlc
+         :lines: 14-
+
+   .. tab-item:: Component
+
+      Each component requirement is implementable and testable in one
+      component. It derives from the level above:
+
+      .. literalinclude:: ../../examples/minimal/requirements/component_requirements.trlc
+         :language: trlc
+         :lines: 14-
+
+   .. tab-item:: BUILD
+
+      Each target depends on the level it derives from:
+
+      .. literalinclude:: ../../examples/minimal/BUILD
+         :language: starlark
+         :start-after: # tutorial: requirements
+         :end-before: # tutorial: architecture
+
+Validate the requirements:
+
+.. code-block:: shell
+
+   bazel test //:assumed_system_requirements \
+              //:feature_requirements \
+              //:component_requirements
+
+.. hint::
+
+   **Versions, ASIL, several parents, received AoUs?** The
+   :doc:`requirements guide <../../user_guide/requirements>` covers the full
+   traceability chain.
+
+.. button-ref:: architecture
+   :ref-type: doc
+   :color: primary
+
+   Next: architecture

@@ -1,6 +1,6 @@
 ---
 name: score-architecture
-description: "Software architectural design for S-CORE SEooCs using the rules_score Bazel rules. USE FOR: writing PlantUML static/dynamic/public_api/internal_api diagrams, structuring dependable_element → component → unit hierarchies, wiring architectural_design / unit / unit_design / component / dependable_element targets, PlantUML stereotype and interface/port conventions, the declared-vs-implemented architecture consistency check, integrity levels, certified scope, and requirement allocation to architectural elements. Use when working on architecture, .puml files, component/unit structure, or the rules_score architecture rules."
+description: "Software architectural design for S-CORE SEooCs using the rules_score Bazel rules. USE FOR: writing PlantUML static/dynamic/public_api/internal_api diagrams, structuring dependable_element → component → unit hierarchies, wiring architectural_design / unit / unit_design / component / dependable_element targets, PlantUML stereotype and interface/port conventions, the modeled-vs-implemented architecture consistency check, integrity levels, certified scope, and requirement allocation to architectural elements. Use when working on architecture, .puml files, component/unit structure, or the rules_score architecture rules."
 argument-hint: "component/unit or diagram to model"
 ---
 
@@ -31,7 +31,7 @@ it.** Always design first (collaboratively, in PlantUML), agree the decompositio
 > **Source of truth**: the rule macros under `bazel/rules/rules_score/private/`
 > (`architectural_design.bzl`, `unit.bzl`, `unit_design.bzl`, `component.bzl`,
 > `dependable_element.bzl`), the validator specifications in
-> [`validation/core/docs/specifications/`](../../../validation/core/docs/specifications) (what is
+> [validator specifications](https://eclipse-score.github.io/tooling/latest/development/validator_specs.html) (what is
 > checked + which PlantUML notation is valid), and the standalone examples in
 > [`bazel/rules/rules_score/examples/`](../../../bazel/rules/rules_score/examples)
 > (`seooc/` and `minimal/`). When source and documentation disagree, the source wins. Every
@@ -91,10 +91,10 @@ there are no design decisions left here — only faithful transcription.
 
 ---
 
-## Declared vs. Implemented Architecture
+## Modeled vs. Implemented Architecture
 
-- **Declared** — the PlantUML diagrams passed to `architectural_design` (`static`, `dynamic`,
-  `public_api`, `internal_api`). What the architecture is *supposed* to look like.
+- **Modeled** — the PlantUML diagrams passed to `architectural_design` (`static`, `public_api`,
+  `internal_api`, `dynamic`). What the architecture is *supposed* to look like.
 - **Implemented** — the actual Bazel targets: `unit(implementation = [...])` wraps real source,
   `component(components = [...])` groups units, `dependable_element(components = [...])` assembles
   the SEooC. What the architecture *actually* is.
@@ -126,12 +126,12 @@ Two rules:
 
 ## Determining Components & Units (authoring guidance)
 
-The rules only check that the declared and implemented structure *match* — not
+The rules only check that the modeled and implemented structure *match* — not
 that the decomposition is *good*. Deciding what becomes a `component` vs a `unit`
 is a design activity governed by the S-CORE
 [Architecture Design process area](https://eclipse-score.github.io/process_description/main/process_areas/architecture_design/index.html);
 the authoritative distillation lives in
-[`docs/user_guide/architectural_design.rst`](../../../bazel/rules/rules_score/docs/user_guide/architectural_design.rst)
+[Decomposition guide](https://eclipse-score.github.io/tooling/latest/user_guide/architecture/decomposition.html)
 (*Determining Components and Units*). Decompose **top-down** from the SEooC's
 public API and requirements until every leaf is a testable unit.
 
@@ -308,7 +308,8 @@ namespace safety_software_seooc_example {
 
 ### Sequence diagrams
 
-Full guide: `validation/core/docs/specifications/sequence_design.md`.
+See the [sequence modelling examples](https://eclipse-score.github.io/tooling/latest/user_guide/unit_design/sequence_diagrams.html)
+and the [sequence design specification](https://eclipse-score.github.io/tooling/latest/development/validator_specs/sequence_design.html).
 
 | Write | Meaning | Checked against |
 |-------|---------|-----------------|
@@ -344,7 +345,7 @@ Full guide: `validation/core/docs/specifications/sequence_design.md`.
   elements outside `C` beyond those partners, nor `C` itself. Close a synchronous zoomed call with
   `-->`, `return` (after `++` or `activate`) or `deactivate`; an asynchronous one (`->>`) needs no
   reply
-  (`validation/core/docs/specifications/sequence_refinement.md`). In the docs the call label links to
+  (validator specification: https://eclipse-score.github.io/tooling/latest/development/validator_specs/sequence_refinement.html). In the docs the call label links to
   the refining diagram.
 - **Same-level detail**: an entry without calls from its receiver or descendants links to another
   diagram's first call with the same resolved sender, receiver, non-empty method and call kind if
@@ -644,7 +645,7 @@ For the smallest possible SEooC wired end-to-end in a single BUILD file, see
 run at `bazel test //pkg:<architectural_design>` time, and **Class design ↔ implementation** at
 `bazel test //pkg:<unit>` time (both fail in `release`, warn in `development`). Their
 normative behaviour is specified in
-[`validation/core/docs/specifications/`](../../../validation/core/docs/specifications) — **this is
+[`validator specifications`](https://eclipse-score.github.io/tooling/latest/development/validator_specs.html) — **this is
 the source of truth for what is checked and which notation is valid**.
 
 | Validator | Spec | Compares | Case |
@@ -657,7 +658,7 @@ the source of truth for what is checked and which notation is valid**.
 | **Sequence ↔ public API** | `sequence_public_api.md` | actor calls and callbacks in sequence diagrams ↔ `public_api` class diagram | sensitive |
 | **Class design ↔ implementation** | `class_design_implementation.md` | `unit_design` class diagram ↔ C++ implementation (entities, methods, variables, enums, relationships, templates) | sensitive + type normalization |
 
-Additional element-level checks (see [`docs/getting_started/general.rst`](../../../bazel/rules/rules_score/docs/getting_started/general.rst)):
+Additional element-level checks (see [Concepts and checks](https://eclipse-score.github.io/tooling/latest/getting_started/general.html)):
 
 | Check | Rule | Effect |
 |-------|------|--------|
@@ -705,7 +706,7 @@ Traceability from a feature requirement down to implementing components runs thr
 
 - [`examples/seooc/`](../../../bazel/rules/rules_score/examples/seooc) — complete working SEooC (`BUILD`, `design/`, `unit_1/`)
 - [`examples/minimal/`](../../../bazel/rules/rules_score/examples/minimal) — smallest end-to-end SEooC in one BUILD file
-- [`validation/core/docs/specifications/`](../../../validation/core/docs/specifications) — normative validator specs (source of truth for notation)
-- [`docs/user_guide/architectural_design.rst`](../../../bazel/rules/rules_score/docs/user_guide/architectural_design.rst) — narrative guide
-- [`docs/getting_started/general.rst`](../../../bazel/rules/rules_score/docs/getting_started/general.rst) — element-level validation reference
+- [Validator specifications](https://eclipse-score.github.io/tooling/latest/development/validator_specs.html) — normative rules
+- [Architecture guide](https://eclipse-score.github.io/tooling/latest/user_guide/architectural_design.html)
+- [Getting started](https://eclipse-score.github.io/tooling/latest/getting_started/general.html)
 - [PlantUML](https://plantuml.com/) — diagram notation

@@ -16,11 +16,12 @@ load("@rules_testing//lib:analysis_test.bzl", "analysis_test", "test_suite")
 load("@rules_testing//lib:util.bzl", "util")
 load("@score_tooling//bazel/rules/rules_score:providers.bzl", "ArchitecturalDesignInfo")
 load("@score_tooling//bazel/rules/rules_score:rules_score.bzl", "architectural_design")
-load("//lib:analysis.bzl", "expect_failure_message", "file_content", "inputs_of")
+load("//lib:analysis.bzl", "expect_failure_message", "file_content", "flag_value", "inputs_of")
 
 _MAIN_SEQ = Label("//artifacts/architectural_design:includes/dynamic/main_seq.puml")
 _FOREIGN_FRAGMENT = Label("//fixtures/includes/other_pkg:frag.iuml")
 _PUBLIC_API_SRC = Label("//lib:fixtures/design.puml")
+_API_DIAGRAM = Label("//lib:fixtures/unit_same_puml/unit_a/class_diagram.puml")
 
 # Same basename `foo.puml`; their directory-based stems both become `..._a_b__foo`.
 _STEM_COLLISION = [
@@ -98,6 +99,26 @@ def _stem_collision_test(name):
 def _positive_design(name, **kwargs):
     util.helper_target(architectural_design, name = name + "_design", **kwargs)
     return ":" + name + "_design"
+
+def _public_api_package_impl(env, target):
+    actions = [action for action in target.actions if any([
+        output.basename == "public_api.trlc"
+        for output in action.outputs.to_list()
+    ])]
+    if len(actions) != 1:
+        env.fail("expected one public API parser action, got {}".format(len(actions)))
+        return
+    env.expect.that_str(flag_value(actions[0].argv, "--api-package")).equals("example_api")
+
+def _public_api_package_test(name):
+    subject = _positive_design(name, public_api = [_API_DIAGRAM], package = "example_api")
+    analysis_test(name = name, impl = _public_api_package_impl, target = subject)
+
+def _missing_public_api_package_impl(env, target):
+    expect_failure_message(env, target, "`package` is required with `public_api` diagrams")
+
+def _missing_public_api_package_test(name):
+    _negative_test(name, _missing_public_api_package_impl, public_api = [_API_DIAGRAM])
 
 def _expect_staged_from(env, target, staged, source):
     """Expects `staged` (below the view directory) to be a symlink to `source` in the package."""
@@ -218,6 +239,8 @@ def architectural_design_test_suite(name):
             _authored_compose_test,
             _authored_override_test,
             _diagram_free_test,
+            _public_api_package_test,
+            _missing_public_api_package_test,
             _includes_foreign_package_test,
             _includes_foreign_diagram_test,
             _includes_generated_test,

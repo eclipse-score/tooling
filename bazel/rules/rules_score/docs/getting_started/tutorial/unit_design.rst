@@ -15,69 +15,82 @@
 Step 3 — Unit Design
 ======================
 
-A ``unit`` bazel target is defined via its implementation, corresponding tests and design.
-So in a first step the class / sequence diagrams for a sw unit need to be defined:
+.. grid:: 1 1 3 3
+   :gutter: 3
 
-class_design.puml
-------------------
+   .. grid-item-card:: :octicon:`pencil;1em` What we do
 
-.. literalinclude:: ../../examples/minimal/docs/class_design.puml
-   :language: text
-   :lines: 14-
+      Describe the unit as a class diagram, implement it in C++ and declare the
+      ``unit`` with ``implementation`` and ``scope``.
 
-src/my_unit.h
---------------
+   .. grid-item-card:: :octicon:`light-bulb;1em` Why do we do it
 
-The public interface of the unit can be tied to its source symbols via a ``// trace:`` tag.
+      A reviewer understands the unit from the diagram without reading the
+      code. The diagram is the contract the code must keep.
 
-.. literalinclude:: ../../examples/minimal/src/my_unit.h
-   :language: cpp
-   :lines: 14-
+   .. grid-item-card:: :octicon:`verified;1em` What does it solve?
 
-src/my_unit.cpp
-----------------
+      Design that no longer matches the code; uncertified code pulled in through
+      a dependency. ``bazel test //:MyUnit`` fails on design-only members, the
+      element build on code outside the certified scope.
 
-.. literalinclude:: ../../examples/minimal/src/my_unit.cpp
-   :language: cpp
-   :lines: 14-
+.. tab-set::
+   :sync-group: diagram
 
-BUILD
-------
+   .. tab-item:: Rendered
+      :sync: rendered
 
-Add a ``unit_design`` target, wire up the implementation, and reference both
-from the ``unit``:
+      .. uml:: ../../examples/minimal/docs/class_design.puml
+         :align: center
+         :alt: Class design of MyUnit
 
-.. code-block:: starlark
+   .. tab-item:: PlantUML
+      :sync: source
 
-   load(
-       "@score_tooling//bazel/rules/rules_score:rules_score.bzl",
-       "unit",
-       "unit_design",
-   )
+      .. literalinclude:: ../../examples/minimal/docs/class_design.puml
+         :language: text
+         :lines: 14-
 
-   unit_design(
-       name = "MyUnit_design",
-       static = ["docs/class_design.puml"],
-   )
+   .. tab-item:: C++
 
-   cc_library(
-       name = "my_unit_lib",
-       srcs = ["src/my_unit.cpp"],
-       hdrs = ["src/my_unit.h"],
-   )
+      ``src/my_unit.h``:
 
-   unit(
-       name           = "MyUnit",
-       implementation = [":my_unit_lib"],
-       scope          = ["//:my_unit_lib"],
-       unit_design    = [":MyUnit_design"],
-       tests          = [],
-   )
+      .. literalinclude:: ../../examples/minimal/src/my_unit.h
+         :language: cpp
+         :lines: 14-
 
-The ``unit_design.static`` attribute accepts PlantUML files (class, state,
-object diagrams); use ``dynamic`` for sequence and activity diagrams.
-``scope`` declares which targets the unit "owns" — targets outside the scope
-that appear in the transitive implementation closure fail the scope check at
-build time.
+      ``src/my_unit.cpp``:
 
-→ Full guide: :doc:`../../user_guide/unit_design`
+      .. literalinclude:: ../../examples/minimal/src/my_unit.cpp
+         :language: cpp
+         :lines: 14-
+
+   .. tab-item:: BUILD
+      :sync: build
+
+      .. literalinclude:: ../../examples/minimal/BUILD
+         :language: starlark
+         :start-after: # tutorial: libraries
+         :end-before: # tutorial: test
+
+      .. literalinclude:: ../../examples/minimal/BUILD
+         :language: starlark
+         :start-after: # tutorial: unit
+         :end-before: # tutorial: component
+
+``scope`` lists code the unit certifies without naming it as ``implementation``,
+here the header ``my_unit_hdr``. Without it the :ref:`scope check
+<unit-certified-scope>` fails the element build, because ``MyUnit`` depends on
+code that no scope covers.
+
+.. hint::
+
+   **Other diagram types, scope details?** The
+   :doc:`unit design guide <../../user_guide/unit_design>` has them, and the
+   :doc:`scope check <../../reference/tools/scope_check>` the exact rules.
+
+.. button-ref:: validation
+   :ref-type: doc
+   :color: primary
+
+   Next: verification

@@ -15,28 +15,64 @@
 Step 0 — Setup
 ===============
 
-Before adding any content, declare the ``dependable_element`` target itself. All
-other steps in this tutorial fill in the fields left empty here.
+.. grid:: 1 1 3 3
+   :gutter: 3
 
-BUILD
-------
+   .. grid-item-card:: :octicon:`pencil;1em` What we do
 
-.. code-block:: starlark
+      Declare the ``dependable_element``: name, ``integrity_level`` and the
+      labels of every work product.
 
-   load(
-       "@score_tooling//bazel/rules/rules_score:rules_score.bzl",
-       "dependable_element",
-   )
+   .. grid-item-card:: :octicon:`light-bulb;1em` Why do we do it
 
-   dependable_element(
-       name = "my_element",
-       integrity_level = "B",
-       requirements = [],
-       architectural_design = [],
-       components = [],
-       dependability_analysis = [],
-       tests = [],
-       maturity = "development",
-   )
+      The element is the SEooC boundary. One target defines what ships and at
+      which integrity level.
 
-→ Next: :doc:`requirements`
+   .. grid-item-card:: :octicon:`verified;1em` What does it solve?
+
+      Evidence scattered over documents, with no single deliverable. Bazel
+      fails on an unresolved label or a dependency with a lower integrity level.
+
+Follow the labels the element references:
+
+.. tab-set::
+
+   .. tab-item:: MODULE.bazel
+
+      Add ``score_tooling`` as described in :doc:`../installation`. The example
+      also declares the LLVM toolchain that ``unit`` needs for libclang, and the
+      C++ and traceability dependencies its targets load:
+
+      .. literalinclude:: ../../examples/minimal/MODULE.bazel
+         :language: starlark
+         :start-at: bazel_dep(name = "toolchains_llvm"
+
+   .. tab-item:: libclang toolchain
+
+      Register a ``libclang_toolchain`` in ``bazel/toolchains/BUILD`` and select
+      it in ``.bazelrc``:
+
+      .. literalinclude:: ../../examples/minimal/bazel/toolchains/BUILD
+         :language: starlark
+         :start-at: load(
+
+      .. code-block:: text
+
+         common --extra_toolchains=//bazel/toolchains:minimal_libclang_toolchain
+
+   .. tab-item:: BUILD
+
+      .. literalinclude:: ../../examples/minimal/BUILD
+         :language: starlark
+         :start-after: # tutorial: element
+         :end-before: # tutorial: end
+
+``integrity_level`` is one of ``QM``, ``A``, ``B``, ``C`` or ``D``. ``tests = []``
+stays empty: unit tests attach to their ``unit`` (:doc:`validation`). The next
+steps create every target the element references.
+
+.. button-ref:: requirements
+   :ref-type: doc
+   :color: primary
+
+   Next: requirements

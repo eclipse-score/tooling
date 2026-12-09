@@ -268,27 +268,25 @@ def dependability_analysis(
     aggregated documentation artefacts and the lobster traceability report.
     During ``bazel test`` it runs ``lobster-ci-report`` to validate the chain.
 
-    Args:
-        name: The name of the dependability analysis target.
-        safety_analysis: Optional list of ``safety_analysis`` rule target labels.
-        security_analysis: Optional list of security analysis rule target
-            labels (placeholder -- not yet implemented).
-        dfa: Optional list of ``.rst``/``.md`` DFA documentation files
-            (placeholder).
-        arch_design: Optional label to an ``architectural_design`` target
-            (placeholder).
-        maturity: 'release' (default) fails ``bazel test`` when traceability
-            links are missing; 'development' emits a warning and continues.
-        visibility: Bazel visibility.
-        tags: Additional Bazel tags.
-
     Example:
-        .. code-block:: starlark
 
-            dependability_analysis(
-                name = "my_da",
-                safety_analysis = [":my_safety_analysis"],
-            )
+    ```starlark
+    dependability_analysis(name = "my_da", safety_analysis = [":my_safety_analysis"])
+    ```
+
+    Args:
+        name: {type}`str` The name of the dependability analysis target.
+        safety_analysis: {type}`list[label]` Optional list of ``safety_analysis`` rule target labels.
+            Use one per ``dependability_analysis`` to avoid page name collisions.
+        security_analysis: {type}`list[label]` Optional list of security analysis rule target
+            labels (placeholder -- not yet implemented).
+        dfa: {type}`list[label]` Optional list of ``.rst``/``.md`` DFA documentation files
+            (placeholder).
+        arch_design: {type}`label | None` Optional ``architectural_design`` target supplying public API
+            items for traceability validation.
+        maturity: {type}`str` 'release' (default) fails ``bazel test`` when traceability
+            links are missing; 'development' emits a warning and continues.
+        **kwargs: {type}`dict` Common Bazel attributes, including `visibility` and `tags`.
     """
     kwargs["tags"] = rules_score_tags(kwargs.get("tags"))
     _dependability_analysis_test(

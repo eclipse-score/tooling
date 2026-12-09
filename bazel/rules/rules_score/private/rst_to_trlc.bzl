@@ -75,6 +75,13 @@ def rst_to_trlc(name, srcs, ref_package = "", package = "", **kwargs):
     """Deprecated; use Sphinx-Needs requirements and the *_spn macros instead.
 
     Retained for compatibility until the next major release.
+
+    Args:
+        name: {type}`str` Target name.
+        srcs: {type}`list[label]` RST files containing requirement directives.
+        ref_package: {type}`str` TRLC package of referenced records.
+        package: {type}`str` TRLC package for generated records.
+        **kwargs: {type}`dict` Common Bazel attributes, including `visibility` and `tags`.
     """
     kwargs["tags"] = rules_score_tags(kwargs.get("tags"))
     print("WARNING: rst_to_trlc is deprecated and will be removed in the next major release; use Sphinx-Needs and *_spn macros.")

@@ -13,6 +13,8 @@
 
 # Class Design Implementation Specification
 
+For tested examples, see the {doc}`C++ modelling guide </user_guide/unit_design/class_diagrams>`.
+
 ## Purpose
 
 This validator enforces consistency between the class model in the unit design
@@ -64,20 +66,6 @@ duplicate class. A member merged from another diagram is reported at its own
 source location.
 *(Requirement: {requirement:downstream-ref}`Tools.ClassDesignImplementationDeclarationMerge`)*
 
-```text
-' PlantUML class diagram
-package vehicle {
-  class "Transport"
-}
-```
-
-```cpp
-// implementation C++ code
-namespace vehicle {
-  class Transport {}
-}
-```
-
 ### Template Parameter Consistency
 
 Template parameters modeled on unit design entities and methods must match the
@@ -126,22 +114,6 @@ constraints, and complex declarators are unsupported; type lookup and semantic
 validity remain the C++ compiler's responsibility. An unsupported template list
 in a quoted name produces no template parameter metadata.
 
-```text
-' PlantUML class diagram
-class Repository<T> {
-  + FindById<Key>(id: Key) : T
-}
-```
-
-```cpp
-// implementation C++ code
-template <typename T>
-class Repository {
-  template <typename Key>
-  T FindById(Key id);
-}
-```
-
 ### Specialization Interface Matching
 
 A quoted class name may describe a partial or explicit full specialization. Its trailing
@@ -185,35 +157,11 @@ expansion) produces a warning and is not collected; it is never silently classif
 as a non-template class or an explicit specialization. Such warnings indicate an
 incomplete extracted model and must be investigated before relying on validation.
 
-```text
-' One design entity; the interface is checked against each matching specialization.
-namespace amp {
-  class "move_only_function<ReturnType(ArgTypes...), Capacity, Alignment>" as move_only_function {
-    + empty() noexcept : bool
-  }
-}
-```
-
 ### Type Alias Consistency
 
 Every type alias modeled in the unit design entity must exist in the matching
 implementation entity. The alias name and normalized original type must match.
 *(Requirement: {requirement:downstream-ref}`Tools.ClassDesignImplementationTypeAliasConsistency`)*
-
-```text
-' PlantUML class diagram
-class "Transport" {
-  using Payload = std::uint8_t
-}
-```
-
-```cpp
-// implementation C++ code
-class Transport {
-public:
-  using Payload = std::uint8_t;
-};
-```
 
 ### Variable Consistency
 
@@ -221,23 +169,6 @@ Every variable modeled in the unit design entity must exist in the matching
 implementation entity. The variable name, normalized data type, visibility, and
 static flag must match.
 *(Requirement: {requirement:downstream-ref}`Tools.ClassDesignImplementationVariableConsistency`)*
-
-```text
-' PlantUML class diagram
-class "Transport" {
-  - buffer: std::uint8_t*
-  {static} - instance_count: uint32_t
-}
-```
-
-```cpp
-// implementation C++ code
-class Transport {
-private:
-  std::uint8_t* buffer;
-  static std::uint32_t instance_count;
-};
-```
 
 ### Method Consistency
 
@@ -277,36 +208,6 @@ declare a const-qualified method.
 The trailing-parameter omission rule applies equally to const-qualified and
 non-const methods; see the examples under **Overload Group Matching**.
 
-```text
-' PlantUML class diagram
-class "Base" {
-  + {virtual} Run(): void
-  + {virtual} Stop(): void
-}
-class "Transport" {
-  + <<override>> Run(): void
-  + Stop() override : void
-  + Tick() noexcept : void
-}
-Base <|-- Transport
-```
-
-```cpp
-// implementation C++ code
-class Base {
-public:
-  virtual void Run();
-  virtual void Stop();
-};
-
-class Transport : public Base {
-public:
-  void Run() override;
-  void Stop() override;
-  void Tick() noexcept;
-};
-```
-
 C-style variadic parameters (e.g. `void Log(const char* fmt, ...)`) are not
 currently supported by the PlantUML parser and are not validated: a design
 parameter is always treated as non-variadic.
@@ -321,63 +222,17 @@ unique same-named candidate, this produces a method-modifier mismatch showing
 yields field-level diagnostics (including parameter count errors); otherwise, a
 missing-signature diagnostic is reported.
 
-```text
-' PlantUML class diagram
-class "Transport" {
-  + Dispatch(mode: std::uint8_t, payload: vehicle::Payload): bool
-}
-```
-
-```cpp
-// implementation C++ code
-bool Transport::Dispatch(std::uint8_t mode, vehicle::Payload payload)
-```
-
 ### Enum Literal Consistency
 
 Every enum literal modeled in the unit design enum must exist in the matching
 implementation enum. The full literal data must match.
 *(Requirement: {requirement:downstream-ref}`Tools.ClassDesignImplementationEnumLiteralConsistency`)*
 
-```text
-' PlantUML class diagram
-enum "Mode" {
-  Startup
-  Shutdown
-}
-```
-
-```cpp
-// implementation C++ code
-enum Mode {
-  Startup,
-  Shutdown,
-};
-```
-
 ### Relationship Consistency
 
 Every relationship modeled on a unit design entity must exist on the matching
 implementation entity. Source, target, and relationship type must match.
 *(Requirement: {requirement:downstream-ref}`Tools.ClassDesignImplementationRelationshipConsistency`)*
-
-```text
-' PlantUML class diagram
-struct Payload {}
-class Vehicle {
-  + Load(payload : Payload)
-}
-Vehicle ..> Payload
-```
-
-```cpp
-// implementation C++ code
-struct Payload {};
-class Vehicle {
-public:
-  void Load(Payload payload);
-};
-```
 
 ### Free Function Consistency
 
@@ -387,22 +242,6 @@ namespace-qualified name and follow **Method Consistency** parameter and
 no-candidate diagnostic rules and **Overload Group Matching**. Return types and
 template declarations must also match; class-only visibility/modifiers do not apply.
 *(Requirement: {requirement:downstream-ref}`Tools.ClassDesignImplementationFreeFunctionConsistency`)*
-
-```text
-' PlantUML class diagram
-namespace vehicle {
-  entity VehicleFuncs <<function>> {
-    + Dispatch(mode: std::uint8_t): void
-  }
-}
-```
-
-```cpp
-// implementation C++ code
-namespace vehicle {
-void Dispatch(std::uint8_t mode);
-}
-```
 
 ### Overload Group Matching
 
@@ -532,6 +371,7 @@ Matching an unqualified implementation type against its fully qualified design
 spelling (`CommandResult` inside namespace `ns` against `ns::CommandResult`) is
 not supported yet; the types are compared as written.
 
+(top-level-const-on-parameters)=
 #### Top-level `const` on parameters
 
 Top-level `const` on a by-value parameter is not part of the C++ signature, so

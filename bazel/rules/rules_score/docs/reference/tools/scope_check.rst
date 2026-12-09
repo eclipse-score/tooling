@@ -36,14 +36,12 @@ patterns:
        implementation = [":my_unit_lib"],
        scope          = ["//third_party/foo:__subpackages__"],
        unit_design    = [":MyUnit_design"],
-       tests          = [],
    )
 
 ``scope`` is for dependencies that are *not* explicitly named as
 ``implementation`` targets themselves (e.g. third-party libraries pulled in
 transitively) but are still known and accepted as part of the unit. Every
 ``unit`` also implicitly certifies its own ``implementation`` targets.
-Components aggregate the scopes of their units and nested components.
 
 Scopes are collected transitively: a ``component``'s certified scope is the
 union of its own units' and nested components' scopes, and a
@@ -64,7 +62,7 @@ targets. A dependency is covered if any of the following applies:
 * Its exact target label is included.
 * Its package is covered by a ``__pkg__`` declaration.
 * Its package or an ancestor package is covered by a
-   ``__subpackages__`` declaration.
+  ``__subpackages__`` declaration.
 
 All matches require the scope declaration and dependency to belong to
 the same repository.
@@ -85,18 +83,4 @@ also rejected:
 
    The same scope is covered twice: <label>
 
-Implementation
----------------
-
-.. code-block:: text
-
-   bazel/rules/rules_score/private/
-   ├── cc_dependency_aspect.bzl   # CcDependencyInfo: transitive labels reached from a cc target
-   ├── unit.bzl                   # CertifiedScope: scope attr + implementation targets
-   ├── component.bzl              # aggregates CertifiedScope + dependent_labels from children
-   ├── certified_scope.bzl        # builds the repository/package index and collects scope violations
-   └── dependable_element.bzl     # aggregates scopes and applies its maturity policy
-
-See the ``CertifiedScope``, ``UnitInfo.dependent_labels`` and
-``ComponentInfo.dependent_labels`` providers in
-``//bazel/rules/rules_score:providers.bzl`` for the exact data flow.
+Implementation: :doc:`../../development/tool_internals`.

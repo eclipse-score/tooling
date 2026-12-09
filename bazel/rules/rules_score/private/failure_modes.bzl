@@ -34,31 +34,30 @@ def failure_modes(
     Creates a test target providing FailureModesInfo, TrlcProviderInfo and
     SphinxSourcesInfo. ``bazel test`` runs ``trlc --verify`` and the version-pin check.
 
+    Generated targets:
+
+    - `<name>` is a test target providing `FailureModesInfo` and `TrlcProviderInfo`; `bazel test` runs `trlc --verify` and the version-pin check.
+    - `<name>_test` is a deprecated compatibility suite; use `<name>`. Removed in 4.0.0.
+
+    Example:
+
+    ```starlark
+    failure_modes(name = "failure_modes", srcs = ["failure_modes.trlc"])
+    ```
+
     Args:
-        name: The name of the target.
-        srcs: List of ``.trlc`` files containing ``ScoreReq.FailureMode`` records.
-        deps: Optional targets (providing TrlcProviderInfo) needed to parse the
+        name: {type}`str` The name of the target.
+        srcs: {type}`list[label]` List of ``.trlc`` files containing ``ScoreReq.FailureMode`` records.
+        deps: {type}`list[label]` Optional targets (providing TrlcProviderInfo) needed to parse the
             records. List the ``architectural_design`` target whose
             ``public_api.trlc`` the ``interface`` field references, and any
             other target whose records are referenced.
-        lobster_config: Lobster YAML configuration for FailureMode traceability
+        lobster_config: {type}`label` Lobster YAML configuration for FailureMode traceability
             extraction. Defaults to the standard S-CORE failure mode config.
-        testonly: Deprecated and ignored; targets are always testonly. Removed in 4.0.0.
-        **kwargs: Additional arguments (e.g. ``visibility``, ``tags``,
-            ``maturity``: ``"release"`` (default) fails on version-pin findings,
-            ``"development"`` reports them as warnings).
-
-    Generated Targets:
-        <name>: Test target providing FailureModesInfo and TrlcProviderInfo.
-        <name>_test: Deprecated compatibility suite; use ``<name>``. Removed in 4.0.0.
-
-    Example:
-        ```starlark
-        failure_modes(
-            name = "my_failure_modes",
-            srcs = ["failure_modes.trlc"],
-        )
-        ```
+        testonly: {type}`bool | None` Deprecated and ignored; targets are always testonly. Removed in 4.0.0.
+        **kwargs: {type}`dict` Common Bazel attributes, including `visibility`, `tags` and
+            `maturity` (`"release"` (default) fails on version-pin findings; `"development"`
+            reports them as warnings).
     """
     kwargs["tags"] = rules_score_tags(kwargs.get("tags"))
     score_requirements_test(

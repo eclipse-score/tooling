@@ -19,22 +19,43 @@ exports_files(
     visibility = ["//visibility:public"],
 )
 
+_SPECIFICATIONS = [
+    "docs/specifications/bazel_component.md",
+    "docs/specifications/class_design_implementation.md",
+    "docs/specifications/class_design_sequence.md",
+    "docs/specifications/component_internal_api.md",
+    "docs/specifications/component_model.md",
+    "docs/specifications/component_public_api.md",
+    "docs/specifications/component_sequence.md",
+    "docs/specifications/sequence_design.md",
+    "docs/specifications/sequence_internal_api.md",
+    "docs/specifications/sequence_public_api.md",
+    "docs/specifications/sequence_refinement.md",
+]
+
 filegroup(
     name = "specifications",
-    srcs = [
-        "docs/specifications/bazel_component.md",
-        "docs/specifications/class_design_implementation.md",
-        "docs/specifications/class_design_sequence.md",
-        "docs/specifications/component_internal_api.md",
-        "docs/specifications/component_model.md",
-        "docs/specifications/component_public_api.md",
-        "docs/specifications/component_sequence.md",
-        "docs/specifications/sequence_design.md",
-        "docs/specifications/sequence_internal_api.md",
-        "docs/specifications/sequence_public_api.md",
-        "docs/specifications/sequence_refinement.md",
-    ],
+    srcs = _SPECIFICATIONS,
     visibility = ["//visibility:public"],
+)
+
+# sequence_design.md has no "Failure Cases" section, which the findings index requires.
+filegroup(
+    name = "validator_finding_specifications",
+    srcs = [spec for spec in _SPECIFICATIONS if spec != "docs/specifications/sequence_design.md"],
+    visibility = [
+        "//bazel/rules/rules_score:__pkg__",
+        "//bazel/rules/rules_score/src/tests:__pkg__",
+    ],
+)
+
+filegroup(
+    name = "validator_finding_sources",
+    srcs = glob(
+        ["src/**/*.rs"],
+        exclude = ["src/**/test/**"],
+    ),
+    visibility = ["//bazel/rules/rules_score/src/tests:__pkg__"],
 )
 
 rust_library(

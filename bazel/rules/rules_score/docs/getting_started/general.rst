@@ -12,113 +12,173 @@
    # SPDX-License-Identifier: Apache-2.0
    # *******************************************************************************
 
-General Information
-===================
+Concepts
+========
 
-``rules_score`` provides a set of Bazel rules that help you build and document a
-**Safety Element out of Context (SEooC)** — a safety-critical software component
-developed independently and delivered with all the evidence needed for integration
-into a safety-relevant system.
+What is a Dependable Element?
+-----------------------------
 
-By declaring your workproducts (requirements, architecture, units, safety analysis)
-as Bazel targets, ``rules_score`` automatically verifies traceability and consistency
-of all workproducts and assembles them into a Sphinx HTML documentation including
-the traceability report.
+.. grid:: 1 1 3 3
+   :gutter: 3
 
-The Dependable Element Concept
---------------------------------
+   .. grid-item-card:: :octicon:`alert;1em` The problem
 
-A *dependable element* is the top-level entity:
+      Reusable safety software needs evidence: requirements, design, tests and
+      safety analysis. Kept in separate documents and tools, they drift apart
+      and nobody can tell whether the evidence still matches the code.
 
-.. list-table::
-   :header-rows: 1
-   :widths: 35 65
+   .. grid-item-card:: :octicon:`package;1em` The solution
 
-   * - Artifact
-     - What it contains
-   * - Assumed System Requirements
-     - System-level requirements given as constraints from the surrounding context
-   * - Feature Requirements
-     - Functional and safety requirements for this element
-   * - Assumptions of Use
-     - Conditions the integrating project must satisfy
-   * - Received AoUs
-     - Assumptions of use received from dependencies that must be handled locally or chain-forwarded further
-   * - Architectural Design
-     - Software Architectural Design in PlantUML
-   * - Software Units and Components
-     - Implementation targets linked to their design
-   * - Dependability Analysis
-     - FMEA, FTA diagrams and control measures
+      A :ref:`dependable_element <rule-dependable-element>` bundles every work
+      product of one *Safety Element out of Context* (SEooC, ISO 26262) as Bazel
+      targets and checks that they fit together.
 
-Received AoUs can be covered by a component requirement (``derived_from``), by
-manual analysis referencing the received AoU IDs directly, or by
-chain-forwarding. Add the review target to ``dependable_element.manual_analysis``.
-This does not establish that the element's own AoUs have been fulfilled by its
-users.
+   .. grid-item-card:: :octicon:`verified;1em` The result
 
-Architecture Overview
+      ``bazel build`` produces the documentation and traceability report.
+      ``bazel test`` shows the evidence is complete and consistent.
+
+.. hint::
+
+   **Built without a project.** A SEooC cannot know its integrator. Assumptions
+   about the surrounding system become
+   :ref:`assumed system requirements <rule-assumed-system-req>`; what it cannot
+   guarantee itself goes to the integrator as
+   :doc:`Assumptions of Use <../user_guide/assumptions_of_use>`.
+
+The Evidence Chain
+------------------
+
+Every work product is a Bazel target, and Bazel checks every link between them.
+Each card is a step of the :doc:`tutorial <tutorial/index>`.
+
+.. grid:: 1 2 3 3
+   :gutter: 3
+
+   .. grid-item-card:: :octicon:`checklist;1em` 1 · Requirements
+      :link: tutorial/requirements
+      :link-type: doc
+
+      What the element must do, from system assumptions down to components.
+
+      .. card-footer::
+
+         :octicon:`check;1em` Each requirement traces to a version-pinned parent.
+
+   .. grid-item-card:: :octicon:`workflow;1em` 2 · Architecture
+      :link: tutorial/architecture
+      :link-type: doc
+
+      Structure and public API as PlantUML diagrams.
+
+      .. card-footer::
+
+         :octicon:`check;1em` Bazel targets match the diagrams.
+
+   .. grid-item-card:: :octicon:`code;1em` 3 · Unit design
+      :link: tutorial/unit_design
+      :link-type: doc
+
+      A class diagram and the C++ it describes.
+
+      .. card-footer::
+
+         :octicon:`check;1em` Code matches design; dependencies stay in certified
+         scope.
+
+   .. grid-item-card:: :octicon:`beaker;1em` 4 · Verification
+      :link: tutorial/validation
+      :link-type: doc
+
+      Unit tests tagged with the requirements they cover.
+
+      .. card-footer::
+
+         :octicon:`check;1em` Every requirement is implemented and tested.
+
+   .. grid-item-card:: :octicon:`shield-check;1em` 5 · Safety analysis
+      :link: tutorial/safety_analysis
+      :link-type: doc
+
+      Failure modes, fault trees and root cause assessments.
+
+      .. card-footer::
+
+         :octicon:`check;1em` Every public method and root cause is covered.
+
+   .. grid-item-card:: :octicon:`package;1em` 6 · Build
+      :link: tutorial/build
+      :link-type: doc
+
+      The ``dependable_element`` bundles all of the above.
+
+      .. card-footer::
+
+         :octicon:`check;1em` Integrity level, scope and traceability pass.
+
+.. dropdown:: What you write, and the rule for it
+
+   .. list-table::
+      :header-rows: 1
+      :widths: 30 20 50
+
+      * - Work product
+        - Files
+        - Rule
+      * - Assumed system and feature requirements (optional)
+        - ``.trlc``
+        - :ref:`assumed_system_requirements <rule-assumed-system-req>`,
+          :ref:`feature_requirements <rule-feature-requirements>`
+      * - Component requirements (always)
+        - ``.trlc``
+        - :ref:`component_requirements <rule-component-requirements>`
+      * - Assumptions of Use
+        - ``.trlc``
+        - :ref:`assumptions_of_use <rule-assumptions-of-use>`
+      * - Architectural design
+        - ``.puml``
+        - :ref:`architectural_design <rule-architectural-design>`
+      * - Units and components
+        - C++, ``.puml``
+        - :ref:`unit_design <rule-unit-design>`, :ref:`unit <rule-unit>`,
+          :ref:`component <rule-component>`
+      * - Dependability analysis
+        - ``.trlc``, ``.puml``
+        - :ref:`failure_modes <rule-failure-modes>`,
+          :ref:`fault_trees <rule-fault-trees>`,
+          :ref:`safety_analysis <rule-safety-analysis>`,
+          :ref:`dependability_analysis <rule-dependability-analysis>`
+
+What You Get
+------------
+
+.. code-block:: shell
+
+   bazel build //:my_element   # docs and traceability report
+   bazel test  //:my_element   # pass, or a finding
+
+- **Documentation site**: requirements, diagrams, safety analysis and test
+  coverage in one HTML site.
+- **Traceability report**: requirement → design → code → test, generated, never
+  hand-maintained.
+- **Pass or fail**: a missing test, a diagram that no longer matches the targets
+  or an unassessed root cause fails ``bazel build`` or ``bazel test``.
+
+Why Bazel
+---------
+
+- **Files are targets.** Requirements, diagrams, code and analysis are ordinary
+  build inputs; the next build picks up every change.
+- **Checks are actions.** A consistency check runs like a compile step:
+  incremental, cached, remotely executable. Changing one requirement re-runs
+  only the checks that read it.
+- **Declared, not discovered.** An element only sees the targets it lists, so
+  nothing enters the evidence by accident.
+
+Checked Automatically
 ---------------------
 
-The diagram below shows the full set of ``rules_score`` rules and how they relate
-to each other.
-
-.. uml:: ../_assets/rules_score_overview.puml
-   :align: center
-   :alt: Overview of rules_score architecture
-   :width: 100%
-
-Getting Started
----------------
-
-New to ``rules_score``?  Work through the step-by-step
-:doc:`tutorial/index` to build a minimal SEooC from scratch.
-
-Rule Reference ``dependable_element``
---------------------------------------
-
-For the complete ``dependable_element`` attribute reference, see
-:ref:`dependable_element <rule-dependable-element>` in the rule index.
-
-Automatic Validations
-----------------------
-
-``rules_score`` enforces the following constraints. Architecture consistency runs
-in ``bazel test //pkg:<dependable_element>``; the other constraints fail the build.
-The validation logic is specified and tested via the
-:doc:`../reference/tools/index`.
-
-Architecture consistency
-~~~~~~~~~~~~~~~~~~~~~~~~
-
-The components and units declared in ``dependable_element.components`` are
-compared against the static PlantUML diagrams in ``architectural_design``. Every
-component or unit that appears in the implementation tree must also appear in the
-architecture diagrams.
-
-Certified scope
-~~~~~~~~~~~~~~~
-
-Every Bazel target that is transitively referenced through ``unit.implementation``
-must fall within the package tree declared by the ``unit`` and ``component``
-targets belonging to this element. External library dependencies that are not
-safety-certified must not appear there.
-
-When ``maturity = "development"`` is set, scope violations are printed as
-warnings instead of failing the build. Switch back to ``"release"`` before
-certification.
-
-Unit and architectural design maturity
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-
-A ``release`` dependable element must not contain ``unit`` or
-``architectural_design`` targets with ``maturity = "development"``: their verdict
-only warns, so they would bypass the gate. The build fails; in a ``development``
-element it is a warning.
-
-Integrity level
-~~~~~~~~~~~~~~~
-
-A ``dependable_element`` with ``integrity_level = "B"`` must not depend (via
-``deps``) on another ``dependable_element`` with ``integrity_level = "A"``. The
-hierarchy is D > C > B > A.
+:doc:`../reference/checks` lists what runs at build and what at test time. While
+you are still writing, ``maturity = "development"`` downgrades selected findings
+to warnings, see :doc:`../user_guide/maturity_and_findings`. Rule attributes are
+in the :doc:`../reference/index`.

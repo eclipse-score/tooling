@@ -87,13 +87,28 @@ fn positive_participant_cast_across_files_suite_case() {
 }
 
 #[test]
+fn positive_participant_inheritance_cycle_suite_case() {
+    assert_case("positive_participant_inheritance_cycle");
+}
+
+#[test]
 fn positive_participant_qualified_reference_suite_case() {
     assert_case("positive_participant_qualified_reference");
 }
 
 #[test]
+fn positive_participant_skipped_messages_suite_case() {
+    assert_case("positive_participant_skipped_messages");
+}
+
+#[test]
 fn negative_participant_qualified_suffix_not_matched_suite_case() {
     assert_case("negative_participant_qualified_suffix_not_matched");
+}
+
+#[test]
+fn negative_participant_actor_call_method_missing_suite_case() {
+    assert_case("negative_participant_actor_call_method_missing");
 }
 
 #[test]

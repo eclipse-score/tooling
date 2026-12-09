@@ -18,10 +18,10 @@
 
 class MyUnit {
 public:
-  // trace: MinimalExample.FEAT_001
+  // trace: MinimalExample.COMP_001
   void configure(const std::string &key, const std::string &value);
 
-  // trace: MinimalExample.FEAT_002
+  // trace: MinimalExample.COMP_002, MinimalExample.COMP_003
   std::string get(const std::string &key) const;
 
 private:

@@ -154,14 +154,14 @@ def feature_requirements_spn(name, feat_id, needs = [], sphinx_modules = [], dep
     and provides FeatureRequirementsInfo and SphinxSourcesInfo.
 
     Args:
-        name: The name of the target.
-        feat_id: ID of the feature (``feat`` need) the requirements belong to.
-        needs: Labels of ``needs.json`` files or tree artifacts, e.g. ``//docs:needs_json``.
-        sphinx_modules: ``sphinx_module`` ``_needs`` targets whose needs are converted.
-        deps: ``assumed_system_requirements_spn`` targets the requirements derive from.
-        docs_bundles: Public ``docs()`` or ``docs_bundle`` targets whose local needs are converted.
-        source_root: Source directory containing the exported docnames; defaults to ``docs``.
-        **kwargs: Common Bazel attributes (e.g. visibility, testonly).
+        name: {type}`str` The name of the target.
+        feat_id: {type}`str` ID of the feature (``feat`` need) the requirements belong to.
+        needs: {type}`list[label]` Labels of ``needs.json`` files or tree artifacts, e.g. ``//docs:needs_json``.
+        sphinx_modules: {type}`list[label]` ``sphinx_module`` ``_needs`` targets whose needs are converted.
+        deps: {type}`list[label]` ``assumed_system_requirements_spn`` targets the requirements derive from.
+        docs_bundles: {type}`list[label]` Public ``docs()`` or ``docs_bundle`` targets whose local needs are converted.
+        source_root: {type}`str` Source directory containing the exported docnames; defaults to ``docs``.
+        **kwargs: {type}`dict` ``image_srcs`` (images and diagrams referenced by need descriptions) and common Bazel attributes (e.g. visibility, testonly).
     """
     kwargs["tags"] = rules_score_tags(kwargs.get("tags"))
     if not feat_id:
@@ -185,13 +185,13 @@ def component_requirements_spn(name, comp_id, needs = [], sphinx_modules = [], d
     and provides ComponentRequirementsInfo and SphinxSourcesInfo.
 
     Args:
-        name: The name of the target.
-        comp_id: ID of the component (``comp`` need) the requirements belong to.
-        needs: Labels of ``needs.json`` files or tree artifacts, e.g. ``//docs:needs_json``.
-        sphinx_modules: ``sphinx_module`` ``_needs`` targets whose needs are converted.
-        docs_bundles: Public ``docs()`` or ``docs_bundle`` targets whose local needs are converted.
-        source_root: Source directory containing the exported docnames; defaults to ``docs``.
-        **kwargs: Common Bazel attributes (e.g. visibility, testonly).
+        name: {type}`str` The name of the target.
+        comp_id: {type}`str` ID of the component (``comp`` need) the requirements belong to.
+        needs: {type}`list[label]` Labels of ``needs.json`` files or tree artifacts, e.g. ``//docs:needs_json``.
+        sphinx_modules: {type}`list[label]` ``sphinx_module`` ``_needs`` targets whose needs are converted.
+        docs_bundles: {type}`list[label]` Public ``docs()`` or ``docs_bundle`` targets whose local needs are converted.
+        source_root: {type}`str` Source directory containing the exported docnames; defaults to ``docs``.
+        **kwargs: {type}`dict` ``image_srcs`` (images and diagrams referenced by need descriptions) and common Bazel attributes (e.g. visibility, testonly).
     """
     kwargs["tags"] = rules_score_tags(kwargs.get("tags"))
     if not comp_id:
@@ -217,12 +217,12 @@ def assumed_system_requirements_spn(name, needs = [], sphinx_modules = [], docs_
     (``is_external``) are skipped.
 
     Args:
-        name: The name of the target.
-        needs: Labels of ``needs.json`` files or tree artifacts, e.g. ``//docs:needs_json``.
-        sphinx_modules: ``sphinx_module`` ``_needs`` targets whose needs are converted.
-        docs_bundles: Public ``docs()`` or ``docs_bundle`` targets whose local needs are converted.
-        source_root: Source directory containing the exported docnames; defaults to ``docs``.
-        **kwargs: Common Bazel attributes (e.g. visibility, testonly).
+        name: {type}`str` The name of the target.
+        needs: {type}`list[label]` Labels of ``needs.json`` files or tree artifacts, e.g. ``//docs:needs_json``.
+        sphinx_modules: {type}`list[label]` ``sphinx_module`` ``_needs`` targets whose needs are converted.
+        docs_bundles: {type}`list[label]` Public ``docs()`` or ``docs_bundle`` targets whose local needs are converted.
+        source_root: {type}`str` Source directory containing the exported docnames; defaults to ``docs``.
+        **kwargs: {type}`dict` ``image_srcs`` (images and diagrams referenced by need descriptions) and common Bazel attributes (e.g. visibility, testonly).
     """
     kwargs["tags"] = rules_score_tags(kwargs.get("tags"))
     _check_needs_sources(needs, sphinx_modules, docs_bundles)

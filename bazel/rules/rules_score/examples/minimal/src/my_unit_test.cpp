@@ -17,7 +17,7 @@
 
 TEST(MyUnitTest, ConfigureAndGet) {
   ::testing::Test::RecordProperty(
-      "lobster-tracing", "MinimalExample.FEAT_001,MinimalExample.FEAT_002");
+      "lobster-tracing", "MinimalExample.COMP_001,MinimalExample.COMP_002");
 
   ::testing::Test::RecordProperty("given",
                                   "a default-constructed MyUnit instance");
@@ -33,7 +33,7 @@ TEST(MyUnitTest, ConfigureAndGet) {
 }
 
 TEST(MyUnitTest, MissingKeyReturnsEmpty) {
-  ::testing::Test::RecordProperty("lobster-tracing", "MinimalExample.FEAT_002");
+  ::testing::Test::RecordProperty("lobster-tracing", "MinimalExample.COMP_003");
 
   ::testing::Test::RecordProperty("given",
                                   "a default-constructed MyUnit instance");

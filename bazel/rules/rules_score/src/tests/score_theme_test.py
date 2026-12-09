@@ -159,6 +159,26 @@ class TestScoreTheme(unittest.TestCase):
         index = (output / "index.html").read_text(encoding="utf-8")
         self.assertIn('data-merge-indexes="examples/a,examples/b/"', index)
 
+    def test_version_switcher_is_opt_in(self) -> None:
+        _, default = self._build()
+        _, enabled = self._build(overrides={"score_version_switcher": True})
+
+        self.assertNotIn(score_theme.VERSION_JS, (default / "index.html").read_text(encoding="utf-8"))
+        index = (enabled / "index.html").read_text(encoding="utf-8")
+        self.assertIn("version-switcher__button", index)
+        self.assertIn(score_theme.VERSION_JS, index)
+        self.assertTrue((enabled / "_static" / score_theme.VERSION_JS).is_file())
+
+    def test_explicit_version_switcher_takes_precedence(self) -> None:
+        conf = (
+            'html_theme_options = {"switcher": {"json_url": "https://example.test/versions.json", '
+            '"version_match": "v1"}, "check_switcher": False}\n'
+        )
+        app, output = self._build(conf, overrides={"score_version_switcher": True})
+
+        self.assertEqual(app.config.html_theme_options["switcher"]["version_match"], "v1")
+        self.assertNotIn(score_theme.VERSION_JS, (output / "index.html").read_text(encoding="utf-8"))
+
     def test_layout_matches_extrahead_of_pydata(self) -> None:
         # Our layout.html copies this block without the search scripts.
         block = re.compile(r"\{%- block extrahead %\}.*?\{%- endblock extrahead %\}", re.DOTALL)
@@ -178,6 +198,55 @@ class TestScoreTheme(unittest.TestCase):
         app, _ = self._build(overrides={"html_theme": "alabaster"})
 
         self.assertEqual(app.config.html_theme, "alabaster")
+
+    def _build_staged(self, *, symlinked: bool) -> Path:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        root = Path(tmp.name)
+        original, staged = root / "original", root / "staged"
+        original.mkdir()
+        staged.mkdir()
+        (original / "index.rst").write_text("Title\n=====\n\n.. toctree::\n\n   page\n   generated\n", encoding="utf-8")
+        (original / "page.rst").write_text("Page\n====\n", encoding="utf-8")
+        (staged / "generated.rst").write_text("Generated\n=========\n", encoding="utf-8")
+        (staged / "conf.py").write_text('extensions = ["sphinx_needs", "score_theme"]\n', encoding="utf-8")
+        for name in ("index.rst", "page.rst"):
+            if symlinked:
+                (staged / name).symlink_to(original / name)
+            else:
+                (staged / name).write_text((original / name).read_text(encoding="utf-8"), encoding="utf-8")
+        output = root / "html"
+        with docutils_namespace():
+            Sphinx(
+                staged,
+                staged,
+                output,
+                root / "doctrees",
+                "html",
+                confoverrides={
+                    "score_edit_links": True,
+                    "html_context.github_user": "eclipse-score",
+                    "html_context.github_repo": "tooling",
+                    "html_context.github_version": "main",
+                    "html_context.doc_path": "docs",
+                },
+                status=None,
+                warning=io.StringIO(),
+            ).build()
+        return output
+
+    def test_edit_links_skip_generated_pages(self) -> None:
+        output = self._build_staged(symlinked=True)
+
+        edit_url = "https://github.com/eclipse-score/tooling/edit/main/docs/"
+        self.assertIn(f"{edit_url}page.rst", (output / "page.html").read_text(encoding="utf-8"))
+        self.assertNotIn(edit_url, (output / "generated.html").read_text(encoding="utf-8"))
+
+    def test_edit_links_are_hidden_without_symlinked_sources(self) -> None:
+        output = self._build_staged(symlinked=False)
+
+        for page in ("index", "page", "generated"):
+            self.assertNotIn("/edit/main/", (output / f"{page}.html").read_text(encoding="utf-8"))
 
     def test_needs_css_is_ordered_within_its_slots(self) -> None:
         prefix = "_static/sphinx-needs/common_css/"

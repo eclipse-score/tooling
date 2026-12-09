@@ -270,62 +270,66 @@ def unit(
         scope = [],
         design_name = None,
         testonly = None,
+        maturity = None,
+        allow_parse_errors = None,
         **kwargs):
     """Define a software unit following S-CORE process guidelines.
 
     A unit is the smallest testable software element in the S-CORE process.
     It consists of:
+
     - Unit design: Design documentation and diagrams
     - Implementation: Source code that realizes the design
     - Tests: Test cases that verify the implementation
 
+    The full Bazel label identifies the unit in documentation. `design_name`
+    matches it to the static diagram and must be unique within its parent,
+    ignoring case.
+
+    Example:
+
+    ```starlark
+    unit(name = "MyUnit", unit_design = [":design"], implementation = [":lib"], tests = [":test"])
+    ```
+
     Args:
-        name: The name of the unit. Used as the target name.
-        unit_design: List of labels to unit_design targets that describe the
+        name: {type}`str` The name of the unit. Used as the target name.
+        unit_design: {type}`list[label]` List of labels to unit_design targets that describe the
             unit's internal structure and behavior.
-        implementation: List of labels to Bazel targets representing the actual
+        implementation: {type}`list[label]` List of labels to Bazel targets representing the actual
             implementation (cc_library, cc_binary, rust_library, rust_binary, etc.).
-        scope: Optional list of additional targets needed for the unit implementation
-            but not explicitly named in the implementation list. Default is empty list.
-        tests: List of labels to Bazel test targets (cc_test, rust_test, etc.)
+        scope: {type}`list[label]` Additional allowed implementation dependencies, as Bazel labels.
+            Use `//pkg:target`, `//pkg:__pkg__`, or `//pkg:__subpackages__` to
+            allow a target, a package, or its package tree. Dependencies outside
+            `implementation` and `scope` trigger a scope violation.
+        tests: {type}`list[label]` List of labels to Bazel test targets (cc_test, rust_test, etc.)
             that verify the unit implementation. A test target may be shared by
             several units, also across components; it is traced only once.
-        test_specs: Optional list of labels to test_specification targets. A test
-            case references one of them with RecordProperty("test-spec", "<label>")
+        test_specs: {type}`list[label]` Optional list of labels to test_specification targets. A test
+            case references one of them with `RecordProperty("test-spec", "<label>")`
             instead of Given/When/Then, spelling the label as written here (a
-            package-relative ":name" is spelled "//<package>:name").
-        design_name: Optional name matched against the PlantUML component-diagram
+            package-relative `":name"` is spelled `"//<package>:name"`).
+        design_name: {type}`str | None` Optional name matched against the PlantUML component-diagram
             alias, decoupled from the Bazel target name (analogous to py_binary's
             `main`). Defaults to name.
-        testonly: Deprecated, removed in 4.0.0. Unit targets are always testonly; omit this argument.
-        visibility: Bazel visibility specification for the unit target.
-        maturity: 'release' (default) or 'development'. 'development' emits validation
+        testonly: {type}`bool | None` Deprecated, removed in 4.0.0. Unit targets are always testonly; omit this argument.
+        maturity: {type}`str | None` 'release' (default) or 'development'. 'development' emits validation
             findings as warnings in `bazel test` and tolerates implementation parse errors
             (e.g. an unresolved #include); 'release' fails the test on findings and the
             build on parse errors.
-        allow_parse_errors: Opt in to tolerating implementation parse errors for a
+        allow_parse_errors: {type}`bool | None` Opt in to tolerating implementation parse errors for a
             'release' maturity unit, without downgrading its validation findings to
             warnings. Default False. Ignored (always lenient) for 'development' maturity.
-
-    Example:
-        ```python
-        unit(
-            name = "kvs_unit1",
-            unit_design = [":kvs_unit_design"],
-            implementation = [
-                "//persistency/kvs:lib1",
-                "//persistency/kvs:lib2",
-                "//persistency/kvs:lib3",
-            ],
-            tests = ["//persistency/kvs/tests:score_kvs_component_tests"],
-            visibility = ["//visibility:public"],
-        )
-        ```
+        **kwargs: {type}`dict` Common Bazel attributes, including `visibility` and `tags`.
     """
     kwargs["tags"] = rules_score_tags(kwargs.get("tags"))
     if testonly != None:
         print("unit(testonly = ...) is deprecated; unit targets are always testonly. Remove the argument; it will be removed in 4.0.0.")
 
+    if maturity != None:
+        kwargs["maturity"] = maturity
+    if allow_parse_errors != None:
+        kwargs["allow_parse_errors"] = allow_parse_errors
     _unit_test(
         name = name,
         unit_design = unit_design,

@@ -39,6 +39,7 @@ LOGOS = Path(__file__).parent / "logos"
 CSS_FILES = ("css/score.css", "css/score_needs.css", "css/score_design.css", "css/score_search.css")
 TEMPLATES = Path(__file__).parent / "templates"
 SEARCH_JS = "js/score_search.js"
+VERSION_JS = "js/score_version.js"
 PLANTUML_CSS = "css/score_plantuml.css"
 PLANTUML_JS = "js/score_plantuml.js"
 GITHUB_URL = "https://github.com/eclipse-score"
@@ -96,6 +97,13 @@ def _apply_pydata(app: Sphinx, config: Config) -> None:
         # Consumed here, as pydata would add a second icon for it.
         github_url = options.pop("github_url", None) or GITHUB_URL
     defaults = theme_options(github_url)
+    if config.score_version_switcher and "switcher" not in options:
+        defaults["navbar_end"] = ["version-switcher", *defaults["navbar_end"]]
+        defaults["switcher"] = {"json_url": "", "version_match": ""}
+        defaults["check_switcher"] = False
+        app.add_js_file(VERSION_JS, priority=500, defer="defer")
+    if config.score_edit_links:
+        defaults["use_edit_page_button"] = True
     if isinstance(options.get("logo"), dict):
         options["logo"] = {**defaults["logo"], **options["logo"]}
     config.html_theme_options = {**defaults, **options}
@@ -155,9 +163,31 @@ def order_needs_css(_app: Sphinx, _pagename: str, _templatename: str, context: D
     context["css_files"] = result
 
 
+def check_edit_source(app: Sphinx, pagename: str, _template: str, context: dict[str, Any], _doctree: Any) -> None:
+    """Show edit links only for pages that are symlinks to original sources.
+
+    Sources staged by `sphinx_module` are symlinks to the checked-in files, so the
+    symlink target decides whether a page is original or generated. Without symlinked
+    sources (copy staging) the origin is unknown and edit links are hidden.
+    """
+    if not app.config.score_edit_links or app.config.html_theme != HTML_THEME:
+        return
+    root_doc = app.config.root_doc
+    if pagename not in app.env.found_docs or not Path(app.env.doc2path(root_doc)).is_symlink():
+        context["theme_use_edit_page_button"] = False
+        return
+    root = Path(app.env.doc2path(root_doc)).resolve().parents[len(Path(root_doc).parts) - 1]
+    source = Path(app.env.doc2path(pagename)).resolve()
+    if source != root / f"{pagename}{source.suffix}":
+        context["theme_use_edit_page_button"] = False
+
+
 def setup(app: Sphinx) -> Dict[str, Any]:
     app.add_config_value("score_search_merge_indexes", [], "html", [list])
+    app.add_config_value("score_version_switcher", False, "html", bool)
+    app.add_config_value("score_edit_links", False, "html", bool)
     app.connect("config-inited", apply_defaults)
     app.connect("builder-inited", disable_sphinx_search)
     app.connect("html-page-context", order_needs_css)
+    app.connect("html-page-context", check_edit_source)
     return {"version": "1.0", "parallel_read_safe": True, "parallel_write_safe": True}

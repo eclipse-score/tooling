@@ -50,33 +50,33 @@ def assumptions_of_use(
     the conditions under which the component is expected to operate safely
     and the responsibilities of the integrator.
 
+    Generated targets:
+
+    - `<name>` is a test target providing `AssumptionsOfUseInfo`; `bazel test` runs `trlc --verify` and the version-pin check.
+    - `<name>_test` is a deprecated compatibility suite; use `<name>`. Removed in 4.0.0.
+
+    Example:
+
+    ```starlark
+    assumptions_of_use(name = "aou", srcs = ["assumptions_of_use.trlc"])
+    ```
+
     Args:
-        name: The name of the assumptions of use target. Used as the base
+        name: {type}`str` The name of the assumptions of use target. Used as the base
             name for all generated targets.
-        srcs: List of TRLC/label sources defining the Assumptions of Use.
+        srcs: {type}`list[label]` List of TRLC/label sources defining the Assumptions of Use.
             Accepts raw ``.trlc`` files, targets generating them, and/or labels to
             existing targets that already provide TrlcProviderInfo (e.g.
             ``trlc_requirements`` targets).
-        deps: Optional list of requirement targets (providing TrlcProviderInfo)
-            needed for cross-reference parsing.
-        lobster_config: Lobster YAML configuration for AoU traceability
+        deps: {type}`list[label]` Optional list of requirement targets (providing TrlcProviderInfo)
+            needed for cross-reference parsing. Other `assumptions_of_use`
+            targets are rejected: their AoUs would be extracted as own AoUs.
+        lobster_config: {type}`label` Lobster YAML configuration for AoU traceability
             extraction. Defaults to the standard S-CORE AoU config.
-        testonly: Deprecated and ignored; targets are always testonly. Removed in 4.0.0.
-        maturity: ``"release"`` (default) fails on version-pin findings;
-            ``"development"`` reports them as warnings.
-        visibility: Bazel visibility specification for the generated targets.
-
-    Generated Targets:
-        <name>: Test target providing AssumptionsOfUseInfo; runs ``trlc --verify`` and the version-pin check.
-        <name>_test: Deprecated compatibility suite; use ``<name>``. Removed in 4.0.0.
-
-    Example using raw TRLC sources directly:
-        ```starlark
-        assumptions_of_use(
-            name = "my_assumptions_of_use",
-            srcs = ["assumptions_of_use.trlc"],
-        )
-        ```
+        **kwargs: {type}`dict` Common Bazel attributes, including `visibility`, `tags` and
+            `maturity` (`"release"` (default) fails on version-pin findings; `"development"`
+            reports them as warnings). `testonly` is deprecated and ignored; targets are
+            always testonly. Removed in 4.0.0.
     """
     kwargs["tags"] = rules_score_tags(kwargs.get("tags"))
     score_requirements_test(
