@@ -50,6 +50,9 @@ jobs:
       - name: Lint GitHub workflows
         run: |
           bazel run //tools:actionlint
+      - name: Lint Starlark files
+        run: |
+          bazel test //:buildifier_lint.check
       - name: Run ruff and ty (blocking)
         run: |
           bazel build --config=lint --@aspect_rules_lint//lint:fail_on_violation //bazel/rules/rules_score/src/tests/...
