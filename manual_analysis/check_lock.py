@@ -20,6 +20,7 @@ def _read(path: Path) -> str:
 
 
 def evaluate_lock_files(computed: Path, committed: Path) -> tuple[bool, str | None]:
+    """Compare computed and committed lock files."""
     if not computed.exists():
         return False, f"computed lock file not found: {computed}"
     if not committed.exists():

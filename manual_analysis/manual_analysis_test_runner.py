@@ -22,9 +22,11 @@ import os
 import sys
 from pathlib import Path
 
-from manual_analysis.common import resolve_path
+import yaml
+
 from manual_analysis.check_lock import evaluate_lock_files
 from manual_analysis.check_results import evaluate_results_file
+from manual_analysis.common import resolve_path
 from manual_analysis.lobster_generator import write_lobster_file
 from manual_analysis.yaml_schema import load_analysis
 
@@ -37,6 +39,7 @@ def _required_path(name: str) -> Path:
 
 
 def main(argv: list[str] | None = None) -> None:
+    """Validate analysis results and optionally write a LOBSTER artifact."""
     parser = argparse.ArgumentParser(
         description=("Check lock and results for a manual analysis and optionally emit a LOBSTER artifact."),
     )
@@ -66,7 +69,7 @@ def main(argv: list[str] | None = None) -> None:
 
     try:
         _steps, requirements = load_analysis(analysis_yaml)
-    except Exception as error:  # pragma: no cover - defensive wrapper
+    except (OSError, ValueError, yaml.YAMLError) as error:
         # Requirements parsing errors must fail and skip artifact emission.
         print(f"ERROR: Failed to parse analysis requirements: {error}", file=sys.stderr)
         sys.exit(1)

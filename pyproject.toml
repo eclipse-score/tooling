@@ -21,11 +21,19 @@ target-version = "py311"
 select = ["E", "F", "W", "I", "B", "N", "UP", "SIM", "PL", "D1", "ARG", "SLF", "BLE", "G", "C90", "RUF", "PERF"]
 
 [tool.ruff.lint.isort]
-# The lint aspect only stages each target's own srcs, never test_case_coverage/__init__.py,
-# so Ruff cannot infer the package root; name the package explicitly.
-known-first-party = ["test_case_coverage"]
+# The lint aspect stages target srcs without package roots.
+known-first-party = ["manual_analysis", "test_case_coverage"]
 
 [tool.ruff.lint.per-file-ignores]
 # The test names state the checked behaviour; docstrings would only repeat them.
 "bazel/rules/rules_score/src/**/*_test.py" = ["D101", "D102", "D103"]
 "docs/_gh_pages/test_*.py" = ["D101", "D102"]
+# Besides the above, these tests exercise private helpers of the unit under test.
+"manual_analysis/*_test.py" = ["D101", "D102", "SLF001"]
+
+[[tool.ty.overrides]]
+# The ty lint aspect only searches PyInfo.imports, which @lobster does not declare.
+include = ["bazel/rules/rules_score/src/**", "manual_analysis/**"]
+
+[tool.ty.overrides.analysis]
+allowed-unresolved-imports = ["lobster.**"]

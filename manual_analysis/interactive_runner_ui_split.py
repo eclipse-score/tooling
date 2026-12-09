@@ -22,9 +22,126 @@ import subprocess
 import tempfile
 import threading
 from collections.abc import Sized
+from contextlib import suppress
+from functools import partial
+from typing import Any
 
 from manual_analysis.interactive_runner_runtime import _workspace_root
 from manual_analysis.yaml_schema import AutomatedActionArg
+
+
+def _text_prompt_status(layout: Any, areas: tuple[Any, ...], multiline: bool) -> str:
+    left_area, _, instructions_area, _ = areas
+    if layout.has_focus(left_area) or layout.has_focus(instructions_area):
+        return "Tab/Shift-Tab: switch panel | Up/Down/PgUp/PgDn: scroll"
+    keys = "Tab/Shift-Tab: switch panel | Up/Down/PgUp/PgDn: scroll | Ctrl-S/F2: submit"
+    return f"{keys} | F4: open editor" if multiline else keys
+
+
+def _focus_prompt_area(layout: Any, areas: tuple[Any, ...], direction: int) -> None:
+    left_area, right_area, instructions_area, _ = areas
+    cycle = [left_area, instructions_area, right_area]
+    for index, area in enumerate(cycle):
+        if layout.has_focus(area):
+            layout.focus(cycle[(index + direction) % len(cycle)])
+            return
+    layout.focus(cycle[0] if direction > 0 else cycle[-1])
+
+
+def _focused_argument_index(layout: Any, field_areas: list[Any]) -> int:
+    for index, field in enumerate(field_areas):
+        if layout.has_focus(field):
+            return index
+    return -1
+
+
+def _argument_prompt_status(layout: Any, args: list[AutomatedActionArg], field_areas: list[Any], left_area: Any) -> str:
+    focused_index = _focused_argument_index(layout, field_areas)
+    if focused_index >= 0:
+        return (
+            "Tab/Shift-Tab: switch focus | Ctrl-S/F2: submit | "
+            f"Arg {focused_index + 1}/{len(args)}: {args[focused_index].name}"
+        )
+    if layout.has_focus(left_area):
+        return "Tab/Shift-Tab: switch focus | Up/Down/PgUp/PgDn: scroll history"
+    return "Tab/Shift-Tab: switch focus | Ctrl-S/F2: submit"
+
+
+def _choice_prompt_status(layout: Any, focus_order: tuple[Any, ...]) -> str:
+    if layout.has_focus(focus_order[2]):
+        return "Tab/Shift-Tab: switch focus | Ctrl-S/F2: submit | Answer field"
+    if layout.has_focus(focus_order[3]):
+        return "Tab/Shift-Tab: switch focus | Ctrl-S/F2: submit | Justification field"
+    if layout.has_focus(focus_order[0]):
+        return "Tab/Shift-Tab: switch focus | Up/Down/PgUp/PgDn: scroll history"
+    return "Tab/Shift-Tab: switch focus | Ctrl-S/F2: submit"
+
+
+def _register_choice_prompt_bindings(
+    key_bindings: Any,
+    focus_order: tuple[Any, ...],
+    answer_area: Any,
+    justification_area: Any,
+    status_area: Any,
+) -> Any:
+    @key_bindings.add("tab")
+    def _focus_next(event) -> None:  # type: ignore[no-untyped-def]
+        for index, field in enumerate(focus_order):
+            if event.app.layout.has_focus(field):
+                event.app.layout.focus(focus_order[(index + 1) % len(focus_order)])
+                break
+        status_area.text = _choice_prompt_status(event.app.layout, focus_order)
+
+    @key_bindings.add("s-tab")
+    def _focus_previous(event) -> None:  # type: ignore[no-untyped-def]
+        for index, field in enumerate(focus_order):
+            if event.app.layout.has_focus(field):
+                event.app.layout.focus(focus_order[(index - 1) % len(focus_order)])
+                break
+        status_area.text = _choice_prompt_status(event.app.layout, focus_order)
+
+    @key_bindings.add("c-s")
+    @key_bindings.add("f2")
+    def _submit(event) -> None:  # type: ignore[no-untyped-def]
+        event.app.exit(result={"answer": answer_area.text, "justification": justification_area.text})
+
+    @key_bindings.add("c-c")
+    def _abort(_event) -> None:  # type: ignore[no-untyped-def]
+        raise KeyboardInterrupt
+
+    return key_bindings
+
+
+def _build_split_layout(
+    left_area: Any,
+    right_panes: list[tuple[Any, str, dict[str, int]]],
+    status_area: Any,
+    first_field: Any,
+) -> Any:
+    """Build the history panel beside the stacked right panes, with a key bar below.
+
+    Each right pane is an (area, frame title, Dimension keyword arguments) tuple.
+    """
+    layout_module = importlib.import_module("prompt_toolkit.layout")
+    dimension = importlib.import_module("prompt_toolkit.layout.dimension").Dimension
+    frame = importlib.import_module("prompt_toolkit.widgets").Frame
+    right_frames = [frame(area, title=title, height=dimension(**height)) for area, title, height in right_panes]
+    return layout_module.Layout(
+        layout_module.HSplit(
+            [
+                layout_module.VSplit(
+                    [
+                        frame(left_area, title="Analysis Progress"),
+                        layout_module.HSplit(right_frames, height=dimension(weight=1)),
+                    ],
+                    height=dimension(weight=1),
+                ),
+                frame(status_area, title="Keys", height=dimension(min=3, max=3)),
+            ],
+            height=dimension(weight=1),
+        ),
+        focused_element=first_field,
+    )
 
 
 class _SplitPaneUI:
@@ -143,14 +260,124 @@ class _SplitPaneUI:
             tmp_path = tmp.name
 
         try:
-            subprocess.run(shlex.split(editor) + [tmp_path], check=True)
+            subprocess.run([*shlex.split(editor), tmp_path], check=True)
             with open(tmp_path, encoding="utf-8") as file_obj:
                 return file_obj.read()
         finally:
-            try:
+            with suppress(OSError):
                 os.unlink(tmp_path)
-            except OSError:
-                pass
+
+    def _register_text_prompt_bindings(
+        self,
+        key_bindings: Any,
+        areas: tuple[Any, ...],
+        multiline: bool,
+        run_in_terminal: Any,
+    ) -> Any:
+        _, right_area, _, status_area = areas
+
+        @key_bindings.add("tab")
+        def _focus_next(event) -> None:  # type: ignore[no-untyped-def]
+            _focus_prompt_area(event.app.layout, areas, 1)
+            status_area.text = _text_prompt_status(event.app.layout, areas, multiline)
+
+        @key_bindings.add("s-tab")
+        def _focus_previous(event) -> None:  # type: ignore[no-untyped-def]
+            _focus_prompt_area(event.app.layout, areas, -1)
+            status_area.text = _text_prompt_status(event.app.layout, areas, multiline)
+
+        @key_bindings.add("c-s")
+        @key_bindings.add("f2")
+        def _submit(event) -> None:  # type: ignore[no-untyped-def]
+            event.app.exit(result=right_area.text)
+
+        @key_bindings.add("f4")
+        async def _open_editor(event) -> None:  # type: ignore[no-untyped-def]
+            edited = right_area.text
+
+            def _edit_in_terminal() -> None:
+                nonlocal edited
+                edited = self._run_editor(right_area.text)
+
+            if callable(run_in_terminal):
+                result = run_in_terminal(_edit_in_terminal)
+                if inspect.isawaitable(result):
+                    await result
+            else:
+                _edit_in_terminal()
+
+            right_area.text = edited
+            event.app.layout.focus(right_area)
+            status_area.text = _text_prompt_status(event.app.layout, areas, multiline)
+
+        @key_bindings.add("c-c")
+        def _abort(_event) -> None:  # type: ignore[no-untyped-def]
+            raise KeyboardInterrupt
+
+        return key_bindings
+
+    def _run_text_prompt_screen(
+        self,
+        title: str,
+        instructions: str,
+        multiline: bool,
+        initial_text: str,
+    ) -> str:
+        application_module = importlib.import_module("prompt_toolkit.application")
+        key_binding_module = importlib.import_module("prompt_toolkit.key_binding")
+        widgets_module = importlib.import_module("prompt_toolkit.widgets")
+
+        application_type = application_module.Application
+        run_in_terminal = getattr(application_module, "run_in_terminal", None)
+        key_bindings = key_binding_module.KeyBindings()
+        text_area = widgets_module.TextArea
+
+        left_area = text_area(
+            text=self._history_text(),
+            read_only=True,
+            focusable=True,
+            scrollbar=True,
+            wrap_lines=False,
+        )
+        right_area = text_area(
+            text=initial_text,
+            multiline=multiline,
+            focusable=True,
+            scrollbar=True,
+            wrap_lines=True,
+        )
+        instructions_area = text_area(
+            text=instructions,
+            read_only=True,
+            focusable=True,
+            scrollbar=True,
+            wrap_lines=True,
+        )
+        status_area = text_area(text="", read_only=True, focusable=False, wrap_lines=True)
+        areas = (left_area, right_area, instructions_area, status_area)
+        key_bindings = self._register_text_prompt_bindings(key_bindings, areas, multiline, run_in_terminal)
+        layout = _build_split_layout(
+            left_area,
+            [
+                (instructions_area, "Instructions", {"min": 1, "max": 6}),
+                (right_area, title, {"weight": 1}),
+            ],
+            status_area,
+            right_area,
+        )
+        status_area.text = _text_prompt_status(layout, areas, multiline)
+
+        app = application_type(layout=layout, key_bindings=key_bindings, full_screen=True)
+        pre_run_callables = getattr(app, "pre_run_callables", None)
+        if isinstance(pre_run_callables, list):
+            pre_run_callables.append(partial(self._set_left_panel_scroll, left_area))
+        else:
+            self._set_left_panel_scroll(left_area)
+        submitted = app.run()
+        self._store_left_panel_scroll_state(left_area)
+        if submitted is None:
+            raise KeyboardInterrupt
+        return str(submitted)
 
     def _prompt_text(
         self,
@@ -158,181 +385,26 @@ class _SplitPaneUI:
         instructions: str,
         multiline: bool,
         initial_text: str,
-        options: list[str] | None = None,
-        default_option: str | None = None,
+        choices: tuple[list[str], str | None] | None = None,
     ) -> str:
-        application_module = importlib.import_module("prompt_toolkit.application")
-        key_binding_module = importlib.import_module("prompt_toolkit.key_binding")
-        layout_module = importlib.import_module("prompt_toolkit.layout")
-        dimension_module = importlib.import_module("prompt_toolkit.layout.dimension")
-        shortcuts_module = importlib.import_module("prompt_toolkit.shortcuts")
-        widgets_module = importlib.import_module("prompt_toolkit.widgets")
-
-        Application = getattr(application_module, "Application")
-        run_in_terminal = getattr(application_module, "run_in_terminal", None)
-        KeyBindings = getattr(key_binding_module, "KeyBindings")
-        HSplit = getattr(layout_module, "HSplit")
-        Layout = getattr(layout_module, "Layout")
-        VSplit = getattr(layout_module, "VSplit")
-        Dimension = getattr(dimension_module, "Dimension")
-        message_dialog = getattr(shortcuts_module, "message_dialog")
-        Frame = getattr(widgets_module, "Frame")
-        TextArea = getattr(widgets_module, "TextArea")
-
-        def _get_keys_text() -> str:
-            if layout.has_focus(left_area):
-                return "Tab/Shift-Tab: switch panel | Up/Down/PgUp/PgDn: scroll"
-            if layout.has_focus(instructions_area):
-                return "Tab/Shift-Tab: switch panel | Up/Down/PgUp/PgDn: scroll"
-            keys = "Tab/Shift-Tab: switch panel | Up/Down/PgUp/PgDn: scroll | Ctrl-S/F2: submit"
-            if multiline:
-                keys += " | F4: open editor"
-            return keys
+        message_dialog = importlib.import_module("prompt_toolkit.shortcuts").message_dialog
 
         while True:
-            left_area = TextArea(
-                text=self._history_text(),
-                read_only=True,
-                focusable=True,
-                scrollbar=True,
-                wrap_lines=False,
-            )
-            right_area = TextArea(
-                text=initial_text,
-                multiline=multiline,
-                focusable=True,
-                scrollbar=True,
-                wrap_lines=True,
-            )
-            instructions_area = TextArea(
-                text=instructions,
-                read_only=True,
-                focusable=True,
-                scrollbar=True,
-                wrap_lines=True,
-            )
-            status_area = TextArea(
-                text="",
-                read_only=True,
-                focusable=False,
-                wrap_lines=True,
-            )
-            key_bindings = KeyBindings()
-
-            @key_bindings.add("tab")
-            def _focus_next(event) -> None:  # type: ignore[no-untyped-def]
-                if event.app.layout.has_focus(left_area):
-                    event.app.layout.focus(instructions_area)
-                elif event.app.layout.has_focus(instructions_area):
-                    event.app.layout.focus(right_area)
-                else:
-                    event.app.layout.focus(left_area)
-                status_area.text = _get_keys_text()
-
-            @key_bindings.add("s-tab")
-            def _focus_previous(event) -> None:  # type: ignore[no-untyped-def]
-                if event.app.layout.has_focus(right_area):
-                    event.app.layout.focus(instructions_area)
-                elif event.app.layout.has_focus(instructions_area):
-                    event.app.layout.focus(left_area)
-                else:
-                    event.app.layout.focus(right_area)
-                status_area.text = _get_keys_text()
-
-            @key_bindings.add("c-s")
-            @key_bindings.add("f2")
-            def _submit(event) -> None:  # type: ignore[no-untyped-def]
-                event.app.exit(result=right_area.text)
-
-            @key_bindings.add("f4")
-            async def _open_editor(event) -> None:  # type: ignore[no-untyped-def]
-                edited = right_area.text
-
-                def _edit_in_terminal() -> None:
-                    nonlocal edited
-                    edited = self._run_editor(right_area.text)
-
-                if callable(run_in_terminal):
-                    run_in_terminal_result = run_in_terminal(_edit_in_terminal)
-                    if inspect.isawaitable(run_in_terminal_result):
-                        await run_in_terminal_result
-                else:
-                    _edit_in_terminal()
-
-                right_area.text = edited
-                event.app.layout.focus(right_area)
-                status_area.text = _get_keys_text()
-
-            @key_bindings.add("c-c")
-            def _abort(event) -> None:  # type: ignore[no-untyped-def]
-                raise KeyboardInterrupt
-
-            layout = Layout(
-                HSplit(
-                    [
-                        VSplit(
-                            [
-                                Frame(left_area, title="Analysis Progress"),
-                                HSplit(
-                                    [
-                                        Frame(
-                                            instructions_area,
-                                            title="Instructions",
-                                            height=Dimension(min=1, max=6),
-                                        ),
-                                        Frame(
-                                            right_area,
-                                            title=title,
-                                            height=Dimension(weight=1),
-                                        ),
-                                    ],
-                                    height=Dimension(weight=1),
-                                ),
-                            ],
-                            height=Dimension(weight=1),
-                        ),
-                        Frame(
-                            status_area,
-                            title="Keys",
-                            height=Dimension(min=3, max=3),
-                        ),
-                    ],
-                    height=Dimension(weight=1),
-                ),
-                focused_element=right_area,
-            )
-            status_area.text = _get_keys_text()
-
-            app = Application(layout=layout, key_bindings=key_bindings, full_screen=True)
-            pre_run_callables = getattr(app, "pre_run_callables", None)
-            if isinstance(pre_run_callables, list):
-                pre_run_callables.append(lambda: self._set_left_panel_scroll(left_area))
-            else:
-                self._set_left_panel_scroll(left_area)
-            submitted: str | None = app.run()
-            self._store_left_panel_scroll_state(left_area)
-            if submitted is None:
-                raise KeyboardInterrupt
-            submitted_text = str(submitted)
-
-            value = submitted_text.strip() if not multiline else submitted_text.strip()
-            if options:
-                if value == "" and default_option is not None:
-                    return default_option
-                allowed = {option.lower(): option for option in options}
-                selected = allowed.get(value.lower())
-                if selected is not None:
-                    return selected
-                message_dialog(
-                    title="Invalid input",
-                    text=f"Expected one of: {', '.join(options)}",
-                ).run()
-                initial_text = submitted_text
-                continue
-
-            return value
-
-        raise RuntimeError("Prompt loop exited unexpectedly")
+            submitted_text = self._run_text_prompt_screen(title, instructions, multiline, initial_text)
+            value = submitted_text.strip()
+            if choices is None or not choices[0]:
+                return value
+            options, default_option = choices
+            if value == "" and default_option is not None:
+                return default_option
+            selected = {option.lower(): option for option in options}.get(value.lower())
+            if selected is not None:
+                return selected
+            message_dialog(
+                title="Invalid input",
+                text=f"Expected one of: {', '.join(options)}",
+            ).run()
+            initial_text = submitted_text
 
     def prompt_choice(
         self,
@@ -346,8 +418,7 @@ class _SplitPaneUI:
             instructions=instructions,
             multiline=False,
             initial_text=default_option or "",
-            options=options,
-            default_option=default_option,
+            choices=(options, default_option),
         )
         self._append_history(
             "Decision Answer",
@@ -382,170 +453,16 @@ class _SplitPaneUI:
         default_option: str | None = None,
         default_justification: str | None = None,
     ) -> tuple[str, str]:
-        application_module = importlib.import_module("prompt_toolkit.application")
-        key_binding_module = importlib.import_module("prompt_toolkit.key_binding")
-        layout_module = importlib.import_module("prompt_toolkit.layout")
-        dimension_module = importlib.import_module("prompt_toolkit.layout.dimension")
         shortcuts_module = importlib.import_module("prompt_toolkit.shortcuts")
-        widgets_module = importlib.import_module("prompt_toolkit.widgets")
-
-        Application = getattr(application_module, "Application")
-        KeyBindings = getattr(key_binding_module, "KeyBindings")
-        HSplit = getattr(layout_module, "HSplit")
-        Layout = getattr(layout_module, "Layout")
-        VSplit = getattr(layout_module, "VSplit")
-        Dimension = getattr(dimension_module, "Dimension")
-        message_dialog = getattr(shortcuts_module, "message_dialog")
-        Frame = getattr(widgets_module, "Frame")
-        TextArea = getattr(widgets_module, "TextArea")
-
         answer_text = default_option or ""
         justification_text = default_justification or ""
         while True:
-            left_area = TextArea(
-                text=self._history_text(),
-                read_only=True,
-                focusable=True,
-                scrollbar=True,
-                wrap_lines=False,
+            submitted = self._run_choice_prompt_screen(
+                description,
+                options,
+                answer_text,
+                justification_text,
             )
-            instructions_area = TextArea(
-                text=(
-                    f"{description}\n\n"
-                    f"Allowed answers: {', '.join(options)}\n"
-                    "Provide an optional justification in the field below."
-                ),
-                read_only=True,
-                focusable=True,
-                scrollbar=True,
-                wrap_lines=True,
-            )
-            answer_area = TextArea(
-                text=answer_text,
-                multiline=False,
-                focusable=True,
-                scrollbar=False,
-                wrap_lines=False,
-            )
-            justification_area = TextArea(
-                text=justification_text,
-                multiline=True,
-                focusable=True,
-                scrollbar=True,
-                wrap_lines=True,
-            )
-            status_area = TextArea(
-                text="",
-                read_only=True,
-                focusable=False,
-                wrap_lines=True,
-            )
-            key_bindings = KeyBindings()
-
-            focus_order = [
-                left_area,
-                instructions_area,
-                answer_area,
-                justification_area,
-            ]
-
-            def _focused_index() -> int:
-                for index, field in enumerate(focus_order):
-                    if layout.has_focus(field):
-                        return index
-                return 0
-
-            def _status_text() -> str:
-                index = _focused_index()
-                if focus_order[index] is answer_area:
-                    return "Tab/Shift-Tab: switch focus | Ctrl-S/F2: submit | Answer field"
-                if focus_order[index] is justification_area:
-                    return "Tab/Shift-Tab: switch focus | Ctrl-S/F2: submit | Justification field"
-                if focus_order[index] is left_area:
-                    return "Tab/Shift-Tab: switch focus | Up/Down/PgUp/PgDn: scroll history"
-                return "Tab/Shift-Tab: switch focus | Ctrl-S/F2: submit"
-
-            @key_bindings.add("tab")
-            def _focus_next(event) -> None:  # type: ignore[no-untyped-def]
-                index = _focused_index()
-                event.app.layout.focus(focus_order[(index + 1) % len(focus_order)])
-                status_area.text = _status_text()
-
-            @key_bindings.add("s-tab")
-            def _focus_previous(event) -> None:  # type: ignore[no-untyped-def]
-                index = _focused_index()
-                event.app.layout.focus(focus_order[(index - 1) % len(focus_order)])
-                status_area.text = _status_text()
-
-            @key_bindings.add("c-s")
-            @key_bindings.add("f2")
-            def _submit(event) -> None:  # type: ignore[no-untyped-def]
-                event.app.exit(
-                    result={
-                        "answer": answer_area.text,
-                        "justification": justification_area.text,
-                    }
-                )
-
-            @key_bindings.add("c-c")
-            def _abort(_event) -> None:  # type: ignore[no-untyped-def]
-                raise KeyboardInterrupt
-
-            layout = Layout(
-                HSplit(
-                    [
-                        VSplit(
-                            [
-                                Frame(left_area, title="Analysis Progress"),
-                                HSplit(
-                                    [
-                                        Frame(
-                                            instructions_area,
-                                            title="Instructions",
-                                            height=Dimension(min=4, max=7),
-                                        ),
-                                        Frame(
-                                            answer_area,
-                                            title="Selected Answer",
-                                            height=Dimension(min=3, max=3),
-                                        ),
-                                        Frame(
-                                            justification_area,
-                                            title="Justification (Optional)",
-                                            height=Dimension(weight=1),
-                                        ),
-                                    ],
-                                    height=Dimension(weight=1),
-                                ),
-                            ],
-                            height=Dimension(weight=1),
-                        ),
-                        Frame(
-                            status_area,
-                            title="Keys",
-                            height=Dimension(min=3, max=3),
-                        ),
-                    ],
-                    height=Dimension(weight=1),
-                ),
-                focused_element=answer_area,
-            )
-
-            app = Application(
-                layout=layout,
-                key_bindings=key_bindings,
-                full_screen=True,
-            )
-            pre_run_callables = getattr(app, "pre_run_callables", None)
-            if isinstance(pre_run_callables, list):
-                pre_run_callables.append(lambda: self._set_left_panel_scroll(left_area))
-                pre_run_callables.append(lambda: setattr(status_area, "text", _status_text()))
-            else:
-                self._set_left_panel_scroll(left_area)
-                status_area.text = _status_text()
-
-            submitted = app.run()
-            self._store_left_panel_scroll_state(left_area)
             if not isinstance(submitted, dict):
                 raise KeyboardInterrupt
 
@@ -556,14 +473,14 @@ class _SplitPaneUI:
             else:
                 allowed = {value.lower(): value for value in options}
                 selected = allowed.get(submitted_answer.lower())
-                if selected is None:
-                    message_dialog(
-                        title="Invalid input",
-                        text=f"Expected one of: {', '.join(options)}",
-                    ).run()
-                    answer_text = submitted_answer
-                    justification_text = submitted_justification
-                    continue
+            if selected is None:
+                shortcuts_module.message_dialog(
+                    title="Invalid input",
+                    text=f"Expected one of: {', '.join(options)}",
+                ).run()
+                answer_text = submitted_answer
+                justification_text = submitted_justification
+                continue
 
             self._append_history(
                 "Decision Answer",
@@ -577,6 +494,87 @@ class _SplitPaneUI:
                     "=" * 78,
                 )
             return selected, submitted_justification
+
+    def _run_choice_prompt_screen(
+        self,
+        description: str,
+        options: list[str],
+        answer_text: str,
+        justification_text: str,
+    ) -> dict[str, str] | None:
+        application_module = importlib.import_module("prompt_toolkit.application")
+        key_binding_module = importlib.import_module("prompt_toolkit.key_binding")
+        widgets_module = importlib.import_module("prompt_toolkit.widgets")
+        application_type = application_module.Application
+        text_area = widgets_module.TextArea
+
+        left_area = text_area(
+            text=self._history_text(),
+            read_only=True,
+            focusable=True,
+            scrollbar=True,
+            wrap_lines=False,
+        )
+        instructions_area = text_area(
+            text=(
+                f"{description}\n\n"
+                f"Allowed answers: {', '.join(options)}\n"
+                "Provide an optional justification in the field below."
+            ),
+            read_only=True,
+            focusable=True,
+            scrollbar=True,
+            wrap_lines=True,
+        )
+        answer_area = text_area(
+            text=answer_text,
+            multiline=False,
+            focusable=True,
+            scrollbar=False,
+            wrap_lines=False,
+        )
+        justification_area = text_area(
+            text=justification_text,
+            multiline=True,
+            focusable=True,
+            scrollbar=True,
+            wrap_lines=True,
+        )
+        status_area = text_area(text="", read_only=True, focusable=False, wrap_lines=True)
+        focus_order = (left_area, instructions_area, answer_area, justification_area)
+        key_bindings = _register_choice_prompt_bindings(
+            key_binding_module.KeyBindings(),
+            focus_order,
+            answer_area,
+            justification_area,
+            status_area,
+        )
+        layout = _build_split_layout(
+            left_area,
+            [
+                (instructions_area, "Instructions", {"min": 4, "max": 7}),
+                (answer_area, "Selected Answer", {"min": 3, "max": 3}),
+                (justification_area, "Justification (Optional)", {"weight": 1}),
+            ],
+            status_area,
+            answer_area,
+        )
+
+        def _refresh_status() -> None:
+            status_area.text = _choice_prompt_status(layout, focus_order)
+
+        app = application_type(layout=layout, key_bindings=key_bindings, full_screen=True)
+        pre_run_callables = getattr(app, "pre_run_callables", None)
+        if isinstance(pre_run_callables, list):
+            pre_run_callables.append(partial(self._set_left_panel_scroll, left_area))
+            pre_run_callables.append(_refresh_status)
+        else:
+            self._set_left_panel_scroll(left_area)
+            _refresh_status()
+
+        submitted = app.run()
+        self._store_left_panel_scroll_state(left_area)
+        return submitted
 
     def prompt_multiline(self, prompt: str, initial_text: str = "") -> str:
         instructions = (
@@ -597,32 +595,72 @@ class _SplitPaneUI:
         if not args:
             return {}
 
+        return self._run_args_prompt(args, initial_values or {})
+
+    def _register_argument_prompt_bindings(
+        self,
+        key_bindings: Any,
+        args: list[AutomatedActionArg],
+        field_areas: list[Any],
+        left_area: Any,
+        status_area: Any,
+    ) -> Any:
+        @key_bindings.add("tab")
+        def _focus_next(event) -> None:  # type: ignore[no-untyped-def]
+            if event.app.layout.has_focus(left_area):
+                event.app.layout.focus(field_areas[0])
+            else:
+                focused_index = _focused_argument_index(event.app.layout, field_areas)
+                if focused_index == -1 or focused_index >= len(field_areas) - 1:
+                    event.app.layout.focus(left_area)
+                else:
+                    event.app.layout.focus(field_areas[focused_index + 1])
+            status_area.text = _argument_prompt_status(event.app.layout, args, field_areas, left_area)
+
+        @key_bindings.add("s-tab")
+        def _focus_previous(event) -> None:  # type: ignore[no-untyped-def]
+            if event.app.layout.has_focus(left_area):
+                event.app.layout.focus(field_areas[-1])
+            else:
+                focused_index = _focused_argument_index(event.app.layout, field_areas)
+                if focused_index <= 0:
+                    event.app.layout.focus(left_area)
+                else:
+                    event.app.layout.focus(field_areas[focused_index - 1])
+            status_area.text = _argument_prompt_status(event.app.layout, args, field_areas, left_area)
+
+        @key_bindings.add("c-s")
+        @key_bindings.add("f2")
+        def _submit(event) -> None:  # type: ignore[no-untyped-def]
+            values = {arg.name: field.text for arg, field in zip(args, field_areas, strict=True)}
+            event.app.exit(result=values)
+
+        @key_bindings.add("c-c")
+        def _abort(_event) -> None:  # type: ignore[no-untyped-def]
+            raise KeyboardInterrupt
+
+        return key_bindings
+
+    def _run_args_prompt(self, args: list[AutomatedActionArg], prefill: dict[str, str]) -> dict[str, str]:
         application_module = importlib.import_module("prompt_toolkit.application")
         key_binding_module = importlib.import_module("prompt_toolkit.key_binding")
         layout_module = importlib.import_module("prompt_toolkit.layout")
         dimension_module = importlib.import_module("prompt_toolkit.layout.dimension")
         widgets_module = importlib.import_module("prompt_toolkit.widgets")
 
-        Application = getattr(application_module, "Application")
-        KeyBindings = getattr(key_binding_module, "KeyBindings")
-        HSplit = getattr(layout_module, "HSplit")
-        Layout = getattr(layout_module, "Layout")
-        VSplit = getattr(layout_module, "VSplit")
-        Dimension = getattr(dimension_module, "Dimension")
-        Frame = getattr(widgets_module, "Frame")
-        TextArea = getattr(widgets_module, "TextArea")
-        ScrollablePane = getattr(layout_module, "ScrollablePane", None)
+        application_type = application_module.Application
+        key_bindings_type = key_binding_module.KeyBindings
+        text_area = widgets_module.TextArea
+        scrollable_pane = getattr(layout_module, "ScrollablePane", None)
 
         field_areas = []
         field_frames = []
-        text_area_signature = inspect.signature(TextArea)
-        supports_placeholder = "placeholder" in text_area_signature.parameters
-        prefill = initial_values or {}
+        supports_placeholder = "placeholder" in inspect.signature(text_area).parameters
         for arg in args:
             initial_value = prefill.get(arg.name)
             if initial_value is None:
                 initial_value = "" if arg.default is None else arg.default
-            field_kwargs = {
+            field_kwargs: dict[str, Any] = {
                 "text": initial_value,
                 "multiline": False,
                 "focusable": True,
@@ -631,12 +669,18 @@ class _SplitPaneUI:
             }
             if supports_placeholder and arg.default is None:
                 field_kwargs["placeholder"] = f"Enter value for {arg.name}"
-            area = TextArea(**field_kwargs)
+            area = text_area(**field_kwargs)
             field_areas.append(area)
             title = f"{arg.name}" if arg.default is None else f"{arg.name} (default: {arg.default})"
-            field_frames.append(Frame(area, title=title, height=Dimension(min=3, max=3)))
+            field_frames.append(
+                widgets_module.Frame(
+                    area,
+                    title=title,
+                    height=dimension_module.Dimension(min=3, max=3),
+                )
+            )
 
-        instructions_area = TextArea(
+        instructions_area = text_area(
             text=(
                 "Edit all automated action arguments in this screen.\n"
                 "Values are taken exactly as entered.\n"
@@ -647,114 +691,46 @@ class _SplitPaneUI:
             scrollbar=True,
             wrap_lines=True,
         )
-        left_area = TextArea(
+        left_area = text_area(
             text=self._history_text(),
             read_only=True,
             focusable=True,
             scrollbar=True,
             wrap_lines=False,
         )
-        status_area = TextArea(text="", read_only=True, focusable=False, wrap_lines=True)
-        key_bindings = KeyBindings()
+        status_area = text_area(text="", read_only=True, focusable=False, wrap_lines=True)
+        key_bindings = key_bindings_type()
 
-        form_body = HSplit(field_frames)
-        form_container = ScrollablePane(form_body) if ScrollablePane is not None else form_body
-
-        def _focused_field_index() -> int:
-            for index, field in enumerate(field_areas):
-                if layout.has_focus(field):
-                    return index
-            return -1
-
-        def _status_text() -> str:
-            focused_index = _focused_field_index()
-            if focused_index >= 0:
-                active_name = args[focused_index].name
-                return (
-                    "Tab/Shift-Tab: switch focus | Ctrl-S/F2: submit | "
-                    f"Arg {focused_index + 1}/{len(args)}: {active_name}"
-                )
-            if layout.has_focus(left_area):
-                return "Tab/Shift-Tab: switch focus | Up/Down/PgUp/PgDn: scroll history"
-            return "Tab/Shift-Tab: switch focus | Ctrl-S/F2: submit"
-
-        @key_bindings.add("tab")
-        def _focus_next(event) -> None:  # type: ignore[no-untyped-def]
-            if event.app.layout.has_focus(left_area):
-                event.app.layout.focus(field_areas[0])
-            else:
-                focused_index = _focused_field_index()
-                if focused_index == -1 or focused_index >= len(field_areas) - 1:
-                    event.app.layout.focus(left_area)
-                else:
-                    event.app.layout.focus(field_areas[focused_index + 1])
-            status_area.text = _status_text()
-
-        @key_bindings.add("s-tab")
-        def _focus_previous(event) -> None:  # type: ignore[no-untyped-def]
-            if event.app.layout.has_focus(left_area):
-                event.app.layout.focus(field_areas[-1])
-            else:
-                focused_index = _focused_field_index()
-                if focused_index <= 0:
-                    event.app.layout.focus(left_area)
-                else:
-                    event.app.layout.focus(field_areas[focused_index - 1])
-            status_area.text = _status_text()
-
-        @key_bindings.add("c-s")
-        @key_bindings.add("f2")
-        def _submit(event) -> None:  # type: ignore[no-untyped-def]
-            values = {arg.name: field.text for arg, field in zip(args, field_areas)}
-            event.app.exit(result=values)
-
-        @key_bindings.add("c-c")
-        def _abort(_event) -> None:  # type: ignore[no-untyped-def]
-            raise KeyboardInterrupt
-
-        layout = Layout(
-            HSplit(
-                [
-                    VSplit(
-                        [
-                            Frame(left_area, title="Analysis Progress"),
-                            HSplit(
-                                [
-                                    Frame(
-                                        instructions_area,
-                                        title="Argument Input",
-                                        height=Dimension(min=4, max=6),
-                                    ),
-                                    Frame(
-                                        form_container,
-                                        title="Automated Action Arguments",
-                                        height=Dimension(weight=1),
-                                    ),
-                                ],
-                                height=Dimension(weight=1),
-                            ),
-                        ],
-                        height=Dimension(weight=1),
-                    ),
-                    Frame(
-                        status_area,
-                        title="Keys",
-                        height=Dimension(min=3, max=3),
-                    ),
-                ],
-                height=Dimension(weight=1),
-            ),
-            focused_element=field_areas[0],
+        form_body = layout_module.HSplit(field_frames)
+        form_container = scrollable_pane(form_body) if scrollable_pane is not None else form_body
+        layout = _build_split_layout(
+            left_area,
+            [
+                (instructions_area, "Argument Input", {"min": 4, "max": 6}),
+                (form_container, "Automated Action Arguments", {"weight": 1}),
+            ],
+            status_area,
+            field_areas[0],
+        )
+        key_bindings = self._register_argument_prompt_bindings(
+            key_bindings,
+            args,
+            field_areas,
+            left_area,
+            status_area,
         )
 
-        app = Application(layout=layout, key_bindings=key_bindings, full_screen=True)
+        def _refresh_status() -> None:
+            status_area.text = _argument_prompt_status(layout, args, field_areas, left_area)
+
+        app = application_type(layout=layout, key_bindings=key_bindings, full_screen=True)
         pre_run_callables = getattr(app, "pre_run_callables", None)
         if isinstance(pre_run_callables, list):
-            pre_run_callables.append(lambda: self._set_left_panel_scroll(left_area))
-            pre_run_callables.append(lambda: setattr(status_area, "text", _status_text()))
+            pre_run_callables.append(partial(self._set_left_panel_scroll, left_area))
+            pre_run_callables.append(_refresh_status)
         else:
             self._set_left_panel_scroll(left_area)
-            status_area.text = _status_text()
+            _refresh_status()
         submitted = app.run()
         self._store_left_panel_scroll_state(left_area)
         if submitted is None:
@@ -770,13 +746,13 @@ class _SplitPaneUI:
         dimension_module = importlib.import_module("prompt_toolkit.layout.dimension")
         widgets_module = importlib.import_module("prompt_toolkit.widgets")
 
-        Application = getattr(application_module, "Application")
-        KeyBindings = getattr(key_binding_module, "KeyBindings")
-        HSplit = getattr(layout_module, "HSplit")
-        Layout = getattr(layout_module, "Layout")
-        Dimension = getattr(dimension_module, "Dimension")
-        Frame = getattr(widgets_module, "Frame")
-        TextArea = getattr(widgets_module, "TextArea")
+        application_type = application_module.Application
+        key_bindings_type = key_binding_module.KeyBindings
+        hsplit = layout_module.HSplit
+        layout_type = layout_module.Layout
+        dimension = dimension_module.Dimension
+        frame = widgets_module.Frame
+        text_area = widgets_module.TextArea
 
         process = subprocess.Popen(
             command,
@@ -788,20 +764,20 @@ class _SplitPaneUI:
             bufsize=1,
         )
 
-        left_area = TextArea(
+        left_area = text_area(
             text=self._history_text(),
             read_only=True,
             focusable=True,
             scrollbar=True,
             wrap_lines=False,
         )
-        status_area = TextArea(
+        status_area = text_area(
             text="Running command... Ctrl-C to interrupt",
             read_only=True,
             focusable=False,
             wrap_lines=True,
         )
-        key_bindings = KeyBindings()
+        key_bindings = key_bindings_type()
 
         @key_bindings.add("c-c")
         def _abort(_event) -> None:  # type: ignore[no-untyped-def]
@@ -809,17 +785,17 @@ class _SplitPaneUI:
                 process.terminate()
             raise KeyboardInterrupt
 
-        layout = Layout(
-            HSplit(
+        layout = layout_type(
+            hsplit(
                 [
-                    Frame(left_area, title="Analysis Progress"),
-                    Frame(status_area, title="Command", height=Dimension(min=3, max=3)),
+                    frame(left_area, title="Analysis Progress"),
+                    frame(status_area, title="Command", height=dimension(min=3, max=3)),
                 ],
-                height=Dimension(weight=1),
+                height=dimension(weight=1),
             ),
             focused_element=left_area,
         )
-        app = Application(layout=layout, key_bindings=key_bindings, full_screen=True)
+        app = application_type(layout=layout, key_bindings=key_bindings, full_screen=True)
 
         def _stream_output() -> None:
             self._append_history("Command Output", "", "-" * 78)
@@ -841,7 +817,7 @@ class _SplitPaneUI:
 
         pre_run_callables = getattr(app, "pre_run_callables", None)
         if isinstance(pre_run_callables, list):
-            pre_run_callables.append(lambda: self._set_left_panel_scroll(left_area))
+            pre_run_callables.append(partial(self._set_left_panel_scroll, left_area))
             pre_run_callables.append(worker.start)
         else:
             self._set_left_panel_scroll(left_area)

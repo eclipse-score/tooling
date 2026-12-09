@@ -10,6 +10,7 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 # *******************************************************************************
+"""Tests for interactive execution of analysis step variants."""
 
 import unittest
 from unittest import mock

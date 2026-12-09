@@ -16,6 +16,13 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from typing import TypeGuard, TypeVar
+
+_Value = TypeVar("_Value")
+
+
+def _is_string_keyed_dict(value: object) -> TypeGuard[dict[str, object]]:
+    return isinstance(value, dict) and all(isinstance(key, str) for key in value)
 
 
 class _PrefillState:
@@ -30,7 +37,7 @@ class _PrefillState:
         self._repeat_iteration_count_by_description: dict[str, list[int]] = {}
 
     @staticmethod
-    def load(results_path: Path) -> "_PrefillState":
+    def load(results_path: Path) -> _PrefillState:
         state = _PrefillState()
         if not results_path.exists():
             return state
@@ -47,96 +54,83 @@ class _PrefillState:
             state._collect_entry(entry)
         return state
 
-    def _push(self, store: dict[str, list], key: str, value) -> None:  # type: ignore[no-untyped-def]
-        if key not in store:
-            store[key] = []
-        store[key].append(value)
+    def _push(self, store: dict[str, list[_Value]], key: str, value: _Value) -> None:
+        store.setdefault(key, []).append(value)
 
-    def _pop(self, store: dict[str, list], key: str):  # type: ignore[no-untyped-def]
+    def _pop(self, store: dict[str, list[_Value]], key: str) -> _Value | None:
         values = store.get(key)
         if not values:
             return None
         return values.pop(0)
 
-    def _collect_entry(self, entry) -> None:  # type: ignore[no-untyped-def]
-        if not isinstance(entry, dict):
+    def _collect_entry(self, entry: object) -> None:
+        if not _is_string_keyed_dict(entry):
             return
         entry_type = entry.get("type")
-
         if entry_type == "action":
-            description = entry.get("description")
-            result = entry.get("result")
-            if isinstance(description, str) and isinstance(result, str):
-                self._push(self._action_by_description, description, result)
-            return
+            self._collect_action(entry)
+        elif entry_type == "automated_action":
+            self._collect_automated_action(entry)
+        elif entry_type == "assertion":
+            self._collect_assertion(entry)
+        elif entry_type == "decision":
+            self._collect_decision(entry)
+        elif entry_type == "repeat":
+            self._collect_repeat(entry)
 
-        if entry_type == "automated_action":
-            template = entry.get("command_template")
-            args = entry.get("args")
-            if isinstance(template, str) and isinstance(args, dict):
-                normalized = {str(name): str(value) for name, value in args.items()}
-                self._push(self._automated_args_by_template, template, normalized)
-            return
+    def _collect_action(self, entry: dict[str, object]) -> None:
+        description = entry.get("description")
+        result = entry.get("result")
+        if isinstance(description, str) and isinstance(result, str):
+            self._push(self._action_by_description, description, result)
 
-        if entry_type == "assertion":
-            description = entry.get("description")
-            answer = entry.get("answer")
-            if isinstance(description, str) and isinstance(answer, str):
-                self._push(self._assertion_by_description, description, answer)
-            justification = entry.get("justification")
-            if isinstance(description, str) and isinstance(justification, str):
-                self._push(
-                    self._assertion_justification_by_description,
-                    description,
-                    justification,
-                )
-            return
+    def _collect_automated_action(self, entry: dict[str, object]) -> None:
+        template = entry.get("command_template")
+        args = entry.get("args")
+        if isinstance(template, str) and isinstance(args, dict):
+            normalized = {str(name): str(value) for name, value in args.items()}
+            self._push(self._automated_args_by_template, template, normalized)
 
-        if entry_type == "decision":
-            description = entry.get("description")
-            answer = entry.get("answer")
-            if isinstance(description, str) and isinstance(answer, str):
-                self._push(self._decision_by_description, description, answer)
-            justification = entry.get("justification")
-            if isinstance(description, str) and isinstance(justification, str):
-                self._push(
-                    self._decision_justification_by_description,
-                    description,
-                    justification,
-                )
-            nested_steps = entry.get("steps")
-            if isinstance(nested_steps, list):
-                for nested in nested_steps:
-                    self._collect_entry(nested)
-            return
+    def _collect_assertion(self, entry: dict[str, object]) -> None:
+        description = entry.get("description")
+        answer = entry.get("answer")
+        if isinstance(description, str) and isinstance(answer, str):
+            self._push(self._assertion_by_description, description, answer)
+        justification = entry.get("justification")
+        if isinstance(description, str) and isinstance(justification, str):
+            self._push(self._assertion_justification_by_description, description, justification)
 
-        if entry_type == "repeat":
-            until_description = entry.get("until")
-            until_answers = entry.get("until_answers")
-            if isinstance(until_description, str) and isinstance(until_answers, list):
-                normalized_answers = [a for a in until_answers if isinstance(a, str)]
-                self._push(
-                    self._repeat_until_by_description,
-                    until_description,
-                    normalized_answers,
-                )
+    def _collect_decision(self, entry: dict[str, object]) -> None:
+        description = entry.get("description")
+        answer = entry.get("answer")
+        if isinstance(description, str) and isinstance(answer, str):
+            self._push(self._decision_by_description, description, answer)
+        justification = entry.get("justification")
+        if isinstance(description, str) and isinstance(justification, str):
+            self._push(self._decision_justification_by_description, description, justification)
+        nested_steps = entry.get("steps")
+        if isinstance(nested_steps, list):
+            for nested in nested_steps:
+                self._collect_entry(nested)
 
-            iterations = entry.get("iterations")
-            if isinstance(iterations, list):
-                if isinstance(until_description, str):
-                    self._push(
-                        self._repeat_iteration_count_by_description,
-                        until_description,
-                        len(iterations),
-                    )
-                for iteration in iterations:
-                    if isinstance(iteration, list):
-                        for nested in iteration:
-                            self._collect_entry(nested)
-            final_assertion = entry.get("final_assertion")
-            if isinstance(final_assertion, dict):
-                self._collect_entry(final_assertion)
-            return
+    def _collect_repeat(self, entry: dict[str, object]) -> None:
+        until_description = entry.get("until")
+        until_answers = entry.get("until_answers")
+        if isinstance(until_description, str) and isinstance(until_answers, list):
+            normalized_answers = [answer for answer in until_answers if isinstance(answer, str)]
+            self._push(self._repeat_until_by_description, until_description, normalized_answers)
+
+        iterations = entry.get("iterations")
+        if isinstance(iterations, list):
+            if isinstance(until_description, str):
+                self._push(self._repeat_iteration_count_by_description, until_description, len(iterations))
+            for iteration in iterations:
+                if isinstance(iteration, list):
+                    for nested in iteration:
+                        self._collect_entry(nested)
+        final_assertion = entry.get("final_assertion")
+        if isinstance(final_assertion, dict):
+            self._collect_entry(final_assertion)
 
     def next_action(self, description: str) -> str | None:
         value = self._pop(self._action_by_description, description)

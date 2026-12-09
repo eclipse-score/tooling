@@ -21,8 +21,8 @@ from manual_analysis.interactive_runner_prefill import _PrefillState
 from manual_analysis.interactive_runner_runtime import _workspace_root
 from manual_analysis.interactive_runner_steps import (
     AnalysisFailedError,
-    _RunnerUI,
     _execute_step,
+    _RunnerUI,
 )
 from manual_analysis.yaml_schema import Step
 
@@ -35,6 +35,8 @@ def run_analysis(
     results_path: Path,
     prefill: _PrefillState | None = None,
 ) -> list[dict]:
+    """Execute analysis steps, writing partial results after each step."""
+
     def _write_results() -> None:
         if results_path is None:
             return

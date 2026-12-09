@@ -10,6 +10,7 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 # *******************************************************************************
+"""Tests for the combined manual-analysis validation runner."""
 
 import json
 import os
@@ -89,20 +90,22 @@ class ManualAnalysisTestRunnerTest(unittest.TestCase):
             self._write_results(results, passed=True)
             self._write_file(analysis, "requirements: []\nsteps: []\n")
 
-            with mock.patch.dict(
-                os.environ,
-                {
-                    "MANUAL_ANALYSIS_COMPUTED_LOCK": str(computed),
-                    "MANUAL_ANALYSIS_COMMITTED_LOCK": str(committed),
-                    "MANUAL_ANALYSIS_RESULTS_FILE": str(results),
-                    "MANUAL_ANALYSIS_YAML": str(analysis),
-                    "MANUAL_ANALYSIS_LABEL": "//manual_analysis/example:manual_analysis",
-                    "MANUAL_ANALYSIS_LOBSTER_OUTPUT": str(lobster),
-                },
-                clear=False,
+            with (
+                mock.patch.dict(
+                    os.environ,
+                    {
+                        "MANUAL_ANALYSIS_COMPUTED_LOCK": str(computed),
+                        "MANUAL_ANALYSIS_COMMITTED_LOCK": str(committed),
+                        "MANUAL_ANALYSIS_RESULTS_FILE": str(results),
+                        "MANUAL_ANALYSIS_YAML": str(analysis),
+                        "MANUAL_ANALYSIS_LABEL": "//manual_analysis/example:manual_analysis",
+                        "MANUAL_ANALYSIS_LOBSTER_OUTPUT": str(lobster),
+                    },
+                    clear=False,
+                ),
+                self.assertRaises(SystemExit) as error,
             ):
-                with self.assertRaises(SystemExit) as error:
-                    manual_analysis_test_runner.main(["--allow-check-failures"])
+                manual_analysis_test_runner.main(["--allow-check-failures"])
             self.assertEqual(getattr(error.exception, "code", None), 1)
             self.assertFalse(lobster.exists())
 

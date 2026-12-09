@@ -130,6 +130,7 @@ py_library(
     visibility = ["//visibility:public"],
     deps = [
         ":interactive_runner_prefill_lib",
+        ":interactive_runner_runtime_lib",
         ":interactive_runner_steps_lib",
         ":yaml_schema",
     ],
@@ -213,6 +214,7 @@ py_library(
         ":common",
         ":lobster_generator",
         ":yaml_schema",
+        requirement("pyyaml"),
     ],
 )
 

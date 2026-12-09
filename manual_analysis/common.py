@@ -10,12 +10,18 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 # *******************************************************************************
+"""Resolve runfile paths for manual-analysis tools."""
+
 from pathlib import Path
+
 from runfiles import Runfiles
 
 
 def _create_runfiles() -> Runfiles:
-    return Runfiles.Create()
+    runfiles = Runfiles.Create()
+    if runfiles is None:
+        raise RuntimeError("Bazel runfiles environment is unavailable")
+    return runfiles
 
 
 def resolve_path(raw_path: str) -> Path:

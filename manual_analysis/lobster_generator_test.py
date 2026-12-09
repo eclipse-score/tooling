@@ -10,11 +10,12 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 # *******************************************************************************
+"""Tests for manual-analysis LOBSTER artifact generation."""
 
 import json
+import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
-import unittest
 
 from lobster.common.errors import Message_Handler
 from lobster.common.io import lobster_read

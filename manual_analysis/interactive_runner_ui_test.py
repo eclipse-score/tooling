@@ -10,6 +10,7 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 # *******************************************************************************
+"""Tests for interactive prompt history, scrolling, and input forms."""
 
 import unittest
 from types import SimpleNamespace
@@ -17,6 +18,83 @@ from unittest import mock
 
 from manual_analysis.interactive_runner_ui_split import _SplitPaneUI
 from manual_analysis.yaml_schema import AutomatedActionArg
+
+
+class _FakeTextArea:
+    def __init__(self, **kwargs) -> None:
+        self.text = kwargs.get("text", "")
+        self.read_only = kwargs.get("read_only", False)
+        self.focusable = kwargs.get("focusable", True)
+        self.scrollbar = kwargs.get("scrollbar", False)
+        self.wrap_lines = kwargs.get("wrap_lines", True)
+        self.multiline = kwargs.get("multiline", True)
+        self.buffer = SimpleNamespace(cursor_position=0)
+        self.window = SimpleNamespace(vertical_scroll=0, render_info=None)
+
+
+class _FakeFrame:
+    def __init__(self, body, title=None, height=None) -> None:
+        self.body = body
+        self.title = title
+        self.height = height
+
+
+class _FakeSplit:
+    def __init__(self, children, height=None) -> None:
+        self.children = children
+        self.height = height
+
+
+class _FakeDimension:
+    def __init__(self, **kwargs) -> None:
+        self.kwargs = kwargs
+
+
+class _FakeLayout:
+    def __init__(self, container, focused_element=None) -> None:
+        self.container = container
+        self.focused_element = focused_element
+        self.current_control = focused_element
+
+    def has_focus(self, element) -> bool:
+        return self.current_control is element
+
+    def focus(self, element) -> None:
+        self.current_control = element
+
+
+def _fake_prompt_toolkit(result: dict[str, str]) -> dict[str, mock.Mock]:
+    """Provide minimal prompt-toolkit modules for deterministic prompt tests."""
+
+    def _create_application(layout, key_bindings, full_screen):
+        app = SimpleNamespace(
+            layout=layout,
+            key_bindings=key_bindings,
+            full_screen=full_screen,
+            pre_run_callables=[],
+        )
+
+        def _run():
+            for callback in app.pre_run_callables:
+                callback()
+            return result
+
+        app.run = _run
+        return app
+
+    return {
+        "prompt_toolkit.application": mock.Mock(Application=_create_application),
+        "prompt_toolkit.key_binding": mock.Mock(KeyBindings=mock.Mock),
+        "prompt_toolkit.layout": mock.Mock(
+            HSplit=_FakeSplit,
+            Layout=_FakeLayout,
+            ScrollablePane=None,
+            VSplit=_FakeSplit,
+        ),
+        "prompt_toolkit.layout.dimension": mock.Mock(Dimension=_FakeDimension),
+        "prompt_toolkit.shortcuts": mock.Mock(message_dialog=mock.Mock()),
+        "prompt_toolkit.widgets": mock.Mock(Frame=_FakeFrame, TextArea=_FakeTextArea),
+    }
 
 
 class InteractiveRunnerUiTest(unittest.TestCase):
@@ -93,7 +171,13 @@ class InteractiveRunnerUiTest(unittest.TestCase):
             answer = ui.prompt_choice("Proceed?", ["Yes", "No"], default_option="No")
 
         self.assertEqual(answer, "Yes")
-        prompt_text.assert_called_once()
+        prompt_text.assert_called_once_with(
+            title="Current Decision",
+            instructions="Proceed?\n\nAllowed answers: Yes, No",
+            multiline=False,
+            initial_text="No",
+            choices=(["Yes", "No"], "No"),
+        )
         history = ui._history_text()
         self.assertIn("Decision Answer", history)
         self.assertIn("Proceed?", history)
@@ -140,81 +224,7 @@ class InteractiveRunnerUiTest(unittest.TestCase):
 
     def test_split_pane_choice_with_justification_returns_both_values(self) -> None:
         ui = _SplitPaneUI()
-
-        class FakeTextArea:
-            def __init__(self, **kwargs) -> None:
-                self.text = kwargs.get("text", "")
-                self.read_only = kwargs.get("read_only", False)
-                self.focusable = kwargs.get("focusable", True)
-                self.scrollbar = kwargs.get("scrollbar", False)
-                self.wrap_lines = kwargs.get("wrap_lines", True)
-                self.multiline = kwargs.get("multiline", True)
-                self.buffer = SimpleNamespace(cursor_position=0)
-                self.window = SimpleNamespace(vertical_scroll=0, render_info=None)
-
-        class FakeFrame:
-            def __init__(self, body, title=None, height=None) -> None:
-                self.body = body
-                self.title = title
-                self.height = height
-
-        class FakeVSplit:
-            def __init__(self, children, height=None) -> None:
-                self.children = children
-                self.height = height
-
-        class FakeHSplit:
-            def __init__(self, children, height=None) -> None:
-                self.children = children
-                self.height = height
-
-        class FakeDimension:
-            def __init__(self, **kwargs) -> None:
-                self.kwargs = kwargs
-
-        class FakeLayout:
-            def __init__(self, container, focused_element=None) -> None:
-                self.container = container
-                self.focused_element = focused_element
-                self.current_control = focused_element
-
-            def has_focus(self, element) -> bool:
-                return self.current_control is element
-
-            def focus(self, element) -> None:
-                self.current_control = element
-
-        class FakeKeyBindings:
-            def __init__(self) -> None:
-                self.handlers = {}
-
-            def add(self, key):
-                def decorator(func):
-                    self.handlers[key] = func
-                    return func
-
-                return decorator
-
-        class FakeApplication:
-            def __init__(self, layout, key_bindings, full_screen) -> None:
-                self.layout = layout
-                self.key_bindings = key_bindings
-                self.full_screen = full_screen
-                self.pre_run_callables = []
-
-            def run(self):
-                for callback in self.pre_run_callables:
-                    callback()
-                return {"answer": "Yes", "justification": "verified in code"}
-
-        fake_modules = {
-            "prompt_toolkit.application": mock.Mock(Application=FakeApplication),
-            "prompt_toolkit.key_binding": mock.Mock(KeyBindings=FakeKeyBindings),
-            "prompt_toolkit.layout": mock.Mock(HSplit=FakeHSplit, Layout=FakeLayout, VSplit=FakeVSplit),
-            "prompt_toolkit.layout.dimension": mock.Mock(Dimension=FakeDimension),
-            "prompt_toolkit.shortcuts": mock.Mock(message_dialog=mock.Mock()),
-            "prompt_toolkit.widgets": mock.Mock(Frame=FakeFrame, TextArea=FakeTextArea),
-        }
+        fake_modules = _fake_prompt_toolkit({"answer": "Yes", "justification": "verified in code"})
 
         with mock.patch(
             "manual_analysis.interactive_runner_ui_split.importlib.import_module",
@@ -231,78 +241,7 @@ class InteractiveRunnerUiTest(unittest.TestCase):
 
     def test_split_pane_prompt_args_form_returns_submitted_values(self) -> None:
         ui = _SplitPaneUI()
-
-        class FakeTextArea:
-            def __init__(self, **kwargs) -> None:
-                self.text = kwargs.get("text", "")
-                self.read_only = kwargs.get("read_only", False)
-                self.focusable = kwargs.get("focusable", True)
-                self.scrollbar = kwargs.get("scrollbar", False)
-                self.wrap_lines = kwargs.get("wrap_lines", True)
-                self.multiline = kwargs.get("multiline", True)
-                self.placeholder = kwargs.get("placeholder")
-                self.buffer = SimpleNamespace(cursor_position=0)
-                self.window = SimpleNamespace(vertical_scroll=0, render_info=None)
-
-        class FakeFrame:
-            def __init__(self, body, title=None, height=None) -> None:
-                self.body = body
-                self.title = title
-                self.height = height
-
-        class FakeVSplit:
-            def __init__(self, children, height=None) -> None:
-                self.children = children
-                self.height = height
-
-        class FakeHSplit:
-            def __init__(self, children, height=None) -> None:
-                self.children = children
-                self.height = height
-
-        class FakeDimension:
-            def __init__(self, **kwargs) -> None:
-                self.kwargs = kwargs
-
-        class FakeLayout:
-            def __init__(self, container, focused_element=None) -> None:
-                self.container = container
-                self.focused_element = focused_element
-                self.current_control = focused_element
-
-            def has_focus(self, element) -> bool:
-                return self.current_control is element
-
-        class FakeKeyBindings:
-            def __init__(self) -> None:
-                self.handlers = {}
-
-            def add(self, key):
-                def decorator(func):
-                    self.handlers[key] = func
-                    return func
-
-                return decorator
-
-        class FakeApplication:
-            def __init__(self, layout, key_bindings, full_screen) -> None:
-                self.layout = layout
-                self.key_bindings = key_bindings
-                self.full_screen = full_screen
-                self.pre_run_callables = []
-
-            def run(self):
-                for callback in self.pre_run_callables:
-                    callback()
-                return {"subject": "workspace", "mode": "fast"}
-
-        fake_modules = {
-            "prompt_toolkit.application": mock.Mock(Application=FakeApplication),
-            "prompt_toolkit.key_binding": mock.Mock(KeyBindings=FakeKeyBindings),
-            "prompt_toolkit.layout": mock.Mock(HSplit=FakeHSplit, Layout=FakeLayout, VSplit=FakeVSplit),
-            "prompt_toolkit.layout.dimension": mock.Mock(Dimension=FakeDimension),
-            "prompt_toolkit.widgets": mock.Mock(Frame=FakeFrame, TextArea=FakeTextArea),
-        }
+        fake_modules = _fake_prompt_toolkit({"subject": "workspace", "mode": "fast"})
 
         with mock.patch(
             "manual_analysis.interactive_runner_ui_split.importlib.import_module",

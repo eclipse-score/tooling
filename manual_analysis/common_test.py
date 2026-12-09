@@ -10,8 +10,8 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 # *******************************************************************************
+"""Tests for Bazel runfile path resolution."""
 
-import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -48,6 +48,13 @@ class CommonTest(unittest.TestCase):
             resolved = resolve_path("missing/in/runfiles.txt")
 
         self.assertEqual(resolved, Path("missing/in/runfiles.txt"))
+
+    def test_resolve_path_fails_when_runfiles_are_unavailable(self) -> None:
+        with (
+            mock.patch("manual_analysis.common.Runfiles.Create", return_value=None),
+            self.assertRaisesRegex(RuntimeError, "runfiles environment is unavailable"),
+        ):
+            resolve_path("some/path")
 
 
 if __name__ == "__main__":

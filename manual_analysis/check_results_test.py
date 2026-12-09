@@ -10,11 +10,13 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 # *******************************************************************************
+"""Tests for final manual-analysis result validation."""
 
 import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from manual_analysis import check_results
 
@@ -109,14 +111,13 @@ class CheckResultsTest(unittest.TestCase):
             )
 
     def test_evaluate_returns_error_on_unreadable_file(self) -> None:
-        from unittest import mock
-
         with tempfile.TemporaryDirectory() as tmpdir:
             results_path = Path(tmpdir) / "results.json"
             results_path.write_text("{}", encoding="utf-8")
             with mock.patch.object(Path, "read_text", side_effect=OSError("permission denied")):
                 is_ok, error = check_results.evaluate_results_file(results_path)
             self.assertFalse(is_ok)
+            assert error is not None
             self.assertIn("Could not read results file", error)
             self.assertIn("permission denied", error)
 
@@ -126,6 +127,7 @@ class CheckResultsTest(unittest.TestCase):
             results_path.write_text("not json {{", encoding="utf-8")
             is_ok, error = check_results.evaluate_results_file(results_path)
         self.assertFalse(is_ok)
+        assert error is not None
         self.assertIn("Results file is not valid JSON", error)
 
 
