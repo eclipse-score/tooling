@@ -8,7 +8,7 @@
             "parameters": [
                 {
                     "name": "",
-                    "param_type": { "raw_text": "std::int32_t", "expression": { "Builtin": "int" } },
+                    "param_type": { "raw_text": "std::int32_t", "expression": { "NamedType": { "segments": ["std", "int32_t"] } } },
                     "is_variadic": false
                 }
             ],
@@ -25,7 +25,7 @@
             "parameters": [
                 {
                     "name": "",
-                    "param_type": { "raw_text": "std::uint32_t", "expression": { "Builtin": "unsigned int" } },
+                    "param_type": { "raw_text": "std::uint32_t", "expression": { "NamedType": { "segments": ["std", "uint32_t"] } } },
                     "is_variadic": false
                 }
             ],
@@ -59,7 +59,7 @@
             "parameters": [
                 {
                     "name": "",
-                    "param_type": { "raw_text": "std::size_t", "expression": { "Builtin": "unsigned long" } },
+                    "param_type": { "raw_text": "std::size_t", "expression": { "NamedType": { "segments": ["std", "size_t"] } } },
                     "is_variadic": false
                 }
             ],

@@ -280,6 +280,10 @@ fn resolve_unqualified_type(
     canonical: &Type,
     template_type_parameters: &[String],
 ) -> ResolvedType {
+    if let Some(alias) = external_alias_type(original) {
+        return alias;
+    }
+
     // Single source of truth for builtin mapping; extend here when adding builtin support.
     if let Some(name) = builtin_name(original.get_kind()) {
         return ResolvedType::Builtin(name.to_string());
@@ -408,10 +412,8 @@ fn resolve_named_type(
     // no one writes in a design diagram -- keep just the alias's own name instead,
     // ignoring any (possibly partially-defaulted) template arguments of its target.
     if is_alias_type(original) {
-        if source_filter::is_declared_in_external_or_system_header(original) {
-            if let Some(declaration) = original.get_declaration() {
-                return ResolvedType::UserDefined(entity_id_from_decl(&declaration));
-            }
+        if let Some(alias) = external_alias_type(original) {
+            return alias;
         } else if let Some(resolved) = resolve_decl_based(canonical, template_type_parameters) {
             return resolved;
         }
@@ -502,11 +504,34 @@ fn resolve_unknown_name(original: &Type, canonical: &Type) -> String {
 }
 
 fn is_alias_type(ty: &Type) -> bool {
-    matches!(
-        ty.get_declaration()
-            .map(|declaration| declaration.get_kind()),
-        Some(EntityKind::TypedefDecl | EntityKind::TypeAliasDecl)
-    )
+    ty.get_typedef_name().is_some()
+        || matches!(
+            ty.get_declaration()
+                .map(|declaration| declaration.get_kind()),
+            Some(EntityKind::TypedefDecl | EntityKind::TypeAliasDecl)
+        )
+}
+
+fn external_alias_type(ty: &Type) -> Option<ResolvedType> {
+    if !is_alias_type(ty) {
+        return None;
+    }
+
+    if let Some(declaration) = ty.get_declaration() {
+        return source_filter::is_excluded_entity(&declaration)
+            .then(|| ResolvedType::UserDefined(entity_id_from_decl(&declaration)));
+    }
+
+    let alias = ty.get_typedef_name()?;
+    let display_name = unqualified_named_spelling(
+        &ty.get_display_name(),
+        ty.is_const_qualified(),
+        ty.is_volatile_qualified(),
+    );
+    let qualified_name = display_name.strip_prefix("::").unwrap_or(&display_name);
+    let (namespace, name) = qualified_name.rsplit_once("::")?;
+    (name == alias && source_filter::is_excluded_namespace(Some(namespace)))
+        .then_some(ResolvedType::UserDefined(display_name))
 }
 
 fn resolve_decl_based(ty: &Type, template_type_parameters: &[String]) -> Option<ResolvedType> {

@@ -24,6 +24,7 @@ class Car
 
     std::uint64_t m_doors;
     std::vector<int> m_windows;
+    std::vector<std::uint64_t> m_fixed_width_values;
     flatbuffers::FlatBufferBuilder m_builder;
 
   protected:

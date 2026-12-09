@@ -165,6 +165,11 @@ with `name` and `arguments` for template segments. For `demo::Owner<double>::Nes
 {"NamedType": {"segments": ["demo", {"name": "Owner", "arguments": [{"Builtin": "double"}]}, "Nested"]}}
 ```
 
+External aliases remain named types at every level of a compound type.
+For example, `std::vector<std::uint64_t>` keeps `uint64_t` as a
+`NamedType` template argument instead of exposing its platform-specific
+underlying builtin.
+
 Each template segment retains its own arguments. Declaration IDs used for
 relationships remain separate from instantiated type names. Existing ordinary
 name segments and simple `Template` expressions retain their JSON format.

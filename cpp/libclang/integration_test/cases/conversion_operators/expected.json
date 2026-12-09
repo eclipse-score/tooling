@@ -203,7 +203,7 @@
               "name": "pointed_type_size",
               "param_type": {
                 "raw_text": "const std::size_t",
-                "expression": { "Const": { "Builtin": "unsigned long" } }
+                "expression": { "Const": { "NamedType": { "segments": ["std", "size_t"] } } }
               },
               "is_variadic": false
             }
