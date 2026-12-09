@@ -10,13 +10,15 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 # *******************************************************************************
+"""Tests for update_runner.py (lock file update entry point)."""
+
 from pathlib import Path
 
 import pytest
 
 from test_case_coverage.compute_lock import deserialize
-from test_case_coverage.update_runner import main as update_main
 from test_case_coverage.conftest import write_gtest_lobster, write_req_lobster, write_test_spec_manifest
+from test_case_coverage.update_runner import main as update_main
 
 _SPEC = ":Given: g\n:When: w\n:Then: t"
 _UID = "Suite:T"

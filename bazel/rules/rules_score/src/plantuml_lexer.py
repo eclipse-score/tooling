@@ -112,10 +112,10 @@ class PlantUmlLexer(RegexLexer):
     """Lexer for PlantUML class, component and sequence diagrams."""
 
     name = "PlantUML"
-    aliases = ["plantuml", "puml"]
-    filenames = ["*.puml", "*.plantuml", "*.iuml"]
+    aliases = ["plantuml", "puml"]  # noqa: RUF012  Pygments declares these as plain class attributes
+    filenames = ["*.puml", "*.plantuml", "*.iuml"]  # noqa: RUF012  Pygments declares these as plain class attributes
 
-    tokens = {
+    tokens = {  # noqa: RUF012  Pygments declares this as a plain class attribute
         "root": [
             # Member visibility at the start of a line.
             (r"^([ \t]*)([-+~#])(?=[ \t])", bygroups(Whitespace, Keyword.Type)),

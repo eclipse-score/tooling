@@ -33,13 +33,19 @@ checked by lobster and the ``safety_analysis_check`` TRLC plugin; this tool only
 renders and tolerates inconsistent inputs.
 """
 
+from __future__ import annotations
+
 import argparse
 import dataclasses
 import logging
 import re
 import sys
+from typing import TYPE_CHECKING
 
 from trlc_rst import TRLCRST, TRLCParseError
+
+if TYPE_CHECKING:
+    from trlc.ast import Record_Object
 
 logger = logging.getLogger(__name__)
 
@@ -185,12 +191,12 @@ def _asil_badge(safety: str) -> str:
 # ---------------------------------------------------------------------------
 
 
-def _measures_of_assessment(assessment: object) -> list[str]:
+def _measures_of_assessment(assessment: Record_Object) -> list[str]:
     """Fqns of the measures an assessment lists (``MeasureId.item``)."""
     return [m.get("item") for m in assessment.to_python_dict().get("measures") or []]
 
 
-def _pinned_versions(assessment: object) -> dict[str, int]:
+def _pinned_versions(assessment: Record_Object) -> dict[str, int]:
     """``{measure fqn: version}`` an assessment pins (``MeasureId.version``)."""
     return {m.get("item"): m.get("version") for m in assessment.to_python_dict().get("measures") or []}
 
@@ -216,7 +222,7 @@ def _code_list(values: list[str]) -> str:
     return ", ".join(f"``{value}``" for value in values)
 
 
-def _attr_grid(obj: object) -> _Directive | None:
+def _attr_grid(obj: Record_Object) -> _Directive | None:
     """FM attributes: guidewords/ASIL as centred chips (no card chrome),
     interface/failure-effect as titled cards; a gutter separates the rows.
     """
@@ -248,7 +254,7 @@ def _description_card(renderer: TRLCRST, fqn: str) -> _Directive | None:
 
 
 def _measure_card(
-    renderer: TRLCRST, fqn: str, obj: object, unused: bool = False, version: int | None = None
+    renderer: TRLCRST, fqn: str, obj: Record_Object, unused: bool = False, version: int | None = None
 ) -> _Directive:
     """One measure card: bold ID with an inline kind badge, an ASIL badge and a
     version badge (if present), then description.
@@ -421,6 +427,7 @@ def _build_body(renderer: TRLCRST, title: str, fta_package: str, diagram_names: 
 
 
 def main() -> None:
+    """Assemble the safety analysis page from the TRLC inputs on the command line."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", required=True, help="Output safety_analysis.rst path.")
     parser.add_argument("--template", required=True, help="RST template path (must contain a '{body}' placeholder).")

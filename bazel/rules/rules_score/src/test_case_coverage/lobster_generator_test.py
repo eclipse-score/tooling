@@ -10,11 +10,14 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 # *******************************************************************************
+"""Tests for lobster_generator.py (lobster activity output)."""
+
 import json
-from pathlib import Path
 
 from test_case_coverage.compute_lock import LockFile, RequirementEntry, TestCase, TestSpec, TestStep
 from test_case_coverage.lobster_generator import generate_lobster
+
+_ACT_TRACE_VERSION = 3
 
 
 def _make_lock(*reqs):
@@ -36,7 +39,7 @@ def test_generates_valid_lobster_json(tmp_path):
     generate_lobster(computed, committed, "//pkg:cov", out)
     data = json.loads(out.read_text())
     assert data["schema"] == "lobster-act-trace"
-    assert data["version"] == 3
+    assert data["version"] == _ACT_TRACE_VERSION
     assert data["generator"] == "test_case_coverage"
     assert len(data["data"]) == 1
 
@@ -49,8 +52,7 @@ def test_one_activity_per_requirement(tmp_path):
     generate_lobster(computed, None, "//pkg:cov", out)
     data = json.loads(out.read_text())["data"]
     tags = [item["tag"] for item in data]
-    assert len(tags) == 2
-    assert set(tags) == {"test_case_coverage P.A", "test_case_coverage P.B"}
+    assert sorted(tags) == ["test_case_coverage P.A", "test_case_coverage P.B"]
 
 
 def test_covered_test_has_status_ok(tmp_path):
@@ -297,6 +299,7 @@ def test_changed_test_spec_fails(tmp_path):
 
 if __name__ == "__main__":
     import sys
+
     import pytest
 
     sys.exit(pytest.main([__file__, "-v"]))

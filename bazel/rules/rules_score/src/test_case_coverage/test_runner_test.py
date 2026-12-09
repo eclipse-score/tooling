@@ -10,14 +10,16 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 # *******************************************************************************
+"""Tests for test_runner.py (drift check entry point)."""
+
 import json
 from pathlib import Path
 
 import pytest
 
 from test_case_coverage.compute_lock import LockFile, RequirementEntry, TestCase, TestSpec, TestStep, serialize
-from test_case_coverage.test_runner import main as runner_main
 from test_case_coverage.conftest import write_gtest_lobster, write_req_lobster, write_test_spec_manifest
+from test_case_coverage.test_runner import main as runner_main
 
 _SPEC = ":Given: g\n:When: w\n:Then: t"
 _UID = "Suite:T"  # raw uid in gtest.lobster tag
@@ -91,17 +93,16 @@ def test_drift_still_emits_lobster(tmp_path, monkeypatch):
     monkeypatch.setenv("TEST_CASE_COVERAGE_LABEL", _LABEL)
     monkeypatch.setenv("TEST_CASE_COVERAGE_PACKAGE", _PACKAGE)
     monkeypatch.setenv("TEST_CASE_COVERAGE_LOBSTER_OUTPUT", str(lobster_out))
-    try:
+    with pytest.raises(SystemExit) as exc_info:
         runner_main([])
-    except SystemExit:
-        pass
+    assert exc_info.value.code == 1
     assert lobster_out.exists()
     data = json.loads(lobster_out.read_text())
     assert data["data"][0]["status"] == "fail"
 
 
 def test_failure_prints_remediation(tmp_path, monkeypatch, capsys):
-    lm, gtest, lock, lobster_out = _setup(tmp_path, ["P.R"])
+    lm, gtest, lock, _lobster_out = _setup(tmp_path, ["P.R"])
     write_gtest_lobster(gtest, _UID, "P.R", spec=":Given: CHANGED\n:When: w\n:Then: t")
     monkeypatch.setenv("TEST_CASE_COVERAGE_LOBSTER_MANIFEST", str(lm))
     monkeypatch.setenv("TEST_CASE_COVERAGE_GTEST_LOBSTER", str(gtest))
@@ -109,10 +110,9 @@ def test_failure_prints_remediation(tmp_path, monkeypatch, capsys):
     monkeypatch.setenv("TEST_CASE_COVERAGE_LABEL", _LABEL)
     monkeypatch.setenv("TEST_CASE_COVERAGE_PACKAGE", _PACKAGE)
     monkeypatch.delenv("TEST_CASE_COVERAGE_LOBSTER_OUTPUT", raising=False)
-    try:
+    with pytest.raises(SystemExit) as exc_info:
         runner_main([])
-    except SystemExit:
-        pass
+    assert exc_info.value.code == 1
     err = capsys.readouterr().err
     assert "bazel run" in err
     assert ".update" in err

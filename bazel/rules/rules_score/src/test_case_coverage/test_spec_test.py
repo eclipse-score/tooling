@@ -62,6 +62,12 @@ def test_manifest_maps_ref_and_aliases(tmp_path):
     assert specs == {"//pkg:spec": expected, "//pkg:spec.rst": expected}
 
 
+def _goal(specs, ref):
+    spec = specs[ref]
+    assert spec is not None
+    return spec.goal
+
+
 def test_manifest_reference_as_written_in_test_specs_resolves(tmp_path):
     """A spec from an external repository resolves by the spelling used in test_specs."""
     spec_json = tmp_path / "spec.test_spec.json"
@@ -71,8 +77,8 @@ def test_manifest_reference_as_written_in_test_specs_resolves(tmp_path):
 
     specs = load_test_spec_manifest(manifest)
 
-    assert specs["@spec_repo//specs:spec"].goal == "goal"
-    assert specs["//specs:spec"].goal == "goal"  # fallback by the repo-relative ref
+    assert _goal(specs, "@spec_repo//specs:spec") == "goal"
+    assert _goal(specs, "//specs:spec") == "goal"  # fallback by the repo-relative ref
 
 
 def test_fallback_claimed_by_two_specs_is_ambiguous(tmp_path):
@@ -84,8 +90,8 @@ def test_fallback_claimed_by_two_specs_is_ambiguous(tmp_path):
 
     specs = load_test_spec_manifest(manifest)
 
-    assert specs["//pkg:spec"].goal == "goal"  # explicit reference wins over the ambiguous fallback
-    assert specs["@other//pkg:spec"].goal == "other"
+    assert _goal(specs, "//pkg:spec") == "goal"  # explicit reference wins over the ambiguous fallback
+    assert _goal(specs, "@other//pkg:spec") == "other"
 
 
 def test_fallback_without_explicit_reference_is_ambiguous(tmp_path):

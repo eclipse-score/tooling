@@ -10,6 +10,8 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 # *******************************************************************************
+"""Tests for compute_lock.py (lock computation and YAML round-trip)."""
+
 import pytest
 
 from test_case_coverage.compute_lock import (
@@ -18,13 +20,16 @@ from test_case_coverage.compute_lock import (
     RequirementEntry,
     RequirementMeta,
     TestCase,
+    TestRecord,
     TestSpec,
     TestStep,
     compute_lock,
     deserialize,
     serialize,
 )
-from test_case_coverage.read_gtest_lobster import TestRecord
+
+# Bumping the schema must be a deliberate change, so the test pins the literal.
+_CURRENT_SCHEMA_VERSION = 3
 
 
 def _meta(req_id: str, version: str = "1", description: str = "") -> RequirementMeta:
@@ -66,7 +71,7 @@ def test_serialize_roundtrip():
     )
     yaml_str = serialize(lock)
     restored = deserialize(yaml_str)
-    assert restored.schema_version == 3
+    assert restored.schema_version == _CURRENT_SCHEMA_VERSION
     assert len(restored.requirements) == 1
     req = restored.requirements[0]
     assert req.id == "Pkg.Req"
@@ -81,7 +86,10 @@ def test_serialize_roundtrip():
 
 
 def test_deserialize_missing_spec_defaults_to_empty():
-    yaml_str = "schema_version: 3\nrequirements:\n  - id: P.R\n    test_cases:\n      - uid: Suite:Test\n        given: ''\n        when: ''\n        then: ''\n"
+    yaml_str = (
+        "schema_version: 3\nrequirements:\n  - id: P.R\n    test_cases:\n"
+        "      - uid: Suite:Test\n        given: ''\n        when: ''\n        then: ''\n"
+    )
     lock = deserialize(yaml_str)
     tc = lock.requirements[0].test_cases[0]
     assert tc.given == ""
@@ -90,15 +98,11 @@ def test_deserialize_missing_spec_defaults_to_empty():
 
 
 def test_deserialize_invalid_yaml_raises():
-    import pytest
-
     with pytest.raises(ValueError, match="Invalid lock file YAML"):
         deserialize("{bad: [yaml")
 
 
 def test_deserialize_wrong_schema_version_raises():
-    import pytest
-
     yaml_str = "schema_version: 999\nrequirements: []\n"
     with pytest.raises(ValueError, match="schema_version"):
         deserialize(yaml_str)
@@ -112,8 +116,6 @@ def test_deserialize_matching_schema_version_ok():
 
 
 def test_deserialize_requirement_missing_id_raises():
-    import pytest
-
     yaml_str = f"schema_version: {SCHEMA_VERSION}\nrequirements:\n  - version: '1'\n    test_cases: []\n"
     with pytest.raises(ValueError, match="missing required 'id'"):
         deserialize(yaml_str)
@@ -269,7 +271,9 @@ def test_compute_lock_resolves_spec_and_drops_gwt():
 def test_compute_lock_records_reference_as_written_in_test():
     record = TestRecord(uid="S:T", lobster_traces=["P.R"], spec_ref="@spec_repo//pkg:spec")
     lock = compute_lock([_meta("P.R")], {"P.R": [record]}, {"@spec_repo//pkg:spec": _SPEC})
-    assert lock.requirements[0].test_cases[0].spec.ref == "@spec_repo//pkg:spec"
+    spec = lock.requirements[0].test_cases[0].spec
+    assert spec is not None
+    assert spec.ref == "@spec_repo//pkg:spec"
 
 
 def test_compute_lock_ambiguous_reference_does_not_resolve():
@@ -288,6 +292,5 @@ def test_compute_lock_keeps_unresolved_spec_ref():
 
 if __name__ == "__main__":
     import sys
-    import pytest
 
     sys.exit(pytest.main([__file__, "-v"]))

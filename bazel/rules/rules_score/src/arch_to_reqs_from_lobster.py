@@ -31,6 +31,7 @@ from pathlib import Path
 
 
 def parse_args() -> argparse.Namespace:
+    """Parse the command line."""
     parser = argparse.ArgumentParser(description="Generate architecture lobster item for a component")
     parser.add_argument(
         "--component-name",
@@ -122,6 +123,7 @@ def build_architecture_lobster(component_name: str, build_file: str, requirement
 
 
 def main() -> None:
+    """Write the architecture lobster item of a component."""
     args = parse_args()
     req_tags = extract_requirement_tags(args.req_lobster)
     if not req_tags:

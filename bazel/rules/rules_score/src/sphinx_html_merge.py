@@ -33,6 +33,7 @@ Usage:
 
 import argparse
 import base64
+import contextlib
 import json
 import logging
 import re
@@ -102,6 +103,47 @@ def _restore_blocks(content, blocks):
 BUILD_ARTIFACT_DIRS = {".doctrees"}
 
 
+_STATIC_PATTERN = re.compile(r'((?:href|src)=")(\.\./)*(_static|_sphinx_design_static)/', re.IGNORECASE)
+
+
+def _rewrite_links(content, parent_prefix, module_pattern):
+    """Prefix sibling-module and shared static links with ``parent_prefix``."""
+    # Shield <pre>/<code>/<script> bodies before running the link-rewriting
+    # regexes, so example text or JS string literals that happen to contain
+    # `href="..."` / `src="..."` is never mistaken for a real attribute.
+    content, protected_blocks = _protect_blocks(content)
+    if module_pattern is not None:
+        content = module_pattern.sub(lambda match: f"{match.group(1)}{parent_prefix}{match.group(2)}/", content)
+    content = _STATIC_PATTERN.sub(lambda match: f"{match.group(1)}{parent_prefix}{match.group(3)}/", content)
+    return _restore_blocks(content, protected_blocks)
+
+
+def _sibling_module_pattern(sibling_modules):
+    """Match links into sibling modules, or ``None`` if there are none."""
+    if not sibling_modules:
+        return None
+    return re.compile(
+        r'((?:href|src)=")(' + "|".join(re.escape(mod) for mod in sibling_modules) + r")/",
+        re.IGNORECASE,
+    )
+
+
+def _is_skipped_dir(name, is_dependency):
+    """Never publish Sphinx's own build cache; dependencies use the merged site's shared _static/."""
+    return name in BUILD_ARTIFACT_DIRS or (is_dependency and name in ("_static", "_sphinx_design_static"))
+
+
+def _copy_html_file(src_file, dst_file, parent_prefix, module_pattern):
+    """Copy an HTML page with rewritten links; fall back to a plain copy if that fails."""
+    try:
+        content = _rewrite_links(src_file.read_text(encoding="utf-8"), parent_prefix, module_pattern)
+        dst_file.parent.mkdir(parents=True, exist_ok=True)
+        dst_file.write_text(content, encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as e:
+        logging.warning("Failed to process %s: %s", src_file, e)
+        shutil.copy2(src_file, dst_file)
+
+
 def copy_html_files(src_dir, dst_dir, is_dependency=False, sibling_modules=None, module_depth=0):
     """Copy HTML and related files from src to dst, with optional link fixing.
 
@@ -134,56 +176,15 @@ def copy_html_files(src_dir, dst_dir, is_dependency=False, sibling_modules=None,
 
     dst_path.mkdir(parents=True, exist_ok=True)
 
-    sibling_modules = sibling_modules or set()
-
-    # Prepare regex pattern for sibling-module link fixing, if needed.
-    module_pattern = None
-    if sibling_modules:
-        module_pattern = re.compile(
-            r'((?:href|src)=")(' + "|".join(re.escape(mod) for mod in sibling_modules) + r")/",
-            re.IGNORECASE,
-        )
-    static_pattern = re.compile(r'((?:href|src)=")(\.\./)*(_static|_sphinx_design_static)/', re.IGNORECASE)
+    module_pattern = _sibling_module_pattern(sibling_modules)
 
     def process_file(src_file, dst_file, relative_path):
         """Read, optionally modify, and write a file."""
         if src_file.suffix == ".html" and is_dependency:
-            # Read, modify, and write HTML files
-            try:
-                content = src_file.read_text(encoding="utf-8")
-
-                # Shield <pre>/<code>/<script> bodies before running the
-                # link-rewriting regexes below, so example text or JS string
-                # literals that happen to contain `href="..."` / `src="..."`
-                # is never mistaken for a real attribute.
-                content, protected_blocks = _protect_blocks(content)
-
-                # Both rewrites below must agree on how many directory levels
-                # this page now sits below the merged site root, so compute
-                # the prefix once and share it.
-                depth = len(relative_path.parents) - 1
-                parent_prefix = "../" * (depth + module_depth)
-
-                if module_pattern is not None:
-
-                    def replace_module(match):
-                        return f"{match.group(1)}{parent_prefix}{match.group(2)}/"
-
-                    content = module_pattern.sub(replace_module, content)
-
-                def replace_static(match):
-                    return f"{match.group(1)}{parent_prefix}{match.group(3)}/"
-
-                modified_content = static_pattern.sub(replace_static, content)
-                modified_content = _restore_blocks(modified_content, protected_blocks)
-
-                # Write modified content
-                dst_file.parent.mkdir(parents=True, exist_ok=True)
-                dst_file.write_text(modified_content, encoding="utf-8")
-            except Exception as e:
-                logging.warning("Failed to process %s: %s", src_file, e)
-                # Fallback to regular copy on error
-                shutil.copy2(src_file, dst_file)
+            # Both rewrites must agree on how many directory levels this page
+            # now sits below the merged site root, so compute the prefix once.
+            depth = len(relative_path.parents) - 1
+            _copy_html_file(src_file, dst_file, "../" * (depth + module_depth), module_pattern)
         else:
             # Regular copy for non-HTML files
             dst_file.parent.mkdir(parents=True, exist_ok=True)
@@ -197,18 +198,7 @@ def copy_html_files(src_dir, dst_dir, is_dependency=False, sibling_modules=None,
 
             if item.is_file():
                 process_file(item, dst_item, rel_item)
-            elif item.is_dir():
-                # Never publish Sphinx's own build cache.
-                if item.name in BUILD_ARTIFACT_DIRS:
-                    continue
-                # Dependencies use the merged site's shared _static/ instead
-                # of their own.
-                if is_dependency and item.name in (
-                    "_static",
-                    "_sphinx_design_static",
-                ):
-                    continue
-
+            elif item.is_dir() and not _is_skipped_dir(item.name, is_dependency):
                 dst_item.mkdir(parents=True, exist_ok=True)
                 copy_tree(item, dst_item, rel_item)
 
@@ -267,6 +257,12 @@ class _PagefindService:
         self._process = subprocess.Popen(
             [str(executable), "--service"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, cwd=cwd
         )
+        if self._process.stdin is None or self._process.stdout is None:
+            self._process.kill()
+            self._process.wait()
+            raise RuntimeError("Pagefind service has no stdin/stdout pipe")
+        self._stdin = self._process.stdin
+        self._stdout = self._process.stdout
         self._message_id = 0
 
     def send(self, **payload):
@@ -281,13 +277,11 @@ class _PagefindService:
         watchdog = threading.Timer(self._timeout, expire)
         watchdog.start()
         try:
-            try:
-                self._process.stdin.write(base64.b64encode(request.encode("utf-8")) + b",")
-                self._process.stdin.flush()
-            except BrokenPipeError:
-                pass
+            with contextlib.suppress(BrokenPipeError):
+                self._stdin.write(base64.b64encode(request.encode("utf-8")) + b",")
+                self._stdin.flush()
             response = bytearray()
-            while (byte := self._process.stdout.read(1)) != b",":
+            while (byte := self._stdout.read(1)) != b",":
                 if not byte:
                     if timed_out.is_set():
                         raise RuntimeError(f"Pagefind did not answer {payload['type']} within {self._timeout}s")
@@ -301,11 +295,9 @@ class _PagefindService:
         return result
 
     def close(self):
-        try:
-            self._process.stdin.close()
-        except BrokenPipeError:
-            pass
-        self._process.stdout.close()
+        with contextlib.suppress(BrokenPipeError):
+            self._stdin.close()
+        self._stdout.close()
         try:
             self._process.wait(timeout=30)
         except subprocess.TimeoutExpired:
@@ -342,6 +334,7 @@ def build_search_index(output_dir, pagefind=None, timeout=PAGEFIND_TIMEOUT):
 
 
 def main():
+    """Merge the HTML directories given on the command line and index the result."""
     parser = argparse.ArgumentParser(description="Merge Sphinx HTML documentation directories")
     parser.add_argument("--output", required=True, help="Output directory for merged HTML")
     parser.add_argument("--main", required=True, help="Main HTML directory to copy")
@@ -350,7 +343,10 @@ def main():
         action="append",
         default=[],
         metavar="PATH:DIR",
-        help="Dependency HTML directory in format PATH:DIR; PATH is the module's directory below the output (<repo>/<package>/<name>)",
+        help=(
+            "Dependency HTML directory in format PATH:DIR; "
+            "PATH is the module's directory below the output (<repo>/<package>/<name>)"
+        ),
     )
     parser.add_argument(
         "--extra-static",

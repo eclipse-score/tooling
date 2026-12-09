@@ -26,7 +26,7 @@ from aou_forwarding_to_lobster import (
 )
 from lobster.common.io import lobster_write
 from lobster.common.items import Requirement, Tracing_Tag
-from lobster.common.location import Void_Reference
+from lobster.common.location import File_Reference, Void_Reference
 
 
 def _req(tag: str, name: str) -> Requirement:
@@ -77,6 +77,14 @@ class TestParseForwardingYaml(unittest.TestCase):
         path = self._write_yaml({"forwarded_aous": [{"aou_id": "Foo.Bar"}]})
         with self.assertRaises(SystemExit):
             parse_forwarding_yaml(path)
+
+    def test_non_string_justification_is_rejected(self) -> None:
+        for justification in (42, 0, False, ["a"], []):
+            with self.subTest(justification=justification):
+                path = self._write_yaml({"forwarded_aous": [{"aou_id": "Pkg.AoU1@1", "justification": justification}]})
+                with self.assertRaises(SystemExit) as ctx:
+                    parse_forwarding_yaml(path)
+                self.assertIn("'justification' must be a string", str(ctx.exception))
 
     def test_multiple_entries(self) -> None:
         path = self._write_yaml(
@@ -133,10 +141,11 @@ class TestLoadLobsterItems(unittest.TestCase):
 
     def _write_lobster(self, tags: list[str]) -> str:
         items = [_req(tag, tag.split(" ", 1)[1].split("@")[0]) for tag in tags]
-        with tempfile.NamedTemporaryFile(mode="w", suffix=".lobster", delete=False) as f:
+        fd, path = tempfile.mkstemp(suffix=".lobster")
+        self.addCleanup(os.unlink, path)
+        with os.fdopen(fd, "w") as f:
             lobster_write(f, Requirement, "test", items)
-        self.addCleanup(os.unlink, f.name)
-        return f.name
+        return path
 
     def test_loads_items(self) -> None:
         path = self._write_lobster(["req Pkg.AoU1", "req Pkg.AoU2"])
@@ -268,8 +277,10 @@ class TestBuildForwardedMarkers(unittest.TestCase):
         items = [_req("req Pkg.AoU1@1", "AoU1")]
         entries = [ForwardingEntry("Pkg.AoU1@1", "reason", line=7)]
         markers = build_forwarded_markers(entries, items, "some/path/aou_forwarding.yaml")
-        self.assertEqual(markers[0].location.filename, "some/path/aou_forwarding.yaml")
-        self.assertEqual(markers[0].location.line, 7)
+        location = markers[0].location
+        assert isinstance(location, File_Reference)
+        self.assertEqual(location.filename, "some/path/aou_forwarding.yaml")
+        self.assertEqual(location.line, 7)
 
     def test_nonexistent_aou_id_raises(self) -> None:
         items = [_req("req Pkg.AoU1@1", "AoU1")]

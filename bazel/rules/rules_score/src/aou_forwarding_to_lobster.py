@@ -77,6 +77,27 @@ def _entry_lines(root: yaml.Node | None) -> list[int]:
     return []
 
 
+def _entry_fields(yaml_path: str, i: int, entry: object) -> tuple[str, str]:
+    """Return the validated ``aou_id`` and ``justification`` of entry *i*."""
+    if not isinstance(entry, dict):
+        raise SystemExit(f"YAML {yaml_path}: entry {i} must be a mapping with 'aou_id' and 'justification'.")
+    fields = {str(key): value for key, value in entry.items()}
+    aou_id = fields.get("aou_id")
+    justification = fields.get("justification")
+    if not aou_id:
+        raise SystemExit(f"YAML {yaml_path}: entry {i} is missing required field 'aou_id'.")
+    if justification is not None and not isinstance(justification, str):
+        raise SystemExit(f"YAML {yaml_path}: entry {i} (aou_id='{aou_id}'): 'justification' must be a string.")
+    if not justification:
+        raise SystemExit(f"YAML {yaml_path}: entry {i} (aou_id='{aou_id}') is missing required field 'justification'.")
+    if not isinstance(aou_id, str) or not _VERSIONED_ID.match(aou_id):
+        raise SystemExit(
+            f"YAML {yaml_path}: entry {i} (aou_id='{aou_id}') must name the AoU version, e.g. 'Pkg.Name@1', "
+            "so that the justification is reviewed again when the AoU changes."
+        )
+    return aou_id, justification
+
+
 def parse_forwarding_yaml(yaml_path: str) -> list[ForwardingEntry]:
     """Parse the AoU forwarding YAML file.
 
@@ -87,8 +108,9 @@ def parse_forwarding_yaml(yaml_path: str) -> list[ForwardingEntry]:
         The entries in file order.
 
     Raises:
-        SystemExit: If YAML is malformed, an entry lacks a field, an 'aou_id'
-            has no version, or an 'aou_id' is listed twice.
+        SystemExit: If YAML is malformed, an entry lacks a field, a
+            'justification' is not a string, an 'aou_id' has no version, or an
+            'aou_id' is listed twice.
     """
     try:
         with open(yaml_path, encoding="utf-8") as f:
@@ -109,21 +131,7 @@ def parse_forwarding_yaml(yaml_path: str) -> list[ForwardingEntry]:
     result: list[ForwardingEntry] = []
     seen: dict[str, int] = {}
     for i, entry in enumerate(entries):
-        if not isinstance(entry, dict):
-            raise SystemExit(f"YAML {yaml_path}: entry {i} must be a mapping with 'aou_id' and 'justification'.")
-        aou_id = entry.get("aou_id")
-        justification = entry.get("justification")
-        if not aou_id:
-            raise SystemExit(f"YAML {yaml_path}: entry {i} is missing required field 'aou_id'.")
-        if not justification:
-            raise SystemExit(
-                f"YAML {yaml_path}: entry {i} (aou_id='{aou_id}') is missing required field 'justification'."
-            )
-        if not isinstance(aou_id, str) or not _VERSIONED_ID.match(aou_id):
-            raise SystemExit(
-                f"YAML {yaml_path}: entry {i} (aou_id='{aou_id}') must name the AoU version, e.g. 'Pkg.Name@1', "
-                "so that the justification is reviewed again when the AoU changes."
-            )
+        aou_id, justification = _entry_fields(yaml_path, i, entry)
         if aou_id in seen:
             raise SystemExit(f"YAML {yaml_path}: aou_id '{aou_id}' is listed in entries {seen[aou_id]} and {i}.")
         seen[aou_id] = i
@@ -178,7 +186,7 @@ def _match_forwarded_entries(
         SystemExit: If any aou_id from YAML doesn't match a received item.
     """
     item_by_id = {f"{item.tag.tag}@{item.tag.version}": item for item in lobster_items if item.tag.version}
-    versions_by_base_id: dict[str, set[int]] = {}
+    versions_by_base_id: dict[str, set[str]] = {}
     for item in lobster_items:
         if item.tag.version:
             versions_by_base_id.setdefault(item.tag.tag, set()).add(item.tag.version)

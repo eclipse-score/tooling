@@ -40,8 +40,8 @@ def check(symbols, mh):
                     if pinned != current:
                         mh.error(
                             reference.location,
-                            "%s %s references %s@%s, but current version is %s"
-                            % (obj.fully_qualified_name(), field, target.fully_qualified_name(), pinned, current),
+                            f"{obj.fully_qualified_name()} {field} references "
+                            f"{target.fully_qualified_name()}@{pinned}, but current version is {current}",
                             fatal=False,
                         )
                         ok = False

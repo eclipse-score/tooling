@@ -25,9 +25,10 @@ sites, relative to the site root, are searched with them when listed in
 
 import os
 from pathlib import Path
-from typing import Any, Dict
+from typing import Any
 
 from sphinx.application import Sphinx
+from sphinx.builders.html import StandaloneHTMLBuilder
 from sphinx.config import Config
 
 from score_theme.needs_layouts import DEFAULT_LAYOUT, NEEDS_LAYOUTS
@@ -56,7 +57,7 @@ _NEEDS_CSS_ORDER = {
 RTD_OPTIONS = {"collapse_navigation": False, "navigation_depth": -1}
 
 
-def theme_options(github_url: str = GITHUB_URL) -> Dict[str, Any]:
+def theme_options(github_url: str = GITHUB_URL) -> dict[str, Any]:
     """Default ``html_theme_options``."""
     return {
         "navbar_align": "content",
@@ -85,8 +86,7 @@ def theme_options(github_url: str = GITHUB_URL) -> Dict[str, Any]:
 
 
 def _set_default(config: Config, name: str, value: Any) -> None:
-    # Sphinx has no public way to tell whether conf.py sets a value.
-    if name not in config._raw_config and name not in config.overrides:
+    if name not in config._raw_config and name not in config.overrides:  # noqa: SLF001  no public API for "set by conf.py"
         setattr(config, name, value)
 
 
@@ -138,7 +138,7 @@ def apply_defaults(app: Sphinx, config: Config) -> None:
 
 def disable_sphinx_search(app: Sphinx) -> None:
     """Skip ``searchindex.js`` and ``search.html``; Pagefind indexes the HTML output."""
-    if app.config.html_theme == HTML_THEME and app.builder.format == "html":
+    if app.config.html_theme == HTML_THEME and isinstance(app.builder, StandaloneHTMLBuilder):
         app.builder.search = False
 
 
@@ -147,7 +147,7 @@ def _needs_css_position(css_file: Any) -> int | None:
     return _NEEDS_CSS_ORDER.get(Path(filename).as_posix().removeprefix("_static/"))
 
 
-def order_needs_css(_app: Sphinx, _pagename: str, _templatename: str, context: Dict[str, Any], _doctree: Any) -> None:
+def order_needs_css(_app: Sphinx, _pagename: str, _templatename: str, context: dict[str, Any], _doctree: Any) -> None:
     """Sort the sphinx-needs stylesheets within the slots they occupy.
 
     Remove with sphinx-needs >= 9 (useblocks/sphinx-needs#1914).
@@ -155,11 +155,13 @@ def order_needs_css(_app: Sphinx, _pagename: str, _templatename: str, context: D
     css_files = context.get("css_files")
     if not isinstance(css_files, list):
         return
-    slots = [i for i, css_file in enumerate(css_files) if _needs_css_position(css_file) is not None]
-    ordered = sorted((css_files[i] for i in slots), key=_needs_css_position)
+    positions = {
+        i: position for i, css_file in enumerate(css_files) if (position := _needs_css_position(css_file)) is not None
+    }
+    slots = list(positions)
     result = list(css_files)
-    for i, css_file in zip(slots, ordered):
-        result[i] = css_file
+    for i, j in zip(slots, sorted(slots, key=positions.__getitem__), strict=True):
+        result[i] = css_files[j]
     context["css_files"] = result
 
 
@@ -182,7 +184,8 @@ def check_edit_source(app: Sphinx, pagename: str, _template: str, context: dict[
         context["theme_use_edit_page_button"] = False
 
 
-def setup(app: Sphinx) -> Dict[str, Any]:
+def setup(app: Sphinx) -> dict[str, Any]:
+    """Register the S-CORE theme defaults, options and event handlers."""
     app.add_config_value("score_search_merge_indexes", [], "html", [list])
     app.add_config_value("score_version_switcher", False, "html", bool)
     app.add_config_value("score_edit_links", False, "html", bool)

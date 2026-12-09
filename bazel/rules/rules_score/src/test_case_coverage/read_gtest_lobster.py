@@ -24,31 +24,16 @@ from __future__ import annotations
 
 import logging
 import os
-from dataclasses import dataclass, field, replace
+from dataclasses import replace
 from pathlib import Path
 
 from lobster.common.errors import LOBSTER_Error, Message_Handler
 from lobster.common.io import lobster_read
 from lobster.common.items import Activity, Requirement
 
-from test_case_coverage.compute_lock import RequirementMeta
+from test_case_coverage.compute_lock import RequirementMeta, TestRecord
 
 logger = logging.getLogger(__name__)
-
-
-@dataclass
-class TestRecord:
-    """Metadata extracted from a single gtest.lobster item."""
-
-    uid: str  # "Suite:TestName" (gtest tag without "gtest " prefix)
-    lobster_traces: list[str] = field(default_factory=list)  # requirement IDs
-    given: str = ""  # :Given: text from RecordProperty or the test name
-    when: str = ""  # :When: text; may be empty
-    then: str = ""  # :Then: text
-    spec_ref: str = ""  # :Test-spec: label of a test_specification target
-    gtest_tag: str = ""  # raw, unprefixed "Suite:TestName" tag — survives the
-    # package-prefixing done to `uid` in scan_gtest_lobster, so it always
-    # matches the Tracing_Tag("gtest", ...) of the underlying gtest item.
 
 
 _GWT_KEYS: tuple[tuple[str, str], ...] = (
@@ -215,8 +200,8 @@ def read_req_metadata_from_lobster_files(
     metadata: list[RequirementMeta] = []
     seen: dict[str, RequirementMeta] = {}
 
-    for line in lobster_manifest_path.read_text(encoding="utf-8").splitlines():
-        line = line.strip()
+    for raw_line in lobster_manifest_path.read_text(encoding="utf-8").splitlines():
+        line = raw_line.strip()
         if not line:
             continue
         lobster_path = resolve_path(line)
@@ -294,16 +279,15 @@ def scan_gtest_lobster(
     req_id_set = set(req_ids)
     by_req: dict[str, list[TestRecord]] = {rid: [] for rid in req_ids}
     unmatched_traces: set[str] = set()
+    # ``package`` is already "//" for a root-package target (no trailing package
+    # name), so don't add a second "/" or the uid ends up as "///Foo:GetNumber"
+    # instead of "//Foo:GetNumber".
+    prefix = f"{package}{'' if package.endswith('/') else '/'}" if package else ""
     for record in all_records:
-        if package:
-            # ``package`` is already "//" for a root-package target (no
-            # trailing package name), so don't add a second "/" or the uid
-            # ends up as "///Foo:GetNumber" instead of "//Foo:GetNumber".
-            sep = "" if package.endswith("/") else "/"
-            record = replace(record, uid=f"{package}{sep}{record.uid}")
-        for trace in record.lobster_traces:
+        prefixed = replace(record, uid=f"{prefix}{record.uid}") if prefix else record
+        for trace in prefixed.lobster_traces:
             if trace in req_id_set:
-                by_req[trace].append(record)
+                by_req[trace].append(prefixed)
             else:
                 unmatched_traces.add(trace)
 

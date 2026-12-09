@@ -368,6 +368,22 @@ class TestMergeHtmlDirs(unittest.TestCase):
         # The unrelated script body's example text is still left untouched.
         self.assertIn("var link = '<a href=\"dep_b/x.html\">';", content)
 
+    def test_undecodable_dependency_page_is_copied_unchanged(self) -> None:
+        """A dependency page that is not UTF-8 is copied as-is instead of aborting the merge."""
+        main = self.root / "main"
+        _write(main / "index.html", "<html></html>")
+
+        dep_a = self.root / "dep_a"
+        raw = b'<a href="_static/x.css">\xff</a>'
+        (dep_a / "sub").mkdir(parents=True)
+        (dep_a / "sub" / "page.html").write_bytes(raw)
+
+        with self.assertLogs(level="WARNING") as logs:
+            merge_html_dirs(self.output, main, [("dep_a", dep_a)])
+
+        self.assertEqual((self.output / "dep_a" / "sub" / "page.html").read_bytes(), raw)
+        self.assertIn("Failed to process", logs.output[0])
+
 
 class TestBuildSearchIndex(unittest.TestCase):
     """Tests for build_search_index."""

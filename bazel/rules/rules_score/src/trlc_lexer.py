@@ -64,10 +64,10 @@ class TrlcLexer(RegexLexer):
     """Lexer for the Treat Requirements Like Code language."""
 
     name = "TRLC"
-    aliases = ["trlc"]
-    filenames = ["*.trlc", "*.rsl"]
+    aliases = ["trlc"]  # noqa: RUF012  Pygments declares these as plain class attributes
+    filenames = ["*.trlc", "*.rsl"]  # noqa: RUF012  Pygments declares these as plain class attributes
 
-    tokens = {
+    tokens = {  # noqa: RUF012  Pygments declares this as a plain class attribute
         "root": [
             (r"\s+", Whitespace),
             include("comments"),

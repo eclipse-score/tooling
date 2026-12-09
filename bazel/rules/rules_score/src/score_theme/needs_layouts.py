@@ -12,11 +12,11 @@
 # *******************************************************************************
 """sphinx-needs card layouts of the S-CORE theme."""
 
-from typing import Any, Dict
+from typing import Any
 
 DEFAULT_LAYOUT = "score"
 
-NEEDS_LAYOUTS: Dict[str, Dict[str, Any]] = {
+NEEDS_LAYOUTS: dict[str, dict[str, Any]] = {
     DEFAULT_LAYOUT: {
         "grid": "complex",
         "layout": {

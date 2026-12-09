@@ -144,12 +144,12 @@ def _parse_ref(name: str, field: str, raw: str) -> _Ref:
 
 
 def _collect_refs(name: str, fields: dict[str, str]) -> list[_Ref]:
-    refs: list[_Ref] = []
-    for field in _REF_FIELDS:
-        for raw in _split_top_level(fields.get(field, "")):
-            if raw.strip():
-                refs.append(_parse_ref(name, field, raw.strip()))
-    return refs
+    return [
+        _parse_ref(name, field, raw.strip())
+        for field in _REF_FIELDS
+        for raw in _split_top_level(fields.get(field, ""))
+        if raw.strip()
+    ]
 
 
 def _record_name(item: dict[str, Any]) -> str:
@@ -157,6 +157,7 @@ def _record_name(item: dict[str, Any]) -> str:
 
 
 def parse_directives(content: str) -> list[dict[str, Any]]:
+    """Parse the supported requirement directives from RST ``content``."""
     results: list[dict[str, Any]] = []
     lines = content.splitlines()
     i = 0
@@ -180,13 +181,14 @@ def parse_directives(content: str) -> list[dict[str, Any]]:
 
 
 def render_trlc(directives: list[dict[str, Any]], package: str, ref_package: str) -> str:
+    """Render parsed ``directives`` as a TRLC file of ``package``."""
     refs_by_record = [_collect_refs(_record_name(item), item["fields"]) for item in directives]
     imports = list(_IMPORTS)
     if any(refs_by_record) and ref_package and ref_package != _DEFAULT_REF_PACKAGE and ref_package not in imports:
         imports.append(ref_package)
     lines_out = [_TRLC_HEADER, f"package {package}", "", *[f"import {name}" for name in imports], ""]
 
-    for item, refs in zip(directives, refs_by_record):
+    for item, refs in zip(directives, refs_by_record, strict=True):
         fields = item["fields"]
         trlc_type = DIRECTIVE_TO_TRLC[item["directive"]]
         name = _record_name(item)
@@ -216,6 +218,7 @@ def convert(
     package: str | None = None,
     ref_package: str | None = None,
 ) -> int:
+    """Convert the RST requirements in ``input_path`` to a TRLC file at ``output_path``."""
     pkg = package or "".join(word.capitalize() for word in re.split(r"[_\-\s]+", input_path.stem))
     directives = parse_directives(input_path.read_text(encoding="utf-8"))
     if not directives:

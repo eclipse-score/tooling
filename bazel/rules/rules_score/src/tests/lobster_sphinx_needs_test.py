@@ -19,6 +19,7 @@ import unittest
 
 from lobster.common.errors import Message_Handler
 from lobster.common.io import lobster_read
+from lobster.common.location import File_Reference
 from lobster_sphinx_needs import (
     ConfigError,
     convert,
@@ -139,7 +140,9 @@ class ConvertTest(unittest.TestCase):
 
         converted = convert([needs], self.rule, source_root="specifications")
 
-        self.assertEqual(converted[0][1].location.filename, "specifications/requirements/index.rst")
+        location = converted[0][1].location
+        assert isinstance(location, File_Reference)
+        self.assertEqual(location.filename, "specifications/requirements/index.rst")
 
     def test_description_falls_back_to_title(self):
         need = dict(NEEDS["comp_req__bits__set"], content="")

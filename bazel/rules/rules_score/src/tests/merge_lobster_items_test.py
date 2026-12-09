@@ -17,7 +17,7 @@ import tempfile
 import unittest
 
 from lobster.common.io import lobster_write
-from lobster.common.items import Requirement, Tracing_Tag
+from lobster.common.items import Activity, Requirement, Tracing_Tag
 from lobster.common.location import File_Reference
 from merge_lobster_items import merge_items
 
@@ -38,10 +38,11 @@ class TestMergeItems(unittest.TestCase):
     """Tests for merge_items."""
 
     def _write(self, items: list[Requirement]) -> str:
-        with tempfile.NamedTemporaryFile(mode="w", suffix=".lobster", delete=False) as f:
+        fd, path = tempfile.mkstemp(suffix=".lobster")
+        self.addCleanup(os.unlink, path)
+        with os.fdopen(fd, "w") as f:
             lobster_write(f, Requirement, "test", items)
-        self.addCleanup(os.unlink, f.name)
-        return f.name
+        return path
 
     def test_distinct_items_are_all_kept(self) -> None:
         merged = merge_items([self._write([_req("req A.X@1")]), self._write([_req("req B.Y@1")])])
@@ -60,7 +61,9 @@ class TestMergeItems(unittest.TestCase):
         copy = self._write([_req("req A.X@1", source="copy.trlc")])
         merged = merge_items([origin, copy])
         self.assertEqual(len(merged), 1)
-        self.assertEqual(merged[0].location.filename, "origin.trlc")
+        location = merged[0].location
+        assert isinstance(location, File_Reference)
+        self.assertEqual(location.filename, "origin.trlc")
 
     def test_different_text_is_a_conflict(self) -> None:
         paths = [self._write([_req("req A.X@1", text="one")]), self._write([_req("req A.X@1", text="two")])]
@@ -68,6 +71,21 @@ class TestMergeItems(unittest.TestCase):
             merge_items(paths)
         self.assertIn("Conflicting definitions of 'req A.X'", str(ctx.exception))
         self.assertIn("text", str(ctx.exception))
+
+    def test_non_requirement_item_is_rejected(self) -> None:
+        activity = Activity(
+            tag=Tracing_Tag("req", "A.X", "1"),
+            location=File_Reference("a.trlc", line=1),
+            framework="TRLC",
+            kind="Test",
+        )
+        fd, path = tempfile.mkstemp(suffix=".lobster")
+        self.addCleanup(os.unlink, path)
+        with os.fdopen(fd, "w") as f:
+            lobster_write(f, Activity, "test", [activity])
+        with self.assertRaises(SystemExit) as ctx:
+            merge_items([path])
+        self.assertIn("is not a requirement", str(ctx.exception))
 
     def test_report_state_is_not_part_of_the_definition(self) -> None:
         plain = _req("req A.X@1")
