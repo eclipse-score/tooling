@@ -18,7 +18,7 @@ Component requirements are derived from feature requirements and define the
 specific requirements for a software component.
 """
 
-load("//bazel/rules/rules_score/private:requirements.bzl", "score_requirements_with_test")
+load("//bazel/rules/rules_score/private:requirements.bzl", "score_requirements_test")
 load("//bazel/rules/rules_score/private:tags.bzl", "rules_score_tags")
 
 # ============================================================================
@@ -35,8 +35,8 @@ def component_requirements(
         **kwargs):
     """Define component requirements following S-CORE process guidelines.
 
-    Creates a target providing ComponentRequirementsInfo, TrlcProviderInfo,
-    and SphinxSourcesInfo, plus a validation test target ``<name>_test``.
+    Creates a test target providing ComponentRequirementsInfo, TrlcProviderInfo
+    and SphinxSourcesInfo. ``bazel test`` runs ``trlc --verify`` and the version-pin check.
 
     Because this target emits TrlcProviderInfo, downstream targets can
     reference it directly in their ``deps`` without any intermediate
@@ -63,12 +63,15 @@ def component_requirements(
             include `derived_from` as a tracing target, including any AoU
             entries within it (resolved only at the dependable_element level,
             which has a "Received AoUs" level).
+        testonly: Deprecated and ignored; targets are always testonly. Removed in 4.0.0.
+        maturity: ``"release"`` (default) fails on version-pin findings;
+            ``"development"`` reports them as warnings.
         visibility: Bazel visibility specification for the generated targets.
 
     Generated Targets:
-        <name>:      Main target providing ComponentRequirementsInfo, TrlcProviderInfo,
-                     and SphinxSourcesInfo.
-        <name>_test: TRLC validation test (runs ``trlc --verify``).
+        <name>: Test target providing ComponentRequirementsInfo, TrlcProviderInfo
+            and SphinxSourcesInfo.
+        <name>_test: Deprecated compatibility suite; use ``<name>``. Removed in 4.0.0.
 
     Example:
         ```starlark
@@ -80,7 +83,7 @@ def component_requirements(
         ```
     """
     kwargs["tags"] = rules_score_tags(kwargs.get("tags"))
-    score_requirements_with_test(
+    score_requirements_test(
         name = name,
         srcs = srcs,
         req_kind = "component",

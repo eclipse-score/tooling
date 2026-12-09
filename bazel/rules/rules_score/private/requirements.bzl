@@ -20,9 +20,11 @@ public-facing macros.
 """
 
 load("@lobster//:lobster.bzl", "subrule_lobster_trlc")
-load("@trlc//:trlc.bzl", "TrlcProviderInfo", "subrule_trlc_image_stage", "trlc_requirements_test")
+load("@trlc//:trlc.bzl", "TrlcProviderInfo", "subrule_trlc_image_stage")
 load("//bazel/rules/rules_score:providers.bzl", "AssumedSystemRequirementsInfo", "AssumptionsOfUseInfo", "ComponentRequirementsInfo", "FailureModesInfo", "FeatureRequirementsInfo", "SphinxSourcesInfo")
+load("//bazel/rules/rules_score/private:maturity.bzl", "maturity_attr", "tool_flag")
 load("//bazel/rules/rules_score/private:requirement_sources.bzl", "assumed_system_srcs")
+load("//bazel/rules/rules_score/private:verdict.bzl", "verdict_test")
 
 _DEFAULT_SPEC = Label("//bazel/rules/rules_score/trlc/config:score_requirements_model")
 
@@ -36,6 +38,19 @@ REQ_KIND_TITLES = {
     "aou": "Assumptions of Use",
     "failure_mode": "Failure Modes",
 }
+
+_REQ_KIND_MACROS = {
+    "feature": "feature_requirements",
+    "component": "component_requirements",
+    "assumed_system": "assumed_system_requirements",
+    "aou": "assumptions_of_use",
+    "failure_mode": "failure_modes",
+}
+
+# The ASIL-coverage check needs all requirement levels in one run, so only dependable_element runs it.
+_TRLC_CHECKS = [
+    "trlc_checks.version_pin_check",
+]
 
 # ============================================================================
 # Private Rule Implementation
@@ -81,10 +96,9 @@ def _requirements_impl(ctx):
     spec_depset = depset(transitive = [own_spec_files] + transitive_spec)
     deps_depset = depset(transitive = transitive_reqs)
 
-    # All files needed for TRLC parsing: own sources + spec RSL + transitive deps.
-    # This matches DefaultInfo.files of an equivalent trlc_requirements target so
-    # that trlc_requirements_test(reqs=[":this_target"]) works out of the box.
+    # Keep TRLC files as default outputs for downstream consumers.
     all_trlc_files = depset(own_srcs, transitive = [spec_depset, deps_depset])
+    trlc_files = all_trlc_files.to_list()
 
     # -------------------------------------------------------------------------
     # Render TRLC → RST for Sphinx documentation.
@@ -112,7 +126,7 @@ def _requirements_impl(ctx):
     # -------------------------------------------------------------------------
     # Lobster traceability extraction.
     # -------------------------------------------------------------------------
-    lobster_file, _ = subrule_lobster_trlc(all_trlc_files.to_list(), ctx.file.lobster_config)
+    lobster_file, _ = subrule_lobster_trlc(trlc_files, ctx.file.lobster_config)
 
     # -------------------------------------------------------------------------
     # Build the kind-specific domain provider.
@@ -153,8 +167,25 @@ def _requirements_impl(ctx):
         if SphinxSourcesInfo in dep:
             transitive_sphinx.append(dep[SphinxSourcesInfo].deps)
 
+    verdict = verdict_test(
+        ctx,
+        steps = [struct(
+            tool = ctx.attr._trlc_check_runner,
+            args = ["--verify"] +
+                   [arg for check in _TRLC_CHECKS for arg in ("--check", check)] +
+                   tool_flag(ctx.attr.maturity, "--warn-only") +
+                   [f.short_path for f in trlc_files],
+            forward_args = True,
+        )],
+        inputs = trlc_files,
+    )
+
     return [
-        DefaultInfo(files = all_trlc_files),
+        DefaultInfo(
+            executable = verdict.executable,
+            files = all_trlc_files,
+            runfiles = verdict.runfiles,
+        ),
         TrlcProviderInfo(
             spec = spec_depset,
             reqs = depset(own_srcs),
@@ -172,14 +203,16 @@ def _requirements_impl(ctx):
 # Rule Definition
 # ============================================================================
 
-_score_requirements_rule = rule(
+_score_requirements_test = rule(
     implementation = _requirements_impl,
-    doc = """Shared internal rule for all S-CORE requirement kinds.
+    doc = """Shared internal test rule for all S-CORE requirement kinds.
 
     Accepts raw .trlc or .trlc.md source files (or targets generating them) and
     emits TrlcProviderInfo so that downstream requirement targets can list this
     target in their deps directly, without needing an intermediate
-    trlc_requirements wrapper.
+    trlc_requirements wrapper. The test runs trlc --verify and the version-pin
+    check. Development maturity warns on version-pin findings; TRLC errors
+    remain fatal.
     """,
     attrs = {
         "srcs": attr.label_list(
@@ -204,12 +237,15 @@ _score_requirements_rule = rule(
         ),
         "spec": attr.label_list(
             default = [_DEFAULT_SPEC],
-            doc = "TRLC specification targets providing the RSL files that define the requirement types. The S-CORE requirements model is always included; this adds zero or more additional spec targets on top of it. Populated by the score_requirements_rule macro, which performs the merge.",
+            doc = "TRLC specification targets providing the RSL files that define the requirement types. The S-CORE requirements model is always included; this adds zero or more additional spec targets on top of it.",
         ),
         "image_srcs": attr.label_list(
             allow_files = [".svg", ".png", ".puml"],
             default = [],
             doc = "Image and diagram files (.svg, .png, or .puml) to stage next to the rendered RST.",
+        ),
+        "maturity": maturity_attr(
+            doc = "Maturity level. 'release' (default) fails on version-pin findings; 'development' reports them as warnings. TRLC errors remain fatal.",
         ),
         "_renderer": attr.label(
             default = Label("@trlc//tools/trlc_rst:trlc_rst"),
@@ -217,19 +253,29 @@ _score_requirements_rule = rule(
             cfg = "exec",
             doc = "TRLC-to-RST renderer tool.",
         ),
+        "_trlc_check_runner": attr.label(
+            default = Label("//bazel/rules/rules_score:trlc_check_runner"),
+            executable = True,
+            cfg = config.exec(exec_group = "test"),
+            doc = "TRLC verifier with the version-pin check.",
+        ),
     },
     subrules = [subrule_lobster_trlc, subrule_trlc_image_stage],
+    test = True,
 )
 
-def score_requirements_rule(
+def score_requirements_test(
         name,
         srcs,
         req_kind,
         lobster_config,
         deps = [],
         spec = [],
+        image_srcs = [],
+        maturity = "release",
+        testonly = None,
         **kwargs):
-    """Macro wrapper around _score_requirements_rule that merges the spec.
+    """Create a requirement test and a deprecated compatibility suite.
 
     Args:
         srcs: Raw TRLC files, targets producing TRLC files,
@@ -238,41 +284,39 @@ def score_requirements_rule(
             to merge in on top of the S-CORE requirements model, which is
             always included automatically -- do not re-list it here.
     """
+    if testonly != None:
+        print("{}(testonly = ...) on //{}:{} is deprecated; targets are always testonly. Remove the argument; it will be removed in 4.0.0.".format(
+            _REQ_KIND_MACROS[req_kind],
+            native.package_name(),
+            name,
+        ))
+
     extra_spec = spec if type(spec) == type([]) else [spec]
     merged_spec = [_DEFAULT_SPEC] + [s for s in extra_spec if s != _DEFAULT_SPEC]
 
-    _score_requirements_rule(
+    _score_requirements_test(
         name = name,
         srcs = srcs,
         deps = deps,
         req_kind = req_kind,
         lobster_config = lobster_config,
         spec = merged_spec,
+        image_srcs = image_srcs,
+        maturity = maturity,
         **kwargs
     )
 
-def score_requirements_with_test(
-        name,
-        srcs,
-        req_kind,
-        lobster_config,
-        deps = [],
-        spec = [],
-        image_srcs = [],
-        **kwargs):
-    """Create one S-CORE TRLC target and its matching validation test."""
-    score_requirements_rule(
-        name = name,
-        srcs = srcs,
-        deps = deps,
-        req_kind = req_kind,
-        lobster_config = lobster_config,
-        spec = spec,
-        image_srcs = image_srcs,
-        **kwargs
-    )
-    trlc_requirements_test(
+    suite_kwargs = {
+        key: kwargs[key]
+        for key in ("visibility", "compatible_with", "restricted_to", "target_compatible_with")
+        if key in kwargs
+    }
+    tags = kwargs.get("tags", [])
+    suite_kwargs["tags"] = tags if "manual" in tags else tags + ["manual"]
+    native.test_suite(
         name = name + "_test",
-        reqs = [":" + name],
-        **kwargs
+        tests = [":" + name],
+        testonly = True,
+        deprecation = "Use :{} instead; this target will be removed in 4.0.0.".format(name),
+        **suite_kwargs
     )

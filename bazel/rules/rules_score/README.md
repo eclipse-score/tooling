@@ -46,27 +46,60 @@ do not apply to targets named on the command line or to dependencies.
 
 ---
 
-## `feature_requirements` / `component_requirements`
+## TRLC requirements
 
 ```starlark
-load("@trlc//:trlc.bzl", "trlc_requirements")
-load("//bazel/rules/rules_score:rules_score.bzl", "feature_requirements")
+load(
+    "//bazel/rules/rules_score:rules_score.bzl",
+    "assumed_system_requirements",
+    "feature_requirements",
+)
 
-trlc_requirements(
-    name = "my_trlc_reqs",
-    srcs = ["requirements.trlc"],
-    spec = ["@score_tooling//bazel/rules/rules_score/trlc/config:score_requirements_model"],
+assumed_system_requirements(
+    name = "my_asr",
+    srcs = ["assumed_system_requirements.trlc"],
 )
 
 feature_requirements(
     name = "my_feat_reqs",
-    srcs = [":my_trlc_reqs"],
+    srcs = ["feature_requirements.trlc"],
+    deps = [":my_asr"],
 )
 ```
 
-**`bazel build`** — collects `TrlcProviderInfo` from the underlying
-`trlc_requirements` targets and produces `.lobster` files for LOBSTER.
-Also generates a `_test` target that validates metamodel compliance.
+`assumed_system_requirements`, `feature_requirements`, `component_requirements`,
+`assumptions_of_use` and `failure_modes` expose TRLC, LOBSTER and Sphinx
+providers. **`bazel test //pkg:<name>`** runs `trlc --verify` on the target's
+sources and dependencies, plus the version-pin check. Set
+`maturity = "development"` to report version-pin findings as warnings;
+`trlc` parse, resolution and model errors remain fatal. Maturity defaults to
+`"release"`. A `dependable_element` sets its own `maturity`; it does not change
+its requirement targets. The ASIL-coverage check runs only in `dependable_element`.
+
+These targets are always `testonly`; the `testonly` argument is deprecated and
+ignored, with removal in 4.0.0. Non-test consumers must also be `testonly`.
+The generated `<name>_test` compatibility suite is deprecated; use `<name>`.
+It is `manual` and will be removed in 4.0.0. Arguments after `--test_arg` are
+passed on to `trlc`.
+
+A `$(locations)` expansion of one of these targets yields its test executable,
+not its TRLC files, so `trlc_requirements_test(reqs = [":my_asr"])` fails. Wrap
+the target in a `testonly` filegroup to get the TRLC files:
+
+```starlark
+filegroup(name = "my_asr_files", srcs = [":my_asr"], testonly = True)
+```
+
+**Breaking changes:**
+
+- The five rules are test rules (kind `_score_requirements_test`, was
+  `_score_requirements_rule`) and always `testonly`; targets that depend on
+  them without being `testonly` fail analysis.
+- `<name>_test` is a `test_suite` (was `py_test`), no longer runnable with
+  `bazel run`, and `manual`. Use `bazel test //pkg:<name>`.
+- `trlc_requirements_test(reqs = [":<name>"])` needs the filegroup above.
+- `failure_modes` is always `testonly`; its `testonly` argument is deprecated
+  like the others.
 
 ---
 
@@ -79,12 +112,12 @@ assumptions_of_use(
 )
 ```
 
-**`bazel build`** — renders the AoU TRLC sources and exposes their
-LOBSTER traceability file via `AssumptionsOfUseInfo.aou_lobster`. An `AoU` does
-not reference a root cause; a `RootCauseAssessment` of the `safety_analysis`
-lists it as a measure.
+The target exposes rendered AoU sources and the LOBSTER traceability file via
+`AssumptionsOfUseInfo.aou_lobster`. An `AoU` does not reference a root cause; a
+`RootCauseAssessment` of the `safety_analysis` lists it as a measure.
 Tracing to feature/assumed-system requirements is established at the
 `dependable_element` level (via its own `requirements` attribute), not here.
+**`bazel test`** — validates the AoU sources.
 
 ---
 
@@ -203,8 +236,9 @@ but a `release` element rejects `development` designs. Run `bazel test //...`
 - `architectural_design` is a test rule (kind `_architectural_design_test`) and
   always testonly. The `testonly` argument is deprecated and ignored; it is
   removed in 4.0.0.
-- `failure_modes`, `fault_trees` and `safety_analysis` default to
-  `testonly = True`, as they depend on an `architectural_design`.
+- `fault_trees` and `safety_analysis` default to `testonly = True`, as they
+  depend on an `architectural_design`; `failure_modes` is always `testonly`
+  (see [TRLC requirements](#trlc-requirements)).
 - `ArchitecturalDesignInfo.validation_logs` is deprecated and always empty; it
   is removed in 4.0.0. Read findings from `bazel test` output.
 
@@ -321,8 +355,9 @@ safety_analysis(
 )
 ```
 
-**`bazel build` (`failure_modes`)** — runs `lobster-trlc` on the `FailureMode`
-records.
+`failure_modes` provides LOBSTER evidence from the `FailureMode` records.
+
+**`bazel test` (`failure_modes`)** — validates the `FailureMode` TRLC records.
 
 **`bazel build` (`fault_trees`)** — extracts FTA events from `.puml` diagrams
 into `fta_events.trlc` (generated `RootCause` records, usable via the target's

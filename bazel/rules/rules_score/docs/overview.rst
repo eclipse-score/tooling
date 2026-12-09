@@ -241,9 +241,8 @@ The table below summarizes how checks are currently executed in practice
      - Current execution path
    * - Requirements validation (TRLC + model)
      - test
-     - Executed by generated ``<requirements_target>_test`` targets
-       (``trlc_requirements_test``); not run implicitly by building only the
-       enclosing ``dependable_element`` target.
+     - Executed by ``bazel test //pkg:<requirements_target>``; not run implicitly
+       by building only the enclosing ``dependable_element`` target.
    * - Architecture consistency (architectural_design)
      - test
      - The architectural_design target runs the validation CLI; ``release``

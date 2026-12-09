@@ -40,6 +40,8 @@ trlc_version_pin_mismatch	build	//trlc_version_pin_mismatch/...	pass	-
 trlc_version_pin_mismatch	test	//trlc_version_pin_mismatch/...	fail	FEAT_001 derived_from references FixtureSEooC\.ASR_001@1, but current version is 2
 trlc_version_pin_mismatch_dev	build	//trlc_version_pin_mismatch_dev/...	pass	-
 trlc_version_pin_mismatch_dev	test	//trlc_version_pin_mismatch_dev/...	pass	FEAT_001 derived_from references FixtureSEooC\.ASR_001@1, but current version is 2
+requirements_version_pin_mismatch	test	//base:feature_requirements_bumped	fail	FEAT_001 derived_from references FixtureSEooC\.ASR_001@1, but current version is 2
+requirements_version_pin_mismatch_dev	test	//base:feature_requirements_bumped_dev	pass	FEAT_001 derived_from references FixtureSEooC\.ASR_001@1, but current version is 2
 lock_update	build	//workflow_lock_update/...	fail	Coverage lock file is out of date
 lock_update	run	//workflow_lock_update:SampleComponent.update	pass	-
 lock_update	build	//workflow_lock_update/...	pass	-

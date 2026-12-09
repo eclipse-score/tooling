@@ -74,9 +74,7 @@ BUILD
        tests = [],
    )
 
-To validate TRLC syntax and Traceability within the requirements, each of the requirements
-Bazel targets exposes via a macro already a test target, which can be run from the "root"
-of the example itself (`bazel/rules/rules_score/examples/seooc`) via e.g.:
-``bazel test //:assumed_system_requirements_test``.
+To validate TRLC syntax and traceability, run the requirement target itself:
+``bazel test //:assumed_system_requirements``.
 
 → Full guide: :doc:`../../user_guide/requirements`

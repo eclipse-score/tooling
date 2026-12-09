@@ -56,7 +56,7 @@ section "Tool Requirements" {
 
         ToolQualification.ToolRequirement Emit_Correct_Provider_Info {
             description = '''
-                The score_requirements_rule shall emit a TrlcProviderInfo
+                The score_requirements_test rule shall emit a TrlcProviderInfo
                 provider containing all own TRLC source files, the specification
                 RSL files, and all transitive dependency TRLC files.
             '''
@@ -67,7 +67,7 @@ section "Tool Requirements" {
 
         ToolQualification.ToolRequirement Emit_Sphinx_Sources {
             description = '''
-                The score_requirements_rule shall emit a SphinxSourcesInfo
+                The score_requirements_test rule shall emit a SphinxSourcesInfo
                 provider containing the rendered RST file and all transitive
                 Sphinx source dependencies.
             '''
