@@ -16,7 +16,7 @@
 namespace score::memory::shared {
   class OffsetPtr<class PointedType> {
     +using pointer = PointedType*
-    +operator pointer()<class T = PointedType, class = detail_offset_ptr::enable_if_type_is_not_void<T, PointedType>> const
+    +operator pointer()<class T = PointedType, class = score::memory::shared::detail_offset_ptr::enable_if_type_is_not_void<T, PointedType>> const
     +operator bool() const noexcept
   }
 

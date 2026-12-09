@@ -11,6 +11,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // *******************************************************************************
 
+use crate::clang_adapter::scope::referenced_type_name;
 use clang::{Entity, EntityKind};
 use class_diagram::{FunctionArgument, TemplateParameter, TypeDescription};
 use cpp_semantics::ResolvedType;
@@ -20,7 +21,9 @@ use crate::types::resolver::{
     declared_argument_display_name, declared_type_display_name, resolve_declared_argument_type,
     resolve_declared_type, resolve_signature_type,
 };
-use crate::types::{describe_template_default, describe_type};
+use crate::types::{
+    describe_template_default, describe_template_default_with_references, describe_type,
+};
 use std::collections::{BTreeMap, HashMap};
 
 /// Template defaults accumulated across callable redeclarations and translation units.
@@ -302,6 +305,7 @@ fn template_parameter_default_type(entity: &Entity) -> Option<TypeDescription> {
     let end = range.get_end().get_file_location();
     let mut after_equals = false;
     let mut type_tokens = Vec::new();
+    let mut token_offsets = Vec::new();
     for token in range.tokenize() {
         if token.get_kind() == clang::token::TokenKind::Comment {
             continue;
@@ -320,16 +324,59 @@ fn template_parameter_default_type(entity: &Entity) -> Option<TypeDescription> {
         {
             type_tokens.extend((start.offset..end.offset).map(|_| ">".to_string()));
         } else if start.file == end.file && start.offset < end.offset {
+            token_offsets.push((type_tokens.len(), start.offset));
             type_tokens.push(spelling);
         }
     }
     if type_tokens.is_empty() {
         return None;
     }
-    Some(describe_template_default(
+    let mut references = HashMap::new();
+    collect_default_references(entity, &token_offsets, &mut references);
+    if references.is_empty() {
+        return Some(describe_template_default(
+            render_template_default_tokens(&type_tokens),
+            &type_tokens,
+        ));
+    }
+    Some(describe_template_default_with_references(
         render_template_default_tokens(&type_tokens),
         &type_tokens,
+        &references,
     ))
+}
+
+fn collect_default_references(
+    entity: &Entity,
+    token_offsets: &[(usize, u32)],
+    references: &mut HashMap<usize, String>,
+) {
+    for child in entity.get_children() {
+        if matches!(
+            child.get_kind(),
+            EntityKind::TypeRef | EntityKind::TemplateRef
+        ) {
+            if let Some((location, name)) = child.get_location().zip(
+                child
+                    .get_reference()
+                    .and_then(|decl| referenced_type_name(&decl)),
+            ) {
+                let location = location.get_file_location();
+                if entity
+                    .get_location()
+                    .is_some_and(|origin| origin.get_file_location().file == location.file)
+                {
+                    if let Some((index, _)) = token_offsets
+                        .iter()
+                        .find(|(_, offset)| *offset == location.offset)
+                    {
+                        references.insert(*index, name);
+                    }
+                }
+            }
+        }
+        collect_default_references(&child, token_offsets, references);
+    }
 }
 
 fn render_template_default_tokens(type_tokens: &[String]) -> String {

@@ -124,7 +124,7 @@
                   "raw_text": "detail_offset_ptr::enable_if_type_is_not_void<T, PointedType>",
                   "expression": {
                     "Template": {
-                      "name": { "segments": ["detail_offset_ptr", "enable_if_type_is_not_void"] },
+                      "name": { "segments": ["score", "memory", "shared", "detail_offset_ptr", "enable_if_type_is_not_void"] },
                       "arguments": [
                         { "NamedType": { "segments": ["T"] } },
                         { "NamedType": { "segments": ["PointedType"] } }

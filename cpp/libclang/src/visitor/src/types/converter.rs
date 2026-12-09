@@ -13,6 +13,7 @@
 
 use class_diagram::{QualifiedTypeName, TypeArgument, TypeDescription, TypeExpr, TypeNameSegment};
 use cpp_semantics::{ResolvedNameSegment, ResolvedTemplateArgument, ResolvedType};
+use std::collections::HashMap;
 
 pub(crate) fn describe_type(raw_text: String, resolved: &ResolvedType) -> TypeDescription {
     TypeDescription {
@@ -22,19 +23,29 @@ pub(crate) fn describe_type(raw_text: String, resolved: &ResolvedType) -> TypeDe
 }
 
 pub(crate) fn describe_template_default(raw_text: String, tokens: &[String]) -> TypeDescription {
+    describe_template_default_with_references(raw_text, tokens, &HashMap::new())
+}
+
+pub(crate) fn describe_template_default_with_references(
+    raw_text: String,
+    tokens: &[String],
+    references: &HashMap<usize, String>,
+) -> TypeDescription {
     let tokens = tokens
         .iter()
-        .flat_map(|token| {
+        .enumerate()
+        .flat_map(|(index, token)| {
             if token.bytes().all(|byte| byte == b'>') {
-                vec![">"; token.len()]
+                vec![(">", index); token.len()]
             } else {
-                vec![token.as_str()]
+                vec![(token.as_str(), index)]
             }
         })
         .collect::<Vec<_>>();
     let mut parser = DefaultTypeParser {
         tokens: &tokens,
         position: 0,
+        references,
     };
     let expression = parser
         .parse_type(0)
@@ -47,13 +58,14 @@ pub(crate) fn describe_template_default(raw_text: String, tokens: &[String]) -> 
 
 // Default-type cursors expose references to parts of the type, not its complete type.
 struct DefaultTypeParser<'a> {
-    tokens: &'a [&'a str],
+    tokens: &'a [(&'a str, usize)],
     position: usize,
+    references: &'a HashMap<usize, String>,
 }
 
 impl DefaultTypeParser<'_> {
     fn peek(&self) -> Option<&str> {
-        self.tokens.get(self.position).copied()
+        self.tokens.get(self.position).map(|(token, _)| *token)
     }
 
     fn take(&mut self, token: &str) -> bool {
@@ -138,7 +150,11 @@ impl DefaultTypeParser<'_> {
                 self.position += 1;
             }
             return Some(TypeExpr::Builtin(
-                self.tokens[start..self.position].join(" "),
+                self.tokens[start..self.position]
+                    .iter()
+                    .map(|(token, _)| *token)
+                    .collect::<Vec<_>>()
+                    .join(" "),
             ));
         }
         let mut name = QualifiedTypeName {
@@ -156,6 +172,21 @@ impl DefaultTypeParser<'_> {
                 return None;
             }
             let identifier = identifier.to_string();
+            // A referenced declaration replaces only a plain owner path, never template arguments.
+            if name
+                .segments
+                .iter()
+                .all(|segment| matches!(segment, TypeNameSegment::Identifier(_)))
+            {
+                if let Some(resolved) = self
+                    .references
+                    .get(&self.tokens[self.position].1)
+                    .and_then(|name| qualified_name(name))
+                {
+                    name.segments = resolved.segments;
+                    name.segments.pop();
+                }
+            }
             self.position += 1;
             if self.take("<") {
                 let arguments = self.parse_template_arguments(depth + 1)?;
@@ -297,6 +328,53 @@ fn qualified_name(name: &str) -> Option<QualifiedTypeName> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn default_with_refs(tokens: &[&str], refs: &[(usize, &str)]) -> TypeDescription {
+        describe_template_default_with_references(
+            "source spelling".into(),
+            &tokens
+                .iter()
+                .map(|token| token.to_string())
+                .collect::<Vec<_>>(),
+            &refs
+                .iter()
+                .map(|(index, name)| (*index, name.to_string()))
+                .collect(),
+        )
+    }
+
+    #[test]
+    fn default_references_preserve_templated_owners_and_unresolved_names() {
+        assert_eq!(
+            default_with_refs(
+                &["Owner", "<", "T", ">", "::", "Nested"],
+                &[(0, "outer::Owner"), (5, "outer::Owner::Nested")],
+            )
+            .expression,
+            Some(TypeExpr::NamedType(QualifiedTypeName {
+                segments: vec![
+                    "outer".into(),
+                    TypeNameSegment::Template {
+                        name: "Owner".into(),
+                        arguments: vec![TypeArgument::Type(TypeExpr::NamedType(
+                            qualified_name("T").unwrap()
+                        ))],
+                    },
+                    "Nested".into()
+                ],
+                is_global: false,
+            }))
+        );
+        assert_eq!(
+            default_with_refs(&["Unknown", "<", "T", ">"], &[]).expression,
+            Some(TypeExpr::Template {
+                name: qualified_name("Unknown").unwrap(),
+                arguments: vec![TypeArgument::Type(TypeExpr::NamedType(
+                    qualified_name("T").unwrap()
+                ))],
+            })
+        );
+    }
 
     #[test]
     fn describes_each_template_owner_without_changing_raw_text() {
