@@ -33,6 +33,12 @@ fn template_type_parameter_names(entity: &Entity) -> Vec<String> {
     let mut names = Vec::new();
     let mut scope = Some(*entity);
     while let Some(entity) = scope {
+        if matches!(
+            entity.get_kind(),
+            EntityKind::Namespace | EntityKind::TranslationUnit
+        ) {
+            break;
+        }
         names.extend(
             entity
                 .get_children()
