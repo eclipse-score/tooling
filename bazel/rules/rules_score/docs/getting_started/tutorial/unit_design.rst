@@ -32,7 +32,7 @@ Step 3 — Unit Design
 
       Design that no longer matches the code; uncertified code pulled in through
       a dependency. ``bazel test //:MyUnit`` fails on design-only members, the
-      element build on code outside the certified scope.
+      dependable-element test on code outside the certified scope.
 
 .. tab-set::
    :sync-group: diagram
@@ -80,8 +80,8 @@ Step 3 — Unit Design
 
 ``scope`` lists code the unit certifies without naming it as ``implementation``,
 here the header ``my_unit_hdr``. Without it the :ref:`scope check
-<unit-certified-scope>` fails the element build, because ``MyUnit`` depends on
-code that no scope covers.
+<unit-certified-scope>` fails the dependable-element test, because ``MyUnit``
+depends on code that no scope covers.
 
 .. hint::
 

@@ -433,6 +433,54 @@ dependable_element(
     tests = [],
 )
 
+# Verdict fixtures: a public API method without a failure mode, and a failure
+# mode without a root cause.
+dependability_analysis(
+    name = "uncovered_public_api_dependability_analysis",
+    arch_design = ":arch_design_public_api_example",
+    safety_analysis = [":samplelibrary_safety_analysis"],
+    tags = ["manual"],
+)
+
+dependable_element(
+    name = "uncovered_public_api_example_lib",
+    testonly = True,
+    architectural_design = [":arch_design_public_api_example"],
+    components = [":test_component"],
+    dependability_analysis = [":uncovered_public_api_dependability_analysis"],
+    integrity_level = "B",
+    maturity = "release",
+    requirements = [":feat_req"],
+    tags = ["manual"],
+    tests = [],
+)
+
+safety_analysis(
+    name = "failure_mode_without_root_cause_safety_analysis",
+    failure_modes = [":aou_root_cause_failure_modes"],
+    fault_trees = ":samplelibrary_fault_trees",
+)
+
+dependability_analysis(
+    name = "failure_mode_without_root_cause_dependability_analysis",
+    arch_design = ":arch_design_public_api_example",
+    safety_analysis = [":failure_mode_without_root_cause_safety_analysis"],
+    tags = ["manual"],
+)
+
+dependable_element(
+    name = "failure_mode_without_root_cause_example_lib",
+    testonly = True,
+    architectural_design = [":arch_design_public_api_example"],
+    components = [":test_component"],
+    dependability_analysis = [":failure_mode_without_root_cause_dependability_analysis"],
+    integrity_level = "B",
+    maturity = "release",
+    requirements = [":feat_req"],
+    tags = ["manual"],
+    tests = [],
+)
+
 safety_analysis(
     name = "unused_aou_safety_analysis",
     assessments = ["fixtures/aou_root_cause/assessments_unused_aou.trlc"],

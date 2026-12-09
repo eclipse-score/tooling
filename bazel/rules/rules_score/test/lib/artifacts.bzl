@@ -133,10 +133,17 @@ verdict_executable_rule = rule(
     },
 )
 
-def verdict_output_test(name, src, forbidden, **kwargs):
+def verdict_output_test(name, src, forbidden, allow_failure = False, **kwargs):
     """Fails if the verdict test of `src` does not exit 0 or its output matches the regex `forbidden`.
 
     For `development` targets, whose verdict only warns on findings.
+
+    Args:
+        name: Test name.
+        src: The verdict test target.
+        forbidden: Regex the output must not match.
+        allow_failure: Accept a non-zero exit, for targets with unrelated findings.
+        **kwargs: Passed to the `sh_test`.
     """
     kwargs.setdefault("testonly", True)
     verdict_executable_rule(
@@ -147,7 +154,7 @@ def verdict_output_test(name, src, forbidden, **kwargs):
     sh_test(
         name = name,
         srcs = [Label("//lib:check_verdict_output.sh")],
-        args = ["$(rootpath :{}_verdict)".format(name), forbidden],
+        args = ["$(rootpath :{}_verdict)".format(name), shell.quote(forbidden)] + (["--allow-failure"] if allow_failure else []),
         data = [":" + name + "_verdict"],
         **kwargs
     )

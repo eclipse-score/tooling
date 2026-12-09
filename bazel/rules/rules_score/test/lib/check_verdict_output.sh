@@ -13,16 +13,20 @@
 # *******************************************************************************
 set -euo pipefail
 
-# Usage: check_verdict_output.sh <verdict test executable> <forbidden regex>
+# Usage: check_verdict_output.sh <verdict test executable> <forbidden regex> [--allow-failure]
 #
-# Runs a development dependable element's verdict test, which only warns on
-# findings, and fails if it exits non-zero or its output matches the forbidden
-# pattern.
+# Runs a verdict test and fails if its output matches the forbidden pattern.
+# Without --allow-failure it also fails on a non-zero exit, which suits
+# development dependable elements whose verdict only warns on findings.
+
+allow_failure="${3:-}"
 
 output="$("$1" 2>&1)" || {
-    echo "Error: verdict test '$1' failed:" >&2
-    echo "${output}" >&2
-    exit 1
+    if [[ "${allow_failure}" != "--allow-failure" ]]; then
+        echo "Error: verdict test '$1' failed:" >&2
+        echo "${output}" >&2
+        exit 1
+    fi
 }
 
 if grep -qE "$2" <<<"${output}"; then

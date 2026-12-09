@@ -195,8 +195,8 @@ FMEA, cross-module `deps`, and test-case coverage — see
 ## Build, Test, Validate
 
 ```bash
-# Build the SEooC docs
-bazel build //path/to:my_element
+# Build the SEooC docs (`<name>_doc`; the `<name>` target only builds the verdict test)
+bazel build //path/to:my_element_doc
 
 # Run all verdicts: architecture consistency, TRLC and traceability checks,
 # trlc --verify, coverage-drift checks

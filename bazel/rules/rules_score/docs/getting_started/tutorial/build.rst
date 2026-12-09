@@ -39,7 +39,7 @@ and the traceability report:
 
 .. code-block:: shell
 
-   bazel build //:my_element
+   bazel build //:my_element_doc
 
 View the result:
 

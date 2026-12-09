@@ -664,8 +664,8 @@ Additional element-level checks (see [Concepts and checks](https://eclipse-score
 
 | Check | Rule | Effect |
 |-------|------|--------|
-| **Certified scope** | every target reached via `unit.implementation` must lie in the package tree declared by the element's `unit`/`component` targets | non-certified external deps fail the build |
-| **Integrity level** | a `dependable_element` must not `deps` on one with a lower `integrity_level` (D > C > B > A) | violation fails the build |
+| **Certified scope** | every target reached via `unit.implementation` must lie in the package tree declared by the element's `unit`/`component` targets | non-certified external deps fail the dependable-element verdict test |
+| **Integrity level** | a `dependable_element` must not `deps` on one with a lower `integrity_level` (D > C > B > A) | violation fails the dependable-element verdict test |
 
 > **Only `bazel_component` is case-insensitive** — every other validator matches names
 > case-sensitively. Keep diagram names identical to the code/target names. Two `<<SEooC>>`/

@@ -14,10 +14,9 @@
 @startuml traceability_dataflow
 
 ' End-to-end traceability data flow: every artefact is normalised into a
-' .lobster file, aggregated against a generated lobster config, and gated by
-' lobster-ci-report at the dependable_element level (requirements, tests,
-' architecture, failure modes, root causes, assessments) and the
-' dependability_analysis level (public API, failure modes, root causes).
+' .lobster file and aggregated against a generated lobster config. The
+' dependable_element verdict runs lobster-ci-report on a scoped report; the full report feeds
+' documentation.
 
 skinparam linetype ortho
 skinparam ArrowFontSize 10
@@ -50,7 +49,8 @@ rectangle "<unit>.lobster\n(test results)" <<lob>> as test_lob
 rectangle "lobster_de.conf / lobster_sa.conf\n(generated)" <<lob>> as conf
 rectangle "report.json" <<rep>> as json
 rectangle "report.html\n+ RST report" <<rep>> as html
-rectangle "PASS / FAIL\n(bazel test gate)" <<rep>> as gate
+rectangle "PASS / FAIL" <<rep>> as gate
+rectangle "Scoped DE report\n(no HTML/RST)" <<rep>> as scoped
 
 reqs_in  --> reqs_lob  : lobster-trlc
 api_in   --> api_lob   : puml_cli (public API TRLC)\nlobster-trlc
@@ -66,6 +66,7 @@ test_lob --> conf
 
 conf --> json : lobster-report
 json --> html : lobster-html-report\nlobster-rst-report
-json --> gate : lobster-ci-report
+conf --> scoped : scoped lobster-report
+scoped --> gate : lobster-ci-report
 
 @enduml

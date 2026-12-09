@@ -15,20 +15,32 @@
 Build Outputs
 =============
 
-Build the public ``dependable_element`` target for its HTML documentation:
+Build the HTML documentation of a ``dependable_element`` through its
+``<name>_doc`` target:
 
 .. code-block:: shell
 
-   bazel build //:my_element
+   bazel build //:my_element_doc
 
 The merged site appears at ``bazel-bin/my_element_doc/html/``. It contains the
 element's pages, diagrams, requirements and traceability report.
-Validation findings are not written to files; ``bazel test //:my_element``
-prints them.
+The default outputs of ``//:my_element`` contain only the verdict executable, so
+neither ``bazel build //:my_element`` nor ``bazel test //:my_element`` builds the
+documentation. Validation findings are not written to files; the test prints them.
 
 The public target also provides Sphinx documentation providers, so another
 ``sphinx_module`` can embed it as a dependency. See the
 :doc:`documentation guide <../user_guide/documentation>`.
+
+.. note::
+
+   Rules that consume the element's files select an output group of
+   ``//:<name>``: ``rules_score_docs`` (HTML site), ``rules_score_rst`` (RST
+   sources) or ``score_index`` (generated index and evidence outputs).
+
+   The default outputs of an ``architectural_design`` are only its verdict
+   executable. ``DependableElementInfo.label`` is the label of the public
+   ``<name>`` target.
 
 Generated Targets
 -----------------
@@ -40,11 +52,15 @@ Generated Targets
    * - Target
      - Purpose
    * - ``bazel build //:<name>``
-     - Builds the HTML site (``<name>_doc``). Certified scope, integrity level,
-       maturity mixing and test case coverage lock drift fail the build; the
-       architecture, TRLC and traceability verdicts do not run.
+     - Builds the verdict executable and runs the test case coverage lock
+       checks of the element's components, including nested ones; a drifted
+       lock fails the build in ``release`` maturity. It does not build the
+       HTML site.
    * - ``bazel test //:<name>``
-     - Runs the architecture consistency, TRLC and traceability checks of the ``dependable_element``.
+     - Runs architecture, TRLC, certified scope, integrity level, maturity and
+       scoped traceability (``lobster-ci-report``) checks.
+   * - ``bazel build //:<name>_doc``
+     - Builds the HTML site.
    * - ``bazel run //:<name>.serve``
      - Serves the HTML site for local preview.
    * - ``//:<name>_rst``
@@ -55,7 +71,8 @@ Generated Targets
      - Unit verdict: design against implementation (see :doc:`../user_guide/unit_design`).
    * - ``bazel test //:<component>``
      - Component traceability (``lobster-ci-report``). The test case coverage
-       lock check is a build action of the ``dependable_element``.
+       lock check is a build action of the ``dependable_element``, also for
+       nested components.
    * - ``bazel run //:<component>.update``
      - Regenerates ``test_case_coverage.lock.yaml``; see
        :doc:`tools/test_case_coverage`.

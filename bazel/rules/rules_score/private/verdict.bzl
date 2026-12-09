@@ -21,11 +21,13 @@ def _shell_quote(value):
 def render_verdict_script(steps):
     """Renders an executable script that runs every tool and fails on any error.
 
-    Each step has `tool`, `args`, optional `warn_message`, and optional
-    `forward_args` to pass the test's arguments to the tool.
+    Each step has either `tool`, `args`, optional `warn_message` and optional
+    `forward_args` to pass the test's arguments to the tool, or `findings` (a
+    findings file path, one finding per line) and `warn_only`. A non-empty
+    findings file is printed and fails the script unless `warn_only`.
 
     Args:
-        steps: Ordered tool steps to render.
+        steps: Ordered steps to render.
 
     Returns:
         Executable shell script text.
@@ -36,8 +38,20 @@ def render_verdict_script(steps):
         "run_step() { \"$@\" || verdict_status=1; }",
         "warn_step() { warning=$1; shift; \"$@\" || echo \"$warning\"; }",
     ]
+    if any([getattr(step, "findings", None) for step in steps]):
+        lines.append(
+            "report_findings() { severity=$2; while IFS= read -r finding || [ -n \"$finding\" ]; do " +
+            "echo \"$severity: $finding\"; [ \"$severity\" = WARNING ] || verdict_status=1; done < \"$1\"; }",
+        )
 
     for step in steps:
+        findings = getattr(step, "findings", None)
+        if findings:
+            lines.append("report_findings {} {}".format(
+                _shell_quote(findings),
+                "WARNING" if step.warn_only else "ERROR",
+            ))
+            continue
         command = [_shell_quote(step.tool)] + [_shell_quote(arg) for arg in step.args]
         if getattr(step, "forward_args", False):
             command.append('"$@"')
@@ -51,15 +65,16 @@ def render_verdict_script(steps):
     return "\n".join(lines) + "\n"
 
 def verdict_test(ctx, steps, inputs, executable_name = None):
-    """Creates an executable test script and runfiles for verdict tool steps.
+    """Creates an executable test script and runfiles for verdict steps.
 
-    A step's `tool` is an executable target. `inputs` are files needed by the
-    script in addition to the tools and their runfiles. `executable_name`
-    defaults to `<name>_verdict_test`.
+    A tool step's `tool` is an executable target. A findings step has a
+    `findings` File and `warn_only`. `inputs` are files needed by the script
+    in addition to the tools and their runfiles. `executable_name` defaults
+    to `<name>_verdict_test`.
 
     Args:
         ctx: Rule implementation context.
-        steps: Ordered tool steps to run.
+        steps: Ordered steps to run.
         inputs: Additional files required by the test.
         executable_name: Optional name for the generated test executable.
 
@@ -70,6 +85,12 @@ def verdict_test(ctx, steps, inputs, executable_name = None):
     runfiles = ctx.runfiles(files = inputs)
 
     for step in steps:
+        findings = getattr(step, "findings", None)
+        if findings:
+            rendered_steps.append(struct(findings = findings.short_path, warn_only = step.warn_only))
+            runfiles = runfiles.merge(ctx.runfiles(files = [findings]))
+            continue
+
         tool = step.tool[DefaultInfo]
         executable = tool.files_to_run.executable
         if not executable:

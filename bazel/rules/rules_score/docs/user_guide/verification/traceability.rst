@@ -83,6 +83,30 @@ The tracing policy
 An arrow points from the traced item to the item it refers to. The dashed link
 permits direct derivation from an assumed-system requirement.
 
+The ``dependable_element`` test runs ``lobster-ci-report`` on its scoped report
+and fails on every item that breaks these rules:
+
+- An assumed-system requirement needs a feature or component requirement, a
+  feature requirement needs a component requirement, and a component
+  requirement needs architecture and test case coverage. An architecture item
+  needs a component requirement.
+- A received AoU needs a component requirement, manual analysis or a forward.
+  A forwarded AoU and a manual analysis need the received AoU they trace.
+- A public API method needs a failure mode. A failure mode needs a public API
+  method and a root cause. A root cause needs a failure mode.
+- A root cause needs a root cause assessment. An assessment with
+  ``measures = []`` states that the root cause does not apply and covers it.
+- An assessment needs a reference to its root cause. A stale or unknown measure
+  version is reported on the assessment.
+- An own AoU needs an assessment that references it. An assumed-system
+  requirement used as a measure follows the assumed-system rule.
+- A unit test, an integration test and a test case coverage item need a
+  component requirement.
+- A level that has no items stays in the scoped report; an item that needs it
+  is reported as missing the reference.
+- An item with a justification (``just_up``, ``just_down`` or ``just_global``)
+  counts as covered in the justified direction.
+
 Where each chain is written:
 
 .. list-table::

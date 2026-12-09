@@ -207,6 +207,36 @@ def verdict_argv(env, target, tool):
         return []
     return steps[tool]
 
+def verdict_findings_steps(env, target):
+    """Returns {findings file basename: severity} of the findings steps in the `<name>_verdict_test` script of `target`.
+
+    Args:
+        env: rules_testing analysis-test environment.
+        target: Target whose generated verdict script is inspected.
+
+    Returns:
+        Mapping from findings file basename to `ERROR` or `WARNING`.
+    """
+    script = file_content(env, target, target.label.name + "_verdict_test")
+    steps = {}
+    for line in script.split("\n"):
+        if line.startswith("report_findings ") and not line.startswith("report_findings()"):
+            path, severity = line[len("report_findings "):].rsplit(" ", 1)
+            steps[path.strip("'").split("/")[-1]] = severity
+    return steps
+
+def expect_findings_severity(env, target, maturity):
+    """Asserts the structural findings step is an error iff maturity is release.
+
+    Args:
+        env: rules_testing analysis-test environment.
+        target: Target whose generated verdict script is inspected.
+        maturity: Maturity value being tested.
+    """
+    env.expect.that_dict(verdict_findings_steps(env, target)).contains_exactly({
+        "structural_findings.txt": "WARNING" if maturity == "development" else "ERROR",
+    })
+
 def expect_verdict_maturity_flags(env, target, maturity):
     """Asserts each verdict step carries its lenient flag iff maturity is development.
 

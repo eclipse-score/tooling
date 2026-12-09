@@ -31,7 +31,8 @@ Step 0 — Setup
    .. grid-item-card:: :octicon:`verified;1em` What does it solve?
 
       Evidence scattered over documents, with no single deliverable. Bazel
-      fails on an unresolved label or a dependency with a lower integrity level.
+      rejects unresolved labels; the dependable-element verdict checks integrity
+      levels.
 
 Follow the labels the element references:
 

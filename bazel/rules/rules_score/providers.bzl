@@ -245,7 +245,7 @@ DependableElementInfo = provider(
     """,
     fields = {
         "integrity_level": "String – one of 'A', 'B', 'C', 'D'.",
-        "label": "Label of the dependable element that produced this provider.",
+        "label": "Label of the public dependable_element target (not its `_index` helper).",
         "maturity": "String – 'release' or 'development'; the dependable element verdict maturity.",
     },
 )

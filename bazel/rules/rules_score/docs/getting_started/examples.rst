@@ -22,7 +22,7 @@ Each example is a standalone Bazel module in
 
    The example sites are merged into the published documentation. The cards
    below do not resolve in a local build of this site; build the example
-   itself, e.g. ``bazel build //:my_element`` in its directory.
+   itself, e.g. ``bazel build //:my_element_doc`` in its directory.
 
 .. grid:: 1 2 2 2
    :gutter: 3

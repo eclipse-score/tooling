@@ -74,3 +74,20 @@ def verdict_test_suite(name):
         _safe_for_loadingtest(_PREAMBLE + "exit \"$verdict_status\"\n"),
         _safe_for_loadingtest(render_verdict_script([])),
     )
+
+    findings_function = (
+        "report_findings() { severity=$2; while IFS= read -r finding || [ -n \"$finding\" ]; do " +
+        "echo \"$severity: $finding\"; [ \"$severity\" = WARNING ] || verdict_status=1; done < \"$1\"; }\n"
+    )
+    loadingtest.equals(
+        env,
+        "renders_findings_steps",
+        _safe_for_loadingtest(_PREAMBLE + findings_function +
+                              "report_findings 'pkg/de/structural_findings.txt' ERROR\n" +
+                              "report_findings 'pkg/de/other.txt' WARNING\n" +
+                              "exit \"$verdict_status\"\n"),
+        _safe_for_loadingtest(render_verdict_script([
+            struct(findings = "pkg/de/structural_findings.txt", warn_only = False),
+            struct(findings = "pkg/de/other.txt", warn_only = True),
+        ])),
+    )

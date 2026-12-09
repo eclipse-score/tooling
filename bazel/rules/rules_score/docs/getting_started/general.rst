@@ -35,7 +35,8 @@ What is a Dependable Element?
 
    .. grid-item-card:: :octicon:`verified;1em` The result
 
-      ``bazel build`` produces the documentation and traceability report.
+      ``bazel build //:my_element_doc`` produces the documentation and
+      traceability report.
       ``bazel test`` shows the evidence is complete and consistent.
 
 .. hint::
@@ -154,8 +155,8 @@ What You Get
 
 .. code-block:: shell
 
-   bazel build //:my_element   # docs and traceability report
-   bazel test  //:my_element   # pass, or a finding
+   bazel build //:my_element_doc   # docs and traceability report
+   bazel test  //:my_element       # pass, or a finding
 
 - **Documentation site**: requirements, diagrams, safety analysis and test
   coverage in one HTML site.

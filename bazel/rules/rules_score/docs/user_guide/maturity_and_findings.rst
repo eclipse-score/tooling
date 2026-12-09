@@ -16,7 +16,7 @@ Maturity and Findings
 =====================
 
 ``release`` (default) is strict; ``development`` turns selected findings into
-warnings so work in progress still builds. It is a workflow setting, not a
+warnings so work in progress can still be tested. It is a workflow setting, not a
 blanket "ignore errors" switch. Switch back to ``release`` before
 certification.
 
@@ -66,11 +66,11 @@ certification.
      - Findings are warnings; TRLC errors in the generated API records still
        fail.
    * - ``dependable_element``
-     - Build fails on certified-scope and integrity-level violations, on a
-       ``development`` unit or architectural design inside the element, and on
-       test case coverage lock drift. Architecture, ASIL-coverage, version-pin
-       and traceability findings fail ``bazel test``.
-     - All of these are warnings.
+     - Certified-scope, integrity-level and maturity findings fail
+       ``bazel test``. Test case coverage lock drift fails the build.
+       Architecture, ASIL-coverage, version-pin and scoped traceability findings
+       fail ``bazel test``.
+     - These findings are warnings; malformed inputs still fail.
    * - ``safety_analysis``
      - Diagram and TRLC check findings, including a ``FailureMode`` without
        ``interface``, fail ``bazel test``.

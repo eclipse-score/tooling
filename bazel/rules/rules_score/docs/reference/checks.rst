@@ -57,30 +57,33 @@ shows where each check executes; the sections below describe what it verifies.
      - test
      - The ``unit`` target runs the validation CLI (:doc:`../user_guide/verification/running`).
    * - Certified scope
-     - build
-     - Dependable-element index analysis traverses the transitive
-       implementation dependencies against the declared certified scopes.
+     - test
+     - The dependable-element verdict checks transitive implementation
+       dependencies against the declared certified scopes.
    * - Integrity level
-     - build
-     - Dependable-element index analysis.
-   * - Unit and architectural design maturity
-     - build
-     - Dependable-element index analysis: a ``development`` unit or
-       ``architectural_design`` inside a ``release`` element fails the build,
-       and warns in a ``development`` element.
+     - test
+     - The dependable-element verdict checks its direct dependable-element
+       dependencies against the declared integrity level.
+   * - Unit, component and architectural design maturity
+     - test
+     - The dependable-element verdict rejects a ``development`` unit, component,
+       dependable-element dependency or ``architectural_design`` inside a
+       ``release`` element, and warns in a ``development`` element.
    * - Test case coverage lock
-     - build
+     - build, test
      - A per-component action runs when the component sets
        ``test_case_coverage_lock`` and compares the current gtest traceability
-       view with the committed lock.
+       view with the committed lock. ``bazel test`` of the ``dependable_element``
+       runs it too.
    * - Traceability report generation
      - build
      - LOBSTER config, report and RST artifacts are generated whenever
        traceability inputs are present.
    * - Traceability enforcement
      - test
-     - ``bazel test`` of the ``dependable_element`` runs ``lobster-ci-report``
-       on the pre-built report.
+     - ``bazel test`` of the ``dependable_element`` runs ``lobster-ci-report`` on
+       a scoped LOBSTER report that keeps empty levels, so missing evidence is
+       reported; the HTML and RST documentation outputs stay in the full report.
    * - Unit and component test execution
      - build
      - The test executables run during the build to collect gtest XML that is
@@ -180,7 +183,8 @@ workflow in :doc:`../user_guide/verification/test_case_coverage`).
 Traceability
 ------------
 
-``bazel test`` runs ``lobster-ci-report`` over the merged requirement,
-architecture, test and safety-analysis graph and fails if an item lacks full
-up/down traceability. The levels and links are shown in
+``bazel test`` checks the dependable-element-owned levels and directions of
+the merged requirement, architecture and safety-analysis graph. The full
+report, including unit-test and test-case coverage evidence, is generated for
+documentation. The levels and links are shown in
 :doc:`../user_guide/verification/traceability`.

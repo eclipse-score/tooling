@@ -26,16 +26,17 @@ unit_design_mismatch	build	//unit_design_mismatch/...	pass	-
 unit_design_mismatch	test	//unit_design_mismatch/...	fail	Method "ghost\(\)" from entity "MyUnit" in the unit design not found
 unit_design_mismatch_dev	build	//unit_design_mismatch_dev/...	pass	-
 unit_design_mismatch_dev	test	//unit_design_mismatch_dev/...	pass	Verification FAILED
-scope_outside_dependency	build	//scope_outside_dependency/...	fail	is not in any certified scope
-scope_outside_dependency_dev	build	//scope_outside_dependency_dev/...	pass	WARNING: Unit .* is not in any certified scope
-scope_outside_dependency_dev	test	//scope_outside_dependency_dev/...	pass	-
+scope_outside_dependency	build	//scope_outside_dependency/...	pass	-
+scope_outside_dependency	test	//scope_outside_dependency/...	fail	ERROR: Unit .* is not in any certified scope
+scope_outside_dependency_dev	build	//scope_outside_dependency_dev/...	pass	-
+scope_outside_dependency_dev	test	//scope_outside_dependency_dev/...	pass	WARNING: Unit .* is not in any certified scope
 coverage_lock_drift	build	//coverage_lock_drift/...	fail	Coverage lock file is out of date
 coverage_lock_drift_dev	build	//coverage_lock_drift_dev/...	pass	Coverage lock file is out of date
 coverage_lock_drift_dev	test	//coverage_lock_drift_dev/...	pass	-
 lobster_uncovered_compreq	build	//lobster_uncovered_compreq/...	pass	-
 lobster_uncovered_compreq	test	//lobster_uncovered_compreq/...	fail	lobster error: missing reference to Test Case Coverage
 lobster_uncovered_compreq_dev	build	//lobster_uncovered_compreq_dev/...	pass	-
-lobster_uncovered_compreq_dev	test	//lobster_uncovered_compreq_dev/...	pass	WARNING: lobster traceability check failed
+lobster_uncovered_compreq_dev	test	//lobster_uncovered_compreq_dev/...	pass	lobster error: missing reference to Test Case Coverage
 trlc_version_pin_mismatch	build	//trlc_version_pin_mismatch/...	pass	-
 trlc_version_pin_mismatch	test	//trlc_version_pin_mismatch/...	fail	FEAT_001 derived_from references FixtureSEooC\.ASR_001@1, but current version is 2
 trlc_version_pin_mismatch_dev	build	//trlc_version_pin_mismatch_dev/...	pass	-

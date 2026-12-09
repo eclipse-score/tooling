@@ -39,7 +39,7 @@ from the minimal example, see :doc:`tutorial/setup`.
 
          git clone https://github.com/eclipse-score/tooling.git
          cd tooling/bazel/rules/rules_score/examples/minimal
-         bazel build //:my_element
+         bazel build //:my_element_doc
 
       Open ``bazel-bin/my_element_doc/html/index.html`` for the result.
 

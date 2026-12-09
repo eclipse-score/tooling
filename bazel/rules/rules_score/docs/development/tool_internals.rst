@@ -27,8 +27,9 @@ Scope check
    ├── cc_dependency_aspect.bzl   # CcDependencyInfo: transitive labels reached from a cc target
    ├── unit.bzl                   # CertifiedScope: scope attr + implementation targets
    ├── component.bzl              # aggregates CertifiedScope + dependent_labels from children
-   ├── certified_scope.bzl        # builds the repository/package index and collects scope violations
-   └── dependable_element.bzl     # aggregates scopes and applies its maturity policy
+   ├── certified_scope.bzl        # scope index and violation collection (Starlark)
+   ├── de_checks.bzl              # scope, integrity and maturity findings of a dependable element
+   └── dependable_element.bzl     # aggregates scopes; writes structural_findings.txt that the verdict test reports
 
 The ``CertifiedScope``, ``UnitInfo.dependent_labels`` and
 ``ComponentInfo.dependent_labels`` providers in

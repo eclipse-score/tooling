@@ -43,7 +43,16 @@ def build_gtest_lobster(xml_files):
     lobster_file, _ = subrule_lobster_gtest(xml_files, **derive_gwt)
     return lobster_file
 
-def build_lobster_report(ctx, config_name, template, sources = {}, substitutions = {}, inputs = [], html = True):
+def build_lobster_report(
+        ctx,
+        config_name,
+        template,
+        sources = {},
+        substitutions = {},
+        inputs = [],
+        html = True,
+        report_output = None,
+        report_tool = None):
     """Expands `template` into the Lobster config and runs the report subrules.
 
     The report inputs are the files of all `sources` plus `inputs`.
@@ -56,6 +65,8 @@ def build_lobster_report(ctx, config_name, template, sources = {}, substitutions
         substitutions: Further, already rendered template substitutions.
         inputs: Further report input files not listed in `sources`.
         html: Whether to also build the HTML report.
+        report_output: Optional package-relative output path for the report JSON.
+        report_tool: FilesToRunProvider of the report executable, required when `report_output` is set.
 
     Returns:
         Struct with config, report and html_report (None without `html`).
@@ -69,10 +80,24 @@ def build_lobster_report(ctx, config_name, template, sources = {}, substitutions
             **substitutions
         ),
     )
-    report = subrule_lobster_report(
-        [f for files in sources.values() for f in files] + list(inputs),
-        config,
-    )
+    report_inputs = [f for files in sources.values() for f in files] + list(inputs)
+    if report_output:
+        if not report_tool:
+            fail("report_tool is required when report_output is set")
+        report = ctx.actions.declare_file(report_output)
+        report_args = ctx.actions.args()
+        report_args.add_all(["--lobster-config", config.path])
+        report_args.add_all(["--out", report.path])
+        ctx.actions.run(
+            executable = report_tool,
+            inputs = depset(report_inputs + [config]),
+            outputs = [report],
+            arguments = [report_args],
+            mnemonic = "LobsterScopedReport",
+            progress_message = "lobster-report {}".format(report.path),
+        )
+    else:
+        report = subrule_lobster_report(report_inputs, config)
     return struct(
         config = config,
         report = report,

@@ -24,17 +24,23 @@ def _cond_names(*conditioned_names):
     """Flatten (condition, level_name) pairs into a name list, dropping false conditions."""
     return [name for condition, name in conditioned_names if condition]
 
-def build_de_traceability_report(ctx, sources):
-    """Builds the DE Lobster config, report, HTML and RST pages.
+def build_de_traceability_report(
+        ctx,
+        sources,
+        report_name = "de_traceability",
+        scoped = False,
+        include_rst = True):
+    """Builds a full documentation report or a scoped report for the verdict test.
 
-    Generated whenever there is at least one Lobster input. Each level, and any
-    `trace to:` line pointing at it, is only emitted when it has sources (see
-    format_lobster_block), so levels a dependable element does not use cause no
-    false "missing reference" findings.
+    Full reports include HTML and RST pages. Scoped reports omit the documentation
+    outputs and keep the test items, which the test case coverage items refer to.
 
     Args:
         ctx: Rule context of the dependable element index.
         sources: Struct with the Lobster input list of each report level.
+        report_name: Suffix used for the generated report config and output.
+        scoped: Keeps empty levels so lobster-ci-report reports missing evidence.
+        include_rst: Whether to generate documentation outputs.
 
     Returns:
         Struct with report, html_report, rst_dir (each None without inputs) and output_files.
@@ -71,6 +77,7 @@ def build_de_traceability_report(ctx, sources):
         rc_list,
         assessment_list,
         own_aou_list,
+        forwarded_aou_markers_list,
     ])
 
     lobster_report_file = None
@@ -79,40 +86,20 @@ def build_de_traceability_report(ctx, sources):
     output_files = []
 
     if has_any_lobster_input:
-        # Release mode enforces a strict, uniform coverage policy: every level
-        # that checks another level's coverage (declares `trace to: "<target>"`)
-        # is declared even when it has no sources. LOBSTER's coverage check runs
-        # per checking level; with zero items there, every item of the target
-        # level is reported as a "missing down reference". Without this, a
-        # genuinely missing downstream artifact would silently drop the
-        # trace_to edge instead of failing the build. In release this applies to:
-        #   * Unit Test, Test Case Coverage, Architecture -> Component Requirements
-        #   * Failure Modes -> Public API
-        #   * Root Causes -> Failure Modes
-        #   * Root Cause Assessments -> Root Causes and own Assumptions of Use
-        # Assessments reference their component requirement measures by tag
-        # only; no `trace to:` edge points at Component Requirements, so a
-        # component requirement needs no assessment.
-        # In development these checking levels are omitted when empty.
-        #
-        # A `trace to:` target level must itself exist in the config (an edge to
-        # an absent level is an "unknown tracing target" error, not a coverage
-        # failure), so Public API is also force-emitted empty in release purely
-        # to stay a valid target.
-        strict = not is_development(ctx.attr.maturity)
+        # Scoped verdicts always retain empty levels; documentation follows maturity.
+        release = not is_development(ctx.attr.maturity)
+        strict = scoped or release
         has_asr = bool(asr_list)
-        has_feat_req = bool(feat_req_list)
-        has_comp_req = bool(comp_req_list)
         has_received_aou = bool(received_aou_list)
         has_public_api = bool(interface_req_list) or strict
         has_fm = bool(fm_list) or strict
         has_rc = bool(rc_list) or strict
         has_own_aou = bool(own_aou_list)
 
-        # Release: ASRs with no Feature/Component Requirement would pass
-        # unchecked, so force-emit an empty Component Requirements level that
-        # reports them as uncovered.
-        asr_unchecked = strict and has_asr and not has_feat_req and not has_comp_req
+        # Scoped reports declare the downstream levels even when empty so missing evidence is reported.
+        has_feat_req = bool(feat_req_list) or (scoped and has_asr)
+        has_comp_req = bool(comp_req_list) or (scoped and (has_feat_req or has_received_aou))
+        asr_unchecked = strict and has_asr and not feat_req_list and not comp_req_list
 
         # Integration tests cover a Component Requirement alternatively to unit
         # tests; without them the default per-level AND applies.
@@ -132,10 +119,23 @@ def build_de_traceability_report(ctx, sources):
                 if present
             ]
 
+        # The scoped report requires the test case coverage and the architecture;
+        # the tests are reached through the coverage items.
+        scoped_comp_req_requires = [
+            [level]
+            for present, level in [
+                (coverage_list or release, "Test Case Coverage"),
+                (True, "Architecture"),
+            ]
+            if present
+        ]
+
         lobster = build_lobster_report(
             ctx,
-            config_name = "{}/de_traceability_config".format(ctx.label.name),
+            config_name = "{}/{}_config".format(ctx.label.name, report_name),
             template = ctx.file._lobster_de_template,
+            report_output = "{}/{}_report.json".format(ctx.label.name, report_name) if scoped else None,
+            report_tool = ctx.attr._lobster_report_tool[DefaultInfo].files_to_run if scoped else None,
             inputs = [
                 f
                 for files in [
@@ -157,7 +157,7 @@ def build_de_traceability_report(ctx, sources):
                 ]
                 for f in files
             ],
-            html = ctx.attr.generate_html_report,
+            html = include_rst and ctx.attr.generate_html_report,
             substitutions = {
                 "{ASSUMED_SYSTEM_REQ_BLOCK}": format_lobster_block(
                     "requirements",
@@ -166,13 +166,14 @@ def build_de_traceability_report(ctx, sources):
                     requires = [_cond_names(
                         (has_feat_req, "Feature Requirements"),
                         (has_comp_req, "Component Requirements"),
-                    )] if has_feat_req else [],
+                    )] if has_feat_req or (scoped and has_comp_req) else [],
                 ),
                 "{FEAT_REQ_BLOCK}": format_lobster_block(
                     "requirements",
                     "Feature Requirements",
                     feat_req_list,
                     trace_to = _cond_names((has_asr, "Assumed System Requirements")),
+                    emit_empty = scoped and has_asr and not feat_req_list,
                 ),
                 "{RECEIVED_AOU_BLOCK}": format_lobster_block(
                     "requirements",
@@ -203,8 +204,11 @@ def build_de_traceability_report(ctx, sources):
                         (has_asr, "Assumed System Requirements"),
                         (has_received_aou and not asr_unchecked, "Received AoUs"),
                     ),
-                    emit_empty = asr_unchecked,
-                    requires = comp_req_requires,
+                    emit_empty = asr_unchecked or (
+                        scoped and not comp_req_list and
+                        (has_feat_req or has_received_aou)
+                    ),
+                    requires = scoped_comp_req_requires if scoped else comp_req_requires,
                 ),
                 "{UNIT_TEST_BLOCK}": format_lobster_block(
                     "activity",
@@ -224,7 +228,7 @@ def build_de_traceability_report(ctx, sources):
                     "Test Case Coverage",
                     coverage_list,
                     trace_to = _cond_names((has_comp_req, "Component Requirements")),
-                    emit_empty = strict,
+                    emit_empty = release,
                 ),
                 "{MANUAL_ANALYSIS_BLOCK}": format_lobster_block(
                     "activity",
@@ -259,52 +263,60 @@ def build_de_traceability_report(ctx, sources):
                     trace_to = _cond_names((has_fm, "Failure Modes")),
                     emit_empty = strict,
                 ),
+                "{SAFETY_MEASURES_BLOCK}": format_lobster_block(
+                    "requirements",
+                    "Safety Measures",
+                    own_aou_list if scoped else [],
+                ),
                 "{OWN_AOU_BLOCK}": format_lobster_block(
                     "requirements",
                     "Assumptions of Use",
-                    own_aou_list,
+                    [] if scoped else own_aou_list,
                 ),
                 "{ASSESSMENT_BLOCK}": format_lobster_block(
                     "requirements",
                     "Root Cause Assessments",
                     assessment_list,
+                    # Stale or unknown measures are reported on the assessment itself.
                     trace_to = _cond_names(
                         (has_rc, "Root Causes"),
-                        (has_own_aou, "Assumptions of Use"),
+                        (has_own_aou, "Safety Measures" if scoped else "Assumptions of Use"),
                     ),
                     emit_empty = strict,
                 ),
             },
         )
         lobster_report_file = lobster.report
-        lobster_html_report = lobster.html_report
-        output_files.extend([lobster.config, lobster_report_file])
-        if lobster_html_report:
-            output_files.append(lobster_html_report)
+        lobster_html_report = lobster.html_report if include_rst else None
+        if include_rst:
+            output_files.extend([lobster.config, lobster_report_file])
+            if lobster_html_report:
+                output_files.append(lobster_html_report)
 
-        # RST pages live under the Sphinx srcdir, referenced by the index toctree.
-        lobster_rst_dir = ctx.actions.declare_directory(
-            "{}/{}".format(ctx.label.name, TRACEABILITY_RST_DIR),
-        )
-        source_root = ctx.var.get("LOBSTER_SOURCE_ROOT", "")
-        if not source_root:
-            package = ctx.label.package
-            package_depth = len(package.split("/")) if package else 0
-            source_root = "/".join([".." for _ in range(package_depth + 2)]) + "/"
-        rst_args = ctx.actions.args()
-        rst_args.add(lobster_report_file.path)
-        rst_args.add_all(["--out-dir", lobster_rst_dir.path])
-        rst_args.add_all(["--source-root", source_root])
-        ctx.actions.run(
-            executable = ctx.executable._lobster_rst_report,
-            inputs = [lobster_report_file],
-            outputs = [lobster_rst_dir],
-            arguments = [rst_args],
-            env = {"GRAPHVIZ_DOT": ctx.executable._graphviz.path},
-            tools = [ctx.attr._graphviz.files_to_run],
-            progress_message = "lobster-rst-report (pages) {}".format(ctx.label.name),
-        )
-        output_files.append(lobster_rst_dir)
+        if include_rst:
+            # RST pages live under the Sphinx srcdir, referenced by the index toctree.
+            lobster_rst_dir = ctx.actions.declare_directory(
+                "{}/{}".format(ctx.label.name, TRACEABILITY_RST_DIR),
+            )
+            source_root = ctx.var.get("LOBSTER_SOURCE_ROOT", "")
+            if not source_root:
+                package = ctx.label.package
+                package_depth = len(package.split("/")) if package else 0
+                source_root = "/".join([".." for _ in range(package_depth + 2)]) + "/"
+            rst_args = ctx.actions.args()
+            rst_args.add(lobster_report_file.path)
+            rst_args.add_all(["--out-dir", lobster_rst_dir.path])
+            rst_args.add_all(["--source-root", source_root])
+            ctx.actions.run(
+                executable = ctx.executable._lobster_rst_report,
+                inputs = [lobster_report_file],
+                outputs = [lobster_rst_dir],
+                arguments = [rst_args],
+                env = {"GRAPHVIZ_DOT": ctx.executable._graphviz.path},
+                tools = [ctx.attr._graphviz.files_to_run],
+                progress_message = "lobster-rst-report (pages) {}".format(ctx.label.name),
+            )
+            output_files.append(lobster_rst_dir)
 
     return struct(
         report = lobster_report_file,
