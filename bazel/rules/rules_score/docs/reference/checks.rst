@@ -48,8 +48,11 @@ shows where each check executes; the sections below describe what it verifies.
        index assembly in ``bazel build`` only writes the inputs.
    * - Public API records
      - test
-     - ``<architectural_design>_public_api_trlc_test`` (with ``public_api``)
-       runs ``trlc --verify`` on the generated ``public_api.trlc``.
+     - ``bazel test //pkg:<architectural_design>`` (with ``public_api``) also runs
+       ``trlc --verify`` on the generated ``public_api.trlc``. TRLC errors fail in
+       ``release`` and ``development``. The manual suite
+       ``<architectural_design>_public_api_trlc_test`` is a deprecated alias,
+       removed in 4.0.0.
    * - Unit design and implementation consistency
      - test
      - The ``unit`` target runs the validation CLI (:doc:`../user_guide/verification/running`).

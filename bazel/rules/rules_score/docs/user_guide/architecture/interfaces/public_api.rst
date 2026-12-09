@@ -148,7 +148,9 @@ The records live in a generated ``public_api.trlc`` of the
 the ``.puml`` source. List the target in the ``deps`` of ``failure_modes`` and
 ``import`` its TRLC package in the failure mode file. The generated records
 are checked independently of any ``failure_modes`` by
-``bazel test //pkg:<name>_public_api_trlc_test``.
+``bazel test //pkg:<name>``, which runs ``trlc --verify`` on them next to the
+validation. ``<name>_public_api_trlc_test`` is a deprecated manual alias of
+``<name>``, removed in 4.0.0.
 
 Checklist
 ---------

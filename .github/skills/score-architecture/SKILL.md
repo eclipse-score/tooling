@@ -643,7 +643,9 @@ For the smallest possible SEooC wired end-to-end in a single BUILD file, see
 `rules_score` runs a set of consistency validators at `bazel build`/`bazel test` time.
 **Bazel ↔ component** runs when building the `dependable_element`. The diagram-to-diagram checks
 run at `bazel test //pkg:<architectural_design>` time, and **Class design ↔ implementation** at
-`bazel test //pkg:<unit>` time (both fail in `release`, warn in `development`). Their
+`bazel test //pkg:<unit>` time (both fail in `release`, warn in `development`). With `public_api`,
+the same architectural-design test also runs `trlc --verify` on the generated `public_api.trlc`;
+TRLC errors fail in both maturities. Their
 normative behaviour is specified in
 [`validator specifications`](https://eclipse-score.github.io/tooling/latest/development/validator_specs.html) — **this is
 the source of truth for what is checked and which notation is valid**.

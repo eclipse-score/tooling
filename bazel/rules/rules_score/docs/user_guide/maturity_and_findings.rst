@@ -63,7 +63,8 @@ certification.
    * - ``architectural_design``
      - Validation findings fail ``bazel test //pkg:<name>``; ``bazel build``
        does not run them.
-     - Findings are warnings.
+     - Findings are warnings; TRLC errors in the generated API records still
+       fail.
    * - ``dependable_element``
      - Build fails on certified-scope and integrity-level violations, on a
        ``development`` unit or architectural design inside the element, and on

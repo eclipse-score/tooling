@@ -317,7 +317,9 @@ run_cases_mode() {
 
         printf '===== TL4 CASE %s %s %s expect=%s =====\n' \
             "$case_name" "$command" "$target" "$expected"
-        command_args=("$command" "$target")
+        # The target field may carry flags before the target patterns.
+        read -r -a target_args <<<"$target"
+        command_args=("$command" "${target_args[@]}")
         # A warning expected from a passing command must come from this run, not a cache hit.
         if [[ "$expected" == "pass" && "$pattern" != "-" ]]; then
             if [[ "$command" == "test" ]]; then

@@ -153,7 +153,6 @@ def _unit_impl(ctx):
             executable = validation_test.executable,
             runfiles = validation_test.runfiles,
         ),
-        RunEnvironmentInfo(environment = validation_test.environment),
         CertifiedScope(transitive_scopes = depset(certified_scopes)),
         UnitInfo(
             name = ctx.label.name,
