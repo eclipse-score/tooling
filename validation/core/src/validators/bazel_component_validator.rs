@@ -17,10 +17,13 @@
 //! [`BazelComponentValidator`] performs a two-way set-difference between a
 //! [`BazelArchitecture`] and a [`ComponentDiagramArchitecture`].
 
+use crate::Finding;
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::shared::best_string_suggestion;
-use crate::models::{BazelArchitecture, ComponentDiagramArchitecture, LogicComponent};
+use crate::models::{
+    bazel_label_location, BazelArchitecture, ComponentDiagramArchitecture, LogicComponent,
+};
 use crate::results::{ErrorBuilder, ErrorCategory};
 use crate::{Diagnostics, ValidationResult};
 
@@ -185,13 +188,17 @@ impl BazelComponentValidator {
         }
     }
 
-    fn format_empty(display_type: &str, name: &str, label: &str) -> String {
-        format!(
-            "Empty {display_type} in Bazel build graph:\n\
-               Name           : \"{name}\"\n\
-               Bazel label    : {label}\n\
-               Required       : A {display_type} must decompose into at least one nested unit or component; add one or remove the empty {display_type}",
-        )
+    fn format_empty(display_type: &str, name: &str, label: &str) -> Finding {
+        ErrorBuilder::new("bazel-component.empty-composition")
+            .category(ErrorCategory::Design)
+            .title(format!("Empty {display_type} in Bazel build graph"))
+            .field("name", format!("\"{name}\""))
+            .field("bazel label", label)
+            .at_all(&bazel_label_location(label))
+            .fix(format!(
+                "a {display_type} must decompose into at least one nested unit or component; add one or remove the empty {display_type}"
+            ))
+            .build()
     }
 
     fn format_missing(
@@ -201,15 +208,17 @@ impl BazelComponentValidator {
         parent_str: &str,
         label: &str,
         suggested_name: Option<&str>,
-    ) -> String {
-        let error = ErrorBuilder::new(ErrorCategory::Naming)
+    ) -> Finding {
+        let error = ErrorBuilder::new("bazel-component.missing-in-diagram")
+            .category(ErrorCategory::Naming)
             .title(format!(
                 "{display_type} \"{name}\" from Bazel not found in the PlantUML component diagram"
             ))
             .field("name", format!("\"{name}\""))
             .field("parent", parent_str)
             .field("stereotype", format!("<<{stereotype}>>"))
-            .field("bazel label", label);
+            .field("bazel label", label)
+            .at_all(&bazel_label_location(label));
 
         let error = if let Some(suggested_name) = suggested_name {
             error.suggest(name, Some(display_type), suggested_name)
@@ -230,10 +239,12 @@ impl BazelComponentValidator {
         parent_str: &str,
         entity: &LogicComponent,
         suggested_name: Option<&str>,
-    ) -> String {
+    ) -> Finding {
         let (source_file, source_line) = entity.source_location.display();
 
-        let error = ErrorBuilder::new(ErrorCategory::Naming)
+        let error = ErrorBuilder::new("bazel-component.missing-in-bazel")
+            .category(ErrorCategory::Naming)
+            .at(&entity.source_location)
             .title(format!(
                 "{entity_type} \"{name}\" from the PlantUML component diagram not found in Bazel"
             ))

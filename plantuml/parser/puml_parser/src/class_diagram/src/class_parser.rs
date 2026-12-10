@@ -20,6 +20,7 @@ use crate::source_map::{
     normalize_multiline_member_signatures, remap_syntax_error_to_original_source, NormalizedContent,
 };
 use class_diagram::TypeNameSegment;
+use diagnostics::{Finding, ToFinding};
 use log::{debug, trace, warn};
 use parser_core::common_parser::{parse_arrow, PlantUmlCommonParser, Rule};
 use parser_core::{
@@ -67,6 +68,31 @@ impl ErrorLocation for ClassError {
                 source_location, ..
             } => Some((source_location.line as usize, 1)),
             _ => None,
+        }
+    }
+}
+
+impl ToFinding for ClassError {
+    fn to_finding(&self) -> Finding {
+        match self {
+            Self::Base(base) => base.finding("class-parser.syntax-error"),
+            Self::UnexpectedUsingAttribute => {
+                Finding::new("class-parser.unexpected-using-attribute", self.to_string())
+            }
+            Self::UnexpectedClassMember(_) => {
+                Finding::new("class-parser.unexpected-member", self.to_string())
+            }
+            Self::InvalidParameterMultiplicity {
+                source_location, ..
+            } => Finding::new(
+                "class-parser.invalid-parameter-multiplicity",
+                self.to_string(),
+            )
+            .at(source_location),
+            Self::InvalidReturnMultiplicity {
+                source_location, ..
+            } => Finding::new("class-parser.invalid-return-multiplicity", self.to_string())
+                .at(source_location),
         }
     }
 }

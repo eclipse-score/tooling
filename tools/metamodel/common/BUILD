@@ -37,3 +37,46 @@ rust_test(
     name = "uid_utils_unit_test",
     crate = ":uid_utils",
 )
+
+rust_test(
+    name = "source_location_unit_test",
+    crate = ":source_location",
+)
+
+rust_library(
+    name = "diagnostics",
+    srcs = ["diagnostics.rs"],
+    crate_name = "diagnostics",
+    crate_root = "diagnostics.rs",
+    edition = "2021",
+    deps = [":source_location"],
+)
+
+rust_test(
+    name = "diagnostics_unit_test",
+    crate = ":diagnostics",
+)
+
+rust_library(
+    name = "diagnostics_cli",
+    srcs = [
+        "diagnostics_cli.rs",
+        "sarif.rs",
+    ],
+    crate_name = "diagnostics_cli",
+    crate_root = "diagnostics_cli.rs",
+    edition = "2021",
+    deps = [
+        ":diagnostics",
+        "@crates_score_tooling//:clap",
+        "@crates_score_tooling//:env_logger",
+        "@crates_score_tooling//:log",
+        "@crates_score_tooling//:serde",
+        "@crates_score_tooling//:serde_json",
+    ],
+)
+
+rust_test(
+    name = "diagnostics_cli_unit_test",
+    crate = ":diagnostics_cli",
+)

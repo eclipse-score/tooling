@@ -35,6 +35,7 @@ rust_library(
     ],
     deps = [
         "//plantuml/parser/puml_utils",
+        "//tools/metamodel/common:diagnostics",
         "//tools/metamodel/common:source_location",
         "@crates_score_tooling//:log",
         "@crates_score_tooling//:pest",

@@ -14,6 +14,7 @@
 //! Validation of sequence refinement windows, zoom boundaries and `arch-ref`
 //! fragments.
 
+use crate::Finding;
 use std::collections::HashSet;
 
 use super::shared::format_sequence_call;
@@ -68,7 +69,9 @@ pub fn check_sequence_refinement(index: &SequenceRefinementIndex) -> RefinementC
     for invalid in &index.invalid_async_boundaries {
         let (source_file, source_line) = invalid.source_location.display();
         check.result.add_failure(
-            ErrorBuilder::new(ErrorCategory::Design)
+            ErrorBuilder::new("sequence-refinement.unmatched-window-end")
+                .category(ErrorCategory::Design)
+                .at(&invalid.source_location)
                 .title("asynchronous window end does not match an open entry".to_string())
                 .field("finding", "SameLevelAsyncWindowEndInvalid")
                 .field("sequence diagram", format!("\"{}\"", invalid.diagram))
@@ -146,25 +149,25 @@ fn check_interaction_refs(index: &SequenceRefinementIndex, check: &mut Refinemen
     for (position, fragment) in index.refs.iter().enumerate() {
         let error = match (&fragment.target_name, &fragment.targets[..]) {
             (None, _) => Some(
-                ref_error(fragment, "InteractionRefInvalid")
+                ref_error(fragment, "sequence-refinement.invalid-ref", "InteractionRefInvalid")
                     .title("`arch-ref` fragment does not name one diagram".to_string())
                     .fix("write `ref over <participants> : arch-ref <diagram name>` with the `@startuml` name of the refining diagram")
                     .build(),
             ),
             (Some(target), []) => Some(
-                ref_error(fragment, "InteractionRefTargetMissing")
+                ref_error(fragment, "sequence-refinement.missing-ref-target", "InteractionRefTargetMissing")
                     .title(format!("`arch-ref` names unknown sequence diagram \"{target}\""))
                     .fix(format!("add a sequence diagram `@startuml {target}` to the architectural design, or name an existing one"))
                     .build(),
             ),
             (Some(target), [_, _, ..]) => Some(
-                ref_error(fragment, "InteractionRefTargetAmbiguous")
+                ref_error(fragment, "sequence-refinement.ambiguous-ref-target", "InteractionRefTargetAmbiguous")
                     .title(format!("`arch-ref` name \"{target}\" matches several sequence diagrams"))
                     .fix(format!("give only one sequence diagram the name \"{target}\""))
                     .build(),
             ),
             (Some(target), [_]) if fragment.in_cycle => Some(
-                ref_error(fragment, "InteractionRefCycle")
+                ref_error(fragment, "sequence-refinement.ref-cycle", "InteractionRefCycle")
                     .title(format!(
                         "`arch-ref` to \"{target}\" refers back to \"{}\"",
                         fragment.diagram
@@ -195,7 +198,7 @@ fn check_interaction_refs(index: &SequenceRefinementIndex, check: &mut Refinemen
                     }
                     let (source_file, source_line) = call.source_location.display();
                     check.result.add_failure(
-                        ref_error(fragment, "InteractionRefParticipantOutsideBoundary")
+                        ref_error(fragment, "sequence-refinement.participant-outside-ref", "InteractionRefParticipantOutsideBoundary")
                             .title(format!(
                                 "participant \"{id}\" of \"{}\" is not inside the participants of its `arch-ref`",
                                 target.name
@@ -203,6 +206,7 @@ fn check_interaction_refs(index: &SequenceRefinementIndex, check: &mut Refinemen
                             .field("detail diagram", format!("\"{}\"", target.name))
                             .field("detail source file", format!("\"{source_file}\""))
                             .field("detail source line", source_line.to_string())
+                            .at(&call.source_location)
                             .fix(format!(
                                 "add \"{id}\" or an element containing it to `ref over`, or remove it from \"{}\"",
                                 target.name
@@ -219,7 +223,9 @@ fn check_interaction_refs(index: &SequenceRefinementIndex, check: &mut Refinemen
         let (source_file, source_line) = uncovered.source_location.display();
         check.result.add_failure(
             with_context(
-                ErrorBuilder::new(ErrorCategory::Design)
+                ErrorBuilder::new("sequence-refinement.uncovered-case")
+                    .category(ErrorCategory::Design)
+                    .at(&uncovered.source_location)
                     .title(
                         "`alt` case shows calls without `arch-ref` while another case has one"
                             .to_string(),
@@ -236,10 +242,12 @@ fn check_interaction_refs(index: &SequenceRefinementIndex, check: &mut Refinemen
     }
 }
 
-fn ref_error(fragment: &InteractionRef, finding: &str) -> ErrorBuilder {
+fn ref_error(fragment: &InteractionRef, rule: &'static str, finding: &str) -> ErrorBuilder {
     let (source_file, source_line) = fragment.source_location.display();
     with_context(
-        ErrorBuilder::new(ErrorCategory::Design)
+        ErrorBuilder::new(rule)
+            .category(ErrorCategory::Design)
+            .at(&fragment.source_location)
             .field("finding", finding)
             .field("sequence diagram", format!("\"{}\"", fragment.diagram))
             .field("sequence source file", format!("\"{source_file}\""))
@@ -261,9 +269,11 @@ fn with_context_field(builder: ErrorBuilder, name: &str, context: &[String]) -> 
     }
 }
 
-fn overlapping_async_error(entry: &ZoomEntry) -> String {
+fn overlapping_async_error(entry: &ZoomEntry) -> Finding {
     let (source_file, source_line) = entry.source_location.display();
-    let builder = ErrorBuilder::new(ErrorCategory::Design)
+    let builder = ErrorBuilder::new("sequence-refinement.overlapping-async-window")
+        .category(ErrorCategory::Design)
+        .at(&entry.source_location)
         .title(format!(
             "asynchronous sequence call {} overlaps another entry to the same receiver",
             describe(entry)
@@ -389,11 +399,13 @@ fn outside_container_error(
     detail: &ZoomEntry,
     id: &str,
     call: &WindowCall,
-) -> String {
+) -> Finding {
     let (source_file, source_line) = call.source_location.display();
     let container = &entry.container;
 
-    ErrorBuilder::new(ErrorCategory::Design)
+    ErrorBuilder::new("sequence-refinement.participant-outside-container")
+        .category(ErrorCategory::Design)
+        .at(&call.source_location)
         .title(format!(
             "participant \"{id}\" in the detail of sequence call {} is not inside \"{container}\"",
             describe(entry)
@@ -409,11 +421,13 @@ fn outside_container_error(
         .build()
 }
 
-fn container_in_detail_error(entry: &ZoomEntry, detail: &ZoomEntry, call: &WindowCall) -> String {
+fn container_in_detail_error(entry: &ZoomEntry, detail: &ZoomEntry, call: &WindowCall) -> Finding {
     let (source_file, source_line) = call.source_location.display();
     let container = &entry.container;
 
-    ErrorBuilder::new(ErrorCategory::Design)
+    ErrorBuilder::new("sequence-refinement.container-in-detail")
+        .category(ErrorCategory::Design)
+        .at(&call.source_location)
         .title(format!(
             "the detail of sequence call {} shows the refined element \"{container}\" itself",
             describe(entry)
@@ -434,7 +448,7 @@ fn exit_missing_error(
     exit: &WindowCall,
     details: &[usize],
     index: &SequenceRefinementIndex,
-) -> String {
+) -> Finding {
     let (source_file, source_line) = exit.source_location.display();
     let exit_call = format_sequence_call(exit.from.label(), exit.to.label(), &exit.method);
     let detail_diagrams = details
@@ -443,7 +457,9 @@ fn exit_missing_error(
         .collect::<Vec<_>>()
         .join(", ");
 
-    let builder = ErrorBuilder::new(ErrorCategory::Design)
+    let builder = ErrorBuilder::new("sequence-refinement.missing-exit")
+        .category(ErrorCategory::Design)
+        .at(&exit.source_location)
         .title(format!(
             "call {exit_call} of the overview has no counterpart in any detail of sequence call {}",
             describe(entry)
@@ -462,10 +478,12 @@ fn exit_missing_error(
         .build()
 }
 
-fn window_not_closed_error(entry: &ZoomEntry) -> String {
+fn window_not_closed_error(entry: &ZoomEntry) -> Finding {
     let (source_file, source_line) = entry.source_location.display();
 
-    let builder = ErrorBuilder::new(ErrorCategory::Design)
+    let builder = ErrorBuilder::new("sequence-refinement.unclosed-window")
+        .category(ErrorCategory::Design)
+        .at(&entry.source_location)
         .title(format!(
             "sequence call {} is refined but never replied to or deactivated",
             describe(entry)

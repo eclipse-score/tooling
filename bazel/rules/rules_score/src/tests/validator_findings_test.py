@@ -94,7 +94,7 @@ def test_rejects_missing_failure_section(tmp_path: Path) -> None:
 def test_specifications_cover_emitted_finding_codes() -> None:
     """Keep the index aligned with named findings emitted by validators.
 
-    Codes are read from `.field("finding", ...)` and `ref_error(..., "Code")`. An
+    Codes are read from `.field("finding", ...)` and `ref_error(..., "rule", "Code")`. An
     expression of another shape fails the test on purpose: extend the scan below
     rather than letting a new emission go unchecked.
     """
@@ -106,7 +106,7 @@ def test_specifications_cover_emitted_finding_codes() -> None:
     }
     emitted = set()
     field_pattern = re.compile(r'\.field\(\s*"finding"\s*,\s*([^,\n)]+)')
-    ref_pattern = re.compile(r'\bref_error\(\s*[^,()\n]+,\s*"([^"]+)"\s*\)')
+    ref_pattern = re.compile(r'\bref_error\(\s*[^,()\n]+,\s*"[^"]+",\s*"([^"]+)"\s*,?\s*\)')
     for path in _runfile_paths("VALIDATOR_SOURCES"):
         source = path.read_text(encoding="utf-8")
         refs = set(ref_pattern.findall(source))

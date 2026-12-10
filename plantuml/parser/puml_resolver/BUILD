@@ -59,6 +59,7 @@ rust_library(
     crate_root = "src/resolver_traits.rs",
     visibility = ["//plantuml/parser:__subpackages__"],
     deps = [
+        "//tools/metamodel/common:diagnostics",
         "@crates_score_tooling//:log",
     ],
 )

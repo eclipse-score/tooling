@@ -19,6 +19,7 @@ use component_diagram::{
     SourceLocation,
 };
 use component_parser::{Arrow, CompPumlDocument, Element, Port, PortType, Relation, Statement};
+use diagnostics::{Finding, ToFinding};
 use group_resolution::{
     unique_peer_match, ImplicitParentError, NestedCandidate, TopLevelCandidate,
 };
@@ -31,18 +32,26 @@ use uid_normalization::{
 #[derive(Debug, thiserror::Error)]
 pub enum ComponentResolverError {
     #[error("Element Resolver: UnresolvedReference: {reference}")]
-    UnresolvedReference { reference: String },
+    UnresolvedReference {
+        reference: String,
+        source_location: SourceLocation,
+    },
 
     #[error(
         "Element Resolver: {reference} is the name of an element declared with alias {alias}; \
          refer to it by the alias"
     )]
-    NameOfAliasedElement { reference: String, alias: String },
+    NameOfAliasedElement {
+        reference: String,
+        alias: String,
+        source_location: SourceLocation,
+    },
 
     #[error("Element Resolver: AmbiguousReference: {reference} -> {candidates:?}")]
     AmbiguousReference {
         reference: String,
         candidates: Vec<String>,
+        source_location: SourceLocation,
     },
 
     #[error("Duplicate element id: {element_id} (line {line})", line = source_location.line)]
@@ -58,7 +67,10 @@ pub enum ComponentResolverError {
     },
 
     #[error("Unknown element type: {element_type}")]
-    UnknownElementType { element_type: String },
+    UnknownElementType {
+        element_type: String,
+        source_location: SourceLocation,
+    },
 
     #[error("Element at {source_location:?} has no name")]
     MissingElementIdentity { source_location: SourceLocation },
@@ -81,6 +93,7 @@ pub enum ComponentResolverError {
         from: String,
         to: String,
         reason: String,
+        source_location: SourceLocation,
     },
 
     #[error("Element Resolver: {0}")]
@@ -95,6 +108,69 @@ pub enum ComponentResolverError {
         reference: String,
         source_location: SourceLocation,
     },
+}
+
+impl ToFinding for ComponentResolverError {
+    fn to_finding(&self) -> Finding {
+        let (rule, location) = match self {
+            Self::UnresolvedReference {
+                source_location, ..
+            } => (
+                "component-resolver.unresolved-reference",
+                Some(source_location),
+            ),
+            Self::NameOfAliasedElement {
+                source_location, ..
+            } => (
+                "component-resolver.name-of-aliased-element",
+                Some(source_location),
+            ),
+            Self::AmbiguousReference {
+                source_location, ..
+            } => (
+                "component-resolver.ambiguous-reference",
+                Some(source_location),
+            ),
+            Self::DuplicateElement {
+                source_location, ..
+            } => (
+                "component-resolver.duplicate-element",
+                Some(source_location),
+            ),
+            Self::DuplicateAlias {
+                source_location, ..
+            } => ("component-resolver.duplicate-alias", Some(source_location)),
+            Self::UnknownElementType {
+                source_location, ..
+            } => (
+                "component-resolver.unknown-element-type",
+                Some(source_location),
+            ),
+            Self::MissingElementIdentity { source_location } => {
+                ("component-resolver.unnamed-element", Some(source_location))
+            }
+            Self::InvalidIdentifier {
+                source_location, ..
+            } => (
+                "component-resolver.invalid-identifier",
+                source_location.as_ref(),
+            ),
+            Self::InvalidRelationship {
+                source_location, ..
+            } => (
+                "component-resolver.invalid-relationship",
+                Some(source_location),
+            ),
+            Self::ImplicitParent(error) => (error.rule(), Some(error.source_location())),
+            Self::CrossFileRelationSource {
+                source_location, ..
+            } => (
+                "component-resolver.cross-file-relation-source",
+                Some(source_location),
+            ),
+        };
+        Finding::new(rule, self.to_string()).at_all(location)
+    }
 }
 
 #[derive(Clone)]
@@ -187,6 +263,7 @@ impl ComponentResolver {
     fn resolve_endpoint(
         &self,
         raw: &str,
+        at: &SourceLocation,
     ) -> Result<(String, Option<EndpointRole>), ComponentResolverError> {
         let by_element = self.lookup(raw, &self.element_refs, &self.element_leaves);
         let (resolution, via_port) = match by_element {
@@ -217,15 +294,16 @@ impl ComponentResolver {
                 Err(ComponentResolverError::AmbiguousReference {
                     reference: raw.to_string(),
                     candidates,
+                    source_location: at.clone(),
                 })
             }
-            Resolution::Unresolved => Err(self.unresolved(raw)),
+            Resolution::Unresolved => Err(self.unresolved(raw, at)),
         }
     }
 
     /// `raw` names an aliased element by its name instead of its alias, or
     /// nothing at all.
-    fn unresolved(&self, raw: &str) -> ComponentResolverError {
+    fn unresolved(&self, raw: &str, at: &SourceLocation) -> ComponentResolverError {
         let exists = |id: &str| self.aliased.contains_key(id);
         let by_name = resolve_reference(&self.scope.id, raw, exists, exists, |leaf| {
             self.aliased
@@ -239,9 +317,11 @@ impl ComponentResolver {
             Resolution::Resolved(id) => ComponentResolverError::NameOfAliasedElement {
                 reference: raw.to_string(),
                 alias: self.aliased[&id].clone(),
+                source_location: at.clone(),
             },
             _ => ComponentResolverError::UnresolvedReference {
                 reference: raw.to_string(),
+                source_location: at.clone(),
             },
         }
     }
@@ -271,6 +351,7 @@ impl ComponentResolver {
         // Reject the legacy decorator before checking for mixed interface tokens.
         if left == ")" {
             return Err(ComponentResolverError::InvalidRelationship {
+                source_location: relation.source_location.clone(),
                 from: relation.lhs.clone(),
                 to: relation.rhs.clone(),
                 reason: "Unsupported interface decorator syntax: use '-', '--', '--()', or '-u-()' (Provided) or '-(' (Required); ')-' and '()--' are rejected".to_string(),
@@ -284,6 +365,7 @@ impl ComponentResolver {
 
         if has_provided_token && has_required_token {
             return Err(ComponentResolverError::InvalidRelationship {
+                source_location: relation.source_location.clone(),
                 from: relation.lhs.clone(),
                 to: relation.rhs.clone(),
                 reason: "Mixed interface decorators are not allowed: cannot combine provided '()' with required '(' in one relation"
@@ -349,9 +431,10 @@ impl ComponentResolver {
     fn resolve_ref_with_metadata(
         &self,
         raw: &str,
+        at: &SourceLocation,
         peers: &[&ComponentResolver],
     ) -> Result<Endpoint, ComponentResolverError> {
-        let error = match self.resolve_endpoint(raw) {
+        let error = match self.resolve_endpoint(raw, at) {
             Ok((id, role)) => {
                 let element_type = self.elements.get(&id).map(|e| e.element_type);
                 return Ok(Endpoint {
@@ -366,7 +449,7 @@ impl ComponentResolver {
         };
 
         let matches = peers.iter().filter_map(|peer| {
-            let (id, role) = peer.resolve_endpoint(raw).ok()?;
+            let (id, role) = peer.resolve_endpoint(raw, at).ok()?;
             let element_type = peer.elements.get(&id).map(|e| e.element_type);
             Some((id, (role, element_type)))
         });
@@ -374,6 +457,7 @@ impl ComponentResolver {
             ComponentResolverError::AmbiguousReference {
                 reference: raw.to_string(),
                 candidates,
+                source_location: at.clone(),
             }
         })?;
         match found {
@@ -416,6 +500,7 @@ impl ComponentResolver {
     ) -> Option<ComponentResolverError> {
         if input.has_interface_tokens && !input.src_is_interface && !input.tgt_is_interface {
             return Some(ComponentResolverError::InvalidRelationship {
+                source_location: input.relation.source_location.clone(),
                 from: input.relation.lhs.clone(),
                 to: input.relation.rhs.clone(),
                 reason: "Interface decorators '-', '--', '-(', and '--()' require exactly one Interface endpoint"
@@ -430,6 +515,7 @@ impl ComponentResolver {
     ) -> Option<ComponentResolverError> {
         if input.has_interface_tokens && input.src_is_interface && input.tgt_is_interface {
             return Some(ComponentResolverError::InvalidRelationship {
+                source_location: input.relation.source_location.clone(),
                 from: input.relation.lhs.clone(),
                 to: input.relation.rhs.clone(),
                 reason: "Interface decorators '-', '--', '-(', and '--()' are not allowed between two interfaces"
@@ -447,6 +533,7 @@ impl ComponentResolver {
             && (!input.src_is_component_role || !input.tgt_is_interface)
         {
             return Some(ComponentResolverError::InvalidRelationship {
+                source_location: input.relation.source_location.clone(),
                 from: input.relation.lhs.clone(),
                 to: input.relation.rhs.clone(),
                 reason:
@@ -465,6 +552,7 @@ impl ComponentResolver {
             && (input.src_is_interface || input.tgt_is_interface)
         {
             return Some(ComponentResolverError::InvalidRelationship {
+                source_location: input.relation.source_location.clone(),
                 from: input.relation.lhs.clone(),
                 to: input.relation.rhs.clone(),
                 reason: "Unsupported interface decorator syntax: use '-', '--', '--()', or '-u-()' (Provided) or '-(' (Required); ')-' and '()--' are rejected"
@@ -479,6 +567,7 @@ impl ComponentResolver {
         if let (Some(port_role), Some(decor_role)) = (input.src_port_role, input.decor_role) {
             if port_role != EndpointRole::None && port_role != decor_role {
                 return Some(ComponentResolverError::InvalidRelationship {
+                    source_location: input.relation.source_location.clone(),
                     from: input.relation.lhs.clone(),
                     to: input.relation.rhs.clone(),
                     reason: format!(
@@ -497,8 +586,10 @@ impl ComponentResolver {
         relation: &Relation,
         peers: &[&ComponentResolver],
     ) -> Result<(), ComponentResolverError> {
-        let mut source = self.resolve_ref_with_metadata(&relation.lhs, peers)?;
-        let mut target = self.resolve_ref_with_metadata(&relation.rhs, peers)?;
+        let mut source =
+            self.resolve_ref_with_metadata(&relation.lhs, &relation.source_location, peers)?;
+        let mut target =
+            self.resolve_ref_with_metadata(&relation.rhs, &relation.source_location, peers)?;
 
         let mut parsed_arrow = Self::parse_arrow(relation)?;
         if parsed_arrow.reverse_direction {
@@ -587,8 +678,10 @@ impl ComponentResolver {
         };
 
         let source_element = self.elements.get_mut(&src_fqn).ok_or_else(|| {
+            // A port whose owner is not declared.
             ComponentResolverError::UnresolvedReference {
                 reference: src_fqn.clone(),
+                source_location: relation.source_location.clone(),
             }
         })?;
 
@@ -813,7 +906,10 @@ impl ComponentResolver {
             alias: element.identity.alias.clone(),
             source_location: element.identity.source_location.clone(),
             parent_id,
-            element_type: parse_kind(&element.identity.element_kind)?,
+            element_type: parse_kind(
+                &element.identity.element_kind,
+                &element.identity.source_location,
+            )?,
             stereotype: element.identity.stereotype.clone(),
             relations: Vec::new(),
         };
@@ -889,7 +985,10 @@ impl ComponentResolver {
                 continue;
             };
             let (Ok(element_type), Ok(text)) = (
-                parse_kind(&element.identity.element_kind),
+                parse_kind(
+                    &element.identity.element_kind,
+                    &element.identity.source_location,
+                ),
                 Self::identity(name, None),
             ) else {
                 continue;
@@ -962,12 +1061,13 @@ const ELEMENT_TYPE_TABLE: &[(&str, ComponentType)] = &[
     ("usecase", ComponentType::Usecase),
 ];
 
-pub fn parse_kind(raw: &str) -> Result<ComponentType, ComponentResolverError> {
+pub fn parse_kind(raw: &str, at: &SourceLocation) -> Result<ComponentType, ComponentResolverError> {
     ELEMENT_TYPE_TABLE
         .iter()
         .find(|(k, _)| k.eq_ignore_ascii_case(raw))
         .map(|(_, v)| *v)
         .ok_or_else(|| ComponentResolverError::UnknownElementType {
             element_type: raw.into(),
+            source_location: at.clone(),
         })
 }

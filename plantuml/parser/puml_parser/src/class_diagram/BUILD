@@ -39,6 +39,7 @@ rust_library(
         "//plantuml/parser/puml_parser:parser_core",
         "//plantuml/parser/puml_utils",
         "//tools/metamodel/class:class_diagram",
+        "//tools/metamodel/common:diagnostics",
         "//tools/metamodel/common:source_location",
         "//tools/metamodel/common:uid_utils",
         "@crates_score_tooling//:log",

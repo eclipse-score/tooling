@@ -14,6 +14,7 @@
 //! Validation: compare public API references in the static design diagram with
 //! interfaces declared by the public API class diagram.
 
+use crate::Finding;
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::shared::{best_string_suggestion, earliest_source_by_id, format_name_list};
@@ -159,7 +160,7 @@ fn format_missing_public_api_error(
     missing_public_apis: &BTreeSet<String>,
     component_public_api_sources: &BTreeMap<String, SourceLocation>,
     design_public_api_ids: &BTreeSet<String>,
-) -> String {
+) -> Finding {
     let missing_public_api_names = format_name_list(missing_public_apis);
     let case_mismatch_public_apis =
         collect_case_mismatch_public_apis(missing_public_apis, design_public_api_ids);
@@ -176,7 +177,8 @@ fn format_missing_public_api_error(
         String::new()
     };
 
-    let mut error = ErrorBuilder::new(ErrorCategory::Interface)
+    let mut error = ErrorBuilder::new("component-public-api.undeclared-interface")
+        .category(ErrorCategory::Interface)
         .title(format!(
             "public API interface(s) {missing_public_api_names} from the static diagram not found in the public API diagram{case_mismatch_title_suffix}",
         ))
@@ -186,6 +188,7 @@ fn format_missing_public_api_error(
         if let Some(source_location) = component_public_api_sources.get(interface_id) {
             let (source_file, source_line) = source_location.display();
             error = error
+                .at(source_location)
                 .field(
                     format!("static source file for \"{interface_id}\""),
                     format!("\"{source_file}\""),
@@ -233,10 +236,11 @@ fn collect_case_mismatch_public_apis(
 fn format_unrelated_public_api_error(
     unrelated_public_apis: &BTreeSet<String>,
     component_public_api_sources: &BTreeMap<String, SourceLocation>,
-) -> String {
+) -> Finding {
     let public_api_names = format_name_list(unrelated_public_apis);
 
-    let mut error = ErrorBuilder::new(ErrorCategory::Interface)
+    let mut error = ErrorBuilder::new("component-public-api.unrelated-interface")
+        .category(ErrorCategory::Interface)
         .title(format!(
             "public API interface(s) {public_api_names} in the static diagram have no relationship to the SEooC"
         ))
@@ -246,6 +250,7 @@ fn format_unrelated_public_api_error(
         if let Some(source_location) = component_public_api_sources.get(interface_id) {
             let (source_file, source_line) = source_location.display();
             error = error
+                .at(source_location)
                 .field(
                     format!("static source file for \"{interface_id}\""),
                     format!("\"{source_file}\""),

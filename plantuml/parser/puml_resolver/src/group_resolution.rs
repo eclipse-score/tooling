@@ -74,6 +74,26 @@ pub enum ImplicitParentError {
 }
 
 impl ImplicitParentError {
+    /// Rule id of the finding.
+    pub fn rule(&self) -> &'static str {
+        match self {
+            Self::Ambiguous { .. } => "puml-resolver.ambiguous-implicit-parent",
+            Self::Cycle { .. } => "puml-resolver.implicit-parent-cycle",
+        }
+    }
+
+    /// The declaration.
+    pub fn source_location(&self) -> &SourceLocation {
+        match self {
+            Self::Ambiguous {
+                source_location, ..
+            }
+            | Self::Cycle {
+                source_location, ..
+            } => source_location,
+        }
+    }
+
     /// Index of the file the declaration is in.
     pub fn file_idx(&self) -> usize {
         match self {

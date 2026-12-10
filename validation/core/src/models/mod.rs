@@ -25,6 +25,7 @@ mod sequence_refinement_models;
 mod shared;
 pub(crate) mod type_names;
 
+pub(crate) use shared::bazel_label_location;
 use shared::EntityKey;
 
 pub use bazel_models::{BazelArchitecture, BazelInput};

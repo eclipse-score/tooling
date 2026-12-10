@@ -28,6 +28,7 @@ rust_library(
         "//plantuml/parser/puml_parser/src/preprocessor/src/include:include_preprocessor",
         "//plantuml/parser/puml_parser/src/preprocessor/src/procedure:procedure_preprocessor",
         "//plantuml/parser/puml_utils",
+        "//tools/metamodel/common:diagnostics",
         "@crates_score_tooling//:log",
         "@crates_score_tooling//:thiserror",
     ],

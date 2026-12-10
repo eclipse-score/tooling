@@ -32,6 +32,7 @@ mod naming;
 mod signature;
 
 pub use collector::ApiCollector;
+use diagnostics::{Finding, ToFinding};
 use puml_utils::{render_trlc_file, TrlcRecord, TrlcValue};
 
 /// One generated `ApiMethod` record.
@@ -67,6 +68,17 @@ pub enum ApiError {
         second: String,
         second_location: String,
     },
+}
+
+impl ToFinding for ApiError {
+    fn to_finding(&self) -> Finding {
+        let rule = match self {
+            Self::InvalidName { .. } => "public-api.invalid-record-name",
+            Self::UnsupportedOperator { .. } => "public-api.unsupported-operator",
+            Self::NameCollision { .. } => "public-api.record-name-collision",
+        };
+        Finding::new(rule, self.to_string())
+    }
 }
 
 /// Renders `methods` as one TRLC file of `ScoreReq.ApiMethod` records in

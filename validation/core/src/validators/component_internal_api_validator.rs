@@ -14,6 +14,7 @@
 //! Validation: compare component-diagram interfaces with interfaces declared
 //! by the internal API diagram.
 
+use crate::Finding;
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::shared::{best_string_suggestion, earliest_source_by_id, format_name_list};
@@ -122,10 +123,11 @@ fn format_missing_internal_api_interface_error(
     missing_internal_api_interfaces: &BTreeSet<String>,
     component_interface_sources: &BTreeMap<String, SourceLocation>,
     internal_api_interface_ids: &BTreeSet<String>,
-) -> String {
+) -> Finding {
     let missing_interfaces = format_name_list(missing_internal_api_interfaces);
 
-    let mut error = ErrorBuilder::new(ErrorCategory::Interface)
+    let mut error = ErrorBuilder::new("component-internal-api.missing-interface")
+        .category(ErrorCategory::Interface)
         .title(format!(
             "component interface(s) {missing_interfaces} from the component diagram not found in the internal API diagram"
         ))
@@ -135,6 +137,7 @@ fn format_missing_internal_api_interface_error(
         if let Some(source_location) = component_interface_sources.get(interface_id) {
             let (source_file, source_line) = source_location.display();
             error = error
+                .at(source_location)
                 .field(
                     format!("component source file for \"{interface_id}\""),
                     format!("\"{source_file}\""),

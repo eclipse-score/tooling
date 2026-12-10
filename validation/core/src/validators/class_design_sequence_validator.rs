@@ -13,6 +13,7 @@
 
 //! Validation: compare unit class-design entities with sequence-diagram usage.
 
+use crate::Finding;
 use std::collections::BTreeSet;
 
 use super::shared::{best_string_suggestion, format_sequence_call};
@@ -90,16 +91,18 @@ impl<'a> ClassDesignSequenceValidator<'a> {
         match self.resolve_participant_class(participant) {
             ParticipantResolution::Matched(_) => {}
             ParticipantResolution::Missing => self.result.add_failure(
-                self.missing_participant_failure(participant, &source_file, source_line),
+                self.missing_participant_failure(participant, &source_file, source_line)
+                    .at(&participant_info.source_location),
             ),
-            ParticipantResolution::Ambiguous(matches) => {
-                self.result.add_failure(self.ambiguous_participant_failure(
+            ParticipantResolution::Ambiguous(matches) => self.result.add_failure(
+                self.ambiguous_participant_failure(
                     participant,
                     &source_file,
                     source_line,
                     &matches,
-                ))
-            }
+                )
+                .at(&participant_info.source_location),
+            ),
         }
     }
 
@@ -108,8 +111,9 @@ impl<'a> ClassDesignSequenceValidator<'a> {
         participant: &str,
         source_file: &str,
         source_line: u32,
-    ) -> String {
-        let error = ErrorBuilder::new(ErrorCategory::Class)
+    ) -> Finding {
+        let error = ErrorBuilder::new("class-sequence.missing-participant-class")
+            .category(ErrorCategory::Class)
             .title(format!(
                 "sequence participant \"{participant}\" has no matching class in the class diagram"
             ))
@@ -137,10 +141,11 @@ impl<'a> ClassDesignSequenceValidator<'a> {
         source_file: &str,
         source_line: u32,
         matches: &BTreeSet<String>,
-    ) -> String {
+    ) -> Finding {
         let example = matches.first().map_or(participant, String::as_str);
 
-        ErrorBuilder::new(ErrorCategory::Class)
+        ErrorBuilder::new("class-sequence.ambiguous-participant")
+            .category(ErrorCategory::Class)
             .title(format!(
                 "sequence participant \"{participant}\" matches multiple classes in the class diagram"
             ))
@@ -200,7 +205,7 @@ impl<'a> ClassDesignSequenceValidator<'a> {
         callee_class: &'a class_diagram::SimpleEntity,
         method_name: &str,
         method_lookup: MethodLookupResult,
-    ) -> String {
+    ) -> Finding {
         let sequence_call =
             format_sequence_call(&observed_call.caller, &observed_call.callee, method_name);
         let (source_file, source_line) = observed_call.source_location.display();
@@ -209,7 +214,9 @@ impl<'a> ClassDesignSequenceValidator<'a> {
             MethodLookupResult::FoundAccessible => {
                 unreachable!("accessible methods should return early")
             }
-            MethodLookupResult::FoundPrivateInherited => ErrorBuilder::new(ErrorCategory::Method)
+            MethodLookupResult::FoundPrivateInherited => ErrorBuilder::new("class-sequence.private-inherited-method")
+                .category(ErrorCategory::Method)
+                .at(&observed_call.source_location)
                 .title(format!(
                     "sequence function \"{method_name}\" from sequence call {sequence_call} exists only as a private inherited method on target class \"{}\" in the class diagram",
                     callee_class.id,
@@ -224,19 +231,21 @@ impl<'a> ClassDesignSequenceValidator<'a> {
                 ))
                 .build(),
             MethodLookupResult::NotFound => {
-                let error = ErrorBuilder::new(ErrorCategory::Method)
-                .title(format!(
-                    "sequence function \"{method_name}\" from sequence call {sequence_call} not found on target class \"{}\" or its accessible inherited types in the class diagram",
-                    callee_class.id,
-                ))
-                .field("sequence call", sequence_call)
-                .field("target class", format!("\"{}\"", callee_class.id))
-                .field("sequence source file", format!("\"{source_file}\""))
-                .field("sequence source line", source_line.to_string())
-                .fix(format!(
-                    "add method \"{method_name}\" to class \"{}\" or one of its accessible inherited types in the class diagram, or change or remove that sequence call",
-                    callee_class.id,
-                ));
+                let error = ErrorBuilder::new("class-sequence.missing-method")
+                    .category(ErrorCategory::Method)
+                    .at(&observed_call.source_location)
+                    .title(format!(
+                        "sequence function \"{method_name}\" from sequence call {sequence_call} not found on target class \"{}\" or its accessible inherited types in the class diagram",
+                        callee_class.id,
+                    ))
+                    .field("sequence call", sequence_call)
+                    .field("target class", format!("\"{}\"", callee_class.id))
+                    .field("sequence source file", format!("\"{source_file}\""))
+                    .field("sequence source line", source_line.to_string())
+                    .fix(format!(
+                        "add method \"{method_name}\" to class \"{}\" or one of its accessible inherited types in the class diagram, or change or remove that sequence call",
+                        callee_class.id,
+                    ));
 
                 if let Some(suggested_method) = self
                     .best_method_suggestion(callee_class, method_name)

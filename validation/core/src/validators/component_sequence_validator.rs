@@ -14,6 +14,8 @@
 //! Validation: compare component-diagram unit IDs and interface connections
 //! with sequence-diagram participant uids and function-call connections.
 
+use crate::Finding;
+use source_location::SourceLocation;
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::shared::{
@@ -180,7 +182,7 @@ impl<'a> ComponentSequenceValidator<'a> {
             }
         }
 
-        let missing_unit_errors: Vec<String> = self
+        let missing_unit_errors: Vec<Finding> = self
             .unit_bindings
             .keys()
             .filter(|unit_id| !linked_units.contains(unit_id.as_str()))
@@ -208,10 +210,12 @@ impl<'a> ComponentSequenceValidator<'a> {
         }
     }
 
-    fn missing_participant_error(&self, unit_id: &str) -> String {
+    fn missing_participant_error(&self, unit_id: &str) -> Finding {
         let (source_file, source_line) = unit_source(&self.unit_bindings, unit_id);
 
-        let error = ErrorBuilder::new(ErrorCategory::Naming)
+        let error = ErrorBuilder::new("component-sequence.missing-participant")
+            .category(ErrorCategory::Naming)
+            .at_all(unit_location(&self.unit_bindings, unit_id))
             .title(format!(
                 "unit id \"{unit_id}\" from the component diagram not found in the sequence diagram"
             ))
@@ -242,10 +246,12 @@ impl<'a> ComponentSequenceValidator<'a> {
         &self,
         participant: &str,
         info: &SequenceParticipantInfo,
-    ) -> String {
+    ) -> Finding {
         let (source_file, source_line) = info.source_location.display();
 
-        let error = ErrorBuilder::new(ErrorCategory::Naming)
+        let error = ErrorBuilder::new("component-sequence.unknown-participant")
+            .category(ErrorCategory::Naming)
+            .at(&info.source_location)
             .title(format!(
                 "participant \"{participant}\" from the sequence diagram not found in the component diagram"
             ))
@@ -290,7 +296,10 @@ impl<'a> ComponentSequenceValidator<'a> {
                 unit_source(&self.unit_bindings, right_unit);
 
             self.result.add_failure(
-                ErrorBuilder::new(ErrorCategory::Interface)
+                ErrorBuilder::new("component-sequence.uncalled-connection")
+                    .category(ErrorCategory::Interface)
+                    .at_all(unit_location(&self.unit_bindings, left_unit))
+                    .at_all(unit_location(&self.unit_bindings, right_unit))
                     .title(format!(
                         "component-connected units \"{left_unit}\" and \"{right_unit}\" have no corresponding function-call in the sequence diagram"
                     ))
@@ -374,7 +383,9 @@ impl<'a> ComponentSequenceValidator<'a> {
             let (source_file, source_line) = sequence_call_source(call_context);
 
             self.result.add_failure(
-                ErrorBuilder::new(ErrorCategory::Interface)
+                ErrorBuilder::new("component-sequence.unconnected-call")
+                    .category(ErrorCategory::Interface)
+                    .at(&call_context.source_location)
                     .title(format!(
                         "sequence-connected {noun}s \"{left_unit}\" and \"{right_unit}\" have no corresponding shared interface connection in the component diagram."
                     ))
@@ -398,7 +409,7 @@ fn environment_names_element_error(
     environment: Environment,
     element_ids: &[&str],
     noun: &str,
-) -> String {
+) -> Finding {
     let (source_file, source_line) = info.source_location.display();
     let matching_elements = element_ids
         .iter()
@@ -406,7 +417,9 @@ fn environment_names_element_error(
         .collect::<Vec<_>>()
         .join(", ");
 
-    ErrorBuilder::new(ErrorCategory::Naming)
+    ErrorBuilder::new("component-sequence.environment-names-element")
+        .category(ErrorCategory::Naming)
+        .at(&info.source_location)
         .title(format!(
             "participant \"{participant}\" is declared as {} but names a {noun} of the component diagram",
             environment.label()
@@ -426,7 +439,7 @@ fn ambiguous_participant_error(
     info: &SequenceParticipantInfo,
     element_ids: &[&str],
     noun: &str,
-) -> String {
+) -> Finding {
     let (source_file, source_line) = info.source_location.display();
     let matching_elements = element_ids
         .iter()
@@ -435,7 +448,9 @@ fn ambiguous_participant_error(
         .join(", ");
     let example = element_ids.first().copied().unwrap_or(participant);
 
-    ErrorBuilder::new(ErrorCategory::Naming)
+    ErrorBuilder::new("component-sequence.ambiguous-participant")
+        .category(ErrorCategory::Naming)
+        .at(&info.source_location)
         .title(format!(
             "participant \"{participant}\" from the sequence diagram matches multiple {noun}s in the component diagram"
         ))
@@ -525,11 +540,15 @@ fn build_connected_unit_pairs(
 }
 
 fn unit_source(unit_bindings: &UnitBindings, unit_id: &str) -> (String, u32) {
+    unit_location(unit_bindings, unit_id)
+        .map(|source_location| source_location.display())
+        .unwrap_or_default()
+}
+
+fn unit_location<'a>(unit_bindings: &'a UnitBindings, unit_id: &str) -> Option<&'a SourceLocation> {
     unit_bindings
         .get(unit_id)
         .and_then(|bindings| bindings.source_location.as_ref())
-        .map(|source_location| source_location.display())
-        .unwrap_or_default()
 }
 
 fn sequence_call_source(call_context: &SequenceCallContext) -> (String, u32) {

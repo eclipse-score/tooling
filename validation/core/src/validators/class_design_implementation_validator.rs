@@ -25,6 +25,7 @@ use crate::models::type_names::{
 };
 use crate::models::ClassEntityIndex;
 use crate::results::{ErrorBuilder, ErrorCategory, ErrorSection};
+use crate::Finding;
 use crate::ValidationResult;
 use class_diagram::{
     ClassTemplateKind, EnumLiteral, FreeFunctionDecl, MemberVariable, Method, MethodModifier,
@@ -190,7 +191,7 @@ impl ClassDesignImplementationValidator {
         qualified_name: &str,
         design: &TypeAlias,
         implementation: &TypeAlias,
-        original_type_mismatch: impl Fn() -> String,
+        original_type_mismatch: impl Fn() -> Finding,
     ) {
         for difference in type_alias_field_differences(design, implementation) {
             let failure = match difference {
@@ -829,8 +830,10 @@ impl ClassDesignImplementationValidator {
         }
     }
 
-    fn format_missing_class(entity: &SimpleEntity, suggested_class: Option<&str>) -> String {
-        let error = ErrorBuilder::new(ErrorCategory::Class)
+    fn format_missing_class(entity: &SimpleEntity, suggested_class: Option<&str>) -> Finding {
+        let error = ErrorBuilder::new("class-implementation.missing-class")
+            .category(ErrorCategory::Class)
+            .at(&entity.source_location)
             .title(format!(
                 "class \"{}\" from the unit design not found in the C++ class implementation",
                 entity.id
@@ -858,9 +861,11 @@ impl ClassDesignImplementationValidator {
     fn format_missing_free_function(
         function: &FreeFunctionDecl,
         suggested_function: Option<&str>,
-    ) -> String {
+    ) -> Finding {
         let function_name = free_function_key(function);
-        let error = ErrorBuilder::new(ErrorCategory::Class)
+        let error = ErrorBuilder::new("class-implementation.missing-free-function")
+            .category(ErrorCategory::Class)
+            .at(&function.source_location)
             .title(format!(
                 "free function \"{function_name}\" from the unit design not found in the C++ implementation"
             ))
@@ -889,9 +894,12 @@ impl ClassDesignImplementationValidator {
         field: &str,
         design_value: &str,
         implementation_value: &str,
-    ) -> String {
+    ) -> Finding {
         let function_name = normalize_qualified_name(&design_function.qualified_name());
-        ErrorBuilder::new(ErrorCategory::Implementation)
+        ErrorBuilder::new("class-implementation.free-function-mismatch")
+            .category(ErrorCategory::Implementation)
+            .at(&design_function.source_location)
+            .at(&implementation_function.source_location)
             .title(format!(
                 "field {field} on free function \"{function_name}\" differs between the unit design and the C++ implementation"
             ))
@@ -931,8 +939,10 @@ impl ClassDesignImplementationValidator {
         member_type: &str,
         member_name: &str,
         suggested_member: Option<&str>,
-    ) -> String {
-        let error = ErrorBuilder::new(ErrorCategory::Member)
+    ) -> Finding {
+        let error = ErrorBuilder::new("class-implementation.missing-member")
+            .category(ErrorCategory::Member)
+            .at(design_location)
             .title(format!(
                 "{member_type} \"{member_name}\" from entity \"{}\" in the unit design not found in the C++ class implementation",
                 design_entity.id
@@ -987,10 +997,13 @@ impl ClassDesignImplementationValidator {
         field_reference_style: FieldReferenceStyle,
         design_value: &str,
         implementation_value: &str,
-    ) -> String {
+    ) -> Finding {
         let field_reference = format_field_reference(field, field_reference_style);
 
-        let error = ErrorBuilder::new(ErrorCategory::Implementation)
+        let error = ErrorBuilder::new("class-implementation.field-mismatch")
+            .category(ErrorCategory::Implementation)
+            .at(design_location)
+            .at(&implementation_entity.source_location)
             .title(format!(
                 "field {field_reference} on entity \"{}\" differs between the unit design and the C++ class implementation",
                 design_entity.id,
@@ -1251,33 +1264,38 @@ fn format_overload_matching_failure<'a>(
     design: impl Iterator<Item = (String, &'a SourceLocation)>,
     implementation: impl Iterator<Item = (String, &'a SourceLocation)>,
     comparisons: Option<OverloadComparisons>,
-) -> String {
+) -> Finding {
     if !matches!(outcome, OverloadMatchingFailure::NoSolution) {
         let comparisons =
             comparisons.expect("field-checked failures require candidate comparisons");
-        let (title, reason, fix) = if matches!(
+        let (rule, title, reason, fix) = if matches!(
             outcome,
             OverloadMatchingFailure::AmbiguousStructuralSuffix
         ) {
             (
+                "class-implementation.ambiguous-overload",
                 "ambiguous structural suffix overload matching",
                 "A design declaration matches multiple implementation declarations in one-to-one assignments satisfying all field checks.",
                 "Use more fully qualified parameter type names in the design to identify the intended implementation overloads.",
             )
         } else if comparisons.every_design_has_valid_candidate {
             (
+                "class-implementation.overload-mismatch",
                 "no field-consistent overload matching covers all design declarations",
                 "Each design declaration has a matching candidate, but no assignment can give every design a different implementation declaration. An implementation declaration cannot cover multiple design declarations.",
                 "Provide a separate matching implementation for each design declaration, or correct the design to avoid describing the same implementation twice.",
             )
         } else {
             (
+                "class-implementation.overload-mismatch",
                 "no field-consistent overload matching covers all design declarations",
                 "Parameter-compatible candidates exist, but no one-to-one assignment satisfies all field checks.",
                 "Correct the design or implementation so that each design declaration can be assigned a distinct candidate satisfying all field checks.",
             )
         };
-        let mut error = ErrorBuilder::new(ErrorCategory::Implementation)
+        let mut error = ErrorBuilder::new(rule)
+            .category(ErrorCategory::Implementation)
+            .at_all(design.map(|(_, location)| location))
             .title(format!("{title} for {name}"))
             .field("Reason", reason);
         for section in comparisons.designs {
@@ -1298,7 +1316,9 @@ fn format_overload_matching_failure<'a>(
             unreachable!("only no-solution failures use flat diagnostics")
         }
     };
-    let error = ErrorBuilder::new(ErrorCategory::Implementation)
+    let error = ErrorBuilder::new("class-implementation.overload-mismatch")
+        .category(ErrorCategory::Implementation)
+        .at_all(design.iter().map(|(_, location)| *location))
         .title(format!("{title} for {name}"))
         .field("Reason", reason);
     let error = append_declaration_fields(error, "Design", design);
@@ -1532,8 +1552,11 @@ fn format_namespace_alias_original_type_mismatch(
     qualified_name: &str,
     design: &TypeAlias,
     implementation: &TypeAlias,
-) -> String {
-    ErrorBuilder::new(ErrorCategory::Implementation)
+) -> Finding {
+    ErrorBuilder::new("class-implementation.namespace-alias-type-mismatch")
+        .category(ErrorCategory::Implementation)
+        .at(&design.source_location)
+        .at(&implementation.source_location)
         .title(format!("original type of namespace type alias \"{qualified_name}\" differs between the unit design and the C++ implementation"))
         .field("type alias", format!("\"{qualified_name}\""))
         .field("design value", &design.original_type.raw_text)
@@ -1550,8 +1573,11 @@ fn format_design_namespace_alias_conflict(
     qualified_name: &str,
     first: &TypeAlias,
     second: &TypeAlias,
-) -> String {
-    ErrorBuilder::new(ErrorCategory::Class)
+) -> Finding {
+    ErrorBuilder::new("class-implementation.conflicting-design-alias")
+        .category(ErrorCategory::Class)
+        .at(&first.source_location)
+        .at(&second.source_location)
         .title(format!("namespace type alias \"{qualified_name}\" is re-declared with a conflicting definition in the unit design"))
         .field("type alias", format!("\"{qualified_name}\""))
         .field(
@@ -1595,13 +1621,16 @@ fn format_namespace_alias_namespace_mismatch(
     namespace: &str,
     design: &TypeAlias,
     implementation: &TypeAlias,
-) -> String {
+) -> Finding {
     let implementation_name = if namespace.is_empty() {
         name.to_string()
     } else {
         format!("{namespace}::{name}")
     };
-    ErrorBuilder::new(ErrorCategory::Implementation)
+    ErrorBuilder::new("class-implementation.namespace-alias-mismatch")
+        .category(ErrorCategory::Implementation)
+        .at(&design.source_location)
+        .at(&implementation.source_location)
         .title(format!("namespace of type alias \"{name}\" differs between the unit design and the C++ implementation"))
         .field("design type alias", format!("\"{qualified_name}\""))
         .field("design source file", format!("\"{}\"", source_file(&design.source_location)))
@@ -1613,8 +1642,10 @@ fn format_namespace_alias_namespace_mismatch(
         .build()
 }
 
-fn format_missing_namespace_alias(qualified_name: &str, design: &TypeAlias) -> String {
-    ErrorBuilder::new(ErrorCategory::Implementation)
+fn format_missing_namespace_alias(qualified_name: &str, design: &TypeAlias) -> Finding {
+    ErrorBuilder::new("class-implementation.missing-namespace-alias")
+        .category(ErrorCategory::Implementation)
+        .at(&design.source_location)
         .title(format!("namespace type alias \"{qualified_name}\" is declared in the unit design but missing from the C++ implementation"))
         .field("type alias", format!("\"{qualified_name}\""))
         .field("design source file", format!("\"{}\"", source_file(&design.source_location)))
@@ -1661,8 +1692,11 @@ fn format_alias_template_mismatch(
     qualified_name: &str,
     design: &TypeAlias,
     implementation: &TypeAlias,
-) -> String {
-    ErrorBuilder::new(ErrorCategory::Implementation)
+) -> Finding {
+    ErrorBuilder::new("class-implementation.namespace-alias-template-mismatch")
+        .category(ErrorCategory::Implementation)
+        .at(&design.source_location)
+        .at(&implementation.source_location)
         .title(format!("template parameters of type alias \"{qualified_name}\" differ between the unit design and the C++ implementation"))
         .field("type alias", format!("\"{qualified_name}\""))
         .field("design template parameters", render_template_parameters(&design.template_parameters))

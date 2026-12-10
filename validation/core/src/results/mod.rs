@@ -13,20 +13,21 @@
 
 //! Validation execution results.
 
-mod diagnostics;
+mod diagnostic_log;
 mod error_models;
 
-pub use diagnostics::Diagnostics;
-pub use error_models::{ErrorBuilder, ErrorCategory, ErrorSection};
+pub use diagnostic_log::Diagnostics;
+pub use diagnostics::{ErrorBuilder, ErrorSection, Finding};
+pub use error_models::ErrorCategory;
 
 #[derive(Debug, Default)]
 pub struct ValidationResult {
-    pub failures: Vec<String>,
+    pub failures: Vec<Finding>,
     pub diagnostics: Diagnostics,
 }
 
 impl ValidationResult {
-    pub fn add_failure(&mut self, failure: String) {
+    pub fn add_failure(&mut self, failure: Finding) {
         self.failures.push(failure);
     }
 

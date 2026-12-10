@@ -154,6 +154,27 @@ def _diagram_free_test(name):
     subject = _positive_design(name, static = ["diagram_free/index.md"])
     analysis_test(name = name, impl = _diagram_free_impl, target = subject)
 
+def _sarif_impl(env, target):
+    env.expect.that_collection(
+        [f.short_path.rpartition("/")[2] for f in target[OutputGroupInfo].sarif.to_list()],
+    ).contains_exactly(["static.sarif", "public_api.sarif"])
+
+def _sarif_test(name):
+    subject = _positive_design(
+        name,
+        static = ["authored/overview.puml"],
+        public_api = [_PUBLIC_API_SRC],
+        package = "package_sarif",
+    )
+    analysis_test(name = name, impl = _sarif_impl, target = subject)
+
+def _no_sarif_without_diagrams_impl(env, target):
+    env.expect.that_collection(target[OutputGroupInfo].sarif.to_list()).contains_exactly([])
+
+def _no_sarif_without_diagrams_test(name):
+    subject = _positive_design(name, static = ["diagram_free/index.md"])
+    analysis_test(name = name, impl = _no_sarif_without_diagrams_impl, target = subject)
+
 def _validation_verdict_impl(env, target):
     info = target[ArchitecturalDesignInfo]
     env.expect.that_collection(info.validation_logs).contains_exactly([])
@@ -287,6 +308,8 @@ def architectural_design_test_suite(name):
             _authored_compose_test,
             _authored_override_test,
             _diagram_free_test,
+            _sarif_test,
+            _no_sarif_without_diagrams_test,
             _public_api_package_test,
             _missing_public_api_package_test,
             _includes_foreign_package_test,

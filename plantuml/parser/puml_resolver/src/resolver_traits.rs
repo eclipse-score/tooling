@@ -11,6 +11,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // *******************************************************************************
 
+use diagnostics::{Failure, Finding, ToFinding};
+
 /// One document of a [`DiagramResolver::resolve_group`] group; `name`
 /// attributes errors to the file.
 #[derive(Debug, Clone, Copy)]
@@ -23,14 +25,14 @@ pub struct DiagramSource<'a, D> {
 #[derive(Debug)]
 pub struct GroupResolveError<E> {
     pub source_name: String,
-    pub source: E,
+    pub source: Box<E>,
 }
 
 impl<E> GroupResolveError<E> {
     pub fn in_file(source_name: &str, source: E) -> Self {
         Self {
             source_name: source_name.to_string(),
-            source,
+            source: Box::new(source),
         }
     }
 }
@@ -41,9 +43,31 @@ impl<E: std::fmt::Display> std::fmt::Display for GroupResolveError<E> {
     }
 }
 
+impl<E: ToFinding> GroupResolveError<E> {
+    /// `finding` of the source error, naming this file.
+    fn attribute(&self, finding: Finding) -> Finding {
+        finding
+            .prefixed(&format!("in {}: ", self.source_name))
+            .in_file(&self.source_name)
+    }
+}
+
+impl<E: ToFinding> ToFinding for GroupResolveError<E> {
+    fn to_finding(&self) -> Finding {
+        self.attribute(self.source.to_finding())
+    }
+
+    fn to_failure(&self) -> Failure {
+        match self.source.to_failure() {
+            Failure::Finding(finding) => self.attribute(finding).into(),
+            tool => tool,
+        }
+    }
+}
+
 impl<E: std::error::Error + 'static> std::error::Error for GroupResolveError<E> {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
-        Some(&self.source)
+        Some(self.source.as_ref())
     }
 }
 

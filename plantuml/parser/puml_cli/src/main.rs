@@ -18,14 +18,15 @@ mod resolving;
 mod sinks;
 mod source_map;
 
-use clap::{ArgGroup, Parser, ValueEnum};
-use env_logger::Builder;
+use clap::{ArgGroup, Parser};
+use diagnostics::{Failure, ToolError};
+use diagnostics_cli::{init_logging, CliLogLevel, Reporter};
 use log::debug;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
-use puml_parser::{Preprocessed, Preprocessor};
+use puml_parser::Preprocessor;
 use puml_utils::LogLevel;
 
 use crate::fta::{check_fta, run_fta};
@@ -34,37 +35,26 @@ use crate::inputs::{
     require_one_per_file_or_none, validate_output_stem, validate_source_name,
     validate_trlc_package,
 };
-use crate::parsing::{parse_puml_file, DiagramType, ParsedDiagram};
+use crate::parsing::{fail_on_unparsed, naming_file, parse_puml_file, DiagramType, ParsedDiagram};
 use crate::resolving::resolve_parsed_diagrams;
 use crate::sinks::{create_output_dir, DiagramOutput, FbsSink, OutputSink, PublicApiSink};
 use crate::source_map::SourceMap;
 
-/// CLI wrapper for LogLevel that implements ValueEnum
-#[derive(Copy, Clone, ValueEnum, Debug)]
-enum CliLogLevel {
-    Error,
-    Warn,
-    Info,
-    Debug,
-    Trace,
-}
-
-impl From<CliLogLevel> for LogLevel {
-    fn from(cli_level: CliLogLevel) -> Self {
-        match cli_level {
-            CliLogLevel::Error => LogLevel::Error,
-            CliLogLevel::Warn => LogLevel::Warn,
-            CliLogLevel::Info => LogLevel::Info,
-            CliLogLevel::Debug => LogLevel::Debug,
-            CliLogLevel::Trace => LogLevel::Trace,
-        }
+/// The parsers' name for the `--log-level` value.
+fn parser_log_level(level: CliLogLevel) -> LogLevel {
+    match level {
+        CliLogLevel::Error => LogLevel::Error,
+        CliLogLevel::Warn => LogLevel::Warn,
+        CliLogLevel::Info => LogLevel::Info,
+        CliLogLevel::Debug => LogLevel::Debug,
+        CliLogLevel::Trace => LogLevel::Trace,
     }
 }
 
 /// PlantUML parser CLI tool
 #[derive(Parser, Debug)]
 #[command(name = "puml_parser_cli")]
-#[command(version = "1.0")]
+#[command(version = diagnostics_cli::TOOL_VERSION)]
 #[command(about = "Parse and analyze PlantUML component diagrams", long_about = None)]
 #[command(group(
     ArgGroup::new("input")
@@ -114,7 +104,7 @@ struct Args {
     #[arg(
         long,
         conflicts_with_all = [
-            "fbs_output_dir", "api_output_file", "source_name", "output_stem",
+            "fbs_output_dir", "api_output_file", "output_stem",
             "include_file", "include_source_name",
         ]
     )]
@@ -133,7 +123,7 @@ struct Args {
         long,
         conflicts_with_all = [
             "fta_output_dir", "fta_package", "fbs_output_dir", "api_output_file",
-            "source_name", "output_stem", "include_file", "include_source_name",
+            "output_stem", "include_file", "include_source_name",
         ]
     )]
     fta_check: bool,
@@ -144,9 +134,9 @@ struct Args {
     #[arg(long)]
     idmap_output_dir: Option<String>,
 
-    /// Workspace-relative source path embedded in outputs, one per `--file`
-    /// (same order); omit entirely or give exactly one per `--file`. Not
-    /// combinable with `--folders` or `--fta-output-dir`. Must be relative.
+    /// Workspace-relative source path embedded in outputs and findings, one per
+    /// `--file` (same order); omit entirely or give exactly one per `--file`.
+    /// Not combinable with `--folders`. Must be relative.
     #[arg(long, conflicts_with = "folders")]
     source_name: Vec<String>,
 
@@ -170,25 +160,29 @@ struct Args {
     /// `--include-file`. Must be relative.
     #[arg(long)]
     include_source_name: Vec<String>,
+
+    /// Write the findings to this file as SARIF 2.1.0, also when the run
+    /// succeeds or fails with a tool error.
+    #[arg(long)]
+    sarif_output: Option<PathBuf>,
 }
 
 fn main() {
-    if let Err(e) = run() {
-        eprintln!("{e}");
-        std::process::exit(1);
-    }
+    let args = Args::parse();
+    init_logging(args.log_level);
+    std::process::exit(run(&args));
 }
 
-fn run() -> Result<(), Box<dyn std::error::Error>> {
-    let args = Args::parse();
-    let log_level: LogLevel = args.log_level.into();
-    Builder::new()
-        .filter_level(log_level.to_level_filter())
-        .init();
-    for warning in deprecation_warnings(&args) {
+/// Returns the exit code.
+fn run(args: &Args) -> i32 {
+    for warning in deprecation_warnings(args) {
         log::warn!("{warning}");
     }
-    execute(&args, log_level)
+    let reporter = Reporter::default().with_sarif_output("puml_cli", args.sarif_output.clone());
+    match execute(args, parser_log_level(args.log_level)) {
+        Ok(()) => reporter.succeed(),
+        Err(failure) => reporter.fail(&failure),
+    }
 }
 
 fn deprecation_warnings(args: &Args) -> Vec<&'static str> {
@@ -203,22 +197,24 @@ fn deprecation_warnings(args: &Args) -> Vec<&'static str> {
     warnings
 }
 
-fn execute(args: &Args, log_level: LogLevel) -> Result<(), Box<dyn std::error::Error>> {
+fn execute(args: &Args, log_level: LogLevel) -> Result<(), Failure> {
     if args.fta_check {
         return check_fta(args, log_level);
     }
-
     if let Some(dir) = &args.fta_output_dir {
         // FTA mode short-circuits the normal output passes.
         let Some(fta_package) = &args.fta_package else {
-            return Err("--fta-package is required together with --fta-output-dir".into());
+            return Err(ToolError::Usage(
+                "--fta-package is required together with --fta-output-dir".to_string(),
+            )
+            .into());
         };
         validate_trlc_package("fta-package", fta_package)?;
         return run_fta(args, dir, fta_package, log_level);
     }
 
     if args.fta_package.is_some() {
-        return Err("--fta-package requires --fta-output-dir".into());
+        return Err(ToolError::Usage("--fta-package requires --fta-output-dir".to_string()).into());
     }
 
     for name in &args.source_name {
@@ -236,8 +232,11 @@ fn execute(args: &Args, log_level: LogLevel) -> Result<(), Box<dyn std::error::E
 
     debug!("Resolving {} diagram(s)", parsed.len());
     let source_files: Vec<String> = inputs.iter().map(|d| d.source_file.clone()).collect();
-    let resolved_diagrams = resolve_parsed_diagrams(&source_files, &parsed)
-        .map_err(|e| format!("Resolve error: {e}"))?;
+    let resolved_diagrams =
+        resolve_parsed_diagrams(&source_files, &parsed).map_err(|failure| match failure {
+            Failure::Finding(finding) => finding.prefixed("Resolve error: ").into(),
+            other => other,
+        })?;
 
     for (input, resolved) in inputs.iter().zip(&resolved_diagrams) {
         debug!(
@@ -263,10 +262,7 @@ fn execute(args: &Args, log_level: LogLevel) -> Result<(), Box<dyn std::error::E
 }
 
 /// The sink of every output flag that is set.
-fn build_sinks(
-    args: &Args,
-    log_level: LogLevel,
-) -> Result<Vec<Box<dyn OutputSink>>, Box<dyn std::error::Error>> {
+fn build_sinks(args: &Args, log_level: LogLevel) -> Result<Vec<Box<dyn OutputSink>>, Failure> {
     let mut sinks: Vec<Box<dyn OutputSink>> = Vec::new();
 
     if let Some(dir) = &args.fbs_output_dir {
@@ -299,15 +295,16 @@ struct InputDiagram {
 
 /// Collects, preprocesses and parses the input files, showing each parsed
 /// diagram to `sinks`. Both results hold one entry per input, in input order.
+/// A file that does not parse fails the run after all others were tried.
 fn load_diagrams(
     args: &Args,
     log_level: LogLevel,
     sinks: &mut [Box<dyn OutputSink>],
-) -> Result<(Vec<InputDiagram>, Vec<ParsedDiagram>), Box<dyn std::error::Error>> {
+) -> Result<(Vec<InputDiagram>, Vec<ParsedDiagram>), Failure> {
     let file_list = collect_input_files(&args.file, args.folders.as_deref())?;
 
     if file_list.is_empty() {
-        return Err("No valid PUML files found.".into());
+        return Err(ToolError::Usage("No valid PUML files found.".to_string()).into());
     }
     require_one_per_file_or_none(
         &args.source_name,
@@ -349,43 +346,49 @@ fn load_diagrams(
             .unwrap_or_else(|| file.to_string_lossy().into_owned())
     };
 
-    // Per file: `!include_once` is scoped to one diagram.
-    debug!("Preprocessing: include expansion");
-    let mut preprocessor = Preprocessor::new();
-    let mut preprocessed: Vec<(Rc<PathBuf>, Preprocessed)> = Vec::with_capacity(file_list.len());
-    for path in &file_list {
-        let content = preprocessor
-            .preprocess_with_includes(path, &include_set, log_level)
-            .map_err(|error| std::io::Error::other(error.describe(&name_of)))?;
-        preprocessed.push((Rc::clone(path), content));
-    }
-
     debug!("Parsing started");
+    let mut preprocessor = Preprocessor::new();
     let mut inputs = Vec::with_capacity(file_list.len());
     let mut parsed_diagrams = Vec::with_capacity(file_list.len());
-    for (i, (path, content)) in preprocessed.into_iter().enumerate() {
+    let mut unparsed = Vec::new();
+    for (i, path) in file_list.iter().enumerate() {
+        // Per file: `!include_once` is scoped to one diagram.
+        let content = match preprocessor.preprocess_with_includes(path, &include_set, log_level) {
+            Ok(content) => content,
+            Err(error) => {
+                unparsed.push(naming_file(error.finding(&name_of), &name_of(path)));
+                continue;
+            }
+        };
         // Parsers only stamp `source_path` into `SourceLocation`s, so a path
         // built from `source_file` suffices.
         let output_stem = args.output_stem.get(i).map(String::as_str);
         let source_name = args.source_name.get(i).map(String::as_str);
-        let naming_path = output_naming_path(output_stem, &path).into_owned();
-        let (source_file, source_path) = output_source_path(source_name, &path);
+        let naming_path = output_naming_path(output_stem, path).into_owned();
+        let (source_file, source_path) = output_source_path(source_name, path);
 
         let parser_file = source_path.to_string_lossy().into_owned();
         let source_map = match content.origins {
-            Some(origins) => SourceMap::new(&path, origins, name_of),
+            Some(origins) => SourceMap::new(path, origins, name_of),
             None => SourceMap::identity(),
         };
 
-        let mut parsed = parse_puml_file(
+        let mut parsed = match parse_puml_file(
             &source_path,
             &content.text,
             &source_map,
             log_level,
             args.diagram_type,
-        )
-        .map_err(|e| std::io::Error::other(e.to_string()))?;
-        source_map.apply(&mut parsed, &parser_file)?;
+        ) {
+            Ok(parsed) => parsed,
+            Err(finding) => {
+                unparsed.push(naming_file(finding, &parser_file));
+                continue;
+            }
+        };
+        source_map
+            .apply(&mut parsed, &parser_file)
+            .map_err(|e| ToolError::Internal(format!("failed to map source locations: {e}")))?;
         for sink in sinks.iter_mut() {
             sink.parsed(&naming_path, &parsed)?;
         }
@@ -401,6 +404,7 @@ fn load_diagrams(
         });
         parsed_diagrams.push(parsed);
     }
+    fail_on_unparsed(unparsed)?;
     Ok((inputs, parsed_diagrams))
 }
 
@@ -910,6 +914,111 @@ mod cli_input_tests {
     }
 
     #[test]
+    fn sarif_output_lists_each_file_that_does_not_parse() {
+        let dir = unique_dir("sarif_unparsed");
+        write(&dir.join("a.puml"), "@startuml\n??? not uml\n@enduml\n");
+        write(&dir.join("b.puml"), "@startuml\n??? not uml\n@enduml\n");
+        let sarif = dir.join("out.sarif");
+        let mut argv = vec!["puml_cli", "--sarif-output", sarif.to_str().unwrap()];
+        let files = ["a.puml", "b.puml"].map(|name| dir.join(name));
+        for (file, name) in files.iter().zip(["pkg/a.puml", "pkg/b.puml"]) {
+            argv.extend(["--file", file.to_str().unwrap(), "--source-name", name]);
+        }
+
+        let code = crate::run(&Args::parse_from(argv));
+
+        let log: serde_json::Value =
+            serde_json::from_str(&fs::read_to_string(&sarif).unwrap()).unwrap();
+        fs::remove_dir_all(&dir).ok();
+        assert_eq!(code, 1);
+        let uris: Vec<&str> = log["runs"][0]["results"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|result| {
+                result["locations"][0]["physicalLocation"]["artifactLocation"]["uri"].as_str()
+            })
+            .collect();
+        assert_eq!(uris, ["pkg/a.puml", "pkg/b.puml"]);
+    }
+
+    #[test]
+    fn every_file_that_does_not_parse_is_reported() {
+        let dir = unique_dir("all_unparsed");
+        write(&dir.join("a.puml"), "@startuml\n??? not uml\n@enduml\n");
+        write(&dir.join("b.puml"), "@startuml\nparticipant A\n@enduml\n");
+        write(
+            &dir.join("c.puml"),
+            "@startuml\n!include gone.puml\n@enduml\n",
+        );
+        let files = ["a.puml", "b.puml", "c.puml"].map(|name| dir.join(name));
+        let mut argv = Vec::new();
+        for (file, name) in files.iter().zip(["pkg/a.puml", "pkg/b.puml", "pkg/c.puml"]) {
+            argv.extend(["--file", file.to_str().unwrap(), "--source-name", name]);
+        }
+
+        let error = load(&argv).unwrap_err();
+
+        fs::remove_dir_all(&dir).ok();
+        assert!(
+            error.starts_with("Parsing FAILED for 2 files:\n\n  [1] "),
+            "{error}"
+        );
+        let (first, second) = error.split_once("\n\n  [2] ").expect("two findings");
+        assert!(first.contains("pkg/a.puml"), "{error}");
+        assert!(second.contains("pkg/c.puml:2: !include"), "{error}");
+        assert!(!error.contains("pkg/b.puml"), "{error}");
+    }
+
+    #[test]
+    fn a_parser_error_without_location_names_its_file() {
+        let dir = unique_dir("unnamed");
+        write(
+            &dir.join("a.puml"),
+            "@startuml\nclass A {\n??? not uml\n}\n@enduml\n",
+        );
+
+        let error = load(&[
+            "--file",
+            dir.join("a.puml").to_str().unwrap(),
+            "--source-name",
+            "pkg/a.puml",
+            "--diagram-type",
+            "class",
+        ])
+        .unwrap_err();
+
+        fs::remove_dir_all(&dir).ok();
+        assert!(error.starts_with("pkg/a.puml: Pest error: "), "{error}");
+    }
+
+    /// `a.puml` alone would fail to resolve.
+    #[test]
+    fn nothing_is_resolved_or_written_when_a_file_does_not_parse() {
+        let dir = unique_dir("no_resolve");
+        write(
+            &dir.join("a.puml"),
+            "@startuml\ncomponent B <<component>>\nB --> A\n@enduml\n",
+        );
+        write(&dir.join("b.puml"), "@startuml\n??? not uml\n@enduml\n");
+        let out = dir.join("out");
+
+        let error = execute_with(&[
+            "--folders",
+            dir.to_str().unwrap(),
+            "--fbs-output-dir",
+            out.to_str().unwrap(),
+        ])
+        .unwrap_err();
+
+        let written = fs::read_dir(&out).unwrap().count();
+        fs::remove_dir_all(&dir).ok();
+        assert!(error.starts_with("Failed to parse "), "{error}");
+        assert!(!error.contains("Resolve error"), "{error}");
+        assert_eq!(written, 0);
+    }
+
+    #[test]
     fn include_file_must_not_be_an_input_diagram() {
         let dir = unique_dir("both");
         write(
@@ -1376,6 +1485,153 @@ mod fta_pipeline_tests {
         assert!(err.contains("b_fta.puml:"), "{err}");
 
         fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn run_fta_reports_every_diagram_that_fails() {
+        let (dir, result) = run_transfer_fta(
+            "all_failing",
+            &[
+                ("a_fta.puml", transfer_diagram("Lib.FmA", &["Transfer1"])),
+                ("b_fta.puml", transfer_diagram("Lib.FmB", &["Transfer2"])),
+            ],
+        );
+        let err = result.unwrap_err();
+        assert!(err.starts_with("FTA check FAILED with 2 errors:"), "{err}");
+        assert!(
+            err.contains("a_fta.puml: FTA macro $TransferInGate at line 5"),
+            "{err}"
+        );
+        assert!(err.contains("Transfer1"), "{err}");
+        assert!(err.contains("Transfer2"), "{err}");
+        assert!(!dir.join("out").join("fta_events.trlc").exists());
+
+        fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn fta_findings_are_located_by_the_input_path() {
+        let dir = unique_dir("located");
+        write(&dir.join("fta_metamodel.puml"), TEST_METAMODEL);
+        let file = dir.join("a_fta.puml");
+        write(&file, &transfer_diagram("Lib.FmA", &["Transfer1"]));
+        let out = dir.join("out");
+        let args = args_for(&out, &[&file]);
+
+        let failure = run_fta(&args, out.to_str().unwrap(), "TestFta", LogLevel::Warn).unwrap_err();
+
+        fs::remove_dir_all(&dir).ok();
+        let diagnostics::Failure::Finding(finding) = failure else {
+            panic!("expected one finding, got {failure}");
+        };
+        assert_eq!(&*finding.locations()[0].file, file.to_str().unwrap());
+    }
+
+    #[test]
+    fn fta_findings_are_located_by_the_source_name() {
+        let dir = unique_dir("located_by_name");
+        write(&dir.join("fta_metamodel.puml"), TEST_METAMODEL);
+        let file = dir.join("a_fta.puml");
+        write(&file, &transfer_diagram("Lib.FmA", &["Transfer1"]));
+        let args = Args::parse_from([
+            "puml_cli",
+            "--fta-check",
+            "--file",
+            file.to_str().unwrap(),
+            "--source-name",
+            "pkg/a_fta.puml",
+        ]);
+
+        let failure = check_fta(&args, LogLevel::Warn).unwrap_err();
+
+        fs::remove_dir_all(&dir).ok();
+        let diagnostics::Failure::Finding(finding) = failure else {
+            panic!("expected one finding, got {failure}");
+        };
+        assert_eq!(&*finding.locations()[0].file, "pkg/a_fta.puml");
+    }
+
+    #[test]
+    fn fta_source_names_are_paired_with_the_files_before_sorting() {
+        let dir = unique_dir("names_paired");
+        write(&dir.join("fta_metamodel.puml"), TEST_METAMODEL);
+        let (a, b) = (dir.join("a_fta.puml"), dir.join("b_fta.puml"));
+        write(&a, &transfer_diagram("Lib.FmA", &["Transfer1"]));
+        write(&b, &diagram("FM B", "Lib.FmB", "CmB"));
+        // The files are given out of order, the second without a defect.
+        let args = Args::parse_from([
+            "puml_cli",
+            "--fta-check",
+            "--file",
+            b.to_str().unwrap(),
+            "--source-name",
+            "pkg/b_fta.puml",
+            "--file",
+            a.to_str().unwrap(),
+            "--source-name",
+            "pkg/a_fta.puml",
+        ]);
+
+        let failure = check_fta(&args, LogLevel::Warn).unwrap_err();
+
+        fs::remove_dir_all(&dir).ok();
+        let diagnostics::Failure::Finding(finding) = failure else {
+            panic!("expected one finding, got {failure}");
+        };
+        assert_eq!(&*finding.locations()[0].file, "pkg/a_fta.puml");
+    }
+
+    #[test]
+    fn fta_source_name_count_must_match_file_count() {
+        let dir = unique_dir("fta_name_count");
+        write(&dir.join("fta_metamodel.puml"), TEST_METAMODEL);
+        let file = dir.join("a_fta.puml");
+        write(&file, &diagram("FM A", "Lib.FmA", "CmA"));
+        let args = Args::parse_from([
+            "puml_cli",
+            "--fta-check",
+            "--file",
+            file.to_str().unwrap(),
+            "--source-name",
+            "pkg/a_fta.puml",
+            "--source-name",
+            "pkg/b_fta.puml",
+        ]);
+
+        let error = check_fta(&args, LogLevel::Warn).unwrap_err().to_string();
+
+        fs::remove_dir_all(&dir).ok();
+        assert!(error.starts_with("--source-name must be given exactly once per input file"));
+    }
+
+    #[test]
+    fn fta_findings_reach_the_sarif_log_at_their_line() {
+        let dir = unique_dir("fta_sarif");
+        write(&dir.join("fta_metamodel.puml"), TEST_METAMODEL);
+        let file = dir.join("a_fta.puml");
+        write(&file, &transfer_diagram("Lib.FmA", &["Transfer1"]));
+        let sarif = dir.join("out.sarif");
+
+        let code = crate::run(&Args::parse_from([
+            "puml_cli",
+            "--fta-check",
+            "--file",
+            file.to_str().unwrap(),
+            "--source-name",
+            "pkg/a_fta.puml",
+            "--sarif-output",
+            sarif.to_str().unwrap(),
+        ]));
+
+        let log: serde_json::Value =
+            serde_json::from_str(&fs::read_to_string(&sarif).unwrap()).unwrap();
+        fs::remove_dir_all(&dir).ok();
+        assert_eq!(code, 1);
+        let result = &log["runs"][0]["results"][0];
+        assert_eq!(result["ruleId"], "fta.invalid-transfer-alias");
+        let place = &result["locations"][0]["physicalLocation"];
+        assert_eq!(place["artifactLocation"]["uri"], "pkg/a_fta.puml");
+        assert!(place["region"]["startLine"].as_u64() > Some(0), "{place}");
     }
 
     #[test]

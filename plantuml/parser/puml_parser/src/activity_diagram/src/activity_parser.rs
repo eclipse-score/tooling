@@ -10,6 +10,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 // *******************************************************************************
+use diagnostics::{Finding, ToFinding};
 use log::debug;
 use pest::Parser;
 use std::path::PathBuf;
@@ -65,6 +66,17 @@ impl ErrorLocation for ActivityParserError {
         match self {
             Self::Base(base) => base.error_location(),
             _ => None,
+        }
+    }
+}
+
+impl ToFinding for ActivityParserError {
+    fn to_finding(&self) -> Finding {
+        match self {
+            Self::Base(base) => base.finding("activity-parser.syntax-error"),
+            Self::InvalidStatement(_) => {
+                Finding::new("activity-parser.invalid-statement", self.to_string())
+            }
         }
     }
 }

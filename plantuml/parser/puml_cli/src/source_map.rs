@@ -60,6 +60,11 @@ impl SourceMap {
         Some((file, *line))
     }
 
+    /// Whether every line of the expanded text is where the parser saw it.
+    pub fn is_identity(&self) -> bool {
+        self.lines.is_empty()
+    }
+
     /// Rewrites the source locations in `parsed`, which the parser stamped
     /// with `parser_file` and the line of the expanded text.
     pub fn apply(
@@ -67,7 +72,7 @@ impl SourceMap {
         parsed: &mut ParsedDiagram,
         parser_file: &str,
     ) -> Result<(), serde_json::Error> {
-        if self.lines.is_empty() {
+        if self.is_identity() {
             return Ok(());
         }
         match parsed {

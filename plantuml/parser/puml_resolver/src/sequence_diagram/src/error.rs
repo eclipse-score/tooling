@@ -11,6 +11,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // *******************************************************************************
 
+use diagnostics::{Finding, ToFinding};
 use sequence_logic::SourceLocation;
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -89,4 +90,54 @@ pub enum SequenceResolverError {
         found: sequence_parser::sequence_ast::GroupKind,
         source_location: SourceLocation,
     },
+}
+
+impl ToFinding for SequenceResolverError {
+    fn to_finding(&self) -> Finding {
+        let (rule, location) = match self {
+            Self::InvalidParticipantIdentifier {
+                source_location, ..
+            } => ("sequence-resolver.invalid-participant", source_location),
+            Self::DuplicateParticipantId {
+                source_location, ..
+            } => (
+                "sequence-resolver.duplicate-participant-id",
+                source_location,
+            ),
+            Self::DuplicateParticipantReference {
+                source_location, ..
+            } => (
+                "sequence-resolver.duplicate-participant-name",
+                source_location,
+            ),
+            Self::UnknownParticipant {
+                source_location, ..
+            } => ("sequence-resolver.unknown-participant", source_location),
+            Self::AmbiguousParticipantReference {
+                source_location, ..
+            } => ("sequence-resolver.ambiguous-participant", source_location),
+            Self::DestroyedParticipantUse {
+                source_location, ..
+            } => (
+                "sequence-resolver.destroyed-participant-use",
+                source_location,
+            ),
+            Self::InvalidMessageDirection {
+                source_location, ..
+            } => ("sequence-resolver.invalid-arrow", source_location),
+            Self::UnterminatedGroup {
+                source_location, ..
+            } => ("sequence-resolver.unterminated-group", source_location),
+            Self::ElseNotAllowedInGroup {
+                source_location, ..
+            } => ("sequence-resolver.else-not-allowed", source_location),
+            Self::ElseOutsideGroup {
+                source_location, ..
+            } => ("sequence-resolver.else-outside-group", source_location),
+            Self::MismatchedGroupEnd {
+                source_location, ..
+            } => ("sequence-resolver.mismatched-group-end", source_location),
+        };
+        Finding::new(rule, self.to_string()).at(location)
+    }
 }

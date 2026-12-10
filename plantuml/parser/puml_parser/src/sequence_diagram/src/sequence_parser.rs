@@ -10,6 +10,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 // *******************************************************************************
+use diagnostics::{Finding, ToFinding};
 use log::{debug, trace, warn};
 use parser_core::common_parser::parse_arrow as common_parse_arrow;
 use parser_core::common_parser::{PlantUmlCommonParser, Rule};
@@ -37,6 +38,17 @@ impl ErrorLocation for SequenceError {
         match self {
             Self::Base(b) => b.error_location(),
             _ => None,
+        }
+    }
+}
+
+impl ToFinding for SequenceError {
+    fn to_finding(&self) -> Finding {
+        match self {
+            Self::Base(base) => base.finding("sequence-parser.syntax-error"),
+            Self::InvalidStatement(_) => {
+                Finding::new("sequence-parser.invalid-statement", self.to_string())
+            }
         }
     }
 }

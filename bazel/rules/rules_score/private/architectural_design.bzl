@@ -205,6 +205,8 @@ def _architectural_design_impl(ctx):
     generate FlatBuffers binaries, and provides them through the
     ArchitecturalDesignInfo provider. The class diagrams of the public API
     view also yield the `ApiMethod` records, provided as TrlcProviderInfo.
+    The `sarif` output group holds the SARIF findings of each view's parser
+    action.
 
     The `static` view accepts component diagrams only and the `public_api` view
     class diagrams only (the parser fails the action otherwise); the other
@@ -215,7 +217,7 @@ def _architectural_design_impl(ctx):
         ctx: Rule context
 
     Returns:
-        List of providers including DefaultInfo, ArchitecturalDesignInfo, TrlcProviderInfo, SphinxSourcesInfo
+        List of providers including DefaultInfo, OutputGroupInfo, ArchitecturalDesignInfo, TrlcProviderInfo, SphinxSourcesInfo
     """
 
     # `.iuml` files of any view are include fragments, not diagrams: every
@@ -249,6 +251,7 @@ def _architectural_design_impl(ctx):
     view_sphinx_srcs = []
     root_index_files = []
     view_aux_docs = []
+    sarif_files = []
     api_trlc = None
 
     for view_name, root_title in ARCH_VIEWS:
@@ -261,12 +264,15 @@ def _architectural_design_impl(ctx):
             ctx,
             view_files,
             stems,
+            view_name,
             diagram_type = _VIEW_DIAGRAM_TYPES.get(view_name),
             public_api_package = api_package if is_public_api else None,
             progress_label = "{} ({})".format(ctx.label, view_name),
             include_files = include_files,
         )
         view_fbs[view_name] = parsed.fbs
+        if parsed.sarif:
+            sarif_files.append(parsed.sarif)
         if is_public_api:
             api_trlc = parsed.public_api
 
@@ -368,6 +374,7 @@ def _architectural_design_impl(ctx):
             executable = validation_test.executable,
             runfiles = validation_test.runfiles,
         ),
+        OutputGroupInfo(sarif = depset(sarif_files)),
         ArchitecturalDesignInfo(
             static = static_fbs,
             dynamic = dynamic_fbs,

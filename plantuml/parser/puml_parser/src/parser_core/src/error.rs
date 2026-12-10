@@ -10,6 +10,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 // *******************************************************************************
+use diagnostics::{Finding, SourceLocation};
 use pest::error::Error as PestError;
 use pest::error::{ErrorVariant, LineColLocation};
 use std::path::PathBuf;
@@ -44,6 +45,31 @@ impl<Rule> ErrorLocation for BaseParseError<Rule> {
         match self {
             Self::SyntaxError { line, column, .. } => Some((*line, *column)),
             _ => None,
+        }
+    }
+}
+
+impl<Rule> BaseParseError<Rule>
+where
+    Self: std::fmt::Display,
+{
+    /// The finding of this error; `syntax_rule` is the rule id of the parser.
+    pub fn finding(&self, syntax_rule: &'static str) -> Finding {
+        match self {
+            Self::IoError { path, .. } => {
+                let place = SourceLocation::new(path.to_string_lossy().into_owned(), 0);
+                Finding::new("puml-parser.unreadable-file", self.to_string()).at(&place)
+            }
+            Self::SyntaxError {
+                file, line, column, ..
+            } => {
+                let line = u32::try_from(*line).unwrap_or_default();
+                let mut place = SourceLocation::new(file.to_string_lossy().into_owned(), line);
+                if let Ok(column) = u32::try_from(*column) {
+                    place = place.with_column(column);
+                }
+                Finding::new(syntax_rule, self.to_string()).at(&place)
+            }
         }
     }
 }

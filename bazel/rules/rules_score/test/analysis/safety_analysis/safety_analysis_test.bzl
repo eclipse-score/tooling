@@ -170,6 +170,12 @@ def _srcs_impl(env, target):
     # Defects only warn at build time; the safety_analysis test checks strictly.
     env.expect.that_collection(argv_of(env, target, "Action", "fta_events.trlc")).contains_none_of(["--fta-strict", "--fta-check"])
 
+    # Findings name the workspace path of each diagram, and are an output group.
+    fta_argv = argv_of(env, target, "Action", "fta_events.trlc")
+    env.expect.that_collection(_basenames(_flag_values(fta_argv, "--source-name"))).contains_exactly(["fta.puml"])
+    env.expect.that_collection(_flag_values(fta_argv, "--source-name")[0].split("/")).not_contains("bazel-out")
+    env.expect.that_collection([f.basename for f in target[OutputGroupInfo].sarif.to_list()]).contains_exactly(["fta_events.sarif"])
+
     config = file_write_json(env, target, "safety_analysis_check.json")
     env.expect.that_collection(config.keys()).contains_exactly(["failure_modes", "assessments", "measures", "fta_events"])
     env.expect.that_collection(_basenames(config["assessments"])).contains_exactly(["assessments.trlc"])

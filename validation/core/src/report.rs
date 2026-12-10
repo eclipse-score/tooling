@@ -13,65 +13,46 @@
 
 use std::fs;
 
+use diagnostics::{render_list, ToolError};
+use diagnostics_cli::Reporter;
 use validation::{Profile, ProfileRun};
 
+/// Writes the report file, reports the findings and returns the exit code.
 pub fn finish_profile_validation(
     output_path: Option<&str>,
-    warn_on_errors: bool,
+    reporter: &Reporter,
     profile: Profile,
     profile_run: &ProfileRun,
-) -> Result<(), String> {
+) -> Result<i32, ToolError> {
     if !profile_run.ran_validator && profile_run.result.is_empty() {
         log::info!(
             "Skipping validation profile {}: no selected validators have their required inputs.",
             profile.as_str()
         );
         write_skipped_log(output_path, profile)?;
-        return Ok(());
+        return Ok(reporter.succeed());
     }
 
-    finish_validation(output_path, warn_on_errors, profile_run)
-}
-
-fn finish_validation(
-    output_path: Option<&str>,
-    warn_on_errors: bool,
-    profile_run: &ProfileRun,
-) -> Result<(), String> {
-    let result = &profile_run.result;
     if let Some(path) = output_path {
         write_log(path, profile_run)?;
     }
-
-    if result.is_empty() {
-        Ok(())
-    } else {
-        let output = format!(
-            "Verification FAILED ({} error(s)):\n\n{}",
-            result.failures.len(),
-            format_error_details(profile_run, "  ")
-        );
-        if warn_on_errors {
-            log::warn!("{}", output);
-            Ok(())
-        } else {
-            Err(output)
-        }
-    }
+    let failures = &profile_run.result.failures;
+    let headline = format!("Verification FAILED ({} error(s)):", failures.len());
+    Ok(reporter.report(&headline, failures))
 }
 
-fn write_skipped_log(path: Option<&str>, profile: Profile) -> Result<(), String> {
+fn write_skipped_log(path: Option<&str>, profile: Profile) -> Result<(), ToolError> {
     if let Some(path) = path {
         let content = format!(
             "SKIPPED\n\nNo validators ran for profile {}: required inputs were not present.\n",
             profile.as_str()
         );
-        fs::write(path, content).map_err(|e| format!("Failed to write output file {path}: {e}"))?;
+        write_output(path, content)?;
     }
     Ok(())
 }
 
-fn write_log(path: &str, profile_run: &ProfileRun) -> Result<(), String> {
+fn write_log(path: &str, profile_run: &ProfileRun) -> Result<(), ToolError> {
     let result = &profile_run.result;
     let content = if result.is_empty() {
         if result.diagnostics.is_empty() {
@@ -86,7 +67,7 @@ fn write_log(path: &str, profile_run: &ProfileRun) -> Result<(), String> {
         let mut output = format!(
             "FAILED ({} error(s)):\n\n{}\n\n",
             result.failures.len(),
-            format_error_details(profile_run, "")
+            render_list(&result.failures, "")
         );
         if !result.diagnostics.is_empty() {
             output.push_str("\n--- Diagnostic Information ---\n\n");
@@ -94,24 +75,19 @@ fn write_log(path: &str, profile_run: &ProfileRun) -> Result<(), String> {
         }
         output
     };
-    fs::write(path, content).map_err(|e| format!("Failed to write output file {path}: {e}"))
+    write_output(path, content)
 }
 
-fn format_error_details(profile_run: &ProfileRun, prefix: &str) -> String {
-    profile_run
-        .result
-        .failures
-        .iter()
-        .enumerate()
-        .map(|(i, msg)| format!("{}[{}] {}", prefix, i + 1, msg))
-        .collect::<Vec<_>>()
-        .join("\n\n")
+fn write_output(path: &str, content: String) -> Result<(), ToolError> {
+    fs::write(path, content)
+        .map_err(|e| ToolError::io(format!("Failed to write output file {path}"), e))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use validation::ValidationResult;
+    use diagnostics_cli::{EXIT_FINDINGS, EXIT_SUCCESS};
+    use validation::{Finding, ValidationResult};
 
     #[test]
     fn skips_when_no_validator_ran_and_result_is_empty() {
@@ -120,25 +96,50 @@ mod tests {
             result: ValidationResult::default(),
         };
 
-        let result =
-            finish_profile_validation(None, false, Profile::ArchitecturalDesign, &profile_run);
+        let code = finish_profile_validation(
+            None,
+            &Reporter::default(),
+            Profile::ArchitecturalDesign,
+            &profile_run,
+        );
 
-        assert!(result.is_ok());
+        assert_eq!(code.unwrap(), EXIT_SUCCESS);
     }
 
     #[test]
     fn reports_failure_when_no_validator_ran_but_read_model_failed() {
         let mut validation_result = ValidationResult::default();
-        validation_result.add_failure("read model failed".to_string());
+        validation_result.add_failure(Finding::new("test.rule", "read model failed"));
         let profile_run = ProfileRun {
             ran_validator: false,
             result: validation_result,
         };
 
-        let result =
-            finish_profile_validation(None, false, Profile::ArchitecturalDesign, &profile_run);
+        let code = finish_profile_validation(
+            None,
+            &Reporter::default(),
+            Profile::ArchitecturalDesign,
+            &profile_run,
+        );
 
-        assert!(result.is_err());
-        assert!(result.unwrap_err().contains("read model failed"));
+        assert_eq!(code.unwrap(), EXIT_FINDINGS);
+    }
+
+    #[test]
+    fn a_skipped_profile_still_writes_sarif() {
+        let path = std::env::temp_dir().join(format!("skipped_{}.sarif", std::process::id()));
+        let reporter = Reporter::default().with_sarif_output("validation_cli", Some(path.clone()));
+        let profile_run = ProfileRun {
+            ran_validator: false,
+            result: ValidationResult::default(),
+        };
+
+        let code =
+            finish_profile_validation(None, &reporter, Profile::ArchitecturalDesign, &profile_run);
+
+        let log = fs::read_to_string(&path).unwrap();
+        fs::remove_file(&path).unwrap();
+        assert_eq!(code.unwrap(), EXIT_SUCCESS);
+        assert!(log.contains("\"results\": []"), "{log}");
     }
 }

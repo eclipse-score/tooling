@@ -193,7 +193,7 @@ where
             .zip(documents.iter())
             .map(|(name, document)| DiagramSource { name, document })
             .collect();
-        let resolved = R::resolve_group(&sources).map_err(|e| e.source)?;
+        let resolved = R::resolve_group(&sources).map_err(|e| *e.source)?;
 
         Ok(sorted_paths.into_iter().zip(resolved).collect())
     }

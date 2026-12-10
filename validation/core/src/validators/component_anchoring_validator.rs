@@ -21,6 +21,7 @@ use crate::models::{
     ComponentDiagramArchitecture, EntityIdIndex, LogicComponent, LogicComponentExt,
 };
 use crate::results::{ErrorBuilder, ErrorCategory};
+use crate::Finding;
 use crate::ValidationResult;
 
 /// Run the component anchoring validation.
@@ -37,6 +38,7 @@ pub fn validate_component_anchoring(
         }
         let Some(parent_id) = &entity.parent_id else {
             result.add_failure(format_error(
+                "component-anchoring.not-nested",
                 entity,
                 entities,
                 "is not nested under a <<SEooC>> package",
@@ -50,6 +52,7 @@ pub fn validate_component_anchoring(
         };
         if entity.is_unit() && parent.is_seooc_package() {
             result.add_failure(format_error(
+                "component-anchoring.unit-under-seooc",
                 entity,
                 entities,
                 "is nested directly under a <<SEooC>>; a unit must be wrapped in a <<component>>",
@@ -57,6 +60,7 @@ pub fn validate_component_anchoring(
             ));
         } else if !(parent.is_seooc_package() || parent.is_component()) {
             result.add_failure(format_error(
+                "component-anchoring.invalid-parent",
                 entity,
                 entities,
                 "is nested under an entity that is neither a <<SEooC>> nor a <<component>>",
@@ -76,15 +80,18 @@ fn kind_name(entity: &LogicComponent) -> &'static str {
 }
 
 fn format_error(
+    rule: &'static str,
     entity: &LogicComponent,
     entities: &[LogicComponent],
     reason: &str,
     parent: Option<&LogicComponent>,
-) -> String {
+) -> Finding {
     let kind = kind_name(entity);
     let name = entity.match_key();
     let (source_file, source_line) = entity.source_location.display();
-    let mut error = ErrorBuilder::new(ErrorCategory::Design)
+    let mut error = ErrorBuilder::new(rule)
+        .category(ErrorCategory::Design)
+        .at(&entity.source_location)
         .title(format!("{kind} \"{name}\" {reason}"))
         .field(kind, format!("\"{name}\""))
         .field("component source file", format!("\"{source_file}\""))
@@ -150,7 +157,7 @@ mod tests {
         entity(id, ComponentType::Component, Some(stereotype), file, line)
     }
 
-    fn run(entities: Vec<LogicComponent>) -> Vec<String> {
+    fn run(entities: Vec<LogicComponent>) -> Vec<Finding> {
         let mut result = ValidationResult::default();
         let architecture = ComponentDiagramInputs { entities }.to_diagram_architecture(&mut result);
         validate_component_anchoring(&architecture).failures

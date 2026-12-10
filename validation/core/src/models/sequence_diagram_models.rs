@@ -13,6 +13,7 @@
 
 //! Models for sequence-diagram FlatBuffer inputs used by design verification.
 
+use crate::Finding;
 use std::collections::BTreeMap;
 
 use sequence_logic::{
@@ -231,12 +232,15 @@ fn conflicting_environment_error(
     environment: Environment,
     first_environment: Environment,
     first_location: &SourceLocation,
-) -> String {
+) -> Finding {
     let (source_file, source_line) = participant.source_location.display();
     let (first_file, first_line) = first_location.display();
     let uid = &participant.uid;
 
-    ErrorBuilder::new(ErrorCategory::Naming)
+    ErrorBuilder::new("sequence-model.conflicting-participant-kind")
+        .category(ErrorCategory::Naming)
+        .at(&participant.source_location)
+        .at(first_location)
         .title(format!(
             "sequence participant \"{uid}\" is declared as {} and as {}",
             first_environment.label(),
@@ -253,10 +257,12 @@ fn conflicting_environment_error(
         .build()
 }
 
-fn empty_uid_error(participant: &SequenceParticipant) -> String {
+fn empty_uid_error(participant: &SequenceParticipant) -> Finding {
     let (source_file, source_line) = participant.source_location.display();
 
-    ErrorBuilder::new(ErrorCategory::Naming)
+    ErrorBuilder::new("sequence-model.empty-participant-uid")
+        .category(ErrorCategory::Naming)
+        .at(&participant.source_location)
         .title(format!(
             "sequence participant \"{}\" has an empty uid",
             participant.display_name

@@ -14,6 +14,7 @@
 //! Parsing of one preprocessed diagram into its raw AST.
 
 use clap::ValueEnum;
+use diagnostics::{Failure, Finding, SourceLocation, ToFinding};
 use log::debug;
 use serde::Serialize;
 use std::path::PathBuf;
@@ -125,10 +126,10 @@ impl DiagramType {
     }
 }
 
-/// A failed parse: the parser's error and, when it knows, where it stopped
+/// A failed parse: the parser's finding and, when it knows, where it stopped
 /// (line, column).
 struct ParseFailure {
-    error: Box<dyn std::error::Error>,
+    finding: Finding,
     location: Option<(usize, usize)>,
 }
 
@@ -141,14 +142,14 @@ fn attempt<P>(
 ) -> Result<ParsedDiagram, ParseFailure>
 where
     P: DiagramParser,
-    P::Error: ErrorLocation + std::error::Error + 'static,
+    P::Error: ErrorLocation + ToFinding,
 {
     parser
         .parse_file(path, content, log_level)
         .map(wrap)
         .map_err(|error| ParseFailure {
             location: error.error_location(),
-            error: Box::new(error),
+            finding: error.to_finding(),
         })
 }
 
@@ -162,11 +163,46 @@ pub fn parse_puml_file(
     source_map: &SourceMap,
     log_level: LogLevel,
     diagram_type: DiagramType,
-) -> Result<ParsedDiagram, Box<dyn std::error::Error>> {
+) -> Result<ParsedDiagram, Finding> {
     match diagram_type.kind() {
         Some(kind) => parse_as(kind, path, content, source_map, log_level),
         None => parse_in_order(path, content, source_map, log_level),
     }
+}
+
+/// `finding` about the input `file`. A finding without a location is located
+/// in `file` and shown with it in front; one with a location already names it.
+pub fn naming_file(finding: Finding, file: &str) -> Finding {
+    let finding = if finding.locations().is_empty() {
+        finding.prefixed(&format!("{file}: "))
+    } else {
+        finding
+    };
+    finding.in_file(file)
+}
+
+/// Fails the run if `findings` is not empty. A single finding is reported on
+/// its own, several under the headline for their `count`.
+pub fn fail_on_findings(
+    mut findings: Vec<Finding>,
+    headline: impl FnOnce(usize) -> String,
+) -> Result<(), Failure> {
+    match findings.len() {
+        0 => Ok(()),
+        1 => Err(findings.remove(0).into()),
+        count => Err(Failure::Findings {
+            headline: headline(count),
+            findings,
+        }),
+    }
+}
+
+/// Fails the run if any file did not parse; `findings` holds one per such
+/// file.
+pub fn fail_on_unparsed(findings: Vec<Finding>) -> Result<(), Failure> {
+    fail_on_findings(findings, |count| {
+        format!("Parsing FAILED for {count} files:")
+    })
 }
 
 /// The file and line of the 1-based `line_no` of the expanded text, as far as
@@ -187,23 +223,52 @@ fn line_text(content: &str, line_no: usize) -> &str {
         .trim()
 }
 
-/// The error of `failure`; where `source_map` knows the failing line, it
+/// Where `source_map` places the failing line, if it knows. It has no column:
+/// the parser's column is in the expanded line.
+fn mapped_place(source_map: &SourceMap, line_no: usize) -> Option<SourceLocation> {
+    let (file, line) = source_map.locate(line_no)?;
+    Some(SourceLocation::new(file, line))
+}
+
+/// The locations of a parser's `finding`, as far as they are in the user's
+/// file: the lines of the expanded text mean nothing there, so only the file
+/// is kept.
+fn without_expanded_lines(finding: Finding, source_map: &SourceMap) -> Finding {
+    if source_map.is_identity() {
+        finding
+    } else {
+        finding.at_file_level()
+    }
+}
+
+/// A parser error in front of which `finding` shows the file of its location:
+/// the text of a syntax error does not name it.
+fn naming_its_file(finding: Finding) -> Finding {
+    match finding.locations().first().map(|place| place.file.clone()) {
+        Some(file) => finding.prefixed(&format!("{file}: ")),
+        None => finding,
+    }
+}
+
+/// The finding of `failure`; where `source_map` knows the failing line, it
 /// names the line's file and line.
-fn located_error(
-    failure: ParseFailure,
-    content: &str,
-    source_map: &SourceMap,
-) -> Box<dyn std::error::Error> {
-    match failure.location {
-        Some((line_no, _)) if source_map.locate(line_no).is_some() => format!(
-            "Failed at {}: {}\n  Error: {}",
+fn located_finding(failure: ParseFailure, content: &str, source_map: &SourceMap) -> Finding {
+    let ParseFailure { finding, location } = failure;
+    let Some((line_no, _)) = location else {
+        return finding;
+    };
+    let Some(place) = mapped_place(source_map, line_no) else {
+        return naming_its_file(without_expanded_lines(finding, source_map));
+    };
+    Finding::new(
+        finding.rule(),
+        format!(
+            "Failed at {}: {}\n  Error: {finding}",
             describe_place(source_map, line_no),
             line_text(content, line_no),
-            failure.error
-        )
-        .into(),
-        _ => failure.error,
-    }
+        ),
+    )
+    .at(&place)
 }
 
 /// Parses as `kind`; a file of another kind is named as such, followed by
@@ -214,24 +279,27 @@ fn parse_as(
     content: &str,
     source_map: &SourceMap,
     log_level: LogLevel,
-) -> Result<ParsedDiagram, Box<dyn std::error::Error>> {
+) -> Result<ParsedDiagram, Finding> {
     match kind.parse(path, content, log_level) {
         Ok(parsed) => {
             debug!("Successfully parsed PlantUML document: {}", path.display());
             Ok(parsed)
         }
         Err(failure) => {
-            let error = located_error(failure, content, source_map);
+            let error = located_finding(failure, content, source_map);
             Err(match detect_other_kind(kind, path, content, log_level) {
-                Some(found) => format!(
-                    "{}: expected a {} diagram, found a {} diagram\n  {} parser error: {}",
-                    path.display(),
-                    kind.name(),
-                    found.name(),
-                    kind.name(),
-                    error
+                Some(found) => Finding::new(
+                    "puml-parser.wrong-diagram-kind",
+                    format!(
+                        "{}: expected a {} diagram, found a {} diagram\n  {} parser error: {}",
+                        path.display(),
+                        kind.name(),
+                        found.name(),
+                        kind.name(),
+                        error
+                    ),
                 )
-                .into(),
+                .at_all(error.locations()),
                 None => error,
             })
         }
@@ -258,7 +326,7 @@ fn parse_in_order(
     content: &str,
     source_map: &SourceMap,
     log_level: LogLevel,
-) -> Result<ParsedDiagram, Box<dyn std::error::Error>> {
+) -> Result<ParsedDiagram, Finding> {
     let mut failures: Vec<(DiagramKind, ParseFailure)> = Vec::new();
 
     for kind in DiagramKind::DETECTION_ORDER {
@@ -272,7 +340,7 @@ fn parse_in_order(
                     "{} parser failed at {:?}: {}",
                     kind.name(),
                     failure.location,
-                    failure.error
+                    failure.finding
                 );
                 failures.push((kind, failure));
             }
@@ -294,22 +362,109 @@ fn parse_in_order(
                 kind.name(),
                 describe_place(source_map, line_no),
                 line_text(content, line_no),
-                failure.error,
+                failure.finding,
             ),
             None => format!(
                 "\n  Parsers tried: {}\n  Parser with longest match: {}\n  Error: {}",
                 tried_names.join(", "),
                 kind.name(),
-                failure.error,
+                failure.finding,
             ),
         },
         None => String::new(),
     };
 
-    Err(format!(
-        "Failed to parse {} with any available parser{}",
-        path.display(),
-        detail,
+    let places = best.map_or_else(Vec::new, |(_, failure)| {
+        match failure
+            .location
+            .and_then(|(line, _)| mapped_place(source_map, line))
+        {
+            Some(place) => vec![place],
+            None => without_expanded_lines(failure.finding.clone(), source_map)
+                .locations()
+                .to_vec(),
+        }
+    });
+
+    Err(Finding::new(
+        "puml-parser.unrecognized-diagram",
+        format!(
+            "Failed to parse {} with any available parser{}",
+            path.display(),
+            detail,
+        ),
     )
-    .into())
+    .at_all(&places)
+    .in_file(&path.display().to_string()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use puml_parser::SourceLine;
+    use std::path::Path;
+
+    const PARSED_AS: &str = "pkg/main.puml";
+
+    fn failure_at(line: usize, column: usize) -> ParseFailure {
+        let place = SourceLocation::new(PARSED_AS, line as u32).with_column(column as u32);
+        ParseFailure {
+            finding: Finding::new("component-parser.syntax-error", "Pest error: x").at(&place),
+            location: Some((line, column)),
+        }
+    }
+
+    fn included_map() -> SourceMap {
+        let origin = |file: &str, line| SourceLine {
+            file: Rc::new(PathBuf::from(file)),
+            line,
+        };
+        SourceMap::new(
+            Path::new("main.puml"),
+            vec![origin("main.puml", 1), origin("frag.puml", 1)],
+            |path| format!("pkg/{}", path.display()),
+        )
+    }
+
+    #[test]
+    fn a_failure_in_unexpanded_text_keeps_its_line_and_column() {
+        let finding = located_finding(failure_at(2, 4), "a\nb\n", &SourceMap::identity());
+
+        assert_eq!(
+            finding.locations(),
+            [SourceLocation::new(PARSED_AS, 2).with_column(4)]
+        );
+        assert!(finding.to_string().starts_with("pkg/main.puml: Pest error"));
+    }
+
+    #[test]
+    fn a_failure_in_expanded_text_is_placed_at_the_line_it_came_from_without_column() {
+        let finding = located_finding(failure_at(2, 4), "a\nb\n", &included_map());
+
+        assert_eq!(
+            finding.locations(),
+            [SourceLocation::new("pkg/frag.puml", 1)]
+        );
+        assert!(finding
+            .to_string()
+            .starts_with("Failed at pkg/frag.puml:1 (expanded line 2): b"));
+    }
+
+    #[test]
+    fn a_failure_after_the_expanded_text_is_placed_at_its_file_only() {
+        let finding = located_finding(failure_at(3, 1), "a\nb\n", &included_map());
+
+        assert_eq!(finding.locations(), [SourceLocation::new(PARSED_AS, 0)]);
+        assert!(finding.to_string().starts_with("pkg/main.puml: Pest error"));
+    }
+
+    #[test]
+    fn a_single_finding_is_not_listed_under_a_headline() {
+        let finding = Finding::new("puml-parser.test", "one");
+
+        let failure = fail_on_findings(vec![finding.clone()], |_| "many".into()).unwrap_err();
+
+        assert!(matches!(failure, Failure::Finding(found) if found == finding));
+        assert!(fail_on_findings(Vec::new(), |_| "many".into()).is_ok());
+    }
 }
