@@ -20,15 +20,21 @@ flatbuffer_library_public(
     srcs = ["class_diagram.fbs"],
     outs = ["class_diagram_generated.rs"],
     flatc_args = [],
+    includes = ["//tools/serialization/flatbuffers/common:type_description.fbs"],
     language_flag = "--rust",
 )
 
 rust_library(
     name = "class_fbs",
-    srcs = [":class_fbs_codegen"],
+    srcs = [
+        "lib.rs",
+        ":class_fbs_codegen",
+    ],
+    crate_root = "lib.rs",
     # Generated code from flatc - suppress all lints we can't fix
     rustc_flags = ["--cap-lints=allow"],
     deps = [
+        "//tools/serialization/flatbuffers/common:type_fbs",
         "@crates_score_tooling//:flatbuffers",
     ],
 )
@@ -42,6 +48,7 @@ rust_library(
     deps = [
         ":class_fbs",
         "//tools/metamodel/class:class_diagram",
+        "//tools/serialization/flatbuffers/common:type_codec",
         "@crates_score_tooling//:flatbuffers",
     ],
 )

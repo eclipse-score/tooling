@@ -49,7 +49,14 @@
                       "Interaction": {
                         "sender": "Service",
                         "receiver": "Worker",
-                        "message": "dispatch()",
+                        "message": {
+                          "raw_label": "dispatch()",
+                          "qualifier": null,
+                          "method_name": "dispatch",
+                          "template_arguments": [],
+                          "arguments": [],
+                          "error": null
+                        },
                         "source_location": {
                           "file": "",
                           "line": 21
@@ -71,7 +78,14 @@
                       "Interaction": {
                         "sender": "Service",
                         "receiver": "Audit",
-                        "message": "record()",
+                        "message": {
+                          "raw_label": "record()",
+                          "qualifier": null,
+                          "method_name": "record",
+                          "template_arguments": [],
+                          "arguments": [],
+                          "error": null
+                        },
                         "source_location": {
                           "file": "",
                           "line": 23

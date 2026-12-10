@@ -102,14 +102,19 @@ fn diagram_with_replies(
                     let call = Node::Interaction(Interaction {
                         sender: Some("app".to_string().into()),
                         receiver: Some(to.to_string().into()),
-                        message: Some(method.to_string()),
+                        message: parser_core::call_label_parser::label(
+                            MessageKind::SynchCall,
+                            method,
+                        )
+                        .expect("valid message label"),
                         kind: MessageKind::SynchCall,
                         source_location: location.clone(),
                     });
                     let reply = Node::Interaction(Interaction {
                         sender: Some(to.to_string().into()),
                         receiver: Some("app".to_string().into()),
-                        message: None,
+                        message: parser_core::call_label_parser::label(MessageKind::Reply, "")
+                            .expect("valid message label"),
                         kind: MessageKind::Reply,
                         source_location: location,
                     });
@@ -131,7 +136,8 @@ fn expanded_diagram(source: &str, replies: bool) -> SequenceTree {
         Node::Interaction(Interaction {
             sender: Some("comp".to_string().into()),
             receiver: Some("comp".to_string().into()),
-            message: Some("Fetch()".to_string()),
+            message: parser_core::call_label_parser::label(MessageKind::SynchCall, "Fetch()")
+                .expect("valid message label"),
             kind: MessageKind::SynchCall,
             source_location: SourceLocation::new(source, 3),
         }),
@@ -166,6 +172,23 @@ fn call_without_detail_has_no_link() {
     ]);
 
     assert!(links_of(&index).is_empty());
+}
+
+#[test]
+fn shared_parser_call_operator_links_keep_source_line_and_name() {
+    let index = index_of(vec![
+        diagram("overview.puml", &[("sl", "operator()(x)", None)]),
+        diagram("detail.puml", &[("comp", "Box<T>::operator()(x)", None)]),
+    ]);
+    assert_eq!(
+        links_of(&index),
+        [CallLink {
+            source: "overview.puml".to_string(),
+            line: 2,
+            method: "operator()".to_string(),
+            targets: vec!["detail.puml".to_string()]
+        }]
+    );
 }
 
 #[test]

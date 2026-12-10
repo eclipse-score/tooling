@@ -42,7 +42,14 @@
           "Interaction": {
             "sender": "Client",
             "receiver": "Service",
-            "message": "start()",
+            "message": {
+              "raw_label": "start()",
+              "qualifier": null,
+              "method_name": "start",
+              "template_arguments": [],
+              "arguments": [],
+              "error": null
+            },
             "source_location": {
               "file": "",
               "line": 19
@@ -63,7 +70,14 @@
           "Interaction": {
             "sender": "Client",
             "receiver": "Service",
-            "message": "prepare()",
+            "message": {
+              "raw_label": "prepare()",
+              "qualifier": null,
+              "method_name": "prepare",
+              "template_arguments": [],
+              "arguments": [],
+              "error": null
+            },
             "source_location": {
               "file": "",
               "line": 21
@@ -74,7 +88,14 @@
           "Interaction": {
             "sender": "Client",
             "receiver": "Worker",
-            "message": "init()",
+            "message": {
+              "raw_label": "init()",
+              "qualifier": null,
+              "method_name": "init",
+              "template_arguments": [],
+              "arguments": [],
+              "error": null
+            },
             "source_location": {
               "file": "",
               "line": 22
@@ -85,7 +106,7 @@
           "Interaction": {
             "sender": "Worker",
             "receiver": "Client",
-            "message": "ready()",
+            "message": {"raw_label":"ready()","qualifier":null,"method_name":"ready","template_arguments":[],"arguments":[],"error":null},
             "kind": "Reply",
             "source_location": {
               "file": "",
@@ -97,7 +118,14 @@
           "Interaction": {
             "sender": "Client",
             "receiver": "Worker",
-            "message": "run()",
+            "message": {
+              "raw_label": "run()",
+              "qualifier": null,
+              "method_name": "run",
+              "template_arguments": [],
+              "arguments": [],
+              "error": null
+            },
             "source_location": {
               "file": "",
               "line": 24

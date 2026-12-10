@@ -11,8 +11,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // *******************************************************************************
 
-//! Normalization of C++ type spellings and method identities, shared by the
-//! class declaration merge and the design-vs-implementation validator.
+//! C++ type spellings and method identities used by model indexing and validation.
 
 use class_diagram::{FunctionArgument, Method, MethodModifier, TemplateParameter, TypeDescription};
 use source_location::SourceLocation;
@@ -178,19 +177,82 @@ pub(crate) fn normalize_non_type_template_parameter_type(type_name: &str) -> Str
 }
 
 pub(crate) fn normalize_type_name(type_name: &str) -> String {
+    if contains_literal(type_name) {
+        return type_name.to_string();
+    }
     normalize_qualified_name(&normalize_type_spelling(type_name))
 }
 
 /// Type spelling without the namespace separator rewrite, which would turn
 /// the `.` of a value like `1.5` or `cfg.timeout` into `::`.
 pub(crate) fn normalize_type_spelling(type_name: &str) -> String {
-    tighten_pointer_const(
-        &type_name
-            .trim()
-            .trim_start_matches("::")
-            .replace("std::", "")
-            .replace(" *", "*")
-            .replace(" &", "&"),
+    let type_name = normalize_scope_spacing(type_name.trim());
+    let spelling = normalize_std_namespace(type_name.trim_start_matches("::"));
+    tighten_pointer_const(&spelling.replace(" *", "*").replace(" &", "&"))
+}
+
+fn normalize_std_namespace(type_name: &str) -> String {
+    let mut spelling = String::with_capacity(type_name.len());
+    let mut start = 0;
+    for (index, _) in type_name.match_indices("std::") {
+        let prefix = &type_name[..index];
+        if prefix
+            .chars()
+            .next_back()
+            .is_some_and(|c| c.is_alphanumeric() || c == '_' || c == '.')
+        {
+            continue;
+        }
+        let end = if let Some(parent) = prefix.strip_suffix("::") {
+            if has_scope_parent(parent) {
+                continue;
+            }
+            index - 2
+        } else {
+            index
+        };
+        spelling.push_str(&type_name[start..end]);
+        start = index + "std::".len();
+    }
+    spelling.push_str(&type_name[start..]);
+    spelling
+}
+
+fn normalize_scope_spacing(type_name: &str) -> String {
+    let mut result = String::with_capacity(type_name.len());
+    let mut start = 0;
+    for (index, _) in type_name.match_indices("::") {
+        let before = &type_name[start..index];
+        if has_scope_parent(before) {
+            result.push_str(before.trim_end());
+        } else {
+            result.push_str(before);
+        }
+        result.push_str("::");
+        let after = &type_name[index + 2..];
+        start = type_name.len() - after.trim_start().len();
+    }
+    result.push_str(&type_name[start..]);
+    result
+}
+
+fn has_scope_parent(prefix: &str) -> bool {
+    let prefix = prefix.trim_end();
+    let Some(last) = prefix.chars().next_back() else {
+        return false;
+    };
+    if matches!(last, '>' | ')' | ']') {
+        return true;
+    }
+    if !last.is_alphanumeric() && last != '_' {
+        return false;
+    }
+    let name = prefix
+        .rsplit(|c: char| !c.is_alphanumeric() && c != '_')
+        .next();
+    !matches!(
+        name,
+        Some("const" | "volatile" | "class" | "struct" | "typename")
     )
 }
 
@@ -236,6 +298,60 @@ mod tests {
     use super::*;
 
     #[test]
+    fn normalize_type_spelling_preserves_nested_std_qualifiers() {
+        for (written, expected) in [
+            ("std::string", "string"),
+            ("::std::string", "string"),
+            ("std :: string", "string"),
+            ("ns::std::Callback", "ns::std::Callback"),
+            ("ns :: std :: Callback", "ns::std::Callback"),
+            ("::ns::std::Callback", "ns::std::Callback"),
+            ("mystd::Callback", "mystd::Callback"),
+            ("my_std::Callback", "my_std::Callback"),
+            ("Map<std::string>", "Map<string>"),
+            ("Map<::std::string>", "Map<string>"),
+            ("Map<ns :: std::Callback>", "Map<ns::std::Callback>"),
+            (
+                "Pair<std::string, ns::std::Callback>",
+                "Pair<string, ns::std::Callback>",
+            ),
+            ("Map<A>::std::Callback", "Map<A>::std::Callback"),
+            ("const ::std::string &", "const string&"),
+        ] {
+            assert_eq!(normalize_type_spelling(written), expected, "{written}");
+        }
+        assert_ne!(
+            normalize_type_name("ns::std::Callback"),
+            normalize_type_name("ns::Callback")
+        );
+        for literal in [
+            "Config<\"ns :: std\">",
+            "Config<' '>",
+            "Config<\"ns.value\">",
+        ] {
+            assert_eq!(normalize_type_name(literal), literal);
+            assert_eq!(render_type_name(literal), literal);
+        }
+    }
+
+    #[test]
+    fn namespace_normalization_preserves_identifier_boundaries() {
+        for (design, implementation, expected) in [
+            ("std::string", "string", true),
+            ("mystd::X", "myX", false),
+            ("my_std::X", "my_X", false),
+            ("ns::std::X", "ns::X", false),
+            ("Box<mystd::X>", "Box<myX>", false),
+        ] {
+            assert_eq!(
+                normalize_type_name(design) == normalize_type_name(implementation),
+                expected,
+                "{design} vs {implementation}"
+            );
+        }
+    }
+
+    #[test]
     fn base_type_name_removes_qualifiers_and_declarators() {
         for (written, expected) in [
             ("Callback", "Callback"),
@@ -247,6 +363,13 @@ mod tests {
             ("struct ns::Callback*", "ns::Callback"),
             ("::ns.Callback", "ns::Callback"),
             ("std::Callback", "Callback"),
+            ("::std::string", "string"),
+            ("Map<std::string, std::Callback>", "Map<string, Callback>"),
+            ("ns::std::Callback", "ns::std::Callback"),
+            ("mystd::Callback", "mystd::Callback"),
+            ("my_std::Callback", "my_std::Callback"),
+            ("_std::Callback", "_std::Callback"),
+            ("2std::Callback", "2std::Callback"),
             ("Callback<int>", "Callback<int>"),
             ("constant", "constant"),
         ] {

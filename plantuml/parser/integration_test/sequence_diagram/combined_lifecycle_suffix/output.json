@@ -31,7 +31,14 @@
           "Interaction": {
             "sender": "alice",
             "receiver": "bob",
-            "message": "hello",
+            "message": {
+              "raw_label": "hello",
+              "qualifier": null,
+              "method_name": "hello",
+              "template_arguments": [],
+              "arguments": [],
+              "error": null
+            },
             "source_location": {
               "file": "",
               "line": 16
@@ -62,7 +69,31 @@
           "Interaction": {
             "sender": "alice",
             "receiver": "bob",
-            "message": "step1",
+            "message": {
+              "raw_label": "::ns::Box<T, 42>::Run(value)",
+              "qualifier": {
+                "raw_text": "::ns::Box<T, 42>",
+                "name": {
+                  "segments": [
+                    "ns",
+                    {
+                      "name": "Box",
+                      "arguments": ["T", "42"]
+                    }
+                  ],
+                  "is_global": true
+                }
+              },
+              "method_name": "Run",
+              "template_arguments": [],
+              "arguments": [
+                {
+                  "raw_text": "value",
+                  "expression": {"NamedType": {"segments": ["value"]}}
+                }
+              ],
+              "error": null
+            },
             "source_location": {
               "file": "",
               "line": 17

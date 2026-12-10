@@ -11,6 +11,8 @@
 // SPDX-License-Identifier: Apache-2.0
 ////////////////////////////////////////////////////////////////////////////////////
 
+include "../common/type_description.fbs";
+
 namespace class_metamodel;
 
 table SourceLocation {
@@ -66,108 +68,18 @@ enum TemplateParameterKind : byte {
     Template = 2
 }
 
-table BuiltinType {
-    name: string (required);
-}
-
-table TemplateValue {
-    text: string (required);
-}
-
-union TypeArgumentValue {
-    TypeExpr,
-    TemplateValue
-}
-
-table TypeArgument {
-    value: TypeArgumentValue;
-}
-
-table TypeNameSegment {
-    name: string (required);
-    arguments: [TypeArgument];
-}
-
-table QualifiedTypeName {
-    segments: [TypeNameSegment];
-    is_global: bool = false;
-}
-
-table NamedType {
-    name: QualifiedTypeName (required);
-}
-
-table TemplateType {
-    name: QualifiedTypeName (required);
-    arguments: [TypeArgument];
-}
-
-table ArrayType {
-    element: TypeExpr (required);
-    size: string;
-}
-
-table FunctionType {
-    return_type: TypeExpr (required);
-    parameter_types: [TypeExpr];
-    is_variadic: bool = false;
-    is_noexcept: bool = false;
-}
-
-table PointerType {
-    inner: TypeExpr (required);
-}
-
-table ReferenceType {
-    inner: TypeExpr (required);
-}
-
-table RValueReferenceType {
-    inner: TypeExpr (required);
-}
-
-table ConstType {
-    inner: TypeExpr (required);
-}
-
-table VolatileType {
-    inner: TypeExpr (required);
-}
-
-union TypeExprValue {
-    BuiltinType,
-    NamedType,
-    TemplateType,
-    ArrayType,
-    FunctionType,
-    PointerType,
-    ReferenceType,
-    RValueReferenceType,
-    ConstType,
-    VolatileType
-}
-
-table TypeExpr {
-    value: TypeExprValue;
-}
-
-table TypeDescription {
-    raw_text: string (required);
-    expression: TypeExpr;
-}
-
 table TemplateParameter {
     kind: TemplateParameterKind = Type;
     name: string (required);
     value_type: string;
     parameters: [TemplateParameter];
     is_pack: bool = false;
-    default_type_description: TypeDescription;
+    default_type_description: type_description.TypeDescription;
 }
 
 table TypeAlias {
     alias: string (required);
-    original_type: TypeDescription (required);
+    original_type: type_description.TypeDescription (required);
     source_location: SourceLocation (required);
     template_parameters: [TemplateParameter];
 }
@@ -186,7 +98,7 @@ enum ParameterDirection : byte {
 
 table FunctionArgument {
     name: string (required);
-    param_type: TypeDescription;
+    param_type: type_description.TypeDescription;
     is_variadic: bool = false;
     is_pack_expansion: bool = false;
     direction: ParameterDirection = Unspecified;
@@ -195,7 +107,7 @@ table FunctionArgument {
 
 table MemberVariable {
     name: string (required);
-    data_type: TypeDescription;
+    data_type: type_description.TypeDescription;
     visibility: Visibility = Public;
     is_static: bool = false;
     source_location: SourceLocation (required);
@@ -203,7 +115,7 @@ table MemberVariable {
 
 table Method {
     name: string (required);
-    return_type: TypeDescription;
+    return_type: type_description.TypeDescription;
     visibility: Visibility = Public;
     parameters: [FunctionArgument];
     template_parameters: [TemplateParameter];
@@ -247,7 +159,7 @@ table SimpleEntity {
 table FreeFunctionDecl {
     name: string (required);
     enclosing_namespace_id: string;
-    return_type: TypeDescription;
+    return_type: type_description.TypeDescription;
     parameters: [FunctionArgument];
     template_parameters: [TemplateParameter];
     source_location: SourceLocation (required);

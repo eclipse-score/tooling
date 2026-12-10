@@ -15,11 +15,13 @@ load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
 rust_library(
     name = "puml_parser_core",
     srcs = [
+        "src/call_label_parser.rs",
         "src/common_ast.rs",
         "src/common_parser.rs",
         "src/error.rs",
         "src/lib.rs",
         "src/note_utils.rs",
+        "src/type_parser.rs",
     ],
     compile_data = [
         "//plantuml/parser/puml_parser/src/grammar:grammar_files",
@@ -35,8 +37,10 @@ rust_library(
     ],
     deps = [
         "//plantuml/parser/puml_utils",
+        "//tools/metamodel/class:class_diagram",
         "//tools/metamodel/common:diagnostics",
         "//tools/metamodel/common:source_location",
+        "//tools/metamodel/sequence:sequence_diagram",
         "@crates_score_tooling//:log",
         "@crates_score_tooling//:pest",
         "@crates_score_tooling//:serde",

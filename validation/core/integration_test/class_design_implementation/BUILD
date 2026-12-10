@@ -56,6 +56,7 @@ filegroup(
         "//validation/core/integration_test/class_design_implementation/negative_method_parameter_variadic_pack_expansion_mismatch:case_data",
         "//validation/core/integration_test/class_design_implementation/negative_method_visibility_mismatch:case_data",
         "//validation/core/integration_test/class_design_implementation/negative_multiple_design_overloads_compete_for_one_implementation:case_data",
+        "//validation/core/integration_test/class_design_implementation/negative_namespace_substring_type_mismatch:case_data",
         "//validation/core/integration_test/class_design_implementation/negative_namespace_using_design_conflict:case_data",
         "//validation/core/integration_test/class_design_implementation/negative_namespace_using_scope:case_data",
         "//validation/core/integration_test/class_design_implementation/negative_namespace_using_template_parameter_mismatch:case_data",

@@ -162,6 +162,11 @@ fn positive_scoped_parameter_overloads() {
 }
 
 #[test]
+fn negative_namespace_substring_type_mismatch() {
+    assert_case("negative_namespace_substring_type_mismatch");
+}
+
+#[test]
 fn negative_scoped_parameter_namespace_mismatch() {
     assert_case("negative_scoped_parameter_namespace_mismatch");
 }

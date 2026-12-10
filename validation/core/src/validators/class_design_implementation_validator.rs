@@ -34,7 +34,7 @@ use class_diagram::{
 use source_location::SourceLocation;
 use std::collections::{BTreeMap, BTreeSet};
 
-use super::shared::type_matching::{
+use crate::models::type_matching::{
     optional_parameter_types_exact_match, optional_parameter_types_match, optional_types_match,
     type_descriptions_match, type_has_rooted_name,
 };
