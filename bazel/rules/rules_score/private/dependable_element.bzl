@@ -20,7 +20,6 @@ element is a safety-critical component with comprehensive documentation includin
 assumptions of use, requirements, design, and safety analysis.
 """
 
-load("@bazel_skylib//lib:paths.bzl", "paths")
 load(
     "@lobster//:lobster.bzl",
     "LobsterProvider",
@@ -58,6 +57,20 @@ load(
 )
 load("//bazel/rules/rules_score/private:collect.bzl", "merge_file_lists_by_name", "unique_by_label")
 load("//bazel/rules/rules_score/private:coverage_lock.bzl", "coverage_env", "requirement_manifest", "test_spec_manifest")
+load(
+    "//bazel/rules/rules_score/private:de_doc_staging.bzl",
+    "check_staged_path",
+    "compute_relative_path",
+    "create_artifact_symlink",
+    "fail_on_staging_errors",
+    "filter_doc_files",
+    "find_common_directory",
+    "is_document_file",
+    "new_staging",
+    "stage_architectural_design",
+    "stage_artifact_files",
+    "stage_artifact_type",
+)
 load("//bazel/rules/rules_score/private:de_traceability.bzl", "TRACEABILITY_RST_DIR", "build_de_traceability_report")
 load("//bazel/rules/rules_score/private:label_path.bzl", "label_display", _label_path = "label_path")
 load(
@@ -151,408 +164,6 @@ def _label_title(label):
     """Return `label` as an RST inline literal, so a trailing `_` or `*` stays plain text."""
     return "``" + label_display(label) + "``"
 
-def _get_sphinx_files(target):
-    return target[SphinxSourcesInfo].deps.to_list()
-
-def _filter_doc_files(files):
-    """Filter files to only include documentation files.
-
-    Args:
-        files: List of files to filter
-
-    Returns:
-        List of documentation files
-    """
-    return [
-        f
-        for f in files
-        if f.extension in [
-            "rst",
-            "md",
-            "puml",
-            "iuml",
-            "plantuml",
-            "png",
-            "svg",
-            "inc",
-            "json",
-            "jpg",
-            "jpeg",
-            "gif",
-            "pdf",
-            "csv",
-            "txt",
-            "yaml",
-            "yml",
-        ]
-    ]
-
-def _find_common_directory(files):
-    """Find the longest common directory path for a list of files.
-
-    Args:
-        files: List of File objects
-
-    Returns:
-        String representing the common directory path, or empty string if none
-    """
-    if not files:
-        return ""
-
-    # Use short_path (workspace-relative), not dirname/.path (execroot-relative):
-    # a source file's .path is under the source tree while a generated file's
-    # .path is under bazel-out/<cfg>/bin/..., so mixing source and generated
-    # files in the same call would make their dirnames share no common prefix
-    # at all and collapse `common` to "" here, and in _compute_relative_path
-    # make every file fail the startswith check and fall back to its bare
-    # basename — silently flattening the staged tree and risking
-    # declare_file() collisions between same-named files from different dirs.
-    # short_path is normalized to the same source-relative shape regardless
-    # of whether the file is a source or a generated artifact.
-    dirs = [paths.dirname(f.short_path) for f in files]
-
-    if not dirs:
-        return ""
-
-    # Start with first directory
-    common = dirs[0]
-
-    # Iterate through all directories to find common prefix
-    for d in dirs[1:]:
-        # Find common prefix between common and d
-        # Split into path components
-        common_parts = common.split("/")
-        d_parts = d.split("/")
-
-        # Find matching prefix
-        new_common_parts = []
-        for i in range(min(len(common_parts), len(d_parts))):
-            if common_parts[i] == d_parts[i]:
-                new_common_parts.append(common_parts[i])
-            else:
-                break
-
-        common = "/".join(new_common_parts)
-
-        if not common:
-            break
-
-    return common
-
-def _compute_relative_path(file, common_dir):
-    """Compute relative path from common directory to file.
-
-    Args:
-        file: File object
-        common_dir: Common directory path string
-
-    Returns:
-        String containing the relative path
-    """
-
-    # Must match the short_path basis _find_common_directory() computed
-    # common_dir from — see the comment there for why .dirname (execroot
-    # path) would silently mismatch generated files.
-    file_dir = paths.dirname(file.short_path)
-
-    if not common_dir:
-        return file.basename
-
-    if file_dir == common_dir:
-        return file.basename
-
-    # Match on path segments, not raw string prefix: "docs2".startswith("docs")
-    # is true but "docs2" is not nested under "docs".
-    if not file_dir.startswith(common_dir + "/"):
-        return file.basename
-
-    relative_subdir = file_dir[len(common_dir):].lstrip("/")
-    return relative_subdir + "/" + file.basename
-
-def _is_document_file(file):
-    """Check if file should be included in toctree.
-
-    Args:
-        file: File object
-
-    Returns:
-        Boolean indicating if file is a document (.rst or .md)
-    """
-    return file.extension in ["rst", "md"]
-
-def _check_staged_path(seen_paths, declared_relative_path, source_label, errors):
-    """Record one path this dependable_element is about to stage.
-
-    A readable message (naming both source labels) is appended to `errors` if
-    a different label already claimed the same path.
-
-    Bazel's own `declare_file()` collision ("conflicting actions") error
-    names only actions/outputs, not the two source labels a documentation
-    author would actually need to fix -- so callers `fail()` on `errors`
-    themselves once all staging for this rule has been planned. That only
-    works if callers also skip staging (declare_file/symlink) a path this
-    function reports as colliding: registering the same output twice trips
-    Bazel's own action-conflict detection immediately, before this rule's
-    `fail()` is ever reached.
-
-    Args:
-        seen_paths: Dict from declared relative path (e.g.
-            "architectural_design/_main/pkg/foo/index.rst") to the label (as a string)
-            that already staged it this rule instantiation; mutated in place.
-        declared_relative_path: The path this file is about to be staged at,
-            relative to `ctx.label.name`.
-        source_label: The `Label` (or file path string) this file came from.
-        errors: List of human-readable collision messages; mutated in place.
-
-    Returns:
-        True if `declared_relative_path` collides with a path already seen
-        (an error was appended; the caller must not stage this file), False
-        if it was newly recorded and is safe to stage.
-    """
-    existing = seen_paths.get(declared_relative_path)
-    if existing != None:
-        if existing == str(source_label):
-            # Reachable within one label: _compute_relative_path falls back to
-            # the bare basename for files outside the label's common_dir.
-            errors.append(
-                "'{}' would be staged twice from {}; two of its files resolve to the same relative path -- rename one".format(
-                    declared_relative_path,
-                    source_label,
-                ),
-            )
-        else:
-            errors.append(
-                "'{}' would be staged by both {} and {}; rename one of the conflicting files".format(
-                    declared_relative_path,
-                    existing,
-                    source_label,
-                ),
-            )
-        return True
-    seen_paths[declared_relative_path] = str(source_label)
-    return False
-
-def _create_artifact_symlink(ctx, artifact_name, artifact_file, relative_path):
-    """Create symlink for artifact file in output directory.
-
-    Args:
-        ctx: Rule context
-        artifact_name: Name of artifact type (e.g., "architectural_design")
-        artifact_file: Source file
-        relative_path: Relative path within artifact directory
-
-    Returns:
-        Declared output file
-    """
-    output_file = ctx.actions.declare_file(
-        ctx.label.name + "/" + artifact_name + "/" + relative_path,
-    )
-
-    ctx.actions.symlink(
-        output = output_file,
-        target_file = artifact_file,
-    )
-
-    return output_file
-
-def _process_artifact_files(ctx, artifact_name, label, seen_paths, errors, path_prefix = ""):
-    """Process all files from a single label for a given artifact type.
-
-    Args:
-        ctx: Rule context
-        artifact_name: Name of artifact type
-        label: Label to process
-        seen_paths: Dict accumulating declared_relative_path -> source label
-            across every artifact section this dependable_element stages, so
-            cross-label collisions are caught with a readable message (see
-            _check_staged_path); mutated in place.
-        errors: List collecting collision messages from `seen_paths`;
-            mutated in place.
-        path_prefix: Optional prefix inserted before each file's relative
-            path, to disambiguate output paths when 2+ labels attach to the
-            same artifact_name attribute.
-
-    Returns:
-        Tuple of (output_files, index_references)
-    """
-    output_files = []
-    index_refs = []
-
-    # deps contains all files to symlink (own srcs + transitive children);
-    # srcs are the toctree entries for this rule only.
-    all_files = _get_sphinx_files(label)
-    doc_files = _filter_doc_files(all_files)
-
-    # aux_srcs are files to symlink but NOT add to the outer toctree index.
-    aux_files = []
-    if label[SphinxSourcesInfo].aux_srcs:
-        aux_files = label[SphinxSourcesInfo].aux_srcs.to_list()
-
-    if not doc_files and not aux_files:
-        return (output_files, index_refs)
-
-    # Build a lookup of srcs paths so we know which files are toctree entries.
-    srcs_paths = {f.path: True for f in label[SphinxSourcesInfo].srcs.to_list()}
-
-    # Find common directory across all files (regular + aux) to preserve hierarchy.
-    common_dir = _find_common_directory(doc_files + aux_files)
-
-    # Process regular deps files
-    for artifact_file in doc_files:
-        # Document files (rst/md) that are transitive deps but not owned by
-        # this rule are already placed in their own artifact section.
-        if _is_document_file(artifact_file) and artifact_file.path not in srcs_paths:
-            continue
-
-        relative_path = path_prefix + _compute_relative_path(artifact_file, common_dir)
-        if _check_staged_path(seen_paths, artifact_name + "/" + relative_path, label.label, errors):
-            # Staging a path already reported as colliding would trip Bazel's
-            # own action-conflict detection before this rule's fail().
-            continue
-
-        # Create symlink
-        output_file = _create_artifact_symlink(
-            ctx,
-            artifact_name,
-            artifact_file,
-            relative_path,
-        )
-        output_files.append(output_file)
-
-        # Add to toctree index only for files directly owned by this rule.
-        if _is_document_file(artifact_file):
-            doc_path = artifact_name + "/" + relative_path
-            doc_ref = doc_path.removesuffix(".rst").removesuffix(".md")
-            index_refs.append(doc_ref)
-
-    # Process aux_srcs: symlink without adding to outer toctree index.
-    for artifact_file in aux_files:
-        relative_path = path_prefix + _compute_relative_path(artifact_file, common_dir)
-        if _check_staged_path(seen_paths, artifact_name + "/" + relative_path, label.label, errors):
-            continue
-        output_file = _create_artifact_symlink(
-            ctx,
-            artifact_name,
-            artifact_file,
-            relative_path,
-        )
-        output_files.append(output_file)
-
-    return (output_files, index_refs)
-
-def _architectural_design_root(files, target_name):
-    """Return the staging root for one architectural_design label's files.
-
-    Every file an architectural_design puts into SphinxSourcesInfo is declared
-    under "<package>/<target name>/", so the staged layout is always
-    "<target name>/<view>/...". `_find_common_directory` alone can't guarantee
-    that: no file sits directly in "<target name>/", so the common directory
-    may sink one level deeper. Truncating at the target-name segment pins it.
-
-    Args:
-        files: List of File objects from one architectural_design label.
-        target_name: That label's target name.
-
-    Returns:
-        String staging root, or `_find_common_directory`'s result unchanged
-        when no path segment matches `target_name`.
-    """
-    common_dir = _find_common_directory(files)
-    parts = common_dir.split("/")
-    for index in range(len(parts) - 1, -1, -1):
-        if parts[index] == target_name:
-            return "/".join(parts[:index + 1])
-    return common_dir
-
-def _process_architectural_design_files(ctx, label, seen_paths, errors, path_prefix = ""):
-    """Process all files from an architectural_design label, returning output_files and classified refs.
-
-    Args:
-        ctx: Rule context
-        label: The architectural_design label to process.
-        seen_paths: Dict accumulating declared_relative_path -> source label
-            across every artifact section this dependable_element stages
-            (see _process_artifact_files); mutated in place.
-        errors: List collecting collision messages; mutated in place.
-        path_prefix: Prefix (the label path, e.g. "_main/pkg/my_arch_design/")
-            inserted before each file's relative path. Applied whether or not
-            a second architectural_design label is attached, so the staged
-            layout -- and therefore the generated HTML URLs -- keeps the same
-            shape as the dependable_element grows.
-
-    Returns:
-        Tuple of (output_files, refs_by_view, unclassified_refs), where
-        refs_by_view is a dict keyed by each ARCH_VIEWS view name ("static",
-        "dynamic", "public_api", "internal_api") mapping to that view's refs.
-    """
-    output_files = []
-    refs_by_view = {view_name: [] for view_name, _ in ARCH_VIEWS}
-    unclassified_refs = []
-
-    all_files = _get_sphinx_files(label)
-    doc_files = _filter_doc_files(all_files)
-
-    aux_files = []
-    if label[SphinxSourcesInfo].aux_srcs:
-        aux_files = label[SphinxSourcesInfo].aux_srcs.to_list()
-
-    if not doc_files and not aux_files:
-        return (output_files, refs_by_view, unclassified_refs)
-
-    srcs_paths = {f.path: True for f in label[SphinxSourcesInfo].srcs.to_list()}
-    common_dir = _architectural_design_root(doc_files + aux_files, label.label.name)
-
-    # Each view's top-level root index (the only file of that view present
-    # in srcs_paths) is the single toctree entry surfaced for that view; map
-    # its path back to the view name to classify it below.
-    view_by_path = {}
-    if ArchitecturalDesignInfo in label:
-        info = label[ArchitecturalDesignInfo]
-        for view_name, root_index in info.view_root_indexes.items():
-            if root_index:
-                view_by_path[root_index.path] = view_name
-
-    for artifact_file in doc_files:
-        if _is_document_file(artifact_file) and artifact_file.path not in srcs_paths:
-            continue
-
-        relative_path = path_prefix + _compute_relative_path(artifact_file, common_dir)
-        if _check_staged_path(seen_paths, "architectural_design/" + relative_path, label.label, errors):
-            # Staging a path already reported as colliding would trip Bazel's
-            # own action-conflict detection before this rule's fail().
-            continue
-
-        output_file = _create_artifact_symlink(
-            ctx,
-            "architectural_design",
-            artifact_file,
-            relative_path,
-        )
-        output_files.append(output_file)
-
-        if _is_document_file(artifact_file):
-            doc_path = "architectural_design/" + relative_path
-            doc_ref = doc_path.removesuffix(".rst").removesuffix(".md")
-            view_name = view_by_path.get(artifact_file.path)
-            if view_name in refs_by_view:
-                refs_by_view[view_name].append(doc_ref)
-            else:
-                unclassified_refs.append(doc_ref)
-
-    for artifact_file in aux_files:
-        relative_path = path_prefix + _compute_relative_path(artifact_file, common_dir)
-        if _check_staged_path(seen_paths, "architectural_design/" + relative_path, label.label, errors):
-            continue
-        output_file = _create_artifact_symlink(
-            ctx,
-            "architectural_design",
-            artifact_file,
-            relative_path,
-        )
-        output_files.append(output_file)
-
-    return (output_files, refs_by_view, unclassified_refs)
-
 def _generate_software_arch_page(
         ctx,
         feature_req_refs,
@@ -639,48 +250,6 @@ def _generate_software_arch_page(
     )
     output_files.append(page)
     return "software_arch"
-
-def _process_artifact_type(ctx, artifact_name, seen_paths, errors):
-    """Process all labels for a given artifact type.
-
-    Args:
-        ctx: Rule context
-        artifact_name: Name of artifact type (e.g., "architectural_design")
-        seen_paths: Dict accumulating declared_relative_path -> source label
-            across every artifact section (see _process_artifact_files);
-            passed through unchanged.
-        errors: List collecting collision messages; mutated in place.
-
-    Returns:
-        Tuple of (output_files, index_references)
-    """
-    output_files = []
-    index_refs = []
-
-    attr_list = getattr(ctx.attr, artifact_name)
-    if not attr_list:
-        return (output_files, index_refs)
-
-    # Each label's files are staged relative to its own common_dir (see
-    # _find_common_directory), so 2+ labels can genuinely resolve the same
-    # relative path (e.g. two "checklists" labels each exporting a top-level
-    # "checklist.md"). Namespacing under each label's own <repo>/<package>/<name>
-    # keeps those apart, and the staged layout -- and therefore the generated
-    # HTML URLs -- the same shape whether one label is attached or several.
-    for label in attr_list:
-        path_prefix = _label_path(label.label) + "/"
-        label_outputs, label_refs = _process_artifact_files(
-            ctx,
-            artifact_name,
-            label,
-            seen_paths,
-            errors,
-            path_prefix = path_prefix,
-        )
-        output_files.extend(label_outputs)
-        index_refs.extend(label_refs)
-
-    return (output_files, index_refs)
 
 def _process_deps(ctx):
     """Process deps to generate references to submodule documentation.
@@ -787,35 +356,34 @@ def _generate_unit_doc(ctx, unit_target, unit_path):
     # Collect design files - unit_design depset contains File objects
     design_files = []
     design_include_lines = []
-    seen_paths = {}
-    staging_errors = []
+    staging = new_staging()
     if unit_info.unit_design:
-        doc_files = _filter_doc_files(unit_info.unit_design.to_list())
+        doc_files = filter_doc_files(unit_info.unit_design.to_list())
 
         if doc_files:
-            common_dir = _find_common_directory(doc_files)
+            common_dir = find_common_directory(doc_files)
 
             for f in doc_files:
-                if _is_document_file(f):
+                if is_document_file(f):
                     # ".inc" keeps Sphinx from building the fragment as a page of its own.
-                    staged_path = _compute_relative_path(f, common_dir) + ".inc"
+                    staged_path = compute_relative_path(f, common_dir) + ".inc"
                 else:
                     # Included fragments resolve .. uml:: and .. image:: paths
                     # against the unit page, so assets are staged beside it.
                     staged_path = f.basename
 
-                if _check_staged_path(seen_paths, unit_dir + "/" + staged_path, f.short_path, staging_errors):
+                if check_staged_path(staging, unit_dir + "/" + staged_path, f.short_path):
                     continue
-                design_files.append(_create_artifact_symlink(ctx, unit_dir, f, staged_path))
+                design_files.append(create_artifact_symlink(ctx, unit_dir, f, staged_path))
 
-                if _is_document_file(f):
+                if is_document_file(f):
                     design_include_lines.append(".. include:: " + staged_path)
                     if f.extension == "md":
                         design_include_lines.append("   :parser: myst_parser.sphinx_")
                     design_include_lines.append("")
 
-    if staging_errors:
-        fail("unit {}: {}".format(unit_target.label, "; ".join(staging_errors)))
+    if staging.errors:
+        fail("unit {}: {}".format(unit_target.label, "; ".join(staging.errors)))
 
     # Collect implementation target names
     impl_names = []
@@ -894,15 +462,15 @@ def _generate_component_doc(ctx, comp_target, comp_path, unit_paths):
     req_files = []
     req_refs = []
     if SphinxSourcesInfo in comp_target:
-        doc_files = _filter_doc_files(comp_target[SphinxSourcesInfo].srcs.to_list())
+        doc_files = filter_doc_files(comp_target[SphinxSourcesInfo].srcs.to_list())
 
         if doc_files:
             # Find common directory
-            common_dir = _find_common_directory(doc_files)
+            common_dir = find_common_directory(doc_files)
 
             for f in doc_files:
-                relative_path = _compute_relative_path(f, common_dir)
-                output_file = _create_artifact_symlink(
+                relative_path = compute_relative_path(f, common_dir)
+                output_file = create_artifact_symlink(
                     ctx,
                     comp_dir + "/requirements",
                     f,
@@ -910,7 +478,7 @@ def _generate_component_doc(ctx, comp_target, comp_path, unit_paths):
                 )
                 req_files.append(output_file)
 
-                if _is_document_file(f):
+                if is_document_file(f):
                     doc_path = "requirements/" + relative_path
                     doc_ref = doc_path.removesuffix(".rst").removesuffix(".md")
                     req_refs.append("   " + doc_ref)
@@ -1125,14 +693,10 @@ def _dependable_element_index_impl(ctx):
     index_rst = ctx.actions.declare_file(ctx.label.name + "/index.rst")
     output_files = [index_rst]
 
-    # Accumulates declared_relative_path -> source label across every
-    # artifact section below, so two different labels staging to the same
-    # relative path fail with a readable message naming both. See
-    # _check_staged_path.
-    seen_staged_paths = {}
-    staging_errors = []
+    # Two labels staging to the same relative path fail with a message naming both.
+    staging = new_staging()
 
-    # Process each well-known artifact type into symlinked output files and
+    # Each well-known artifact type is staged into symlinked output files and
     # toctree references for the index template.
     artifact_types = [
         "dependability_analysis",
@@ -1142,7 +706,7 @@ def _dependable_element_index_impl(ctx):
 
     artifacts_by_type = {}
     for artifact_name in artifact_types:
-        files, refs = _process_artifact_type(ctx, artifact_name, seen_paths = seen_staged_paths, errors = staging_errors)
+        files, refs = stage_artifact_type(ctx, artifact_name, staging)
         output_files.extend(files)
         artifacts_by_type[artifact_name] = refs
 
@@ -1150,12 +714,11 @@ def _dependable_element_index_impl(ctx):
     # artifact type under each target's own <repo>/<package>/<name>.
     own_aou_refs = []
     for aou_target in _own_aou_targets(ctx):
-        label_files, label_refs = _process_artifact_files(
+        label_files, label_refs = stage_artifact_files(
             ctx,
             "assumptions_of_use",
             aou_target,
-            seen_paths = seen_staged_paths,
-            errors = staging_errors,
+            staging,
             path_prefix = _label_path(aou_target.label) + "/",
         )
         output_files.extend(label_files)
@@ -1164,62 +727,49 @@ def _dependable_element_index_impl(ctx):
     arch_refs_by_view = {view_name: [] for view_name, _ in ARCH_VIEWS}
     arch_unclassified_refs = []
 
-    if ctx.attr.architectural_design:
-        # Namespace every architectural_design label's output under its own
-        # "<repo>/<package>/<name>/" subdirectory, so a dependable_element's
-        # staged layout -- and therefore its generated HTML URLs -- keeps the
-        # same shape however many labels are attached.
-        for ad_target in ctx.attr.architectural_design:
-            path_prefix = _label_path(ad_target.label) + "/"
-            ad_files, view_refs, u_refs = _process_architectural_design_files(
-                ctx,
-                ad_target,
-                seen_staged_paths,
-                staging_errors,
-                path_prefix = path_prefix,
-            )
-            output_files.extend(ad_files)
-            for view_name, refs in view_refs.items():
-                arch_refs_by_view[view_name].extend(refs)
-            arch_unclassified_refs.extend(u_refs)
+    # Every architectural_design label is staged under its own label path, so
+    # the staged layout keeps its shape however many labels are attached.
+    for ad_target in ctx.attr.architectural_design:
+        ad_files, view_refs, u_refs = stage_architectural_design(
+            ctx,
+            ad_target,
+            staging,
+            path_prefix = _label_path(ad_target.label) + "/",
+        )
+        output_files.extend(ad_files)
+        for view_name, refs in view_refs.items():
+            arch_refs_by_view[view_name].extend(refs)
+        arch_unclassified_refs.extend(u_refs)
 
-    # Collect feature_requirements refs from requirements targets that
-    # carry FeatureRequirementsInfo. Namespaced under each label's own path,
-    # matching the staged layout of architectural_design and every other
-    # artifact type.
+    # Feature requirements and assumed system requirements are namespaced under
+    # each label's own path, like every other artifact type.
     feature_req_refs = []
     for req_target in ctx.attr.requirements:
         if FeatureRequirementsInfo in req_target:
-            label_files, label_refs = _process_artifact_files(
+            label_files, label_refs = stage_artifact_files(
                 ctx,
                 "feature_requirements",
                 req_target,
-                seen_paths = seen_staged_paths,
-                errors = staging_errors,
+                staging,
                 path_prefix = _label_path(req_target.label) + "/",
             )
             output_files.extend(label_files)
             feature_req_refs.extend(label_refs)
 
-    # Collect assumed_system_requirements refs from requirements targets that
-    # carry AssumedSystemRequirementsInfo. Namespaced the same way as
-    # feature_requirements above.
     assumed_system_req_refs = []
     for req_target in ctx.attr.requirements:
         if AssumedSystemRequirementsInfo in req_target:
-            label_files, label_refs = _process_artifact_files(
+            label_files, label_refs = stage_artifact_files(
                 ctx,
                 "assumed_system_requirements",
                 req_target,
-                seen_paths = seen_staged_paths,
-                errors = staging_errors,
+                staging,
                 path_prefix = _label_path(req_target.label) + "/",
             )
             output_files.extend(label_files)
             assumed_system_req_refs.extend(label_refs)
 
-    if staging_errors:
-        fail("dependable_element {}: {}".format(ctx.label, "; ".join(staging_errors)))
+    fail_on_staging_errors(ctx, staging)
 
     # Collect all units recursively from components
     all_units = _collect_units_recursive(ctx.attr.components)
