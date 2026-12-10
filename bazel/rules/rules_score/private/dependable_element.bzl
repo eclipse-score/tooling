@@ -30,13 +30,9 @@ load("@rules_python//sphinxdocs:sphinx_docs_library.bzl", "sphinx_docs_library")
 load("@rules_python//sphinxdocs/private:sphinx_docs_library_info.bzl", "SphinxDocsLibraryInfo")
 load(
     "//bazel/rules/rules_score:providers.bzl",
-    "ArchitecturalDesignInfo",
     "AssumedSystemRequirementsInfo",
-    "AssumptionsOfUseInfo",
     "CertifiedScope",
     "ComponentInfo",
-    "ComponentTestCaseCoverageInfo",
-    "DependabilityAnalysisInfo",
     "DependableElementInfo",
     "DependableElementLobsterInfo",
     "FeatureRequirementsInfo",
@@ -46,80 +42,34 @@ load(
     "SphinxNeedsInfo",
     "UnitInfo",
 )
-load(
-    "//bazel/rules/rules_score/private:architecture_aspect.bzl",
-    "CurrentArchitectureProviderInfo",
-    "collect_current_architecture_aspect",
-)
-load("//bazel/rules/rules_score/private:collect.bzl", "merge_file_lists_by_name", "unique_by_label")
-load("//bazel/rules/rules_score/private:coverage_lock.bzl", "coverage_env", "requirement_manifest", "test_spec_manifest")
-load("//bazel/rules/rules_score/private:de_checks.bzl", "INTEGRITY_LEVELS", "structural_findings")
-load(
-    "//bazel/rules/rules_score/private:de_doc_staging.bzl",
-    "stage_dependable_element",
-)
+load("//bazel/rules/rules_score/private:architecture_aspect.bzl", "collect_current_architecture_aspect")
+load("//bazel/rules/rules_score/private:de_aou.bzl", "collect_aous", "own_aou_targets")
+load("//bazel/rules/rules_score/private:de_architecture.bzl", "architecture_evidence", "collect_architecture_components")
+load("//bazel/rules/rules_score/private:de_checks.bzl", "INTEGRITY_LEVELS")
+load("//bazel/rules/rules_score/private:de_doc_staging.bzl", "stage_dependable_element")
 load("//bazel/rules/rules_score/private:de_docs.bzl", "DOC_TARGET_SUFFIX", "generate_doc_pages", "render_index")
+load(
+    "//bazel/rules/rules_score/private:de_evidence.bzl",
+    "collect_all_trlc_files",
+    "collect_certification",
+    "collect_traceability_sources",
+    "run_coverage_checks",
+    "write_structural_findings",
+)
 load("//bazel/rules/rules_score/private:de_hierarchy.bzl", "walk_hierarchy")
 load("//bazel/rules/rules_score/private:de_traceability.bzl", "TRACEABILITY_RST_DIR", "build_de_traceability_report")
-load("//bazel/rules/rules_score/private:label_path.bzl", _label_path = "label_path")
-load(
-    "//bazel/rules/rules_score/private:lobster_config.bzl",
-    "MERGE_LOBSTER_ITEMS_ATTR",
-    "check_unique_test_labels",
-    "merge_lobster_files",
-    "unique_test_reports",
-)
-load("//bazel/rules/rules_score/private:lobster_report.bzl", "LOBSTER_CI_ATTR", "LOBSTER_REPORT_SUBRULES", "build_gtest_lobster")
+load("//bazel/rules/rules_score/private:lobster_config.bzl", "MERGE_LOBSTER_ITEMS_ATTR")
+load("//bazel/rules/rules_score/private:lobster_report.bzl", "LOBSTER_CI_ATTR", "LOBSTER_REPORT_SUBRULES")
 load("//bazel/rules/rules_score/private:maturity.bzl", "is_development", "maturity_attr", "tool_flag")
-load("//bazel/rules/rules_score/private:requirement_sources.bzl", "collect_requirement_sources", "collect_trlc_files")
 load("//bazel/rules/rules_score/private:sphinx_module.bzl", "sphinx_module")
 load("//bazel/rules/rules_score/private:tags.bzl", "rules_score_tags")
 load("//bazel/rules/rules_score/private:validation.bzl", "PROFILES", "VALIDATION_ATTRS", "VALIDATION_TEST_ATTRS", "validation_step")
 load("//bazel/rules/rules_score/private:verbosity.bzl", "VERBOSITY_ATTR", "get_log_level")
 load("//bazel/rules/rules_score/private:verdict.bzl", "lobster_ci_step", "verdict_test")
 
-# ============================================================================
-# Architecture Verification Helper Function
-# ============================================================================
-
-def _collect_architecture_components(ctx):
-    """Collect all architecture component entries for the dependable element.
-
-    Gathers component/unit info from the collect_current_architecture_aspect on components and
-    adds a top-level entry for the dependable element itself.
-
-    Args:
-        ctx: Rule context
-
-    Returns:
-        Dict mapping label strings to architecture entries, including the dependable element
-    """
-
-    # Collect architecture info from aspect on components
-    all_components = {}
-    for comp in ctx.attr.components:
-        if CurrentArchitectureProviderInfo in comp:
-            info = comp[CurrentArchitectureProviderInfo]
-            all_components.update(info.components)
-
-    # Build the top-level entry for the dependable element itself
-    de_components = []
-    for comp in ctx.attr.components:
-        if ComponentInfo in comp:
-            de_components.append({"label": str(comp.label), "design_name": comp[ComponentInfo].design_name})
-
-    de_entry = {"design_name": ctx.attr.module_name}
-    if de_components:
-        de_entry["components"] = de_components
-
-    de_label = str(ctx.label.same_package_label(ctx.attr.module_name))
-    all_components[de_label] = de_entry
-
-    return all_components
-
 # Test-only access to the collector for architecture label-key regression tests.
 dependable_element_test_helpers = struct(
-    collect_architecture_components = _collect_architecture_components,
+    collect_architecture_components = collect_architecture_components,
 )
 
 _DependableElementVerdictInputsInfo = provider(
@@ -133,108 +83,6 @@ _DependableElementVerdictInputsInfo = provider(
         "coverage_checks": "List of Files produced by the test case coverage lock checks; a drifted lock fails them.",
     },
 )
-
-def _validation_input_bundle(arch_json, diagram_fbs, link_diagrams, path = lambda f: f.path):
-    return {
-        "architecture": path(arch_json),
-        "component_diagrams": [path(f) for f in diagram_fbs.static],
-        "link_diagrams": [path(f) for f in link_diagrams],
-        "sequence_diagrams": [path(f) for f in diagram_fbs.dynamic],
-    }
-
-def _write_validation_inputs(ctx, arch_json, diagram_fbs):
-    """Writes the runfiles-relative validation inputs of the verdict test."""
-    validation_inputs = ctx.actions.declare_file(ctx.label.name + "/validation_inputs.json")
-    ctx.actions.write(
-        output = validation_inputs,
-        content = json.encode_indent(
-            _validation_input_bundle(
-                arch_json,
-                diagram_fbs,
-                [],
-                path = lambda f: f.short_path,
-            ),
-            indent = "  ",
-        ),
-    )
-    return validation_inputs
-
-def _write_structural_findings(ctx, findings):
-    structural_findings_file = ctx.actions.declare_file(ctx.label.name + "/structural_findings.txt")
-    ctx.actions.write(
-        output = structural_findings_file,
-        content = "".join([finding + "\n" for finding in findings]),
-    )
-    return structural_findings_file
-
-def _collect_diagram_fbs(ctx, units):
-    """Diagram FlatBuffers: `static`/`dynamic` views, other diagrams in `links`."""
-    static = []
-    dynamic = []
-    links = []
-    for ad in ctx.attr.architectural_design:
-        if ArchitecturalDesignInfo in ad:
-            info = ad[ArchitecturalDesignInfo]
-            static.extend(info.static.to_list())
-            dynamic.extend(info.dynamic.to_list())
-            links.extend(info.public_api.to_list())
-            links.extend(info.internal_api.to_list())
-    for unit_target in units.values():
-        info = unit_target[UnitInfo]
-        links.extend(info.unit_design_static_fbs.to_list())
-        links.extend(info.unit_design_dynamic_fbs.to_list())
-    return struct(static = static, dynamic = dynamic, links = links)
-
-def _run_diagram_links(ctx, arch_json, diagram_fbs):
-    """Write diagram_links.json; findings are reported by the verdict test."""
-    prefix = ctx.label.name + "/diagram_links"
-    links_inputs = ctx.actions.declare_file(prefix + "_inputs.json")
-    links_json = ctx.actions.declare_file(prefix + ".json")
-    ctx.actions.write(
-        output = links_inputs,
-        content = json.encode_indent(
-            _validation_input_bundle(arch_json, diagram_fbs, diagram_fbs.links),
-            indent = "  ",
-        ),
-    )
-
-    args = ctx.actions.args()
-    args.add("--profile", PROFILES.DEPENDABLE_ELEMENT)
-    args.add("--inputs", links_inputs)
-    args.add("--log-level", get_log_level(ctx))
-    args.add("--links-output", links_json)
-    args.add("--links-only")
-
-    ctx.actions.run(
-        inputs = [links_inputs, arch_json] + diagram_fbs.static + diagram_fbs.dynamic + diagram_fbs.links,
-        outputs = [links_json],
-        executable = ctx.executable._validation_cli,
-        arguments = [args],
-        progress_message = "Computing diagram links: {}".format(ctx.label.name),
-        mnemonic = "DiagramLinks",
-    )
-    return links_json
-
-def _collect_all_trlc_files(ctx):
-    """TRLC files of all requirement levels, checked together by the TRLC plugin checks."""
-    trlc_files = collect_trlc_files(ctx.attr.requirements)
-    for comp_target in ctx.attr.components:
-        if ComponentInfo in comp_target:
-            trlc_files.append(comp_target[ComponentInfo].requirements_trlc)
-    return depset(transitive = trlc_files)
-
-# ============================================================================
-# Index Generation Rule Implementation
-# ============================================================================
-
-def _own_aou_targets(ctx):
-    """AoU targets this element owns: the measures of its safety analyses, deduplicated by label."""
-    targets = []
-    for da_target in ctx.attr.dependability_analysis:
-        if DependabilityAnalysisInfo not in da_target:
-            continue
-        targets.extend(da_target[DependabilityAnalysisInfo].aou_targets)
-    return unique_by_label(targets)
 
 def _dependable_element_index_impl(ctx):
     """Generate index.rst file with references to all dependable element artifacts.
@@ -256,401 +104,72 @@ def _dependable_element_index_impl(ctx):
                 comp_target.label,
             ))
 
-    # =========================================================================
-    # Sphinx Documentation: process artifact files and generate RST pages
-    # =========================================================================
-
-    # Declare output index file
     index_rst = ctx.actions.declare_file(ctx.label.name + "/index.rst")
     output_files = [index_rst]
 
-    own_aou_targets = _own_aou_targets(ctx)
-    staged = stage_dependable_element(ctx, own_aou_targets)
+    aou_targets = own_aou_targets(ctx)
+    staged = stage_dependable_element(ctx, aou_targets)
     output_files.extend(staged.files)
 
     hierarchy = walk_hierarchy(ctx.attr.components)
-    all_units = hierarchy.units
     pages = generate_doc_pages(ctx, staged, hierarchy)
     output_files.extend(pages.files)
 
-    # Certification metadata (certified scopes, dependent labels) for the structural findings.
-    collected_certified_scopes = []
-    collected_dependent_labels = []
-    for comp_target in ctx.attr.components:
-        if ComponentInfo in comp_target and comp_target[ComponentInfo].dependent_labels:
-            collected_dependent_labels.append(comp_target[ComponentInfo].dependent_labels)
-        if CertifiedScope in comp_target:
-            collected_certified_scopes.append(comp_target[CertifiedScope].transitive_scopes)
+    certification = collect_certification(ctx)
+    structural_findings_file = write_structural_findings(ctx, hierarchy, certification)
 
-    # Collect CertifiedScope from processed_deps as well (other dependable elements)
-    for dep in ctx.attr.processed_deps:
-        if CertifiedScope in dep:
-            collected_certified_scopes.append(dep[CertifiedScope].transitive_scopes)
+    arch = architecture_evidence(ctx, hierarchy.units)
+    output_files.extend(arch.files)
 
-    # =========================================================================
-    # Architecture evidence: current-architecture JSON and verdict test inputs
-    # =========================================================================
+    aous = collect_aous(ctx, aou_targets)
+    output_files.extend(aous.files)
 
-    # Collect the current architecture from all components (via aspect) and
-    # write it as JSON consumed by the architecture verifier tool.
-    architecture_components = _collect_architecture_components(ctx)
+    coverage_files = run_coverage_checks(ctx, ctx.attr.components)
+    traceability = collect_traceability_sources(ctx, aous, coverage_files)
+    output_files.extend(traceability.files)
 
-    arch_json = ctx.actions.declare_file(ctx.label.name + "/architecture.json")
-    ctx.actions.write(
-        output = arch_json,
-        content = json.encode_indent({"components": architecture_components}, indent = "  "),
-    )
-
-    diagram_fbs = _collect_diagram_fbs(ctx, all_units)
-    output_files.append(_run_diagram_links(ctx, arch_json, diagram_fbs))
-    output_files.append(arch_json)
-
-    # =========================================================================
-    # Structural findings: pure Starlark, reported by the verdict test.
-    # =========================================================================
-
-    maturity_subjects = [
-        struct(kind = "unit", label = unit.label, maturity = unit[UnitInfo].maturity)
-        for unit in all_units.values()
-    ]
-    maturity_subjects.extend([
-        struct(kind = "component", label = component.label, maturity = component[ComponentInfo].maturity)
-        for component in hierarchy.components
-    ])
-    maturity_subjects.extend([
-        struct(kind = "architectural design", label = ad.label, maturity = ad[ArchitecturalDesignInfo].maturity)
-        for ad in ctx.attr.architectural_design
-        if ArchitecturalDesignInfo in ad
-    ])
-    dependable_element_deps = [dep[DependableElementInfo] for dep in ctx.attr.processed_deps if DependableElementInfo in dep]
-    maturity_subjects.extend([
-        struct(kind = "dependable element", label = dep.label, maturity = dep.maturity)
-        for dep in dependable_element_deps
-    ])
-    findings = structural_findings(
-        label = ctx.label.same_package_label(ctx.attr.module_name),
-        maturity = ctx.attr.maturity,
-        integrity_level = ctx.attr.integrity_level,
-        certified_scopes = depset(transitive = collected_certified_scopes).to_list(),
-        unit_dependency_closures = depset(transitive = collected_dependent_labels).to_list(),
-        integrity_dependencies = dependable_element_deps,
-        maturity_subjects = maturity_subjects,
-    )
-    validation_inputs = _write_validation_inputs(ctx, arch_json, diagram_fbs)
-    structural_findings_file = _write_structural_findings(ctx, findings)
-
-    # =========================================================================
-    # Lobster Traceability: Dependable Element Level
-    # Builds the multi-level traceability report (Feature/Assumed-System
-    # Requirements, Component Requirements, Unit Test, Test Case Coverage,
-    # Architecture, Public API, Failure Modes, Root Causes, own Assumptions of
-    # Use, Root Cause Assessments).
-    # The report is produced whenever any level has data; each level and its
-    # `trace to:` coverage edges are emitted only when relevant. In release
-    # mode every checking level (Unit Test, Test Case Coverage, Architecture,
-    # Failure Modes, Root Cause Assessments) is emitted even when empty, so a
-    # missing unit test / coverage / architecture allocation / public API
-    # characterization / root cause assessment fails the traceability check
-    # (see the strict handling below).
-    # =========================================================================
-
-    # Collect feature requirement .lobster files from requirements targets
-    req_sources = collect_requirement_sources(ctx.attr.requirements)
-    feat_req_lobster_depset = depset(transitive = req_sources.feature)
-    asr_lobster_depset = depset(transitive = req_sources.assumed_system)
-
-    comp_req_lobster_files = []
-    comp_test_results = []
-    comp_integration_tests = []
-    comp_integration_test_results = []
-    comp_arch_lobster_files = []
-    for comp_target in ctx.attr.components:
-        if ComponentInfo in comp_target:
-            comp_info = comp_target[ComponentInfo]
-            if comp_info.requirements_transitive:
-                comp_req_lobster_files.append(comp_info.requirements_transitive)
-            comp_test_results.append(getattr(comp_info, "test_results", depset()))
-            comp_integration_tests.append(comp_info.integration_tests)
-            comp_integration_test_results.append(comp_info.integration_test_results)
-            if comp_info.architecture:
-                comp_arch_lobster_files.append(comp_info.architecture)
-
-    comp_req_lobster_depset = depset(transitive = comp_req_lobster_files)
-
-    # A test target may be attached to units of different components (siblings
-    # or parent and child), each reporting it. It is converted once here so
-    # lobster sees every test item a single time.
-    comp_test_list = []
-    if comp_test_results:
-        comp_test_list = [build_gtest_lobster(unique_test_reports(comp_test_results))]
-    comp_arch_lobster_depset = depset(transitive = comp_arch_lobster_files)
-    check_unique_test_labels(
-        ctx.label,
-        depset(transitive = comp_test_results),
-        depset(transitive = comp_integration_test_results),
-    )
-    comp_integration_test_list = depset(transitive = comp_integration_tests).to_list()
-
-    # Test-case-coverage lock check: run test_runner once per component that has a
-    # test_case_coverage_lock_file.  Maturity controls whether drift is an error or a
-    # warning — matching the existing certified-scope / validation pattern.
-    # ComponentTestCaseCoverageInfo is only present on components that declared test_case_coverage_lock.
-    # ComponentInfo.requirements is CompReq-only (FeatReq/AssumedSystemReq are
-    # kept in a separate depset by _component_impl and not included here).
-    coverage_lobster_files = []
-    for comp_target in ctx.attr.components:
-        if ComponentTestCaseCoverageInfo not in comp_target:
-            continue
-        cov_info = comp_target[ComponentTestCaseCoverageInfo]
-        if not cov_info.test_case_coverage_lock_file:
-            continue
-
-        comp_info = comp_target[ComponentInfo]
-        req_files = comp_info.requirements.to_list()
-        gtest_lobster = cov_info.gtest_lobster_file
-        if not gtest_lobster:
-            # ComponentTestCaseCoverageInfo always carries a gtest_lobster_file
-            # from _component_impl; a missing one here means the provider
-            # contract was violated (e.g. a hand-rolled provider elsewhere).
-            # Fail with a clear message instead of passing None into
-            # ctx.actions.run, which would produce an opaque analysis error.
-            fail("ComponentTestCaseCoverageInfo.gtest_lobster_file is missing for {}".format(comp_target.label))
-        lock_file = cov_info.test_case_coverage_lock_file
-
-        # Label path keeps same-named components from different packages or
-        # repos apart.
-        comp_path = _label_path(comp_target.label)
-
-        # Write req lobster manifest (exec paths — used inside the build action sandbox)
-        cov_req_manifest = ctx.actions.declare_file(
-            "{}/test_case_coverage/{}.manifest.txt".format(ctx.label.name, comp_path),
-        )
-        ctx.actions.write(
-            output = cov_req_manifest,
-            content = requirement_manifest(req_files, "path"),
-        )
-
-        # Manifest of the test_specification JSON files that test cases may
-        # reference via RecordProperty("test-spec", ...), each with the label
-        # as written in the unit's test_specs.
-        test_specs = cov_info.test_specs.to_list()
-        test_spec_files = [s.spec_json for s in test_specs]
-        cov_spec_manifest = ctx.actions.declare_file(
-            "{}/test_case_coverage/{}.spec_manifest.txt".format(ctx.label.name, comp_path),
-        )
-        ctx.actions.write(
-            output = cov_spec_manifest,
-            content = test_spec_manifest(test_specs, "path"),
-        )
-
-        cov_lobster = ctx.actions.declare_file(
-            "{}/test_case_coverage/{}.lobster".format(ctx.label.name, comp_path),
-        )
-
-        cov_args = tool_flag(ctx.attr.maturity, "--allow-check-failures")
-
-        integration_inputs = []
-        if cov_info.integration_test_lobster_file:
-            integration_inputs.append(cov_info.integration_test_lobster_file)
-
-        ctx.actions.run(
-            executable = ctx.executable._test_runner,
-            inputs = depset(req_files + test_spec_files + integration_inputs + [gtest_lobster, cov_req_manifest, cov_spec_manifest, lock_file]),
-            outputs = [cov_lobster],
-            arguments = cov_args,
-            env = coverage_env(
-                "path",
-                cov_req_manifest,
-                gtest_lobster,
-                cov_spec_manifest,
-                comp_target.label,
-                cov_info.integration_test_lobster_file,
-            ) | {
-                "TEST_CASE_COVERAGE_LOCK_FILE": lock_file.path,
-                "TEST_CASE_COVERAGE_LOBSTER_OUTPUT": cov_lobster.path,
-            },
-            mnemonic = "ComponentTestCaseCoverageLockCheck",
-            progress_message = "Checking test case coverage lock for {}".format(comp_target.label),
-        )
-        coverage_lobster_files.append(cov_lobster)
-
-    # Collect safety analysis lobster files from dependability_analysis targets
-    sa_lobster_files = {}  # canonical name -> list of Files, merged from all DA targets
-    for da_target in ctx.attr.dependability_analysis:
-        if DependabilityAnalysisInfo in da_target:
-            da_info = da_target[DependabilityAnalysisInfo]
-            merge_file_lists_by_name(sa_lobster_files, da_info.lobster_files)
-
-    # An item shared by several dependability analyses is kept once.
-    for name in list(sa_lobster_files.keys()):
-        sa_lobster_files[name], merged_files = merge_lobster_files(
-            ctx,
-            sa_lobster_files[name],
-            "{}/merged_{}".format(ctx.label.name, name),
-        )
-        output_files.extend(merged_files)
-
-    # Collect public api lobster files from architectural_design targets
-    public_api_lobster_list = []
-    for ad_target in ctx.attr.architectural_design:
-        if ArchitecturalDesignInfo in ad_target:
-            public_api_lobster_list += ad_target[ArchitecturalDesignInfo].public_api_lobster_files.to_list()
-
-    # Build the DE-level lobster report if feature and component traces exist
-    feat_req_list = feat_req_lobster_depset.to_list()
-    asr_list = asr_lobster_depset.to_list()
-
-    comp_req_list = comp_req_lobster_depset.to_list()
-    comp_arch_list = comp_arch_lobster_depset.to_list()
-    interface_req_list = public_api_lobster_list
-    fm_list = sa_lobster_files.get("failuremodes.lobster", [])
-    rc_list = sa_lobster_files.get("fta_root_causes.lobster", [])
-    assessment_list = sa_lobster_files.get("assessments.lobster", [])
-
-    # =========================================================================
-    # AoU Forwarding: collect own AoUs and received AoUs from deps
-    # =========================================================================
-
-    # Own AoUs are the measures of the safety analyses.
-    own_aou_lobster_files = [
-        aou_target[AssumptionsOfUseInfo].aou_lobster
-        for aou_target in own_aou_targets
-    ]
-    own_aou_lobster_depset = depset(transitive = own_aou_lobster_files)
-    own_aou_list = own_aou_lobster_depset.to_list()
-
-    # Collect forwarded AoU lobster files from deps (received AoUs). The same
-    # AoU can arrive along several paths; the merge keeps one item per tag,
-    # preferring the files of the defining elements.
-    received_own_lobster = []
-    received_chain_lobster = []
-    for dep in ctx.attr.processed_deps:
-        if ForwardedAoUInfo in dep:
-            fwd_info = dep[ForwardedAoUInfo]
-            received_own_lobster.append(fwd_info.own_aou_lobster)
-            received_chain_lobster.append(fwd_info.chain_forwarded_lobster)
-
-    received_own_list = depset(transitive = received_own_lobster).to_list()
-    received_aou_list = received_own_list + [
-        f
-        for f in depset(transitive = received_chain_lobster).to_list()
-        if f not in received_own_list
-    ]
-    received_aou_list, merged_aous = merge_lobster_files(
+    report = build_de_traceability_report(ctx, sources = traceability.sources)
+    verdict_report = build_de_traceability_report(
         ctx,
-        received_aou_list,
-        "{}/received_aous.lobster".format(ctx.label.name),
-    )
-    output_files.extend(merged_aous)
-
-    # Chain-forwarding: if aou_forwarding YAML is provided, filter received AoUs.
-    # The tool also runs without received AoUs, so entries naming a missing
-    # AoU fail the build.
-    chain_forwarded_lobster_depset = depset()
-    forwarded_aou_markers_list = []
-    if ctx.file.aou_forwarding:
-        chain_forwarded_lobster_file = ctx.actions.declare_file(
-            ctx.label.name + "/chain_forwarded_aous.lobster",
-        )
-        forwarded_aou_markers_file = ctx.actions.declare_file(
-            ctx.label.name + "/forwarded_aou_markers.lobster",
-        )
-        fwd_args = ctx.actions.args()
-        fwd_args.add("--yaml", ctx.file.aou_forwarding)
-        fwd_args.add("--output", chain_forwarded_lobster_file)
-        fwd_args.add("--markers-output", forwarded_aou_markers_file)
-        fwd_args.add("--input-lobster")
-        fwd_args.add_all(received_aou_list)
-        ctx.actions.run(
-            inputs = [ctx.file.aou_forwarding] + received_aou_list,
-            outputs = [chain_forwarded_lobster_file, forwarded_aou_markers_file],
-            executable = ctx.executable._aou_forwarding_tool,
-            arguments = [fwd_args],
-            progress_message = "Filtering chain-forwarded AoUs for %s" % ctx.label.name,
-            mnemonic = "AoUForwarding",
-        )
-        chain_forwarded_lobster_depset = depset([chain_forwarded_lobster_file])
-        forwarded_aou_markers_list = [forwarded_aou_markers_file]
-        output_files.append(chain_forwarded_lobster_file)
-        output_files.append(forwarded_aou_markers_file)
-
-    manual_analysis_by_path = {}
-    for target in ctx.attr.manual_analysis:
-        files_by_path = {
-            file.path: file
-            for file in target[DefaultInfo].files.to_list()
-        }
-        for path in target[LobsterProvider].lobster_input.values():
-            if path not in files_by_path:
-                fail("manual_analysis target {} must export LOBSTER input '{}' in DefaultInfo.files".format(target.label, path))
-            manual_analysis_by_path[path] = files_by_path[path]
-    manual_analysis_files = manual_analysis_by_path.values()
-
-    traceability_sources = struct(
-        asr = asr_list,
-        feature_requirements = feat_req_list,
-        received_aous = received_aou_list,
-        component_requirements = comp_req_list,
-        unit_tests = comp_test_list,
-        integration_tests = comp_integration_test_list,
-        coverage = coverage_lobster_files,
-        architecture = comp_arch_list,
-        public_api = interface_req_list,
-        failure_modes = fm_list,
-        root_causes = rc_list,
-        assessments = assessment_list,
-        own_aous = own_aou_list,
-        forwarded_aou_markers = forwarded_aou_markers_list,
-        manual_analysis = manual_analysis_files,
-    )
-    traceability_report = build_de_traceability_report(ctx, sources = traceability_sources)
-    verdict_traceability_report = build_de_traceability_report(
-        ctx,
-        sources = traceability_sources,
+        sources = traceability.sources,
         report_name = "de_verdict_traceability",
         scoped = True,
         include_rst = False,
     )
-    verdict_inputs = _DependableElementVerdictInputsInfo(
-        validation_inputs = validation_inputs,
-        validation_files = [arch_json] + diagram_fbs.static + diagram_fbs.dynamic,
-        structural_findings = structural_findings_file,
-        trlc_files = _collect_all_trlc_files(ctx),
-        traceability_report = verdict_traceability_report.report,
-        coverage_checks = coverage_lobster_files,
-    )
-    lobster_report_file = traceability_report.report
-    lobster_html_report = traceability_report.html_report
-    lobster_rst_dir = traceability_report.rst_dir
-    output_files.extend(traceability_report.output_files)
+    output_files.extend(report.output_files)
 
-    # Now that lobster_rst_dir's final value is known, finish the Traceability
-    # section page and render index.rst. This must come after the lobster
-    # block above so the toctree entry is added if and only if
-    # traceability_report/index.rst actually gets generated.
+    # The toctree lists the traceability page only if the report generated it.
     traceability_entries = (
-        ["{}/index".format(TRACEABILITY_RST_DIR)] if lobster_rst_dir != None else []
+        ["{}/index".format(TRACEABILITY_RST_DIR)] if report.rst_dir != None else []
     )
     output_files.extend(render_index(ctx, index_rst, pages, traceability_entries))
+
     return [
         DefaultInfo(files = depset(output_files)),
         SphinxIndexFileInfo(index_file = index_rst),
-        CertifiedScope(transitive_scopes = depset(transitive = collected_certified_scopes)),
+        CertifiedScope(transitive_scopes = depset(transitive = certification.scopes)),
         DependableElementInfo(
             integrity_level = ctx.attr.integrity_level,
             label = ctx.label.same_package_label(ctx.attr.module_name),
             maturity = ctx.attr.maturity,
         ),
         DependableElementLobsterInfo(
-            lobster_report = lobster_report_file,
-            lobster_html_report = lobster_html_report,
-            lobster_rst_dir = lobster_rst_dir,
+            lobster_report = report.report,
+            lobster_html_report = report.html_report,
+            lobster_rst_dir = report.rst_dir,
         ),
         ForwardedAoUInfo(
-            own_aou_lobster = own_aou_lobster_depset,
-            chain_forwarded_lobster = chain_forwarded_lobster_depset,
+            own_aou_lobster = aous.own,
+            chain_forwarded_lobster = aous.chain_forwarded,
         ),
-        verdict_inputs,
+        _DependableElementVerdictInputsInfo(
+            validation_inputs = arch.validation_inputs,
+            validation_files = [arch.arch_json] + arch.diagram_fbs.static + arch.diagram_fbs.dynamic,
+            structural_findings = structural_findings_file,
+            trlc_files = collect_all_trlc_files(ctx),
+            traceability_report = verdict_report.report,
+            coverage_checks = coverage_files,
+        ),
         OutputGroupInfo(
             score_index = depset(output_files),
             # Deprecated: always empty, removed in 4.0.0.
