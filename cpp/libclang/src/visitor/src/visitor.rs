@@ -15,10 +15,13 @@ use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use clang::{Entity, EntityKind};
+use class_diagram::NamespaceTypeAlias;
 
+use crate::callable_declaration::CallableTemplateDefaults;
 use crate::clang_adapter::class_collection::{classify_class, ClassCollectionDecision};
+use crate::clang_adapter::scope::namespace_id;
 use crate::clang_adapter::source_filter;
-use crate::class_visitor::ClassVisitor;
+use crate::class_visitor::{parse_type_alias, ClassVisitor};
 use crate::context::{CallableDeclarationKey, SourceEntityKey, VisitContext};
 use crate::enum_visitor::EnumVisitor;
 use crate::function_visitor::FunctionVisitor;
@@ -57,6 +60,7 @@ impl SourceFileCache {
 
 pub struct Visitor<'a> {
     ctx: &'a mut VisitContext,
+    template_defaults: Option<&'a mut CallableTemplateDefaults>,
     source_files: &'a mut SourceFileCache,
     seen_free_function_declarations: &'a mut HashSet<CallableDeclarationKey>,
     seen_method_declarations: &'a mut HashSet<CallableDeclarationKey>,
@@ -73,6 +77,7 @@ impl<'a> Visitor<'a> {
     ) -> Self {
         Self {
             ctx,
+            template_defaults: None,
             source_files,
             seen_free_function_declarations,
             seen_method_declarations,
@@ -80,12 +85,18 @@ impl<'a> Visitor<'a> {
         }
     }
 
+    /// Accumulates template defaults from declarations otherwise removed by deduplication.
+    pub fn with_template_defaults(mut self, defaults: &'a mut CallableTemplateDefaults) -> Self {
+        self.template_defaults = Some(defaults);
+        self
+    }
+
     pub fn visit(&mut self, entity: Entity) {
-        self.visit_recursive(entity);
+        self.visit_recursive(entity, None);
         ClassVisitor::resolve_relationships(self.ctx);
     }
 
-    fn visit_recursive(&mut self, entity: Entity) {
+    fn visit_recursive<'tu>(&mut self, entity: Entity<'tu>, traversal_parent: Option<Entity<'tu>>) {
         if source_filter::is_excluded_entity(&entity) {
             return;
         }
@@ -104,6 +115,33 @@ impl<'a> Visitor<'a> {
                 }
             }
             EntityKind::EnumDecl => EnumVisitor::visit(self.ctx, entity),
+            EntityKind::TypeAliasDecl | EntityKind::TypedefDecl => {
+                // libclang reports the namespace as both semantic and lexical parent.
+                let alias_template = traversal_parent
+                    .filter(|parent| parent.get_kind() == EntityKind::TypeAliasTemplateDecl);
+                let mut parent = entity.get_semantic_parent();
+                // Alias templates and linkage specifications do not introduce an alias scope.
+                while parent.is_some_and(|parent| {
+                    matches!(
+                        parent.get_kind(),
+                        EntityKind::TypeAliasTemplateDecl | EntityKind::LinkageSpec
+                    )
+                }) {
+                    parent = parent.and_then(|parent| parent.get_semantic_parent());
+                }
+                if parent.is_some_and(|parent| {
+                    parent.get_kind() == EntityKind::Namespace
+                        || parent == entity.get_translation_unit().get_entity()
+                }) {
+                    if let Some(type_alias) = parse_type_alias(&entity, alias_template.as_ref()) {
+                        let alias = NamespaceTypeAlias {
+                            type_alias,
+                            enclosing_namespace_id: namespace_id(&entity),
+                        };
+                        self.ctx.namespace_type_aliases.insert(alias);
+                    }
+                }
+            }
             EntityKind::FunctionDecl
             | EntityKind::FunctionTemplate
             | EntityKind::Method
@@ -112,6 +150,7 @@ impl<'a> Visitor<'a> {
             | EntityKind::ConversionFunction => {
                 FunctionVisitor::visit_with_state(
                     self.ctx,
+                    self.template_defaults.as_deref_mut(),
                     self.source_files,
                     self.seen_free_function_declarations,
                     self.seen_method_declarations,
@@ -123,7 +162,7 @@ impl<'a> Visitor<'a> {
         }
 
         for child in entity.get_children() {
-            self.visit_recursive(child);
+            self.visit_recursive(child, Some(entity));
         }
     }
 }

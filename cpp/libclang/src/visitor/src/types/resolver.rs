@@ -802,7 +802,7 @@ fn is_std_internal_namespace_segment(name: &str) -> bool {
 }
 
 /// Walk semantic parents of an entity to produce `Namespace::Class::Name`.
-fn build_fqn_from_entity(entity: &Entity) -> String {
+pub(crate) fn build_fqn_from_entity(entity: &Entity) -> String {
     // Traversal is semantic (not lexical) so aliases/nested constructs resolve to
     // stable ownership hierarchy used by relationship and id matching.
     let mut parts = Vec::new();
@@ -827,7 +827,8 @@ fn build_fqn_from_entity(entity: &Entity) -> String {
             | EntityKind::ClassTemplate
             | EntityKind::TemplateTemplateParameter
             | EntityKind::TypedefDecl
-            | EntityKind::TypeAliasDecl => {
+            | EntityKind::TypeAliasDecl
+            | EntityKind::TypeAliasTemplateDecl => {
                 if let Some(name) = entity.get_name() {
                     parts.push((name, false));
                 }

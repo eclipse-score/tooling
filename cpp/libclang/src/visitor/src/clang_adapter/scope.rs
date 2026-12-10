@@ -123,6 +123,43 @@ pub(crate) fn semantic_parent_id(entity: &Entity) -> Option<String> {
     (!parents.is_empty()).then(|| parents.join("::"))
 }
 
+/// Qualifies a reference without erasing instantiated or dependent owner structure.
+pub(crate) fn referenced_type_name(entity: &Entity) -> Option<String> {
+    if !matches!(
+        entity.get_kind(),
+        EntityKind::ClassDecl
+            | EntityKind::StructDecl
+            | EntityKind::UnionDecl
+            | EntityKind::EnumDecl
+            | EntityKind::ClassTemplate
+            | EntityKind::TypedefDecl
+            | EntityKind::TypeAliasDecl
+            | EntityKind::TypeAliasTemplateDecl
+    ) {
+        return None;
+    }
+    entity.get_name().filter(|name| !name.is_empty())?;
+    let mut current = entity.get_semantic_parent();
+    while let Some(parent) = current {
+        match parent.get_kind() {
+            EntityKind::TranslationUnit => break,
+            // clang-rs reports newer libclang translation-unit cursors as NotImplemented.
+            EntityKind::NotImplemented if parent.get_semantic_parent().is_none() => break,
+            EntityKind::Namespace => {
+                parent.get_name().filter(|name| !name.is_empty())?;
+            }
+            EntityKind::ClassDecl | EntityKind::StructDecl | EntityKind::UnionDecl
+                if parent.get_template().is_none() =>
+            {
+                parent.get_name()?;
+            }
+            _ => return None,
+        }
+        current = parent.get_semantic_parent();
+    }
+    Some(crate::types::resolver::build_fqn_from_entity(entity))
+}
+
 // ── Callable scopes ────────────────────────────────────────────────────────
 
 pub(crate) fn callable_scope(entity: &Entity) -> Option<Scope> {

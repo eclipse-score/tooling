@@ -53,8 +53,32 @@ fn assert_case(case_dir: &str) {
     };
 
     let result = normalize_yaml_result(result);
-
     assert_cli_result(case_dir, &expected, &result);
+}
+
+#[test]
+fn positive_namespace_using() {
+    assert_case("positive_namespace_using");
+}
+
+#[test]
+fn negative_namespace_using_type_mismatch() {
+    assert_case("negative_namespace_using_type_mismatch");
+}
+
+#[test]
+fn negative_namespace_using_scope() {
+    assert_case("negative_namespace_using_scope");
+}
+
+#[test]
+fn negative_namespace_using_design_conflict() {
+    assert_case("negative_namespace_using_design_conflict");
+}
+
+#[test]
+fn negative_namespace_using_template_parameter_mismatch() {
+    assert_case("negative_namespace_using_template_parameter_mismatch");
 }
 
 #[test]

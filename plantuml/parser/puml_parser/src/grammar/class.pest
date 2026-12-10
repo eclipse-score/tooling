@@ -30,8 +30,7 @@ type_expr = {
     brace_enclosed_type
     | cv_qualifier*
       ~ prefix_array_prefix*
-      ~ (builtin_type | qualified_type)
-      ~ generic_type_args?
+      ~ (builtin_type | named_type_expr)
       ~ cv_qualifier*
       ~ type_suffix*
       ~ (
@@ -40,6 +39,11 @@ type_expr = {
       )?
 }
 brace_enclosed_type = { "{" ~ type_expr ~ "}" }
+named_type_expr = _{ typename_keyword? ~ type_qualified_name ~ generic_type_args? ~ member_type_suffix* }
+type_qualified_name = @{ ("::" | ".")? ~ identifier ~ (("::" | (!".." ~ ".")) ~ !template_keyword ~ identifier)* }
+typename_keyword = @{ "typename" ~ keyword_boundary }
+member_type_suffix = { "::" ~ ((template_keyword ~ member_type_name ~ generic_type_args) | (member_type_name ~ generic_type_args?)) }
+member_type_name = @{ identifier ~ (("::" | (!".." ~ ".")) ~ !template_keyword ~ identifier)* }
 
 ///////////////////////////////////////////////////////////////
 // Builtin Types
@@ -173,6 +177,7 @@ class_ignored_stmt = _{
 
 top_level = {
       namespace_def
+    | type_alias_decl
     | type_def
     | unsupported_object_def
     | enum_def
@@ -182,6 +187,15 @@ top_level = {
     | note_declaration
     | relationship
 }
+
+type_alias_decl = { alias_template_header? ~ using_attribute }
+alias_template_header = {
+    template_keyword ~ "<" ~ alias_type_template_param ~ ("," ~ alias_type_template_param)* ~ ">" ~ EOL*
+}
+alias_type_template_param = {
+    template_type_keyword ~ (varargs ~ identifier | identifier ~ alias_type_default?) ~ template_param_boundary
+}
+alias_type_default = _{ "=" ~ !template_value ~ type_name }
 
 together_def = {
     "together"
@@ -230,7 +244,7 @@ generic_param_list = { template_param_list }
 
 template_param = { explicit_type_template_param | template_template_param | non_type_template_param | function_signature_template_param | legacy_type_template_param }
 
-template_template_param = { template_keyword ~ "<" ~ template_template_param_list ~ ">" ~ explicit_type_template_param }
+template_template_param = { template_keyword ~ "<" ~ template_template_param_list ~ ">" ~ non_defaulted_type_template_param }
 template_template_param_list = _{ template_template_inner_param ~ ("," ~ template_template_inner_param)* }
 template_template_inner_param = { explicit_type_template_param | template_template_param | non_type_template_param | legacy_type_template_param }
 
@@ -253,7 +267,9 @@ template_param_boundary = _{ &("," | ">") }
 
 template_keyword = @{ "template" ~ keyword_boundary }
 template_type_keyword = @{ ("typename" | "class") ~ keyword_boundary }
-explicit_type_template_param = { template_type_keyword ~ varargs? ~ identifier? }
+explicit_type_template_param = { defaulted_type_template_param | non_defaulted_type_template_param }
+defaulted_type_template_param = { template_type_keyword ~ identifier? ~ alias_type_default }
+non_defaulted_type_template_param = { template_type_keyword ~ varargs? ~ identifier? }
 legacy_type_template_param = { identifier ~ varargs? }
 
 // Accept specialization arguments containing function signatures, but do not
@@ -558,7 +574,7 @@ return_multiplicity = { param_multiplicity }
 ///////////////////////////////////////////////////////////////
 // Attributes and Type Aliases
 ///////////////////////////////////////////////////////////////
-attribute = { static_modifier* ~ class_visibility? ~ static_modifier* ~ (using_attribute | named_attribute | unnamed_attribute) }
+attribute = { static_modifier* ~ class_visibility? ~ static_modifier* ~ (type_alias_decl | named_attribute | unnamed_attribute) }
 attribute_end = _{ ";"? ~ &(WHITESPACE* ~ (EOL | "}")) }
 using_attribute = { "using" ~ identifier ~ "=" ~ type_name ~ attribute_end }
 named_attribute = { identifier ~ (":" ~ attribute_type_specifier* ~ type_name)? ~ attribute_end }

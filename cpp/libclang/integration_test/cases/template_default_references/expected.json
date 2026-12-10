@@ -1,0 +1,561 @@
+{
+  "types": {
+    "outer::Fixed": {
+      "id": "outer::Fixed",
+      "name": "Fixed",
+      "enclosing_namespace_id": "outer",
+      "stereotypes": [],
+      "entity_type": "Struct",
+      "type_aliases": [
+        {
+          "alias": "Alias",
+          "original_type": {
+            "raw_text": "int",
+            "expression": {
+              "Builtin": "int"
+            }
+          },
+          "source_location": {
+            "file": "cpp/libclang/integration_test/cases/template_default_references/defaults.cpp",
+            "line": 18
+          }
+        }
+      ],
+      "variables": [],
+      "methods": [],
+      "template_parameters": null,
+      "enum_literals": [],
+      "relationships": [],
+      "source_location": {
+        "file": "cpp/libclang/integration_test/cases/template_default_references/defaults.cpp",
+        "line": 18
+      }
+    },
+    "outer::Owner": {
+      "id": "outer::Owner",
+      "name": "Owner",
+      "enclosing_namespace_id": "outer",
+      "stereotypes": [],
+      "entity_type": "Class",
+      "template_kind": "Primary",
+      "type_aliases": [
+        {
+          "alias": "Nested",
+          "original_type": {
+            "raw_text": "T",
+            "expression": {
+              "NamedType": {
+                "segments": [
+                  "T"
+                ]
+              }
+            }
+          },
+          "source_location": {
+            "file": "cpp/libclang/integration_test/cases/template_default_references/defaults.cpp",
+            "line": 17
+          }
+        }
+      ],
+      "variables": [],
+      "methods": [],
+      "template_parameters": [
+        {
+          "Type": {
+            "name": "T",
+            "is_pack": false
+          }
+        }
+      ],
+      "enum_literals": [],
+      "relationships": [],
+      "source_location": {
+        "file": "cpp/libclang/integration_test/cases/template_default_references/defaults.cpp",
+        "line": 17
+      }
+    }
+  },
+  "namespace_type_aliases": [
+    {
+      "alias": "Choice",
+      "original_type": {
+        "raw_text": "T",
+        "expression": {
+          "NamedType": {
+            "segments": [
+              "T"
+            ]
+          }
+        }
+      },
+      "source_location": {
+        "file": "cpp/libclang/integration_test/cases/template_default_references/defaults.cpp",
+        "line": 15
+      },
+      "template_parameters": [
+        {
+          "Type": {
+            "name": "T",
+            "is_pack": false
+          }
+        }
+      ],
+      "enclosing_namespace_id": "outer"
+    },
+    {
+      "alias": "Choice",
+      "original_type": {
+        "raw_text": "T *",
+        "expression": {
+          "Pointer": {
+            "NamedType": {
+              "segments": [
+                "T"
+              ]
+            }
+          }
+        }
+      },
+      "source_location": {
+        "file": "cpp/libclang/integration_test/cases/template_default_references/defaults.cpp",
+        "line": 21
+      },
+      "template_parameters": [
+        {
+          "Type": {
+            "name": "T",
+            "is_pack": false
+          }
+        }
+      ],
+      "enclosing_namespace_id": "outer::inner"
+    },
+    {
+      "alias": "OuterOnly",
+      "original_type": {
+        "raw_text": "T",
+        "expression": {
+          "NamedType": {
+            "segments": [
+              "T"
+            ]
+          }
+        }
+      },
+      "source_location": {
+        "file": "cpp/libclang/integration_test/cases/template_default_references/defaults.cpp",
+        "line": 16
+      },
+      "template_parameters": [
+        {
+          "Type": {
+            "name": "T",
+            "is_pack": false
+          }
+        }
+      ],
+      "enclosing_namespace_id": "outer"
+    }
+  ],
+  "free_function_declarations": [
+    {
+      "name": "probe",
+      "enclosing_namespace_id": "outer::inner",
+      "return_type": {
+        "raw_text": "void",
+        "expression": {
+          "Builtin": "void"
+        }
+      },
+      "parameters": [],
+      "template_parameters": [
+        {
+          "Type": {
+            "name": "T",
+            "is_pack": false
+          }
+        },
+        {
+          "Type": {
+            "name": "",
+            "is_pack": false,
+            "default_type": {
+              "raw_text": "Choice<T>",
+              "expression": {
+                "Template": {
+                  "name": {
+                    "segments": [
+                      "outer",
+                      "inner",
+                      "Choice"
+                    ]
+                  },
+                  "arguments": [
+                    {
+                      "NamedType": {
+                        "segments": [
+                          "T"
+                        ]
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        {
+          "Type": {
+            "name": "",
+            "is_pack": false,
+            "default_type": {
+              "raw_text": "renamed::Choice<T>",
+              "expression": {
+                "Template": {
+                  "name": {
+                    "segments": [
+                      "outer",
+                      "Choice"
+                    ]
+                  },
+                  "arguments": [
+                    {
+                      "NamedType": {
+                        "segments": [
+                          "T"
+                        ]
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        {
+          "Type": {
+            "name": "",
+            "is_pack": false,
+            "default_type": {
+              "raw_text": "outer::Choice<T>",
+              "expression": {
+                "Template": {
+                  "name": {
+                    "segments": [
+                      "outer",
+                      "Choice"
+                    ]
+                  },
+                  "arguments": [
+                    {
+                      "NamedType": {
+                        "segments": [
+                          "T"
+                        ]
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        {
+          "Type": {
+            "name": "",
+            "is_pack": false,
+            "default_type": {
+              "raw_text": "::outer::Choice<T>",
+              "expression": {
+                "Template": {
+                  "name": {
+                    "segments": [
+                      "outer",
+                      "Choice"
+                    ],
+                    "is_global": true
+                  },
+                  "arguments": [
+                    {
+                      "NamedType": {
+                        "segments": [
+                          "T"
+                        ]
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        {
+          "Type": {
+            "name": "",
+            "is_pack": false,
+            "default_type": {
+              "raw_text": "Choice<renamed::Choice<T>>",
+              "expression": {
+                "Template": {
+                  "name": {
+                    "segments": [
+                      "outer",
+                      "inner",
+                      "Choice"
+                    ]
+                  },
+                  "arguments": [
+                    {
+                      "Template": {
+                        "name": {
+                          "segments": [
+                            "outer",
+                            "Choice"
+                          ]
+                        },
+                        "arguments": [
+                          {
+                            "NamedType": {
+                              "segments": [
+                                "T"
+                              ]
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        {
+          "Type": {
+            "name": "",
+            "is_pack": false,
+            "default_type": {
+              "raw_text": "OuterOnly<T>",
+              "expression": {
+                "Template": {
+                  "name": {
+                    "segments": [
+                      "outer",
+                      "OuterOnly"
+                    ]
+                  },
+                  "arguments": [
+                    {
+                      "NamedType": {
+                        "segments": [
+                          "T"
+                        ]
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        {
+          "Type": {
+            "name": "",
+            "is_pack": false,
+            "default_type": {
+              "raw_text": "typename T::Missing",
+              "expression": {
+                "NamedType": {
+                  "segments": [
+                    "T",
+                    "Missing"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        {
+          "Type": {
+            "name": "",
+            "is_pack": false,
+            "default_type": {
+              "raw_text": "typename renamed::Owner<T>::Nested",
+              "expression": {
+                "NamedType": {
+                  "segments": [
+                    "outer",
+                    {
+                      "name": "Owner",
+                      "arguments": [
+                        {
+                          "NamedType": {
+                            "segments": [
+                              "T"
+                            ]
+                          }
+                        }
+                      ]
+                    },
+                    "Nested"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        {
+          "Type": {
+            "name": "",
+            "is_pack": false,
+            "default_type": {
+              "raw_text": "Fixed::Alias",
+              "expression": {
+                "NamedType": {
+                  "segments": [
+                    "outer",
+                    "Fixed",
+                    "Alias"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        {
+          "Type": {
+            "name": "",
+            "is_pack": false,
+            "default_type": {
+              "raw_text": "typename renamed::Owner<int>::Nested",
+              "expression": {
+                "NamedType": {
+                  "segments": [
+                    "outer",
+                    {
+                      "name": "Owner",
+                      "arguments": [
+                        {
+                          "Builtin": "int"
+                        }
+                      ]
+                    },
+                    "Nested"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      ],
+      "source_location": {
+        "file": "cpp/libclang/integration_test/cases/template_default_references/defaults.cpp",
+        "line": 29
+      }
+    },
+    {
+      "name": "template_shadow",
+      "enclosing_namespace_id": "outer::inner",
+      "return_type": {
+        "raw_text": "void",
+        "expression": {
+          "Builtin": "void"
+        }
+      },
+      "parameters": [],
+      "template_parameters": [
+        {
+          "Template": {
+            "name": "Choice",
+            "parameters": [
+              {
+                "Type": {
+                  "name": "",
+                  "is_pack": false
+                }
+              }
+            ],
+            "is_pack": false
+          }
+        },
+        {
+          "Type": {
+            "name": "T",
+            "is_pack": false
+          }
+        },
+        {
+          "Type": {
+            "name": "",
+            "is_pack": false,
+            "default_type": {
+              "raw_text": "Choice<T>",
+              "expression": {
+                "Template": {
+                  "name": {
+                    "segments": [
+                      "Choice"
+                    ]
+                  },
+                  "arguments": [
+                    {
+                      "NamedType": {
+                        "segments": [
+                          "T"
+                        ]
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      ],
+      "source_location": {
+        "file": "cpp/libclang/integration_test/cases/template_default_references/defaults.cpp",
+        "line": 32
+      }
+    },
+    {
+      "name": "type_shadow",
+      "enclosing_namespace_id": "outer::inner",
+      "return_type": {
+        "raw_text": "void",
+        "expression": {
+          "Builtin": "void"
+        }
+      },
+      "parameters": [],
+      "template_parameters": [
+        {
+          "Type": {
+            "name": "Choice",
+            "is_pack": false
+          }
+        },
+        {
+          "Type": {
+            "name": "",
+            "is_pack": false,
+            "default_type": {
+              "raw_text": "Choice",
+              "expression": {
+                "NamedType": {
+                  "segments": [
+                    "Choice"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      ],
+      "source_location": {
+        "file": "cpp/libclang/integration_test/cases/template_default_references/defaults.cpp",
+        "line": 35
+      }
+    }
+  ],
+  "functions": []
+}

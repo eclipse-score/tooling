@@ -1,4 +1,12 @@
 {
+  "namespace_type_aliases": [
+    {
+      "alias": "MyInt",
+      "original_type": {"raw_text": "unsigned short", "expression": {"Builtin": "unsigned short"}},
+      "source_location": {"file": "", "line": 24},
+      "enclosing_namespace_id": null
+    }
+  ],
   "types": {
     "CMYKColor": {
       "id": "CMYKColor",

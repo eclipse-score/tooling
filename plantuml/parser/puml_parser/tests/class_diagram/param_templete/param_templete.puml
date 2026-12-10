@@ -24,12 +24,12 @@ class Factory {
     + unbounded : Payload[]
     + pointers : Payload*[8]
 
-    + using Buffer = std::array<Payload, 8U>
+    + template <typename T = Payload> using Buffer = std::array<Payload, 8U>
     + nested : std::array<Payload[8], +8>
 
     + invalid : Value<0xGG>
 
-    + using Signature = const Payload*(const Payload&)
+    + template <class... Args> using Signature = const Payload*(const Payload&)
     + callback : std::function<void(int)>
 }
 

@@ -17,4 +17,8 @@ class Car
     typedef int DoorCount;
 
     Car(NameType name, DoorCount doors);
+    template <typename T = int>
+    using Value = T;
+    template <typename... Args>
+    using Pack = Car;
 };

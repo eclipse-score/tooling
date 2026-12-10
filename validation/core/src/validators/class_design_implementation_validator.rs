@@ -28,10 +28,10 @@ use crate::results::{ErrorBuilder, ErrorCategory, ErrorSection};
 use crate::ValidationResult;
 use class_diagram::{
     ClassTemplateKind, EnumLiteral, FreeFunctionDecl, MemberVariable, Method, MethodModifier,
-    Relationship, SimpleEntity, TemplateParameter, TypeAlias, TypeDescription,
+    NamespaceTypeAlias, Relationship, SimpleEntity, TemplateParameter, TypeAlias, TypeDescription,
 };
 use source_location::SourceLocation;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use super::shared::type_matching::{
     optional_parameter_types_exact_match, optional_parameter_types_match, optional_types_match,
@@ -72,6 +72,11 @@ enum MethodField {
     Modifiers,
 }
 
+enum TypeAliasDifference {
+    TemplateParameters,
+    OriginalType,
+}
+
 struct FieldDifference {
     field: String,
     design: String,
@@ -95,7 +100,107 @@ impl ClassDesignImplementationValidator {
             design_classes,
             implementation_classes,
         );
+        self.check_namespace_type_aliases(design_classes, implementation_classes);
         self.result
+    }
+
+    fn check_namespace_type_aliases(
+        &mut self,
+        design: &ClassEntityIndex,
+        implementation: &ClassEntityIndex,
+    ) {
+        let design_aliases = grouped_namespace_type_aliases(design);
+        let conflicted_design_aliases =
+            self.detect_conflicting_design_namespace_aliases(&design_aliases);
+        let implementations = grouped_namespace_type_aliases(implementation);
+
+        for ((namespace, name), aliases) in design_aliases {
+            let design_key = (namespace.clone(), name.clone());
+            if conflicted_design_aliases.contains(&design_key) {
+                continue;
+            }
+            let qualified_name = qualified_namespace_alias_name(&namespace, &name);
+            let design_alias = aliases[0];
+            let candidates = implementations.get(&design_key);
+            if candidates.is_some_and(|candidates| {
+                candidates
+                    .iter()
+                    .any(|candidate| type_aliases_match(design_alias, candidate))
+            }) {
+                continue;
+            }
+            if let Some(candidate) = candidates.and_then(|candidates| candidates.first()) {
+                self.check_type_alias_fields(&qualified_name, design_alias, candidate, || {
+                    format_namespace_alias_original_type_mismatch(
+                        &qualified_name,
+                        design_alias,
+                        candidate,
+                    )
+                });
+            } else if let Some((namespace, candidate)) =
+                other_namespace_alias_candidate(&implementations, &name, design_alias)
+            {
+                self.result
+                    .add_failure(format_namespace_alias_namespace_mismatch(
+                        &qualified_name,
+                        &name,
+                        namespace,
+                        design_alias,
+                        candidate,
+                    ));
+            } else {
+                self.result.add_failure(format_missing_namespace_alias(
+                    &qualified_name,
+                    design_alias,
+                ));
+            }
+        }
+    }
+
+    fn detect_conflicting_design_namespace_aliases(
+        &mut self,
+        design_aliases: &BTreeMap<(String, String), Vec<&TypeAlias>>,
+    ) -> BTreeSet<(String, String)> {
+        let mut conflicted_design_aliases = BTreeSet::new();
+        for ((namespace, name), aliases) in design_aliases {
+            let Some((first, rest)) = aliases.split_first() else {
+                continue;
+            };
+            if let Some(conflicting) = rest
+                .iter()
+                .copied()
+                .find(|candidate| !type_aliases_match(first, candidate))
+            {
+                let qualified_name = qualified_namespace_alias_name(namespace, name);
+                self.result
+                    .add_failure(format_design_namespace_alias_conflict(
+                        &qualified_name,
+                        first,
+                        conflicting,
+                    ));
+                conflicted_design_aliases.insert((namespace.clone(), name.clone()));
+            }
+        }
+
+        conflicted_design_aliases
+    }
+
+    fn check_type_alias_fields(
+        &mut self,
+        qualified_name: &str,
+        design: &TypeAlias,
+        implementation: &TypeAlias,
+        original_type_mismatch: impl Fn() -> String,
+    ) {
+        for difference in type_alias_field_differences(design, implementation) {
+            let failure = match difference {
+                TypeAliasDifference::TemplateParameters => {
+                    format_alias_template_mismatch(qualified_name, design, implementation)
+                }
+                TypeAliasDifference::OriginalType => original_type_mismatch(),
+            };
+            self.result.add_failure(failure);
+        }
     }
 
     fn check_design_free_functions_with_implementation(
@@ -357,20 +462,27 @@ impl ClassDesignImplementationValidator {
         let implementation_aliases = type_alias_map(implementation_entity);
         for design_alias in &design_entity.type_aliases {
             match implementation_aliases.get(design_alias.alias.as_str()) {
-                Some(implementation_alias)
-                    if type_aliases_match(design_alias, implementation_alias) => {}
-                Some(implementation_alias) => self.result.add_failure(Self::format_mismatch(
-                    design_entity,
-                    implementation_entity,
-                    design_location(design_entity, &design_alias.source_location),
-                    &format!(
-                        "type alias \"{}\" original type",
-                        design_alias.alias.as_str()
-                    ),
-                    FieldReferenceStyle::Verbatim,
-                    &design_alias.original_type.raw_text,
-                    &implementation_alias.original_type.raw_text,
-                )),
+                Some(implementation_alias) => {
+                    self.check_type_alias_fields(
+                        &format!("{}::{}", design_entity.id, design_alias.alias),
+                        design_alias,
+                        implementation_alias,
+                        || {
+                            Self::format_mismatch(
+                                design_entity,
+                                implementation_entity,
+                                design_location(design_entity, &design_alias.source_location),
+                                &format!(
+                                    "type alias \"{}\" original type",
+                                    design_alias.alias.as_str()
+                                ),
+                                FieldReferenceStyle::Verbatim,
+                                &design_alias.original_type.raw_text,
+                                &implementation_alias.original_type.raw_text,
+                            )
+                        },
+                    );
+                }
                 None => self.result.add_failure(Self::format_missing_member(
                     design_entity,
                     implementation_entity,
@@ -1363,12 +1475,204 @@ fn type_alias_map(entity: &SimpleEntity) -> BTreeMap<&str, &TypeAlias> {
         .collect()
 }
 
+fn namespace_alias_key(alias: &NamespaceTypeAlias) -> (String, String) {
+    (
+        alias
+            .enclosing_namespace_id
+            .as_deref()
+            .map(normalize_qualified_name)
+            .unwrap_or_default(),
+        alias.type_alias.alias.clone(),
+    )
+}
+
+fn qualified_namespace_alias_name(namespace: &str, name: &str) -> String {
+    if namespace.is_empty() {
+        name.to_string()
+    } else {
+        format!("{namespace}::{name}")
+    }
+}
+
+fn grouped_namespace_type_aliases<'a>(
+    index: &'a ClassEntityIndex,
+) -> BTreeMap<(String, String), Vec<&'a TypeAlias>> {
+    let mut grouped: BTreeMap<(String, String), Vec<&'a TypeAlias>> = BTreeMap::new();
+    for alias in index.namespace_type_aliases() {
+        let (namespace, name) = namespace_alias_key(alias);
+        grouped
+            .entry((namespace, name))
+            .or_default()
+            .push(&alias.type_alias);
+    }
+    grouped
+}
+
+fn other_namespace_alias_candidate<'a>(
+    implementations: &'a BTreeMap<(String, String), Vec<&'a TypeAlias>>,
+    name: &str,
+    design: &TypeAlias,
+) -> Option<(&'a String, &'a TypeAlias)> {
+    implementations
+        .iter()
+        .filter(|((_, candidate_name), _)| candidate_name == name)
+        .flat_map(|((namespace, _), aliases)| aliases.iter().map(move |alias| (namespace, *alias)))
+        .min_by_key(|(namespace, candidate)| {
+            (
+                !type_aliases_match(design, candidate),
+                *namespace,
+                source_file(&candidate.source_location),
+                source_line(&candidate.source_location),
+                &candidate.original_type.raw_text,
+            )
+        })
+}
+
+fn format_namespace_alias_original_type_mismatch(
+    qualified_name: &str,
+    design: &TypeAlias,
+    implementation: &TypeAlias,
+) -> String {
+    ErrorBuilder::new(ErrorCategory::Implementation)
+        .title(format!("original type of namespace type alias \"{qualified_name}\" differs between the unit design and the C++ implementation"))
+        .field("type alias", format!("\"{qualified_name}\""))
+        .field("design value", &design.original_type.raw_text)
+        .field("design source file", format!("\"{}\"", source_file(&design.source_location)))
+        .field("design source line", source_line(&design.source_location))
+        .field("implementation value", &implementation.original_type.raw_text)
+        .field("implementation source file", format!("\"{}\"", source_file(&implementation.source_location)))
+        .field("implementation source line", source_line(&implementation.source_location))
+        .fix(format!("make the original type of namespace type alias \"{qualified_name}\" consistent between the unit design and the C++ implementation"))
+        .build()
+}
+
+fn format_design_namespace_alias_conflict(
+    qualified_name: &str,
+    first: &TypeAlias,
+    second: &TypeAlias,
+) -> String {
+    ErrorBuilder::new(ErrorCategory::Class)
+        .title(format!("namespace type alias \"{qualified_name}\" is re-declared with a conflicting definition in the unit design"))
+        .field("type alias", format!("\"{qualified_name}\""))
+        .field(
+            "first design value",
+            format!(
+                "original type: {}; template parameters: {}",
+                first.original_type.raw_text,
+                render_template_parameters(&first.template_parameters)
+            ),
+        )
+        .field(
+            "first design source file",
+            format!("\"{}\"", source_file(&first.source_location)),
+        )
+        .field("first design source line", source_line(&first.source_location))
+        .field(
+            "conflicting design value",
+            format!(
+                "original type: {}; template parameters: {}",
+                second.original_type.raw_text,
+                render_template_parameters(&second.template_parameters)
+            ),
+        )
+        .field(
+            "conflicting design source file",
+            format!("\"{}\"", source_file(&second.source_location)),
+        )
+        .field(
+            "conflicting design source line",
+            source_line(&second.source_location),
+        )
+        .fix(format!(
+            "make every declaration of namespace type alias \"{qualified_name}\" in the unit design consistent, or rename one of the conflicting aliases"
+        ))
+        .build()
+}
+
+fn format_namespace_alias_namespace_mismatch(
+    qualified_name: &str,
+    name: &str,
+    namespace: &str,
+    design: &TypeAlias,
+    implementation: &TypeAlias,
+) -> String {
+    let implementation_name = if namespace.is_empty() {
+        name.to_string()
+    } else {
+        format!("{namespace}::{name}")
+    };
+    ErrorBuilder::new(ErrorCategory::Implementation)
+        .title(format!("namespace of type alias \"{name}\" differs between the unit design and the C++ implementation"))
+        .field("design type alias", format!("\"{qualified_name}\""))
+        .field("design source file", format!("\"{}\"", source_file(&design.source_location)))
+        .field("design source line", source_line(&design.source_location))
+        .field("implementation type alias", format!("\"{implementation_name}\""))
+        .field("implementation source file", format!("\"{}\"", source_file(&implementation.source_location)))
+        .field("implementation source line", source_line(&implementation.source_location))
+        .fix(format!("align the C++ namespace of type alias \"{implementation_name}\" with the unit design declaration \"{qualified_name}\""))
+        .build()
+}
+
+fn format_missing_namespace_alias(qualified_name: &str, design: &TypeAlias) -> String {
+    ErrorBuilder::new(ErrorCategory::Implementation)
+        .title(format!("namespace type alias \"{qualified_name}\" is declared in the unit design but missing from the C++ implementation"))
+        .field("type alias", format!("\"{qualified_name}\""))
+        .field("design source file", format!("\"{}\"", source_file(&design.source_location)))
+        .field("design source line", source_line(&design.source_location))
+        .fix(format!("add namespace type alias \"{qualified_name}\" to the C++ implementation or remove it from the unit design"))
+        .build()
+}
+
 fn type_aliases_match(design_alias: &TypeAlias, implementation_alias: &TypeAlias) -> bool {
     design_alias.alias == implementation_alias.alias
-        && type_descriptions_match(
-            &design_alias.original_type,
-            &implementation_alias.original_type,
-        )
+        && type_alias_field_differences(design_alias, implementation_alias).is_empty()
+}
+
+fn type_alias_field_differences(
+    design: &TypeAlias,
+    implementation: &TypeAlias,
+) -> Vec<TypeAliasDifference> {
+    let mut differences = Vec::new();
+    if !alias_template_parameters_match(
+        &design.template_parameters,
+        &implementation.template_parameters,
+    ) {
+        differences.push(TypeAliasDifference::TemplateParameters);
+    }
+    if !type_descriptions_match(&design.original_type, &implementation.original_type) {
+        differences.push(TypeAliasDifference::OriginalType);
+    }
+    differences
+}
+
+fn alias_template_parameters_match(
+    design: &Option<Vec<TemplateParameter>>,
+    implementation: &Option<Vec<TemplateParameter>>,
+) -> bool {
+    let Some(design) = design else {
+        return true;
+    };
+    implementation
+        .as_ref()
+        .is_some_and(|implementation| template_parameter_lists_match(design, implementation))
+}
+
+fn format_alias_template_mismatch(
+    qualified_name: &str,
+    design: &TypeAlias,
+    implementation: &TypeAlias,
+) -> String {
+    ErrorBuilder::new(ErrorCategory::Implementation)
+        .title(format!("template parameters of type alias \"{qualified_name}\" differ between the unit design and the C++ implementation"))
+        .field("type alias", format!("\"{qualified_name}\""))
+        .field("design template parameters", render_template_parameters(&design.template_parameters))
+        .field("design source file", format!("\"{}\"", source_file(&design.source_location)))
+        .field("design source line", source_line(&design.source_location))
+        .field("implementation template parameters", render_template_parameters(&implementation.template_parameters))
+        .field("implementation source file", format!("\"{}\"", source_file(&implementation.source_location)))
+        .field("implementation source line", source_line(&implementation.source_location))
+        .fix(format!("make the explicitly modeled template parameters of type alias \"{qualified_name}\" match the implementation by position, kind, name and pack marker"))
+        .build()
 }
 
 fn variable_map(entity: &SimpleEntity) -> BTreeMap<&str, &MemberVariable> {
@@ -1576,13 +1880,24 @@ fn template_parameter_lists_match(
                     (
                         TemplateParameter::Type {
                             is_pack: design_pack,
+                            default_type: design_default,
                             ..
                         },
                         TemplateParameter::Type {
                             is_pack: implementation_pack,
+                            default_type: implementation_default,
                             ..
                         },
-                    ) => design_pack == implementation_pack,
+                    ) => {
+                        design_pack == implementation_pack
+                            && design_default.as_ref().is_none_or(|design| {
+                                implementation_default
+                                    .as_ref()
+                                    .is_some_and(|implementation| {
+                                        type_descriptions_match(design, implementation)
+                                    })
+                            })
+                    }
                     (
                         TemplateParameter::NonType {
                             value_type: design_type,
@@ -1984,7 +2299,14 @@ fn render_template_parameters(template_parameters: &Option<Vec<TemplateParameter
 
 fn render_template_parameter(parameter: &TemplateParameter) -> String {
     let content = match parameter {
-        TemplateParameter::Type { name, is_pack } => render_template_parameter_name(name, *is_pack),
+        TemplateParameter::Type {
+            name,
+            is_pack,
+            default_type,
+        } => render_template_parameter_default(
+            render_template_parameter_name(name, *is_pack),
+            default_type,
+        ),
         TemplateParameter::NonType { .. } | TemplateParameter::Template { .. } => {
             render_template_parameter_content(parameter)
         }
@@ -2002,9 +2324,14 @@ fn render_template_parameter_list(parameters: &[TemplateParameter]) -> String {
 
 fn render_template_parameter_content(parameter: &TemplateParameter) -> String {
     match parameter {
-        TemplateParameter::Type { name, is_pack } => {
-            render_template_parameter_declaration("typename", name, *is_pack)
-        }
+        TemplateParameter::Type {
+            name,
+            is_pack,
+            default_type,
+        } => render_template_parameter_default(
+            render_template_parameter_declaration("typename", name, *is_pack),
+            default_type,
+        ),
         TemplateParameter::NonType {
             name,
             value_type,
@@ -2032,6 +2359,16 @@ fn render_template_parameter_declaration(prefix: &str, name: &str, is_pack: bool
         declaration.push_str(name);
     }
     declaration
+}
+
+fn render_template_parameter_default(
+    declaration: String,
+    default_type: &Option<TypeDescription>,
+) -> String {
+    match default_type {
+        Some(default_type) => format!("{declaration} = {}", default_type.raw_text),
+        None => declaration,
+    }
 }
 
 fn template_pack_marker(is_pack: bool) -> &'static str {

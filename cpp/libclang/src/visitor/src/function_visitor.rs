@@ -25,6 +25,7 @@ use std::collections::HashSet;
 
 use crate::callable_declaration::{
     parse_callable_parameters, parse_callable_return_type, parse_template_parameters,
+    CallableTemplateDefaults,
 };
 use crate::clang_adapter::exception_specification::has_plain_noexcept;
 use crate::clang_adapter::scope::{
@@ -55,6 +56,7 @@ impl FunctionVisitor {
     /// Extracts a callable using traversal-scoped state and source-text resources.
     pub(crate) fn visit_with_state(
         ctx: &mut VisitContext,
+        template_defaults: Option<&mut CallableTemplateDefaults>,
         source_files: &mut SourceFileCache,
         seen_free_function_declarations: &mut HashSet<CallableDeclarationKey>,
         seen_method_declarations: &mut HashSet<CallableDeclarationKey>,
@@ -70,6 +72,23 @@ impl FunctionVisitor {
                 if let Some(declaration) =
                     Self::extract_method_declaration(&entity, &function_id, function_kind)
                 {
+                    if ctx.types.contains_key(&declaration.class_id)
+                        && ctx.parsed_class_info.contains_key(&declaration.class_id)
+                    {
+                        if let Some(defaults) = template_defaults {
+                            defaults.record(
+                                CallableDeclarationKey {
+                                    owner: CallableOwnerKey::Method {
+                                        class_id: declaration.class_id.clone(),
+                                    },
+                                    signature: declaration.signature_key.clone(),
+                                },
+                                declaration.method.source_location.clone(),
+                                declaration.method.parameters.clone(),
+                                declaration.method.template_parameters.clone(),
+                            );
+                        }
+                    }
                     ClassVisitor::register_method_declaration(
                         ctx,
                         seen_method_declarations,
@@ -86,6 +105,7 @@ impl FunctionVisitor {
             Scope::Global | Scope::Namespace(_) => {
                 if let Some(declaration) = Self::extract_free_function_declaration(
                     seen_free_function_declarations,
+                    template_defaults,
                     &entity,
                     &function_id,
                 ) {
@@ -215,19 +235,30 @@ impl FunctionVisitor {
 
     fn extract_free_function_declaration(
         seen_free_function_declarations: &mut HashSet<CallableDeclarationKey>,
+        template_defaults: Option<&mut CallableTemplateDefaults>,
         entity: &Entity,
         id: &FunctionId,
     ) -> Option<ExtractedFreeFunctionDeclaration> {
         let key = Self::extract_source_entity_key(entity)?;
         let parsed_parameters = parse_callable_parameters(entity);
-        if !seen_free_function_declarations.insert(CallableDeclarationKey {
+        let identity = CallableDeclarationKey {
             owner: Self::free_function_owner_key(entity, &key),
             signature: CallableSignatureKey {
                 name: id.name.clone(),
                 parameters: parsed_parameters.parameter_keys,
                 is_const_method: false,
             },
-        }) {
+        };
+        let template_parameters = parse_template_parameters(entity);
+        if let Some(defaults) = template_defaults {
+            defaults.record(
+                identity.clone(),
+                parse_source_location(entity),
+                parsed_parameters.parameters.clone(),
+                template_parameters.clone(),
+            );
+        }
+        if !seen_free_function_declarations.insert(identity) {
             return None;
         }
 
@@ -239,7 +270,7 @@ impl FunctionVisitor {
                 return_type: parse_callable_return_type(entity),
                 return_multiplicity: None,
                 parameters: parsed_parameters.parameters,
-                template_parameters: parse_template_parameters(entity),
+                template_parameters,
                 source_location: parse_source_location(entity),
             },
         })

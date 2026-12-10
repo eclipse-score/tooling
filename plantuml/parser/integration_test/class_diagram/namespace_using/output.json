@@ -1,0 +1,237 @@
+{
+  "namespace_using.puml": {
+    "name": "namespace_using",
+    "entities": [],
+    "free_functions": [],
+    "namespace_type_aliases": [
+      {
+        "alias": "Vector",
+        "original_type": {
+          "raw_text": "std::vector<T, std::scoped_allocator_adaptor<score::memory::shared::PolymorphicOffsetPtrAllocator<T>>>",
+          "expression": {
+            "Template": {
+              "name": {"segments": ["std", "vector"]},
+              "arguments": [
+                {"NamedType": {"segments": ["T"]}},
+                {
+                  "Template": {
+                    "name": {"segments": ["std", "scoped_allocator_adaptor"]},
+                    "arguments": [{
+                      "Template": {
+                        "name": {"segments": ["score", "memory", "shared", "PolymorphicOffsetPtrAllocator"]},
+                        "arguments": [{"NamedType": {"segments": ["T"]}}]
+                      }
+                    }]
+                  }
+                }
+              ]
+            }
+          }
+        },
+        "source_location": {"file": "", "line": 20},
+        "enclosing_namespace_id": "score.memory.shared"
+      },
+      {
+        "alias": "BasicString",
+        "template_parameters": [
+          {"Type": {"name": "CharT", "is_pack": false}},
+          {"Type": {"name": "Traits", "is_pack": false, "default_type": {
+            "raw_text": "std::char_traits<CharT>",
+            "expression": {"Template": {
+              "name": {"segments": ["std", "char_traits"]},
+              "arguments": [{"NamedType": {"segments": ["CharT"]}}]
+            }}
+          }}}
+        ],
+        "original_type": {
+          "raw_text": "std::basic_string<CharT, Traits, score::memory::shared::PolymorphicOffsetPtrAllocator<CharT>>",
+          "expression": {
+            "Template": {
+              "name": {"segments": ["std", "basic_string"]},
+              "arguments": [
+                {"NamedType": {"segments": ["CharT"]}},
+                {"NamedType": {"segments": ["Traits"]}},
+                {
+                  "Template": {
+                    "name": {"segments": ["score", "memory", "shared", "PolymorphicOffsetPtrAllocator"]},
+                    "arguments": [{"NamedType": {"segments": ["CharT"]}}]
+                  }
+                }
+              ]
+            }
+          }
+        },
+        "source_location": {"file": "", "line": 21},
+        "enclosing_namespace_id": "score.memory.shared"
+      },
+      {
+        "alias": "Map",
+        "template_parameters": [
+          {"Type": {"name": "K", "is_pack": false}},
+          {"Type": {"name": "V", "is_pack": false}},
+          {"Type": {"name": "Comp", "is_pack": false, "default_type": {
+            "raw_text": "std::less<K>",
+            "expression": {"Template": {
+              "name": {"segments": ["std", "less"]},
+              "arguments": [{"NamedType": {"segments": ["K"]}}]
+            }}
+          }}}
+        ],
+        "original_type": {
+          "raw_text": "std::map<K, V, Comp, std::scoped_allocator_adaptor<score::memory::shared::PolymorphicOffsetPtrAllocator<typename std::map<K, V>::value_type>>>",
+          "expression": {
+            "Template": {
+              "name": {"segments": ["std", "map"]},
+              "arguments": [
+                {"NamedType": {"segments": ["K"]}},
+                {"NamedType": {"segments": ["V"]}},
+                {"NamedType": {"segments": ["Comp"]}},
+                {
+                  "Template": {
+                    "name": {"segments": ["std", "scoped_allocator_adaptor"]},
+                    "arguments": [{
+                      "Template": {
+                        "name": {"segments": ["score", "memory", "shared", "PolymorphicOffsetPtrAllocator"]},
+                        "arguments": [{
+                          "NamedType": {
+                              "segments": [
+                                "std",
+                                {
+                                  "name": "map",
+                                  "arguments": [
+                                    {"NamedType": {"segments": ["K"]}},
+                                    {"NamedType": {"segments": ["V"]}}
+                                  ]
+                                },
+                                "value_type"
+                              ]
+                          }
+                        }]
+                      }
+                    }]
+                  }
+                }
+              ]
+            }
+          }
+        },
+        "source_location": {"file": "", "line": 22},
+        "enclosing_namespace_id": "score.memory.shared"
+      },
+      {
+        "alias": "Element",
+        "template_parameters": [
+          {"Type": {"name": "T", "is_pack": false}}
+        ],
+        "original_type": {
+          "raw_text": "typename T::type",
+          "expression": {"NamedType": {"segments": ["T", "type"]}}
+        },
+        "source_location": {"file": "", "line": 23},
+        "enclosing_namespace_id": "score.memory.shared"
+      },
+      {
+        "alias": "UserPermissionsMap",
+        "original_type": {
+          "raw_text": "std::unordered_map<score::os::Acl::Permission, std::vector<uid_t>>",
+          "expression": {
+            "Template": {
+              "name": {"segments": ["std", "unordered_map"]},
+              "arguments": [
+                {"NamedType": {"segments": ["score", "os", "Acl", "Permission"]}},
+                {
+                  "Template": {
+                    "name": {"segments": ["std", "vector"]},
+                    "arguments": [{"NamedType": {"segments": ["uid_t"]}}]
+                  }
+                }
+              ]
+            }
+          }
+        },
+        "source_location": {"file": "", "line": 17},
+        "enclosing_namespace_id": "score.memory.shared.permission"
+      },
+      {
+        "alias": "UserPermissions",
+        "original_type": {
+          "raw_text": "std::variant<UserPermissionsMap, WorldReadable, WorldWritable>",
+          "expression": {
+            "Template": {
+              "name": {"segments": ["std", "variant"]},
+              "arguments": [
+                {"NamedType": {"segments": ["UserPermissionsMap"]}},
+                {"NamedType": {"segments": ["WorldReadable"]}},
+                {"NamedType": {"segments": ["WorldWritable"]}}
+              ]
+            }
+          }
+        },
+        "source_location": {"file": "", "line": 18},
+        "enclosing_namespace_id": "score.memory.shared.permission"
+      },
+      {
+        "alias": "GlobalAlias",
+        "original_type": {"raw_text": "int", "expression": {"Builtin": "int"}},
+        "source_location": {"file": "", "line": 26},
+        "enclosing_namespace_id": null
+      },
+      {
+        "alias": "UserPermissions",
+        "original_type": {"raw_text": "int", "expression": {"Builtin": "int"}},
+        "source_location": {"file": "", "line": 28},
+        "enclosing_namespace_id": "other"
+      },
+      {
+        "alias": "Size",
+        "original_type": {"raw_text": "int", "expression": {"Builtin": "int"}},
+        "source_location": {"file": "", "line": 31},
+        "enclosing_namespace_id": "packaged"
+      },
+      {
+        "alias": "Buffer",
+        "template_parameters": [
+          {"Type": {"name": "T", "is_pack": false}},
+          {"Type": {"name": "Alloc", "is_pack": false, "default_type": {
+            "raw_text": "std::allocator<T>",
+            "expression": {"Template": {
+              "name": {"segments": ["std", "allocator"]},
+              "arguments": [{"NamedType": {"segments": ["T"]}}]
+            }}
+          }}}
+        ],
+        "original_type": {
+          "raw_text": "std::vector<T, Alloc>",
+          "expression": {
+            "Template": {
+              "name": {"segments": ["std", "vector"]},
+              "arguments": [
+                {"NamedType": {"segments": ["T"]}},
+                {"NamedType": {"segments": ["Alloc"]}}
+              ]
+            }
+          }
+        },
+        "source_location": {"file": "", "line": 33},
+        "enclosing_namespace_id": "packaged"
+      },
+      {
+        "alias": "Tuple",
+        "template_parameters": [
+          {"Type": {"name": "Ts", "is_pack": true}}
+        ],
+        "original_type": {
+          "raw_text": "std::tuple<Ts>",
+          "expression": {
+            "Template": {
+              "name": {"segments": ["std", "tuple"]},
+              "arguments": [{"NamedType": {"segments": ["Ts"]}}]
+            }
+          }
+        },
+        "source_location": {"file": "", "line": 34},
+        "enclosing_namespace_id": "packaged"
+      }
+    ]
+  }
+}

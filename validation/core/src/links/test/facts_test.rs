@@ -73,6 +73,7 @@ fn class_diagram(name: &str, entities: Vec<SimpleEntity>) -> ClassDiagram {
         name: name.to_string(),
         entities,
         free_functions: vec![],
+        namespace_type_aliases: Vec::new(),
     }
 }
 

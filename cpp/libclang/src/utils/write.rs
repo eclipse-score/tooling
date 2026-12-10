@@ -42,19 +42,27 @@ fn write_entity_tree_inner(path: &Path, entity_tree: &str) -> std::io::Result<()
     file_out.flush()
 }
 
-pub fn write_debug_json<T, U, V>(
+pub fn write_debug_json<T, U, V, A>(
     output_path: &Path,
     types: &T,
     free_function_declarations: Option<&U>,
     functions: &V,
+    namespace_type_aliases: Option<&A>,
 ) -> Result<(), Box<dyn std::error::Error>>
 where
     T: Serialize,
     U: Serialize,
     V: Serialize,
+    A: Serialize,
 {
     let mut debug_json = serde_json::Map::new();
     debug_json.insert("types".to_owned(), serde_json::to_value(types)?);
+    if let Some(aliases) = namespace_type_aliases {
+        debug_json.insert(
+            "namespace_type_aliases".to_owned(),
+            serde_json::to_value(aliases)?,
+        );
+    }
     if let Some(free_function_declarations) = free_function_declarations {
         debug_json.insert(
             "free_function_declarations".to_owned(),

@@ -15,17 +15,17 @@ use clang::diagnostic::Severity;
 use clap::Parser as ClapParser;
 use env_logger::Builder;
 use log::{debug, error, warn, LevelFilter};
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use class_diagram::{ClassDiagram, FreeFunctionDecl, SimpleEntity};
+use class_diagram::{ClassDiagram, FreeFunctionDecl, NamespaceTypeAlias, SimpleEntity};
 use class_serializer::ClassSerializer;
 
 use utils::{render_entity_tree, write_debug_json, write_entity_tree, write_fbs_output};
 use visit_tu::{
-    is_external_dependency_path, CallableDeclarationKey, EntityMapExt, FunctionDef,
-    SourceEntityKey, SourceFileCache, VisitContext, Visitor,
+    is_external_dependency_path, CallableDeclarationKey, CallableTemplateDefaults, EntityMapExt,
+    FunctionDef, SourceEntityKey, SourceFileCache, VisitContext, Visitor,
 };
 
 #[derive(ClapParser, Debug)]
@@ -62,12 +62,14 @@ struct Args {
 struct ParseOutputs {
     types: BTreeMap<String, SimpleEntity>,
     free_function_declarations: Vec<FreeFunctionDecl>,
+    namespace_type_aliases: BTreeSet<NamespaceTypeAlias>,
     functions: Vec<FunctionDef>,
 }
 
 #[derive(Default)]
 struct ParseState {
     source_files: SourceFileCache,
+    template_defaults: CallableTemplateDefaults,
     seen_free_function_declarations: HashSet<CallableDeclarationKey>,
     seen_method_declarations: HashSet<CallableDeclarationKey>,
     seen_function_definitions: HashSet<SourceEntityKey>,
@@ -102,6 +104,8 @@ impl ParseOutputs {
                 .into_iter()
                 .map(|function| function.definition),
         );
+        self.namespace_type_aliases
+            .extend(ctx.namespace_type_aliases);
     }
 }
 
@@ -203,7 +207,8 @@ fn parse_file(
                 &mut state.seen_free_function_declarations,
                 &mut state.seen_method_declarations,
                 &mut state.seen_function_definitions,
-            );
+            )
+            .with_template_defaults(&mut state.template_defaults);
             visitor.visit(entity);
             outputs.extend_from_ctx(ctx);
             !has_errors
@@ -219,6 +224,7 @@ fn serialize_class_diagram(
     output_path: &Path,
     entities: BTreeMap<String, SimpleEntity>,
     free_functions: Vec<FreeFunctionDecl>,
+    namespace_type_aliases: Vec<NamespaceTypeAlias>,
 ) -> Result<(), std::io::Error> {
     let entities: Vec<_> = entities.into_values().collect();
     let class_diagram = ClassDiagram {
@@ -226,6 +232,7 @@ fn serialize_class_diagram(
         name: String::new(), // no name for c++ side
         entities,
         free_functions,
+        namespace_type_aliases,
     };
 
     let output_fbs = ClassSerializer::serialize(&class_diagram);
@@ -278,6 +285,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         all_parsed_cleanly &= parsed_cleanly;
     }
 
+    state
+        .template_defaults
+        .apply(&mut outputs.types, &mut outputs.free_function_declarations);
+
     if let Some(debug_json_output) = &command_line_args.debug_json_output {
         write_debug_json(
             debug_json_output,
@@ -285,6 +296,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             (!outputs.free_function_declarations.is_empty())
                 .then_some(&outputs.free_function_declarations),
             &outputs.functions,
+            (!outputs.namespace_type_aliases.is_empty()).then_some(&outputs.namespace_type_aliases),
         )?;
     }
 
@@ -292,6 +304,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         &command_line_args.class_fbs_output,
         outputs.types,
         outputs.free_function_declarations,
+        outputs.namespace_type_aliases.into_iter().collect(),
     )?;
 
     if !all_parsed_cleanly && !command_line_args.allow_parse_errors {

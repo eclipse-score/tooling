@@ -40,6 +40,7 @@ fn class_diagrams(entities: Vec<class_diagram::SimpleEntity>) -> ClassDiagramInp
         name: "class_design".to_string(),
         entities,
         free_functions: Vec::new(),
+        namespace_type_aliases: Vec::new(),
     }]
 }
 

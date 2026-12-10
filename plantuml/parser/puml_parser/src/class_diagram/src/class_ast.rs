@@ -46,6 +46,7 @@ impl TypeDefinition {
 #[derive(Debug, Serialize, Deserialize, PartialEq)]
 pub enum ClassUmlTopLevel {
     Type(TypeDefinition),
+    TypeAlias(TypeAlias),
     Namespace(Namespace),
     Package(Package),
 }
@@ -120,6 +121,8 @@ pub struct TypeAlias {
     pub alias: String,
     pub original_type: TypeDescription,
     pub source_location: SourceLocation,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub template_parameters: Option<Vec<TemplateParameter>>,
 }
 
 #[derive(Debug, Serialize, Deserialize, PartialEq)]
@@ -235,6 +238,8 @@ pub struct Namespace {
     pub name: Name,
     pub source_location: SourceLocation,
     pub types: Vec<TypeDefinition>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub type_aliases: Vec<TypeAlias>,
     pub relationships: Vec<Relationship>,
     pub namespaces: Vec<Namespace>,
 }
@@ -244,6 +249,8 @@ pub struct Package {
     pub name: Name,
     pub source_location: SourceLocation,
     pub types: Vec<TypeDefinition>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub type_aliases: Vec<TypeAlias>,
     pub relationships: Vec<Relationship>,
     pub packages: Vec<Package>,
 }
