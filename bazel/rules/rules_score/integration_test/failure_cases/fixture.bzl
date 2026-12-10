@@ -26,6 +26,8 @@ load(
 def fixture(
         maturity = "release",
         lock = None,
+        nested = False,
+        aou_forwarding = None,
         static = "//base:static_design.puml",
         internal_api = [],
         design = "//base:class_design.puml",
@@ -37,6 +39,8 @@ def fixture(
     Args:
         maturity: Maturity level assigned to the fixture.
         lock: Optional test-case coverage lock input.
+        nested: Whether the unit, requirements and lock move into a `NestedComponent` below `SampleComponent`.
+        aou_forwarding: Optional chain-forwarding YAML of the dependable element.
         static: Static architecture diagram label.
         internal_api: Internal API diagram labels.
         design: Unit design diagram label.
@@ -85,21 +89,40 @@ def fixture(
         unit_design = [":my_unit_design"],
     )
 
-    component(
-        name = "SampleComponent",
-        components = [":MyUnit"],
-        maturity = maturity,
-        requirements = [
-            "//base:component_requirements" + requirements_suffix,
-            "//base:feature_requirements" + requirements_suffix,
-            "//base:assumed_system_requirements" + requirements_suffix,
-        ],
-        test_case_coverage_lock = lock,
-        tests = [],
-    )
+    requirements = [
+        "//base:component_requirements" + requirements_suffix,
+        "//base:feature_requirements" + requirements_suffix,
+        "//base:assumed_system_requirements" + requirements_suffix,
+    ]
+    if nested:
+        component(
+            name = "NestedComponent",
+            components = [":MyUnit"],
+            maturity = maturity,
+            requirements = requirements,
+            test_case_coverage_lock = lock,
+            tests = [],
+        )
+        component(
+            name = "SampleComponent",
+            components = [":NestedComponent"],
+            maturity = maturity,
+            requirements = [],
+            tests = [],
+        )
+    else:
+        component(
+            name = "SampleComponent",
+            components = [":MyUnit"],
+            maturity = maturity,
+            requirements = requirements,
+            test_case_coverage_lock = lock,
+            tests = [],
+        )
 
     dependable_element(
         name = "my_element",
+        aou_forwarding = aou_forwarding,
         architectural_design = [":my_arch"],
         components = [":SampleComponent"],
         dependability_analysis = [],

@@ -73,6 +73,7 @@ exports_files([
     "my_unit.cpp",
     "my_unit.h",
     "my_unit_test.cpp",
+    "nested_static_design.puml",
     "static_design.puml",
     "untraced_test.cpp",
 ])
