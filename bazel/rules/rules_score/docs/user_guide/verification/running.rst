@@ -16,8 +16,8 @@ Running the Verification
 ========================
 
 Not every ``bazel build`` or ``bazel test`` runs every check. This page shows
-what runs where: the unit verdict, the unit and component tests, and the
-traceability test of the dependable element.
+what runs where: the architectural design and unit verdicts, the unit and
+component tests, and the traceability test of the dependable element.
 
 .. grid:: 1 1 3 3
    :gutter: 3
@@ -47,6 +47,11 @@ What runs where
    * - Verification
      - Run with
      - Effect
+   * - Architectural design verdict
+     - ``bazel test //pkg:<architectural_design>``
+     - Checks the diagrams against each other, see :doc:`../../reference/checks`.
+       With ``public_api`` it also runs ``trlc --verify`` on the generated
+       ``public_api.trlc``.
    * - Unit verdict
      - ``bazel test //pkg:<unit>``
      - Checks the unit design against the implementation, see
@@ -72,6 +77,10 @@ What runs where
        pin and ASIL coverage checks (:doc:`../requirements/checks`) and
        enforces the traceability rules on the
        pre-built report, see :doc:`traceability`.
+
+Unit and architectural design verdicts run with fixed arguments. ``maturity``
+comes from the target; ``--test_arg`` and ``--test_env`` change nothing. Set the
+log level with ``--//bazel/rules/rules_score:verbosity=debug``.
 
 Unit verdict
 ------------

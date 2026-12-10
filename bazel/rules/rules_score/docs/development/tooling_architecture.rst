@@ -124,8 +124,8 @@ are rendered under :doc:`../reference/tools/index`.
        **integrity-level** safety checks in ``dependable_element``.
    * - **TRLC**
      - ``@trlc//tools/trlc_rst:trlc_rst`` + TRLC parser;
-       ``@trlc//:trlc_binary``; ``trlc_requirements_test`` for
-       ``<name>_public_api_trlc_test``
+       ``@trlc//:trlc_binary``; ``trlc_check_runner`` for the verdicts of the
+       requirements and the ``architectural_design`` public API records
      - ``feature_requirements``, ``component_requirements``,
        ``assumed_system_requirements``, ``failure_modes``, ``safety_analysis``
      - Parses and type-checks requirement / FMEA records against the ``.rsl``

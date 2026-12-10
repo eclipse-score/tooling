@@ -255,9 +255,10 @@ and command. Nested Bazel output is streamed, so
 non-empty fields. It includes both failure scenarios and the coverage-lock
 update workflow::
 
-   case_id<TAB>build|test|run<TAB>target<TAB>pass|fail<TAB>ERE-or--
+   case_id<TAB>build|test|run<TAB>[flags ]target<TAB>pass|fail<TAB>ERE-or--
 
-Lines for a case stay together and run in order. ``test`` adds
+Lines for a case stay together and run in order. The target field may start with
+space-separated flags (``--test_env=...``). ``test`` adds
 ``--test_output=errors``; ``-`` skips the output-pattern check and is not
 allowed for ``fail`` rows. A ``pass`` row with a pattern expects a warning and
 bypasses caches (``--noremote_accept_cached``; for ``test``,

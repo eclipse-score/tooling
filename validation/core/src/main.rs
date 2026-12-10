@@ -52,11 +52,11 @@ impl CliLogLevel {
 #[command(about = "Validate architecture and design consistency from PlantUML exports")]
 struct Args {
     /// Validation profile. Profiles select the validators to run.
-    #[arg(long, value_enum, env = "SCORE_VALIDATION_PROFILE")]
+    #[arg(long, value_enum)]
     profile: Profile,
 
     /// JSON file containing input paths for the selected validation profile.
-    #[arg(long, env = "SCORE_VALIDATION_INPUTS")]
+    #[arg(long)]
     inputs: String,
 
     #[arg(long)]
@@ -64,16 +64,11 @@ struct Args {
 
     /// When set, validation errors are printed as warnings and the tool exits
     /// with code 0. Intended for use during development (maturity=development).
-    #[arg(long, env = "SCORE_VALIDATION_WARN_ON_ERRORS", default_value_t = false)]
+    #[arg(long, default_value_t = false)]
     warn_on_errors: bool,
 
     /// Log level: error, warn, info, debug, trace
-    #[arg(
-        long,
-        value_enum,
-        env = "SCORE_VALIDATION_LOG_LEVEL",
-        default_value = "warn"
-    )]
+    #[arg(long, value_enum, default_value = "warn")]
     log_level: CliLogLevel,
 
     /// Write the diagram links (`diagram_links.json`) to this file. Only with

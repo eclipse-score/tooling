@@ -16,7 +16,7 @@ load("@rules_testing//lib:analysis_test.bzl", "analysis_test", "test_suite")
 load("@rules_testing//lib:util.bzl", "util")
 load("@score_tooling//bazel/rules/rules_score:providers.bzl", "ArchitecturalDesignInfo")
 load("@score_tooling//bazel/rules/rules_score:rules_score.bzl", "architectural_design")
-load("//lib:analysis.bzl", "expect_failure_message", "file_content", "flag_value", "inputs_of")
+load("//lib:analysis.bzl", "expect_failure_message", "file_content", "flag_value", "inputs_of", "verdict_argv", "verdict_steps")
 
 _MAIN_SEQ = Label("//artifacts/architectural_design:includes/dynamic/main_seq.puml")
 _FOREIGN_FRAGMENT = Label("//fixtures/includes/other_pkg:frag.iuml")
@@ -162,11 +162,11 @@ def _validation_verdict_impl(env, target):
     ).contains_exactly([])
     env.expect.that_str(
         target[DefaultInfo].files_to_run.executable.basename,
-    ).equals(target.label.name + "_validation_test")
-    environment = target[RunEnvironmentInfo].environment
-    env.expect.that_str(environment["SCORE_VALIDATION_PROFILE"]).equals("architectural-design")
-    env.expect.that_str(environment["SCORE_VALIDATION_INPUTS"]).contains("validation_inputs.json")
-    env.expect.that_collection(environment.keys()).contains_none_of(["SCORE_VALIDATION_WARN_ON_ERRORS"])
+    ).equals(target.label.name + "_verdict_test")
+    argv = verdict_argv(env, target, "validation_cli")
+    env.expect.that_str(flag_value(argv, "--profile")).equals("architectural-design")
+    env.expect.that_str(flag_value(argv, "--inputs")).contains("validation_inputs.json")
+    env.expect.that_collection(argv).contains_none_of(["--warn-on-errors"])
     env.expect.that_str(info.maturity).equals("release")
 
     # Runfiles-relative paths: the verdict runs in the test's runfiles tree.
@@ -184,9 +184,7 @@ def _validation_verdict_test(name):
 
 def _development_maturity_impl(env, target):
     env.expect.that_str(target[ArchitecturalDesignInfo].maturity).equals("development")
-    env.expect.that_str(
-        target[RunEnvironmentInfo].environment["SCORE_VALIDATION_WARN_ON_ERRORS"],
-    ).equals("true")
+    env.expect.that_collection(verdict_argv(env, target, "validation_cli")).contains("--warn-on-errors")
 
 def _development_maturity_test(name):
     subject = _positive_design(name, static = ["authored/overview.puml"], maturity = "development")
@@ -197,11 +195,23 @@ def _public_api_impl(env, target):
     env.expect.that_collection(
         [f.short_path for f in info.public_api_lobster_files.to_list()],
     ).has_size(1)
-    env.expect.that_collection(
-        [f.short_path for f in target[DefaultInfo].files.to_list()],
-    ).contains_at_least([f.short_path for f in info.public_api_lobster_files.to_list()])
 
-# The `_public_api_trlc_test` exists only with `public_api` and inherits the design's `tags`.
+    # Evidence reaches the dependable element through providers; the default output is the verdict.
+    executable = target[DefaultInfo].files_to_run.executable
+    env.expect.that_collection(target[DefaultInfo].files.to_list()).contains_exactly([executable])
+    env.expect.that_str(executable.basename).equals(target.label.name + "_verdict_test")
+
+    trlc_argv = verdict_argv(env, target, "trlc_check_runner")
+    env.expect.that_collection(trlc_argv).contains("--verify")
+    env.expect.that_collection(trlc_argv).contains_none_of(["--warn-only"])
+    trlc_files = [arg for arg in trlc_argv if arg != "--verify"]
+    env.expect.that_collection([f.rpartition("/")[2] for f in trlc_files]).contains_exactly(
+        ["score_requirements_model.rsl", "public_api.trlc"],
+    ).in_order()
+    runfiles = [f.short_path for f in target[DefaultInfo].default_runfiles.files.to_list()]
+    env.expect.that_collection(runfiles).contains_at_least(trlc_files)
+
+# `_public_api_trlc_test` is a deprecated, manual alias of the design; it exists only with `public_api`.
 def _public_api_test(name):
     with_api = name + "_with_api"
     without_api = name + "_without_api"
@@ -210,21 +220,59 @@ def _public_api_test(name):
         name = with_api,
         public_api = [_PUBLIC_API_SRC],
         package = "package_pub_api",
-        tags = ["manual", "propagated"],
+        tags = ["propagated"],
     )
     util.helper_target(architectural_design, name = without_api, static = ["authored/overview.puml"])
+
+    # Helper targets always carry `manual`; this one is incompatible instead, so `//...` skips it.
+    untagged = name + "_untagged"
+    architectural_design(
+        name = untagged,
+        public_api = [_PUBLIC_API_SRC],
+        package = "package_pub_api_untagged",
+        tags = ["propagated"],
+        target_compatible_with = ["@platforms//:incompatible"],
+    )
     rules = native.existing_rules()
-    api_test = with_api + "_public_api_trlc_test"
-    for generated in (api_test, api_test + "_inputs"):
-        if "propagated" not in rules[generated]["tags"]:
-            fail("{} does not inherit the tags of {}".format(generated, with_api))
+    for design in (with_api, untagged):
+        alias = rules[design + "_public_api_trlc_test"]
+        if alias["kind"] != "test_suite":
+            fail("{} is a {}, expected a test_suite".format(alias["name"], alias["kind"]))
+        if list(alias["tests"]) != [":" + design]:
+            fail("{} tests {}, expected only {}".format(alias["name"], alias["tests"], design))
+        for tag in ("manual", "propagated"):
+            if tag not in alias["tags"]:
+                fail("{} lacks tag '{}'".format(alias["name"], tag))
+        if not alias.get("deprecation"):
+            fail("{} is not deprecated".format(alias["name"]))
     if without_api + "_public_api_trlc_test" in rules:
         fail("{} has no public_api but generates a public_api_trlc_test".format(without_api))
     analysis_test(name = name, impl = _public_api_impl, target = ":" + with_api)
 
+def _public_api_development_impl(env, target):
+    argv = verdict_argv(env, target, "trlc_check_runner")
+    env.expect.that_collection(argv).contains("--verify")
+    env.expect.that_collection(verdict_argv(env, target, "validation_cli")).contains("--warn-on-errors")
+
+def _public_api_development_test(name):
+    subject = _positive_design(
+        name,
+        public_api = [_PUBLIC_API_SRC],
+        package = "package_pub_api_dev",
+        maturity = "development",
+    )
+    analysis_test(name = name, impl = _public_api_development_impl, target = subject)
+
+def _no_public_api_impl(env, target):
+    env.expect.that_collection(verdict_steps(env, target).keys()).contains_exactly(["validation_cli"])
+
+def _no_public_api_test(name):
+    subject = _positive_design(name, static = ["authored/overview.puml"])
+    analysis_test(name = name, impl = _no_public_api_impl, target = subject)
+
 def _deprecated_testonly_impl(env, target):
     env.expect.that_str(
-        target[RunEnvironmentInfo].environment["SCORE_VALIDATION_PROFILE"],
+        flag_value(verdict_argv(env, target, "validation_cli"), "--profile"),
     ).equals("architectural-design")
 
 def _deprecated_testonly_test(name):
@@ -248,6 +296,8 @@ def architectural_design_test_suite(name):
             _validation_verdict_test,
             _development_maturity_test,
             _public_api_test,
+            _public_api_development_test,
+            _no_public_api_test,
             _deprecated_testonly_test,
         ],
     )

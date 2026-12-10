@@ -27,7 +27,7 @@ load(
     "unit",
     "unit_design",
 )
-load("//lib:analysis.bzl", "argv_of")
+load("//lib:analysis.bzl", "argv_of", "flag_value", "verdict_argv")
 
 _LIB_SRC = Label("//analysis/unit:fixture_lib.cc")
 _TEST_SRC = Label("//analysis/unit:fixture_test.cc")
@@ -65,7 +65,7 @@ def _expected_outputs(target):
     return struct(
         class_fbs = _output_prefix(target, lib) + "_class_diagram.fbs.bin",
         xml = _output_prefix(target, test) + "_gtest_report_test.xml",
-        validation_executable = target.label.name + "_validation_test",
+        validation_executable = target.label.name + "_verdict_test",
     )
 
 def _provider_impl(env, target):
@@ -97,13 +97,10 @@ def _provider_impl(env, target):
     runfiles = target[DefaultInfo].default_runfiles.files.to_list()
     env.expect.that_bool(any([f.basename == "validation_inputs.json" for f in runfiles])).equals(True)
     env.expect.that_bool(any([f.basename == "validation_cli" for f in runfiles])).equals(True)
-    env.expect.that_str(target[RunEnvironmentInfo].environment["SCORE_VALIDATION_PROFILE"]).equals("unit")
-    env.expect.that_collection(target[RunEnvironmentInfo].environment.keys()).contains_none_of(
-        ["SCORE_VALIDATION_WARN_ON_ERRORS"],
-    )
-    env.expect.that_str(
-        target[RunEnvironmentInfo].environment["SCORE_VALIDATION_INPUTS"],
-    ).contains("validation_inputs.json")
+    argv = verdict_argv(env, target, "validation_cli")
+    env.expect.that_str(flag_value(argv, "--profile")).equals("unit")
+    env.expect.that_str(flag_value(argv, "--inputs")).contains("validation_inputs.json")
+    env.expect.that_collection(argv).contains_none_of(["--warn-on-errors"])
     env.expect.that_collection(argv_of(env, target, "CppAnalyze")).contains_none_of(["--allow-parse-errors"])
 
 def _provider_test(name):
@@ -176,9 +173,7 @@ def _test_specs_test(name):
 
 def _development_maturity_impl(env, target):
     env.expect.that_str(target[UnitInfo].maturity).equals("development")
-    env.expect.that_str(
-        target[RunEnvironmentInfo].environment["SCORE_VALIDATION_WARN_ON_ERRORS"],
-    ).equals("true")
+    env.expect.that_collection(verdict_argv(env, target, "validation_cli")).contains("--warn-on-errors")
     env.expect.that_collection(argv_of(env, target, "CppAnalyze")).contains("--allow-parse-errors")
 
 def _development_maturity_test(name):
@@ -190,9 +185,7 @@ def _development_maturity_test(name):
 
 def _allow_parse_errors_impl(env, target):
     env.expect.that_str(target[UnitInfo].maturity).equals("release")
-    env.expect.that_collection(
-        target[RunEnvironmentInfo].environment.keys(),
-    ).contains_none_of(["SCORE_VALIDATION_WARN_ON_ERRORS"])
+    env.expect.that_collection(verdict_argv(env, target, "validation_cli")).contains_none_of(["--warn-on-errors"])
     env.expect.that_collection(argv_of(env, target, "CppAnalyze")).contains("--allow-parse-errors")
 
 def _allow_parse_errors_test(name):
@@ -204,7 +197,7 @@ def _allow_parse_errors_test(name):
 
 def _deprecated_testonly_impl(env, target):
     env.expect.that_str(target[UnitInfo].maturity).equals("release")
-    env.expect.that_str(target[RunEnvironmentInfo].environment["SCORE_VALIDATION_PROFILE"]).equals("unit")
+    env.expect.that_str(flag_value(verdict_argv(env, target, "validation_cli"), "--profile")).equals("unit")
 
 def _deprecated_testonly_test(name):
     analysis_test(

@@ -72,7 +72,7 @@ load("//bazel/rules/rules_score/private:maturity.bzl", "is_development", "maturi
 load("//bazel/rules/rules_score/private:requirement_sources.bzl", "collect_requirement_sources", "collect_trlc_files")
 load("//bazel/rules/rules_score/private:sphinx_module.bzl", "sphinx_module")
 load("//bazel/rules/rules_score/private:tags.bzl", "rules_score_tags")
-load("//bazel/rules/rules_score/private:validation.bzl", "PROFILES", "VALIDATION_ATTRS", "VALIDATION_TEST_ATTRS")
+load("//bazel/rules/rules_score/private:validation.bzl", "PROFILES", "VALIDATION_ATTRS", "VALIDATION_TEST_ATTRS", "validation_step")
 load("//bazel/rules/rules_score/private:verbosity.bzl", "VERBOSITY_ATTR", "get_log_level")
 load("//bazel/rules/rules_score/private:verdict.bzl", "lobster_ci_step", "verdict_test")
 load("//bazel/rules/rules_score/private:views.bzl", "ARCH_VIEWS")
@@ -1867,16 +1867,12 @@ _dependable_element_index = rule(
 # ============================================================================
 
 def _validation_step(ctx, verdict_inputs):
-    return struct(
-        tool = ctx.attr._validation_cli,
-        args = [
-            "--profile",
-            PROFILES.DEPENDABLE_ELEMENT,
-            "--inputs",
-            verdict_inputs.validation_inputs.short_path,
-            "--log-level",
-            get_log_level(ctx),
-        ] + tool_flag(ctx.attr.maturity, "--warn-on-errors"),
+    return validation_step(
+        ctx,
+        profile = PROFILES.DEPENDABLE_ELEMENT,
+        validation_inputs = verdict_inputs.validation_inputs,
+        maturity = ctx.attr.maturity,
+        log_level = get_log_level(ctx),
     )
 
 def _trlc_checks_step(ctx, trlc_files):

@@ -46,3 +46,4 @@ lock_update	build	//workflow_lock_update/...	fail	Coverage lock file is out of d
 lock_update	run	//workflow_lock_update:SampleComponent.update	pass	-
 lock_update	build	//workflow_lock_update/...	pass	-
 lock_update	test	//workflow_lock_update/...	pass	-
+arch_design_inconsistent_test_env	test	--test_env=SCORE_VALIDATION_WARN_ON_ERRORS=true //arch_design_inconsistent/...	fail	Component interface\(s\) "my_element.GhostInterface" from the component diagram not found in the internal API diagram

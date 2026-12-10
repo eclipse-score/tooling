@@ -33,7 +33,6 @@ load("//bazel/rules/rules_score/private:maturity.bzl", "maturity_attr")
 load("//bazel/rules/rules_score/private:puml_parser.bzl", "disambiguated_stems", "run_puml_parser")
 load("//bazel/rules/rules_score/private:puml_utils.bzl", "emit_view_navigation", "plan_view_layout", "relative_source_path")
 load("//bazel/rules/rules_score/private:tags.bzl", "rules_score_tags")
-load("//bazel/rules/rules_score/private:trlc_validation.bzl", "trlc_provider_validation_test")
 load("//bazel/rules/rules_score/private:validation.bzl", "PROFILES", "VALIDATION_TEST_ATTRS", "run_validation_test")
 load("//bazel/rules/rules_score/private:verbosity.bzl", "VERBOSITY_ATTR", "get_log_level")
 load("//bazel/rules/rules_score/private:views.bzl", "ARCH_VIEWS")
@@ -81,8 +80,11 @@ def _colocate_view_files(ctx, staged_files, view_output_dir):
         colocated[relative_path] = copy
     return colocated
 
-def _validation_test(ctx, component_fbs_files, sequence_fbs_files, public_api_fbs_files, internal_api_fbs_files):
-    """Create the architectural-design validation test.
+def _validation_test(ctx, component_fbs_files, sequence_fbs_files, public_api_fbs_files, internal_api_fbs_files, api_trlc):
+    """Create the architectural-design verdict test.
+
+    Runs the validation CLI and, with public API diagrams, `trlc --verify` on
+    the generated `public_api.trlc`.
 
     Args:
         ctx: Rule context
@@ -90,9 +92,18 @@ def _validation_test(ctx, component_fbs_files, sequence_fbs_files, public_api_fb
         sequence_fbs_files: Sequence-diagram FlatBuffer files generated from this target's dynamic inputs.
         public_api_fbs_files: List of public-API FlatBuffer files generated from this target's public_api inputs.
         internal_api_fbs_files: List of internal-API FlatBuffer files generated from this target's internal_api inputs.
+        api_trlc: Generated `public_api.trlc` File, or None without public API diagrams.
     Returns:
-        Struct with executable, runfiles and environment fields.
+        Struct with executable and runfiles fields.
     """
+    trlc_files = []
+    trlc_steps = []
+    if api_trlc:
+        trlc_files = ctx.files._spec + [api_trlc]
+        trlc_steps = [struct(
+            tool = ctx.attr._trlc_check_runner,
+            args = ["--verify"] + [f.short_path for f in trlc_files],
+        )]
 
     return run_validation_test(
         ctx = ctx,
@@ -103,9 +114,10 @@ def _validation_test(ctx, component_fbs_files, sequence_fbs_files, public_api_fb
             "public_api_diagrams": [f.short_path for f in public_api_fbs_files],
             "internal_api_diagrams": [f.short_path for f in internal_api_fbs_files],
         },
-        inputs = component_fbs_files + sequence_fbs_files + public_api_fbs_files + internal_api_fbs_files,
+        inputs = component_fbs_files + sequence_fbs_files + public_api_fbs_files + internal_api_fbs_files + trlc_files,
         maturity = ctx.attr.maturity,
         log_level = get_log_level(ctx),
+        extra_steps = trlc_steps,
     )
 
 def _split_fragments(view_files_by_name):
@@ -336,6 +348,7 @@ def _architectural_design_impl(ctx):
         view_fbs["dynamic"],
         view_fbs["public_api"],
         view_fbs["internal_api"],
+        api_trlc,
     )
 
     # `deps` carries everything needed in the Sphinx tree for this rule
@@ -349,13 +362,12 @@ def _architectural_design_impl(ctx):
     sphinx_aux_srcs = depset(view_aux_docs)
 
     return [
-        # `bazel build` yields the evidence; `bazel test` runs the verdict.
+        # The default output is the verdict; documentation and lobster evidence
+        # reach the dependable element through the providers below.
         DefaultInfo(
-            files = depset(([api_trlc] if api_trlc else []) + public_api_lobster, transitive = [all_source_files]),
             executable = validation_test.executable,
             runfiles = validation_test.runfiles,
         ),
-        RunEnvironmentInfo(environment = validation_test.environment),
         ArchitecturalDesignInfo(
             static = static_fbs,
             dynamic = dynamic_fbs,
@@ -424,7 +436,7 @@ def _architectural_design_attrs():
                   "ArchitecturalDesignInfo.internal_api for downstream validation." + _FRAGMENT_DOC,
         ),
         "maturity": maturity_attr(
-            doc = "Maturity level of the architectural design. 'release' fails `bazel test` on validation findings; 'development' emits warnings and passes.",
+            doc = "Maturity level of the architectural design. 'release' fails `bazel test` on validation findings; 'development' emits warnings and passes. TRLC errors in the generated API records remain fatal.",
         ),
         "package": attr.string(
             default = "",
@@ -435,6 +447,12 @@ def _architectural_design_attrs():
             allow_files = [".rsl", ".trlc"],
             default = [Label("//bazel/rules/rules_score/trlc/config:score_requirements_model")],
             doc = "S-CORE requirements model (.rsl) defining ApiMethod.",
+        ),
+        "_trlc_check_runner": attr.label(
+            default = Label("//bazel/rules/rules_score:trlc_check_runner"),
+            executable = True,
+            cfg = config.exec(exec_group = "test"),
+            doc = "TRLC verifier for the generated public_api.trlc.",
         ),
         "_puml_parser": attr.label(
             default = Label("@score_tooling//plantuml/parser:parser"),
@@ -500,10 +518,13 @@ def architectural_design(
     path is relative to the directory of the file holding it, as in PlantUML.
     Errors inside a fragment are reported at its own file and line.
 
-    Generated targets: `<name>` is a test target providing `ArchitecturalDesignInfo`;
-    `bazel build` generates the documentation and API records, `bazel test` runs
-    the validation. `<name>_public_api_trlc_test` (with `public_api`) runs
-    `trlc --verify` on the generated API records.
+    Generated targets: `<name>` is a test target providing `ArchitecturalDesignInfo`.
+    `bazel test //pkg:<name>` runs the validation and, with `public_api`,
+    `trlc --verify` on the generated API records; `bazel build` builds the
+    verdict and its inputs only, documentation and lobster evidence reach the
+    dependable element through providers. With `public_api`, the manual test
+    suite `<name>_public_api_trlc_test` is a deprecated alias of `<name>`,
+    removed in 4.0.0.
 
     Example:
 
@@ -553,8 +574,8 @@ def architectural_design(
             internal_api for downstream validation.
         maturity: {type}`str` Maturity level of the architectural design.
             "release" (default) fails `bazel test //pkg:<name>` on validation
-            findings; "development" reports them as warnings and passes.
-            `bazel build` never runs the validation.
+            findings; "development" reports them as warnings and passes. TRLC
+            errors in the generated API records fail in both.
         package: {type}`str | None` TRLC package of the generated `public_api.trlc`;
             required with `public_api` diagrams. Failure mode files
             `import` it.
@@ -580,13 +601,17 @@ def architectural_design(
         **kwargs
     )
     if public_api:
-        api_test_kwargs = {
+        suite_kwargs = {
             attr: kwargs[attr]
-            for attr in ("tags", "visibility", "compatible_with", "restricted_to", "target_compatible_with")
+            for attr in ("visibility", "compatible_with", "restricted_to", "target_compatible_with")
             if attr in kwargs
         }
-        trlc_provider_validation_test(
+        tags = kwargs["tags"]
+        suite_kwargs["tags"] = tags if "manual" in tags else tags + ["manual"]
+        native.test_suite(
             name = name + "_public_api_trlc_test",
-            providers = [":" + name],
-            **api_test_kwargs
+            tests = [":" + name],
+            testonly = True,
+            deprecation = "Use :{} instead; this target will be removed in 4.0.0.".format(name),
+            **suite_kwargs
         )
