@@ -17,7 +17,7 @@ two labels claiming one staged path are reported with both labels named.
 """
 
 load("@bazel_skylib//lib:paths.bzl", "paths")
-load("//bazel/rules/rules_score:providers.bzl", "ArchitecturalDesignInfo", "SphinxSourcesInfo")
+load("//bazel/rules/rules_score:providers.bzl", "ArchitecturalDesignInfo", "AssumedSystemRequirementsInfo", "FeatureRequirementsInfo", "SphinxSourcesInfo")
 load("//bazel/rules/rules_score/private:label_path.bzl", "label_path")
 load("//bazel/rules/rules_score/private:views.bzl", "ARCH_VIEWS")
 
@@ -277,3 +277,86 @@ def stage_architectural_design(ctx, label, staging, path_prefix = ""):
         else:
             unclassified_refs.append(doc_ref)
     return (output_files, refs_by_view, unclassified_refs)
+
+def _stage_requirements(ctx, section, provider, staging):
+    output_files = []
+    refs = []
+    for req_target in ctx.attr.requirements:
+        if provider in req_target:
+            label_files, label_refs = stage_artifact_files(
+                ctx,
+                section,
+                req_target,
+                staging,
+                path_prefix = label_path(req_target.label) + "/",
+            )
+            output_files.extend(label_files)
+            refs.extend(label_refs)
+    return (output_files, refs)
+
+def stage_dependable_element(ctx, aou_targets):
+    """Stages the documentation sources of every section of a dependable element.
+
+    Every label is staged under its own label path. Fails when two labels claim one path.
+
+    Args:
+        ctx: Rule context of the dependable element index.
+        aou_targets: The assumptions-of-use targets the element owns.
+
+    Returns:
+        struct(files, dependability_analysis, checklists, glossary, assumptions_of_use,
+        feature_requirements, assumed_system_requirements, architecture_by_view,
+        architecture_other): the staged files and the toctree refs of each section.
+    """
+    staging = new_staging()
+    files = []
+    refs = {}
+    for section in ["dependability_analysis", "checklists", "glossary"]:
+        section_files, refs[section] = stage_artifact_type(ctx, section, staging)
+        files.extend(section_files)
+
+    refs["assumptions_of_use"] = []
+    for aou_target in aou_targets:
+        aou_files, aou_refs = stage_artifact_files(
+            ctx,
+            "assumptions_of_use",
+            aou_target,
+            staging,
+            path_prefix = label_path(aou_target.label) + "/",
+        )
+        files.extend(aou_files)
+        refs["assumptions_of_use"].extend(aou_refs)
+
+    architecture_by_view = {view_name: [] for view_name, _ in ARCH_VIEWS}
+    architecture_other = []
+    for ad_target in ctx.attr.architectural_design:
+        ad_files, view_refs, other_refs = stage_architectural_design(
+            ctx,
+            ad_target,
+            staging,
+            path_prefix = label_path(ad_target.label) + "/",
+        )
+        files.extend(ad_files)
+        for view_name, view_doc_refs in view_refs.items():
+            architecture_by_view[view_name].extend(view_doc_refs)
+        architecture_other.extend(other_refs)
+
+    for section, provider in [
+        ("feature_requirements", FeatureRequirementsInfo),
+        ("assumed_system_requirements", AssumedSystemRequirementsInfo),
+    ]:
+        req_files, refs[section] = _stage_requirements(ctx, section, provider, staging)
+        files.extend(req_files)
+
+    fail_on_staging_errors(ctx, staging)
+    return struct(
+        files = files,
+        dependability_analysis = refs["dependability_analysis"],
+        checklists = refs["checklists"],
+        glossary = refs["glossary"],
+        assumptions_of_use = refs["assumptions_of_use"],
+        feature_requirements = refs["feature_requirements"],
+        assumed_system_requirements = refs["assumed_system_requirements"],
+        architecture_by_view = architecture_by_view,
+        architecture_other = architecture_other,
+    )
