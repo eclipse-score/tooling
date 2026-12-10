@@ -21,6 +21,7 @@ from manual_analysis.update_lock import main as update_lock_main
 
 
 def main(argv: list[str] | None = None) -> None:
+    """Run the interactive analysis, then refresh its lock file."""
     interactive_runner_main(argv)
     update_lock_main([])
 

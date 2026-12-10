@@ -114,10 +114,7 @@ def main(argv: list[str] | None = None) -> None:
         print(f"ERROR: rules manifest not found: {rules_manifest_path}", file=sys.stderr)
         sys.exit(1)
 
-    if args.output:
-        lock_path = Path(args.output)
-    else:
-        lock_path = resolve_path(args.lock_file)
+    lock_path = Path(args.output) if args.output else resolve_path(args.lock_file)
 
     # Process files: compute SHA256 of file contents
     files = _read_manifest_tsv(files_manifest_path)

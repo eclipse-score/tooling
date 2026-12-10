@@ -10,13 +10,14 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 # *******************************************************************************
+"""Tests for deterministic lock-file generation."""
 
 import hashlib
 import tempfile
 import unittest
 from pathlib import Path
 
-import manual_analysis.update_lock as update_lock
+from manual_analysis import update_lock
 
 
 class UpdateLockTest(unittest.TestCase):

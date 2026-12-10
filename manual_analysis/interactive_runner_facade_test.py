@@ -10,6 +10,7 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 # *******************************************************************************
+"""Tests for compatibility exports from the interactive-runner facade."""
 
 import unittest
 

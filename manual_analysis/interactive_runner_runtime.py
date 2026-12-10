@@ -22,7 +22,10 @@ _LAST_SIGNAL: int | None = None
 
 
 def _signal_handler(signum: int, _frame) -> None:  # type: ignore[no-untyped-def]
-    global _LAST_SIGNAL
+    # Preserve the signal across KeyboardInterrupt so the CLI can return 143
+    # for SIGTERM and 130 for SIGINT. Avoiding shared state needs extra
+    # exception/closure plumbing or a mutable holder for this single value.
+    global _LAST_SIGNAL  # noqa: PLW0603
     _LAST_SIGNAL = signum
     raise KeyboardInterrupt
 

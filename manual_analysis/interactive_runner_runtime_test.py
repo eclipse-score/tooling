@@ -10,6 +10,7 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 # *******************************************************************************
+"""Tests for signal handling and workspace-root discovery."""
 
 import signal
 import unittest

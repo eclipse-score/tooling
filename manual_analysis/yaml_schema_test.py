@@ -10,8 +10,10 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 # *******************************************************************************
+"""Tests for supported manual-analysis YAML structures and validation."""
 
 import unittest
+
 from manual_analysis.yaml_schema import (
     ActionStep,
     AssertionStep,
@@ -85,17 +87,21 @@ class YamlSchemaTest(unittest.TestCase):
 
         self.assertIsInstance(steps[0], ActionStep)
         self.assertIsInstance(steps[1], AutomatedActionStep)
-        self.assertEqual(steps[1].command, "echo {name}")
+        automated_step = steps[1]
+        assert isinstance(automated_step, AutomatedActionStep)
+        self.assertEqual(automated_step.command, "echo {name}")
         self.assertEqual(
-            steps[1].args,
+            automated_step.args,
             [
                 AutomatedActionArg(name="name", default="world"),
                 AutomatedActionArg(name="suffix", default=None),
             ],
         )
-        self.assertEqual(steps[1].expected_return_code, 7)
+        self.assertEqual(automated_step.expected_return_code, 7)
         self.assertIsInstance(steps[2], RepeatStep)
-        self.assertIsInstance(steps[2].steps[0], DecisionStep)
+        repeat_step = steps[2]
+        assert isinstance(repeat_step, RepeatStep)
+        self.assertIsInstance(repeat_step.steps[0], DecisionStep)
         self.assertIsInstance(steps[3], AssertionStep)
         self.assertEqual(requirements, ["REQ-001", "REQ-002"])
 
@@ -148,7 +154,9 @@ class YamlSchemaTest(unittest.TestCase):
                 ],
             }
         )
-        self.assertEqual(steps[0].expected_return_code, 0)
+        automated_step = steps[0]
+        assert isinstance(automated_step, AutomatedActionStep)
+        self.assertEqual(automated_step.expected_return_code, 0)
 
     def test_automated_action_rejects_legacy_target(self) -> None:
         with self.assertRaisesRegex(ValueError, "target is no longer supported"):
@@ -190,8 +198,10 @@ class YamlSchemaTest(unittest.TestCase):
             }
         )
 
-        self.assertEqual(steps[0].branches[0].steps, [])
-        self.assertEqual(steps[0].branches[1].steps, [])
+        decision_step = steps[0]
+        assert isinstance(decision_step, DecisionStep)
+        self.assertEqual(decision_step.branches[0].steps, [])
+        self.assertEqual(decision_step.branches[1].steps, [])
 
     def test_decision_branch_rejects_invalid_steps_type(self) -> None:
         with self.assertRaisesRegex(

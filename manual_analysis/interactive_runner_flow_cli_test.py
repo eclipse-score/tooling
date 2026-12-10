@@ -10,6 +10,7 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 # *******************************************************************************
+"""Tests for interactive-runner CLI and persisted analysis results."""
 
 import json
 import os
@@ -23,8 +24,7 @@ from manual_analysis import interactive_runner_cli
 from manual_analysis.interactive_runner_flow import run_analysis
 from manual_analysis.interactive_runner_prefill import _PrefillState
 from manual_analysis.interactive_runner_runtime import _workspace_root
-from manual_analysis.yaml_schema import AutomatedActionArg
-from manual_analysis.yaml_schema import load_analysis
+from manual_analysis.yaml_schema import AutomatedActionArg, load_analysis
 
 if TYPE_CHECKING:
     from manual_analysis.interactive_runner_steps import _RunnerUI
@@ -340,20 +340,22 @@ steps:
             results_path = Path(tmpdir) / "results.json"
             analysis_path.write_text(analysis_yaml.strip() + "\n", encoding="utf-8")
 
-            with mock.patch.object(
-                interactive_runner_cli,
-                "_SplitPaneUI",
-                return_value=_FakeUi(["Yes", "observed terminate call"]),
+            with (
+                mock.patch.object(
+                    interactive_runner_cli,
+                    "_SplitPaneUI",
+                    return_value=_FakeUi(["Yes", "observed terminate call"]),
+                ),
+                self.assertRaises(SystemExit),
             ):
-                with self.assertRaises(SystemExit):
-                    interactive_runner_cli.main(
-                        [
-                            "--analysis",
-                            str(analysis_path),
-                            "--results-file",
-                            str(results_path),
-                        ]
-                    )
+                interactive_runner_cli.main(
+                    [
+                        "--analysis",
+                        str(analysis_path),
+                        "--results-file",
+                        str(results_path),
+                    ]
+                )
 
             payload = json.loads(results_path.read_text(encoding="utf-8"))
             self.assertEqual(payload["results"][-1]["type"], "assertion")
@@ -381,20 +383,22 @@ steps:
             results_path = Path(tmpdir) / "results.json"
             analysis_path.write_text(analysis_yaml.strip() + "\n", encoding="utf-8")
 
-            with mock.patch.object(
-                interactive_runner_cli,
-                "_SplitPaneUI",
-                return_value=_FakeUi(["Yes", "observed terminate call"]),
+            with (
+                mock.patch.object(
+                    interactive_runner_cli,
+                    "_SplitPaneUI",
+                    return_value=_FakeUi(["Yes", "observed terminate call"]),
+                ),
+                self.assertRaises(SystemExit) as cm,
             ):
-                with self.assertRaises(SystemExit) as cm:
-                    interactive_runner_cli.main(
-                        [
-                            "--analysis",
-                            str(analysis_path),
-                            "--results-file",
-                            str(results_path),
-                        ]
-                    )
+                interactive_runner_cli.main(
+                    [
+                        "--analysis",
+                        str(analysis_path),
+                        "--results-file",
+                        str(results_path),
+                    ]
+                )
 
             self.assertEqual(getattr(cm.exception, "code", None), 1)
 
@@ -416,20 +420,22 @@ steps:
             results_path = Path(tmpdir) / "results.json"
             analysis_path.write_text(analysis_yaml.strip() + "\n", encoding="utf-8")
 
-            with mock.patch.object(
-                interactive_runner_cli,
-                "run_analysis",
-                side_effect=KeyboardInterrupt,
+            with (
+                mock.patch.object(
+                    interactive_runner_cli,
+                    "run_analysis",
+                    side_effect=KeyboardInterrupt,
+                ),
+                self.assertRaises(SystemExit) as cm,
             ):
-                with self.assertRaises(SystemExit) as cm:
-                    interactive_runner_cli.main(
-                        [
-                            "--analysis",
-                            str(analysis_path),
-                            "--results-file",
-                            str(results_path),
-                        ]
-                    )
+                interactive_runner_cli.main(
+                    [
+                        "--analysis",
+                        str(analysis_path),
+                        "--results-file",
+                        str(results_path),
+                    ]
+                )
 
             self.assertEqual(getattr(cm.exception, "code", None), 130)
 
@@ -451,20 +457,22 @@ steps:
             results_path = Path(tmpdir) / "results.json"
             analysis_path.write_text(analysis_yaml.strip() + "\n", encoding="utf-8")
 
-            with mock.patch.object(
-                interactive_runner_cli,
-                "run_analysis",
-                side_effect=EOFError,
+            with (
+                mock.patch.object(
+                    interactive_runner_cli,
+                    "run_analysis",
+                    side_effect=EOFError,
+                ),
+                self.assertRaises(SystemExit) as cm,
             ):
-                with self.assertRaises(SystemExit) as cm:
-                    interactive_runner_cli.main(
-                        [
-                            "--analysis",
-                            str(analysis_path),
-                            "--results-file",
-                            str(results_path),
-                        ]
-                    )
+                interactive_runner_cli.main(
+                    [
+                        "--analysis",
+                        str(analysis_path),
+                        "--results-file",
+                        str(results_path),
+                    ]
+                )
 
             self.assertEqual(getattr(cm.exception, "code", None), 130)
 

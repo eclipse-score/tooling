@@ -31,6 +31,7 @@ from manual_analysis.yaml_schema import load_analysis
 
 
 def _create_parser() -> argparse.ArgumentParser:
+    """Create the command-line parser for interactive analysis."""
     parser = argparse.ArgumentParser(description="Run a manual analysis interactively")
     parser.add_argument(
         "--analysis",
@@ -51,6 +52,7 @@ def _create_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> None:
+    """Run the interactive analysis command-line workflow."""
     _install_signal_handlers()
     parser = _create_parser()
     args = parser.parse_args(argv)

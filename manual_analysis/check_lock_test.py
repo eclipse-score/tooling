@@ -10,12 +10,13 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 # *******************************************************************************
+"""Tests for computed and committed lock-file comparison."""
 
 import tempfile
 import unittest
 from pathlib import Path
 
-import manual_analysis.check_lock as check_lock
+from manual_analysis import check_lock
 
 
 class CheckLockTest(unittest.TestCase):

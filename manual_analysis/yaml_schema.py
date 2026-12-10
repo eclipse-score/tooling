@@ -23,17 +23,23 @@ import yaml
 
 @dataclass(frozen=True)
 class ActionStep:
+    """Manual instruction displayed to the analyst."""
+
     description: str
 
 
 @dataclass(frozen=True)
 class AutomatedActionArg:
+    """Named value interpolated into an automated command."""
+
     name: str
     default: str | None = None
 
 
 @dataclass(frozen=True)
 class AutomatedActionStep:
+    """Command to execute and expected return code."""
+
     command: str
     args: list[AutomatedActionArg]
     expected_return_code: int = 0
@@ -41,6 +47,8 @@ class AutomatedActionStep:
 
 @dataclass(frozen=True)
 class AssertionStep:
+    """Question whose positive answer passes the analysis."""
+
     description: str
     positive: str
     negative: str
@@ -48,18 +56,24 @@ class AssertionStep:
 
 @dataclass(frozen=True)
 class DecisionBranch:
+    """Answer and nested steps for one decision outcome."""
+
     answer: str
     steps: list[Step]
 
 
 @dataclass(frozen=True)
 class DecisionStep:
+    """Question that selects a branch of analysis steps."""
+
     description: str
     branches: list[DecisionBranch]
 
 
 @dataclass(frozen=True)
 class RepeatUntil:
+    """Prompt and answers controlling a repeated step sequence."""
+
     description: str
     continue_answer: str
     break_answer: str
@@ -67,6 +81,8 @@ class RepeatUntil:
 
 @dataclass(frozen=True)
 class RepeatStep:
+    """Steps repeated until the break answer is selected."""
+
     until: RepeatUntil
     steps: list[Step]
 
@@ -165,55 +181,54 @@ def _parse_step(raw_step: Any, index: int) -> Step:
         )
 
     if "decision" in step:
-        description = _expect_str(step.get("description"), f"{context}.description")
-        raw_branches = step.get("branches")
-        if not isinstance(raw_branches, list) or not raw_branches:
-            raise ValueError(f"{context}.branches must be a non-empty list")
-
-        branches: list[DecisionBranch] = []
-        for branch_idx, raw_branch in enumerate(raw_branches):
-            branch = _expect_dict(raw_branch, f"{context}.branches[{branch_idx}]")
-            branches.append(
-                DecisionBranch(
-                    answer=_expect_str(
-                        branch.get("answer"),
-                        f"{context}.branches[{branch_idx}].answer",
-                    ),
-                    steps=_parse_steps(
-                        branch.get("steps"),
-                        f"{context}.branches[{branch_idx}].steps",
-                        allow_empty=True,
-                    ),
-                )
-            )
-
-        return DecisionStep(description=description, branches=branches)
+        return _parse_decision_step(step, context)
 
     if "repeat" in step:
-        payload = _extract_step_payload(step, "repeat")
-        legacy_keys = []
-        if "assertion-strategy" in payload:
-            legacy_keys.append("assertion-strategy")
-        if "assertion" in payload:
-            legacy_keys.append("assertion")
-        if legacy_keys:
-            raise ValueError(f"{context} repeat no longer supports: {', '.join(legacy_keys)}")
-        until = _expect_dict(payload.get("until"), f"{context}.until")
-        repeat_until = RepeatUntil(
-            description=_expect_str(until.get("description"), f"{context}.until.description"),
-            continue_answer=_expect_str(until.get("continue"), f"{context}.until.continue"),
-            break_answer=_expect_str(until.get("break"), f"{context}.until.break"),
-        )
-
-        return RepeatStep(
-            until=repeat_until,
-            steps=_parse_steps(payload.get("steps"), f"{context}.steps"),
-        )
+        return _parse_repeat_step(step, context)
 
     if "assertion" in step:
         return _parse_assertion(_extract_step_payload(step, "assertion"), context)
 
     raise ValueError(f"{context} has unknown step type. Keys: {sorted(step.keys())}")
+
+
+def _parse_decision_step(step: dict[str, Any], context: str) -> DecisionStep:
+    description = _expect_str(step.get("description"), f"{context}.description")
+    raw_branches = step.get("branches")
+    if not isinstance(raw_branches, list) or not raw_branches:
+        raise ValueError(f"{context}.branches must be a non-empty list")
+
+    branches: list[DecisionBranch] = []
+    for branch_idx, raw_branch in enumerate(raw_branches):
+        branch = _expect_dict(raw_branch, f"{context}.branches[{branch_idx}]")
+        branches.append(
+            DecisionBranch(
+                answer=_expect_str(branch.get("answer"), f"{context}.branches[{branch_idx}].answer"),
+                steps=_parse_steps(
+                    branch.get("steps"),
+                    f"{context}.branches[{branch_idx}].steps",
+                    allow_empty=True,
+                ),
+            )
+        )
+    return DecisionStep(description=description, branches=branches)
+
+
+def _parse_repeat_step(step: dict[str, Any], context: str) -> RepeatStep:
+    payload = _extract_step_payload(step, "repeat")
+    legacy_keys = [key for key in ("assertion-strategy", "assertion") if key in payload]
+    if legacy_keys:
+        raise ValueError(f"{context} repeat no longer supports: {', '.join(legacy_keys)}")
+    until = _expect_dict(payload.get("until"), f"{context}.until")
+    repeat_until = RepeatUntil(
+        description=_expect_str(until.get("description"), f"{context}.until.description"),
+        continue_answer=_expect_str(until.get("continue"), f"{context}.until.continue"),
+        break_answer=_expect_str(until.get("break"), f"{context}.until.break"),
+    )
+    return RepeatStep(
+        until=repeat_until,
+        steps=_parse_steps(payload.get("steps"), f"{context}.steps"),
+    )
 
 
 def _parse_steps(

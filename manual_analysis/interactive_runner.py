@@ -15,6 +15,11 @@
 This module is intentionally a compatibility facade. The implementation is
 split across focused modules to reduce coupling and improve maintainability.
 """
+# These imports preserve names callers import from this legacy facade; they
+# are re-exports, not local dependencies. `__all__` would duplicate the names
+# and require synchronization with both import paths; self-aliases would add
+# boilerplate to each path.
+# ruff: noqa: F401
 
 from __future__ import annotations
 
