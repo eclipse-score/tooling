@@ -63,11 +63,10 @@ def check_asil_coverage(symbols, mh):
         }
         if parent_safety in child_safety.values():
             continue
-        listing = ", ".join("%s (%s)" % (child_fqn, child_safety[child_fqn]) for child_fqn in sorted(child_safety))
+        listing = ", ".join(f"{child_fqn} ({child_safety[child_fqn]})" for child_fqn in sorted(child_safety))
         mh.error(
             parents[parent_fqn].location,
-            "%s has ASIL %s but no downstream requirement with the same ASIL: %s"
-            % (parent_fqn, parent_safety, listing),
+            f"{parent_fqn} has ASIL {parent_safety} but no downstream requirement with the same ASIL: {listing}",
             fatal=False,
         )
         violations += 1

@@ -35,7 +35,7 @@ from lobster.common.io import lobster_write
 from lobster.common.items import Activity, Tracing_Tag
 from lobster.common.location import Void_Reference
 
-from test_case_coverage.compute_lock import LockFile, TestCase, TestSpec
+from test_case_coverage.compute_lock import LockFile, RequirementEntry, TestCase, TestSpec
 
 GENERATOR = "test_case_coverage"
 
@@ -89,14 +89,12 @@ def _test_case_fields(tc: TestCase) -> list[str]:
 
 
 def _make_activity(
-    req_id: str,
-    req_version: str,
-    test_cases: list[TestCase],
+    req: RequirementEntry,
     committed_version: str,
     committed_map: dict[str, _ApprovalKey],
     label: str,
 ) -> Activity:
-    """Build one Activity representing coverage of *req_id* by all its test cases.
+    """Build one Activity representing coverage of *req* by all its test cases.
 
     ``covered`` is True only when the committed version matches, every test
     case matches the committed GWT or test specification, and no committed
@@ -111,21 +109,21 @@ def _make_activity(
     (which carries its own real location), so the rendered report links
     straight through to the actual source of every individual test case.
     """
-    tag = Tracing_Tag("test_case_coverage", req_id)
+    tag = Tracing_Tag("test_case_coverage", req.id)
 
     blocks = []
-    for tc in test_cases:
+    for tc in req.test_cases:
         fields = _test_case_fields(tc)
         if fields:
             blocks.append("\n".join([_field(_TEST_CASE_FIELD, tc.uid), *fields]))
     text = "\n".join(blocks) or None
 
-    computed_uids = {tc.uid for tc in test_cases}
+    computed_uids = {tc.uid for tc in req.test_cases}
     covered = (
         # version must match the committed approval
-        req_version == committed_version
+        req.version == committed_version
         # every computed test matches the committed GWT / test specification
-        and all(committed_map.get(tc.uid) == _approval_key(tc) for tc in test_cases)
+        and all(committed_map.get(tc.uid) == _approval_key(tc) for tc in req.test_cases)
         # AND no committed test has been removed from computed
         and set(committed_map.keys()) <= computed_uids
     )
@@ -138,15 +136,15 @@ def _make_activity(
         text=text,
         status="ok" if covered else "fail",
     )
-    item.add_tracing_target(Tracing_Tag("req", req_id))
-    for tc in test_cases:
+    item.add_tracing_target(Tracing_Tag("req", req.id))
+    for tc in req.test_cases:
         if tc.gtest_tag:
             item.add_tracing_target(Tracing_Tag("gtest", tc.gtest_tag))
 
     if not covered:
         item.messages.append(f"test case coverage not confirmed for {label}")
-        if req_version != committed_version:
-            item.messages.append(f"Requirement Version updated: {committed_version!r} → {req_version!r}")
+        if req.version != committed_version:
+            item.messages.append(f"Requirement Version updated: {committed_version!r} → {req.version!r}")
 
     return item
 
@@ -174,9 +172,7 @@ def generate_lobster(
         committed_version, committed_map = committed_index.get(req.id, ("", {}))
         items.append(
             _make_activity(
-                req_id=req.id,
-                req_version=req.version,
-                test_cases=req.test_cases,
+                req=req,
                 committed_version=committed_version,
                 committed_map=committed_map,
                 label=label,

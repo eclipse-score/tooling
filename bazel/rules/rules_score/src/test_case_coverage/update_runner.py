@@ -34,6 +34,7 @@ TEST_CASE_COVERAGE_LABEL
 
 from __future__ import annotations
 
+import argparse
 import logging
 import os
 import sys
@@ -42,19 +43,13 @@ from pathlib import Path
 from test_case_coverage.check_lock import validate_specs
 from test_case_coverage.compute_lock import serialize
 from test_case_coverage.read_gtest_lobster import resolve_path
-from test_case_coverage.runner_common import (
-    optional_integration_test_lobster,
-    optional_spec_manifest,
-    require_env,
-    scan_and_compute,
-)
+from test_case_coverage.runner_common import ScanInputs, require_env, scan_and_compute
 
 logger = logging.getLogger(__name__)
 
 
 def main(argv: list[str] | None = None) -> None:
-    import argparse
-
+    """Recompute the lock file and write it to the source tree."""
     logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s", force=True)
 
     parser = argparse.ArgumentParser()
@@ -65,30 +60,19 @@ def main(argv: list[str] | None = None) -> None:
     )
     args = parser.parse_args(argv)
 
-    lobster_manifest = resolve_path(require_env("TEST_CASE_COVERAGE_LOBSTER_MANIFEST"))
-    gtest_lobster_path = resolve_path(require_env("TEST_CASE_COVERAGE_GTEST_LOBSTER"))
+    inputs = ScanInputs.from_env()
     # The lock file must be resolved to the source tree so that ``bazel run``
     # overwrites the committed file.  ``$BUILD_WORKSPACE_DIRECTORY`` is set
     # by Bazel for all ``bazel run`` invocations; the env var carries the
     # package-relative path (e.g. ``score/message_passing/test_case_coverage.lock.yaml``).
     _raw_lock = require_env("TEST_CASE_COVERAGE_LOCK_FILE_WORKSPACE_PATH")
     build_workspace = os.environ.get("BUILD_WORKSPACE_DIRECTORY")
-    if build_workspace:
-        lock_file_path = Path(build_workspace) / _raw_lock
-    else:
-        lock_file_path = resolve_path(_raw_lock)
+    lock_file_path = Path(build_workspace) / _raw_lock if build_workspace else resolve_path(_raw_lock)
     label = os.environ.get("TEST_CASE_COVERAGE_LABEL", "<unknown>")
     package = os.environ.get("TEST_CASE_COVERAGE_PACKAGE", "")
 
     # Steps 1-3: extract requirement metadata, scan gtest.lobster, compute lock
-    req_metadata, lock = scan_and_compute(
-        lobster_manifest,
-        gtest_lobster_path,
-        package=package,
-        label=label,
-        spec_manifest=optional_spec_manifest(),
-        integration_test_lobster_path=optional_integration_test_lobster(),
-    )
+    req_metadata, lock = scan_and_compute(inputs, package=package, label=label)
     if not req_metadata:
         logger.warning("[%s] No CompReq requirement IDs found in lobster manifest.", label)
 

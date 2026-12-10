@@ -28,7 +28,9 @@ from sphinx.util.docutils import docutils_namespace
 
 
 class TestScoreTheme(unittest.TestCase):
-    def _build(self, conf: str = "", overrides: dict[str, Any] | None = None) -> tuple[Sphinx, Path]:
+    def _build(
+        self, conf: str = "", overrides: dict[str, Any] | None = None, builder: str = "html"
+    ) -> tuple[Sphinx, Path]:
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         root = Path(tmp.name)
@@ -44,7 +46,7 @@ class TestScoreTheme(unittest.TestCase):
                 source,
                 output,
                 root / "doctrees",
-                "html",
+                builder,
                 confoverrides=overrides,
                 status=None,
                 warning=warnings,
@@ -146,6 +148,19 @@ class TestScoreTheme(unittest.TestCase):
             self.assertNotIn(absent, index)
         self.assertFalse((output / "searchindex.js").exists())
         self.assertFalse((output / "search.html").exists())
+
+    def test_dirhtml_builder_also_replaces_sphinx_search(self) -> None:
+        _, output = self._build(builder="dirhtml")
+
+        self.assertTrue((output / "index.html").is_file())
+        self.assertFalse((output / "searchindex.js").exists())
+        self.assertFalse((output / "search" / "index.html").exists())
+
+    def test_non_html_builder_is_left_alone(self) -> None:
+        app, output = self._build(builder="text")
+
+        self.assertFalse(hasattr(app.builder, "search"))
+        self.assertTrue((output / "index.txt").is_file())
 
     def test_general_index_is_not_searchable(self) -> None:
         _, output = self._build()

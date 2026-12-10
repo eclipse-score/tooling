@@ -89,6 +89,8 @@ class ConfigError(Exception):
 
 @dataclass
 class ConversionRule:
+    """How needs of one sphinx-needs type become LOBSTER items."""
+
     need_type: str
     kind: str
     namespace: str = "req"
@@ -201,11 +203,11 @@ def _description(need: dict[str, Any], rule: ConversionRule) -> str:
     return "\n\n".join(parts) if parts else str(need.get("title", ""))
 
 
-def _version(need: dict[str, Any], rule: ConversionRule) -> str | int | None:
+def _version(need: dict[str, Any], rule: ConversionRule) -> str | None:
     if not rule.version_field:
         return None
     value = need.get(rule.version_field)
-    return None if value in (None, "") else value
+    return None if value in (None, "") else str(value)
 
 
 def _location(need: dict[str, Any], source: str, source_root: str) -> File_Reference:
@@ -303,12 +305,12 @@ def render_rst(title: str, converted: list[tuple[dict[str, Any], Requirement]]) 
         lines += _cell(str(need.get("content") or ""))
         lines += _literal_cell(item.tag.version)
         lines += _literal_cell(need.get("safety"))
-    return "\n".join(lines + [""])
+    return "\n".join([*lines, ""])
 
 
 def main(argv: list[str] | None = None) -> int:
     """Entry point of the converter."""
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser = argparse.ArgumentParser(description=(__doc__ or "").partition("\n")[0])
     parser.add_argument("needs", nargs="+", help="needs.json files to convert")
     parser.add_argument("--config", required=True, help="YAML file with the conversion rules")
     parser.add_argument("--need-type", required=True, help="need type to convert, e.g. comp_req")

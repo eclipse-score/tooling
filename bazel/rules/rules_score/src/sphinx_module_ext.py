@@ -24,13 +24,13 @@ extension. See bazel_sphinx_needs.py's module docstring for that alternative.
 
 import re
 from pathlib import Path
-from typing import Any, Dict
+from typing import Any
 
 from bazel_sphinx_needs import load_external_needs
 from docutils import nodes
+from plantuml_lexer import PlantUmlLexer
 from sphinx.errors import ExtensionError
 from sphinx_conf_helpers import init_hermetic_tools
-from plantuml_lexer import PlantUmlLexer
 from trlc_lexer import TrlcLexer
 
 _PLANTUML_SUFFIXES = (".puml", ".plantuml", ".iuml")
@@ -62,7 +62,8 @@ def enable_llms_txt(app: Any, config: Any) -> None:
     """
     if not config.score_llms_txt:
         return
-    if "llms_txt_uri_template" not in config._raw_config and "llms_txt_uri_template" not in config.overrides:
+    option = "llms_txt_uri_template"
+    if option not in config._raw_config and option not in config.overrides:  # noqa: SLF001  no public API for "set by conf.py"
         config.llms_txt_uri_template = "_sources/{docname}{suffix}{sourcelink_suffix}"
     app.setup_extension("sphinx_llms_txt")
 
@@ -98,7 +99,7 @@ def finish_llms_txt(app: Any, exception: Exception | None) -> None:
         full.write_text(_ABSOLUTE_IMAGE_LINK.sub("_images/", full.read_text(encoding="utf-8")), encoding="utf-8")
 
 
-def highlight_plantuml_includes(app: Any, doctree: Any) -> None:
+def highlight_plantuml_includes(app: Any, doctree: Any) -> None:  # noqa: ARG001  Sphinx event signature
     """Highlight included PlantUML files that carry no explicit language."""
     for node in doctree.findall(nodes.literal_block):
         if str(node.get("source", "")).endswith(_PLANTUML_SUFFIXES) and node.get("language", "default") in (
@@ -109,7 +110,7 @@ def highlight_plantuml_includes(app: Any, doctree: Any) -> None:
             node["language"] = "plantuml"
 
 
-def setup(app: Any) -> Dict[str, Any]:
+def setup(app: Any) -> dict[str, Any]:
     """
     Sphinx setup hook to register event listeners.
 

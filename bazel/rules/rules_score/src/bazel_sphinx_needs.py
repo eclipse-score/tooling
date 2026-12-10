@@ -10,13 +10,12 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 # *******************************************************************************
-#
+"""Load Bazel-provided external sphinx-needs configuration for Sphinx builds."""
+
 import json
 import logging
-import os
-import sys
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 # Create a logger with the Sphinx namespace
 logger = logging.getLogger(__name__)
@@ -45,7 +44,7 @@ def find_workspace_root() -> Path:
     return Path.cwd()
 
 
-def load_external_needs(base_dir: Optional[Path] = None) -> List[Dict[str, Any]]:
+def load_external_needs(base_dir: Path | None = None) -> list[dict[str, Any]]:
     """
     Load external needs configuration from JSON file.
 
@@ -68,32 +67,32 @@ def load_external_needs(base_dir: Optional[Path] = None) -> List[Dict[str, Any]]
     needs_file = base / NEEDS_EXTERNAL_FILE
 
     if not needs_file.exists():
-        logger.info(f"{NEEDS_EXTERNAL_FILE} not found - no external dependencies")
+        logger.info("%s not found - no external dependencies", NEEDS_EXTERNAL_FILE)
         return []
 
-    logger.info(f"Loading external needs from {NEEDS_EXTERNAL_FILE}")
+    logger.info("Loading external needs from %s", NEEDS_EXTERNAL_FILE)
 
     try:
         with needs_file.open("r", encoding="utf-8") as file:
             needs_dict = json.load(file)
     except json.JSONDecodeError as e:
-        logger.error(f"Failed to parse {NEEDS_EXTERNAL_FILE}: {e}")
+        logger.error("Failed to parse %s: %s", NEEDS_EXTERNAL_FILE, e)
         return []
-    except Exception as e:
-        logger.error(f"Failed to read {NEEDS_EXTERNAL_FILE}: {e}")
+    except (OSError, UnicodeDecodeError) as e:
+        logger.error("Failed to read %s: %s", NEEDS_EXTERNAL_FILE, e)
         return []
 
     workspace_root = find_workspace_root()
-    logger.info(f"Workspace root: {workspace_root}")
+    logger.info("Workspace root: %s", workspace_root)
 
     external_needs = []
     for key, config in needs_dict.items():
         if "json_path" not in config:
-            logger.warning(f"External needs config for '{key}' missing 'json_path', skipping")
+            logger.warning("External needs config for '%s' missing 'json_path', skipping", key)
             continue
 
         if "version" not in config:
-            logger.warning(f"External needs config for '{key}' missing 'version', skipping")
+            logger.warning("External needs config for '%s' missing 'version', skipping", key)
             continue
         # Resolve relative path to absolute path
         # Bazel provides relative paths like: bazel-out/k8-fastbuild/bin/.../needs.json
@@ -101,10 +100,10 @@ def load_external_needs(base_dir: Optional[Path] = None) -> List[Dict[str, Any]]
         json_path = workspace_root / config["json_path"]
         config["json_path"] = str(json_path)
 
-        logger.info(f"Added external needs config for '{key}':")
-        logger.info(f"  json_path: {config['json_path']}")
-        logger.info(f"  id_prefix: {config.get('id_prefix', 'none')}")
-        logger.info(f"  version: {config['version']}")
+        logger.info("Added external needs config for '%s':", key)
+        logger.info("  json_path: %s", config["json_path"])
+        logger.info("  id_prefix: %s", config.get("id_prefix", "none"))
+        logger.info("  version: %s", config["version"])
 
         external_needs.append(config)
 
@@ -119,12 +118,12 @@ def log_config_info(project_name: str) -> None:
         project_name: Name of the Sphinx project
     """
     logger.info("=" * 80)
-    logger.info(f"Sphinx configuration loaded for project: {project_name}")
-    logger.info(f"Current working directory: {Path.cwd()}")
+    logger.info("Sphinx configuration loaded for project: %s", project_name)
+    logger.info("Current working directory: %s", Path.cwd())
     logger.info("=" * 80)
 
 
-def verify_config(app: Any, config: Any, needs_external_needs: List[Dict[str, Any]]) -> None:
+def verify_config(app: Any, config: Any, needs_external_needs: list[dict[str, Any]]) -> None:  # noqa: ARG001  Sphinx event signature
     """
     Verify and update Sphinx configuration with external needs.
 
@@ -136,12 +135,12 @@ def verify_config(app: Any, config: Any, needs_external_needs: List[Dict[str, An
     config.needs_external_needs = needs_external_needs
     logger.info("=" * 80)
     logger.info("Verifying Sphinx configuration")
-    logger.info(f"  Project: {config.project}")
-    logger.info(f"  External needs count: {len(config.needs_external_needs)}")
+    logger.info("  Project: %s", config.project)
+    logger.info("  External needs count: %d", len(config.needs_external_needs))
     logger.info("=" * 80)
 
 
-def setup_sphinx_extension(app: Any, needs_external_needs: List[Dict[str, Any]]) -> Dict[str, Any]:
+def setup_sphinx_extension(app: Any, needs_external_needs: list[dict[str, Any]]) -> dict[str, Any]:
     """
     Setup function for Sphinx extension.
 

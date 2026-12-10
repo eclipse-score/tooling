@@ -70,3 +70,21 @@ class TestLoadExternalNeeds(unittest.TestCase):
         result = load_external_needs(self.root)
 
         self.assertEqual(result, [])
+
+    def test_undecodable_file_is_logged_and_returns_empty_list(self) -> None:
+        (self.root / "needs_external_needs.json").write_bytes(b"\xff\xfe{")
+
+        with self.assertLogs("bazel_sphinx_needs", level="ERROR") as logs:
+            result = load_external_needs(self.root)
+
+        self.assertEqual(result, [])
+        self.assertIn("Failed to read", logs.output[0])
+
+    def test_unreadable_file_is_logged_and_returns_empty_list(self) -> None:
+        (self.root / "needs_external_needs.json").mkdir()
+
+        with self.assertLogs("bazel_sphinx_needs", level="ERROR") as logs:
+            result = load_external_needs(self.root)
+
+        self.assertEqual(result, [])
+        self.assertIn("Failed to read", logs.output[0])

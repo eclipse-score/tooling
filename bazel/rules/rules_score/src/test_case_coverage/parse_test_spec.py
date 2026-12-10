@@ -69,6 +69,7 @@ class TestSpecError(ValueError):
     __test__ = False  # not a pytest test class
 
     def __init__(self, issues: list[str]) -> None:
+        """Keep the findings in ``issues``; the message lists one per line."""
         super().__init__("\n".join(issues))
         self.issues = issues
 
@@ -121,9 +122,11 @@ def _parse_step(step: nodes.section, index: int, issues: list[str]) -> TestStep:
             continue
         values[name] = _body_text(list(field[1].children))
 
-    for name in ("action", "expected"):
-        if not values.get(name):
-            issues.append(f"{where}: mandatory field {name.capitalize()!r} is missing or empty")
+    issues.extend(
+        f"{where}: mandatory field {name.capitalize()!r} is missing or empty"
+        for name in ("action", "expected")
+        if not values.get(name)
+    )
     return TestStep(
         precondition=values.get("precondition", ""),
         action=values.get("action", ""),
@@ -200,7 +203,8 @@ def parse_test_spec(text: str, ref: str) -> TestSpec:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    """Write the normalized JSON of a test specification; return the exit code."""
+    parser = argparse.ArgumentParser(description=(__doc__ or "").partition("\n")[0])
     parser.add_argument("--src", required=True, type=Path, help="RST file of the test specification")
     parser.add_argument("--ref", required=True, help="Bazel label of the test_specification target")
     parser.add_argument("--alias", action="append", default=[], help="Additional label referring to the spec")

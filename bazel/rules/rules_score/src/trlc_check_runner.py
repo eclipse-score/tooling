@@ -56,7 +56,7 @@ def _load_plugin(spec):
         module = importlib.import_module(module_name)
         return getattr(module, func_name or _DEFAULT_FUNC)
     except (ImportError, AttributeError) as error:
-        raise SystemExit("trlc_check_runner: cannot load check '%s': %s" % (spec, error))
+        raise SystemExit(f"trlc_check_runner: cannot load check '{spec}': {error}") from error
 
 
 def _split_args(argv):
@@ -72,7 +72,7 @@ def _split_args(argv):
             try:
                 value = next(args)
             except StopIteration:
-                raise SystemExit("trlc_check_runner: %s requires a value" % arg)
+                raise SystemExit(f"trlc_check_runner: {arg} requires a value") from None
             if arg == "--check":
                 specs.append(value)
             elif arg == "--check-config":
@@ -108,8 +108,8 @@ def _run_trlc(plugins, args, options):
         return ok
 
     saved_argv = sys.argv
-    trlc_cli.Source_Manager.perform_checks = perform_checks
-    sys.argv = ["trlc"] + args
+    trlc_cli.Source_Manager.perform_checks = perform_checks  # ty: ignore[invalid-assignment]  monkey-patch of trlc's check hook
+    sys.argv = ["trlc", *args]
     try:
         return trlc_cli.main(), state["trlc_ok"]
     finally:
@@ -118,6 +118,7 @@ def _run_trlc(plugins, args, options):
 
 
 def main(argv=None):
+    """Run trlc with the requested check plugins; return the exit code."""
     specs, warn_only, log_path, config_path, args = _split_args(sys.argv[1:] if argv is None else argv)
     if not hasattr(trlc_cli.Source_Manager, "perform_checks"):
         raise SystemExit("trlc_check_runner: unsupported TRLC version, Source_Manager.perform_checks is missing")

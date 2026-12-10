@@ -29,7 +29,7 @@ from pathlib import Path
 
 from lobster.common.errors import LOBSTER_Error, Message_Handler
 from lobster.common.io import lobster_read, lobster_write
-from lobster.common.items import Requirement
+from lobster.common.items import Activity, Implementation, Requirement
 
 GENERATOR = "merge_lobster_items"
 
@@ -67,12 +67,14 @@ def merge_items(lobster_paths: list[str]) -> list[Requirement]:
     merged: dict[str, Requirement] = {}
     origin: dict[str, str] = {}
     for path in lobster_paths:
-        items: dict[str, Requirement] = {}
+        items: dict[str, Activity | Implementation | Requirement] = {}
         try:
             lobster_read(mh, path, "merged", items)
         except (OSError, LOBSTER_Error) as e:
             raise SystemExit(f"Failed to parse lobster file {path}: {e}") from e
         for key, item in items.items():
+            if not isinstance(item, Requirement):
+                raise SystemExit(f"Item '{key}' in {path} is not a requirement.")
             known = merged.get(key)
             if known is None:
                 merged[key] = item

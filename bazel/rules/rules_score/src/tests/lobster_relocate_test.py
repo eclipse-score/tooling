@@ -56,6 +56,12 @@ def _req(name: str, source: str) -> Requirement:
     )
 
 
+def _file_reference(item: Requirement) -> File_Reference:
+    location = item.location
+    assert isinstance(location, File_Reference)
+    return location
+
+
 class TestReadOrigins(unittest.TestCase):
     """Tests for read_origins."""
 
@@ -82,19 +88,19 @@ class TestRelocate(unittest.TestCase):
             items, GENERATED, {"sa_fta.JustBadLuck": ("sample_fta.puml", 25)}, {"sample_fta.puml": "sa/sample_fta.puml"}
         )
         self.assertEqual(moved, 1)
-        location = items[0].location
+        location = _file_reference(items[0])
         self.assertEqual((location.filename, location.line, location.column), ("sa/sample_fta.puml", 25, None))
 
     def test_origin_without_source_entry_is_kept_as_is(self) -> None:
         items = [_req("a.M", GENERATED)]
         relocate(items, GENERATED, {"a.M": ("pkg/api.puml", 3)}, {})
-        self.assertEqual(items[0].location.filename, "pkg/api.puml")
+        self.assertEqual(_file_reference(items[0]).filename, "pkg/api.puml")
 
     def test_items_of_other_files_are_untouched(self) -> None:
         items = [_req("a.M", "authored.trlc"), _req("a.N", GENERATED)]
         moved = relocate(items, GENERATED, {"a.M": ("x.puml", 1)}, {})
         self.assertEqual(moved, 0)
-        self.assertEqual([i.location.filename for i in items], ["authored.trlc", GENERATED])
+        self.assertEqual([_file_reference(item).filename for item in items], ["authored.trlc", GENERATED])
 
     def test_warns_when_no_item_is_in_the_generated_file(self) -> None:
         items = [_req("a.M", "authored.trlc")]

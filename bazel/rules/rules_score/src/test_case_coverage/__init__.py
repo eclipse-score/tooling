@@ -13,8 +13,8 @@
 """Test case coverage lock mechanism and traceability."""
 
 __all__ = [
-    "compute_lock",
-    "read_gtest_lobster",
     "check_lock",
+    "compute_lock",
     "lobster_generator",
+    "read_gtest_lobster",
 ]

@@ -16,12 +16,9 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
 import yaml
-
-if TYPE_CHECKING:
-    from test_case_coverage.read_gtest_lobster import TestRecord
 
 # Version of the lock-file schema produced by this module.
 SCHEMA_VERSION: int = 3
@@ -56,6 +53,8 @@ class TestSpec:
 
 @dataclass
 class TestCase:
+    """A test case covering a requirement, as recorded in the lock file."""
+
     uid: str  # "Suite:TestName" — matches gtest.lobster tag (without namespace)
     given: str = ""  # :Given: text from RecordProperty or the test name
     when: str = ""  # :When: text; may be empty
@@ -74,17 +73,34 @@ class TestCase:
 
 
 @dataclass
+class TestRecord:
+    """Metadata extracted from a single gtest.lobster item."""
+
+    uid: str  # "Suite:TestName" (gtest tag without "gtest " prefix)
+    lobster_traces: list[str] = field(default_factory=list)  # requirement IDs
+    given: str = ""  # :Given: text from RecordProperty or the test name
+    when: str = ""  # :When: text; may be empty
+    then: str = ""  # :Then: text
+    spec_ref: str = ""  # :Test-spec: label of a test_specification target
+    gtest_tag: str = ""  # raw, unprefixed "Suite:TestName" tag — survives the
+    # package-prefixing done to `uid` in scan_gtest_lobster, so it always
+    # matches the Tracing_Tag("gtest", ...) of the underlying gtest item.
+
+
+@dataclass
 class RequirementMeta:
     """Metadata for a single requirement read from a lobster-req-trace file."""
 
-    id: str  # noqa: A003  e.g. "SampleComponent.REQ_COMP_001"
+    id: str  # e.g. "SampleComponent.REQ_COMP_001"
     version: str = ""  # from TRLC tag @version suffix, e.g. "1"
     description: str = ""  # from TRLC text field; stored for display only
 
 
 @dataclass
 class RequirementEntry:
-    id: str  # noqa: A003
+    """A requirement with its approved version and test cases."""
+
+    id: str
     version: str = ""  # checked on drift — version bump requires re-approval
     description: str = ""  # display only; not compared in lock checks
     test_cases: list[TestCase] = field(default_factory=list)
@@ -92,6 +108,8 @@ class RequirementEntry:
 
 @dataclass
 class LockFile:
+    """The committed test case coverage lock file."""
+
     schema_version: int
     requirements: list[RequirementEntry] = field(default_factory=list)
 
@@ -100,7 +118,7 @@ class LockFile:
         return serialize(self)
 
     @staticmethod
-    def from_yaml(data: dict[str, Any]) -> "LockFile":
+    def from_yaml(data: dict[str, Any]) -> LockFile:
         """Deserialize from YAML dict."""
         return _from_dict(data)
 
@@ -278,7 +296,7 @@ def load_lock_file(path: Path) -> LockFile:
 # ---------------------------------------------------------------------------
 
 
-def _record_to_test_case(rec: "TestRecord", specs: dict[str, TestSpec | None]) -> TestCase:
+def _record_to_test_case(rec: TestRecord, specs: dict[str, TestSpec | None]) -> TestCase:
     if not rec.spec_ref:
         return TestCase(uid=rec.uid, given=rec.given, when=rec.when, then=rec.then, gtest_tag=rec.gtest_tag)
     # A spec replaces given/when/then. GWT that lobster-gtest derived from the
@@ -297,7 +315,7 @@ def _record_to_test_case(rec: "TestRecord", specs: dict[str, TestSpec | None]) -
 
 def compute_lock(
     req_metadata: list[RequirementMeta],
-    test_cases_by_req: dict[str, list["TestRecord"]],
+    test_cases_by_req: dict[str, list[TestRecord]],
     specs: dict[str, TestSpec | None] | None = None,
 ) -> LockFile:
     """Build a LockFile from scanned test records, sorted deterministically.

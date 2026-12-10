@@ -144,7 +144,10 @@ def test_all_findings_are_reported():
     text = _VALID.replace("Test Focus\n----------", "Notes\n-----").replace(":Precondition:", ":Setup:")
     with pytest.raises(TestSpecError) as exc_info:
         parse_test_spec(text, _REF)
-    assert len(exc_info.value.issues) == 2
+    assert exc_info.value.issues == [
+        "unknown section 'Notes' (allowed: Test Goal, Test Focus, Test Steps)",
+        "step 1 ('Step 1: Connect'): unknown field 'Setup' (allowed: Precondition, Action, Expected)",
+    ]
 
 
 def test_cli_writes_json(tmp_path):
@@ -155,7 +158,10 @@ def test_cli_writes_json(tmp_path):
     data = json.loads(out.read_text(encoding="utf-8"))
     assert data["ref"] == _REF
     assert data["aliases"] == ["//pkg:spec.rst"]
-    assert len(data["steps"]) == 2
+    assert [step["expected"] for step in data["steps"]] == [
+        "the connection is established",
+        "the client receives an error",
+    ]
 
 
 def test_cli_fails_on_invalid_spec(tmp_path, capsys):

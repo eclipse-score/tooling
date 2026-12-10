@@ -10,13 +10,15 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 # *******************************************************************************
+"""Tests for read_gtest_lobster.py (gtest and requirement lobster readers)."""
+
 import json
+import re
 from pathlib import Path
 
 import pytest
 
 from test_case_coverage.read_gtest_lobster import (
-    TestRecord,
     _parse_gwt,
     read_gtest_lobster,
     read_req_metadata_from_lobster_files,
@@ -163,7 +165,7 @@ def test_none_text_stored_as_empty_string(tmp_path):
 def test_invalid_json_raises_value_error(tmp_path):
     p = tmp_path / "bad.lobster"
     p.write_text("{invalid json", encoding="utf-8")
-    with pytest.raises(ValueError, match="Cannot parse gtest.lobster"):
+    with pytest.raises(ValueError, match=re.escape("Cannot parse gtest.lobster")):
         read_gtest_lobster(p)
 
 
@@ -354,8 +356,6 @@ def test_feat_req_items_excluded(tmp_path):
 
 def test_mixed_kinds_only_comp_req_returned(tmp_path):
     """CompReq returned, FeatReq silently skipped."""
-    import json as _json
-
     data = {
         "schema": "lobster-req-trace",
         "version": 4,
@@ -390,7 +390,7 @@ def test_mixed_kinds_only_comp_req_returned(tmp_path):
         ],
     }
     p = tmp_path / "mixed.lobster"
-    p.write_text(_json.dumps(data), encoding="utf-8")
+    p.write_text(json.dumps(data), encoding="utf-8")
     manifest = tmp_path / "manifest.txt"
     manifest.write_text(str(p) + "\n", encoding="utf-8")
     meta = read_req_metadata_from_lobster_files(manifest)

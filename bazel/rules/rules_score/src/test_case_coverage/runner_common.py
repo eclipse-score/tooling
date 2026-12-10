@@ -23,6 +23,7 @@ from __future__ import annotations
 import logging
 import os
 import sys
+from dataclasses import dataclass
 from pathlib import Path
 
 from test_case_coverage.compute_lock import LockFile, RequirementMeta, compute_lock
@@ -57,20 +58,34 @@ def optional_integration_test_lobster() -> Path | None:
     return resolve_path(raw) if raw else None
 
 
-def scan_and_compute(
-    lobster_manifest: Path,
-    gtest_lobster_path: Path,
-    package: str,
-    label: str,
-    spec_manifest: Path | None = None,
-    integration_test_lobster_path: Path | None = None,
-) -> tuple[list[RequirementMeta], LockFile]:
-    """Extract requirement metadata, scan gtest.lobster, and compute the lock.
+@dataclass(frozen=True)
+class ScanInputs:
+    """Files the lock is computed from.
 
     *spec_manifest* lists the ``.test_spec.json`` files of the
     ``test_specification`` targets that test cases may reference.
     *integration_test_lobster_path* holds the component's own tests; they count
     like unit tests.
+    """
+
+    lobster_manifest: Path
+    gtest_lobster_path: Path
+    spec_manifest: Path | None = None
+    integration_test_lobster_path: Path | None = None
+
+    @classmethod
+    def from_env(cls) -> ScanInputs:
+        """Read the inputs from the ``TEST_CASE_COVERAGE_*`` environment variables."""
+        return cls(
+            lobster_manifest=resolve_path(require_env("TEST_CASE_COVERAGE_LOBSTER_MANIFEST")),
+            gtest_lobster_path=resolve_path(require_env("TEST_CASE_COVERAGE_GTEST_LOBSTER")),
+            spec_manifest=optional_spec_manifest(),
+            integration_test_lobster_path=optional_integration_test_lobster(),
+        )
+
+
+def scan_and_compute(inputs: ScanInputs, package: str, label: str) -> tuple[list[RequirementMeta], LockFile]:
+    """Extract requirement metadata, scan gtest.lobster, and compute the lock.
 
     Emits a ``WARNING`` to stderr for every requirement with zero linked test
     cases found in the scanned XML files.
@@ -78,12 +93,12 @@ def scan_and_compute(
     Returns:
         (req_metadata, computed_lock)
     """
-    req_metadata = read_req_metadata_from_lobster_files(lobster_manifest)
+    req_metadata = read_req_metadata_from_lobster_files(inputs.lobster_manifest)
     req_ids = [m.id for m in req_metadata]
 
-    by_req = scan_gtest_lobster(gtest_lobster_path, req_ids, package=package, label=label)
-    if integration_test_lobster_path is not None:
-        integration = scan_gtest_lobster(integration_test_lobster_path, req_ids, package=package, label=label)
+    by_req = scan_gtest_lobster(inputs.gtest_lobster_path, req_ids, package=package, label=label)
+    if inputs.integration_test_lobster_path is not None:
+        integration = scan_gtest_lobster(inputs.integration_test_lobster_path, req_ids, package=package, label=label)
         for req_id, records in integration.items():
             by_req[req_id].extend(records)
 
@@ -95,7 +110,7 @@ def scan_and_compute(
                 req_id,
             )
 
-    specs = load_test_spec_manifest(spec_manifest)
+    specs = load_test_spec_manifest(inputs.spec_manifest)
     for records in by_req.values():
         for record in records:
             if record.spec_ref and (record.given or record.when or record.then):

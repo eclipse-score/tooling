@@ -34,10 +34,11 @@ theme, etc.):
   extensions) that encode otherwise-easy-to-miss Bazel-sandbox behavior.
 """
 
+import importlib
 import logging
 import os
 import tempfile
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 from bazel_sphinx_needs import (
     load_external_needs,
@@ -52,7 +53,7 @@ logger = logging.getLogger(__name__)
 # ---------------------------------------------------------------------------
 
 # Bazel-sandbox artifacts that must never be treated as doc sources.
-DEFAULT_EXCLUDE_PATTERNS: List[str] = [
+DEFAULT_EXCLUDE_PATTERNS: list[str] = [
     "bazel-*",
     ".venv*",
 ]
@@ -69,10 +70,10 @@ DEFAULT_EXCLUDE_PATTERNS: List[str] = [
 # genuinely broken toctree entry (typo, moved/renamed file), not a cosmetic
 # artifact of the needs phase's incomplete tree. Suppressing it globally would
 # silence real dead links. Use suppress_warnings_for_builder() to scope it.
-NEEDS_PHASE_SUPPRESS_WARNINGS: List[str] = ["toc.not_readable"]
+NEEDS_PHASE_SUPPRESS_WARNINGS: list[str] = ["toc.not_readable"]
 
 
-def suppress_warnings_for_builder(builder: str) -> List[str]:
+def suppress_warnings_for_builder(builder: str) -> list[str]:
     """Return the `suppress_warnings` list appropriate for the given Sphinx builder.
 
     Only the `needs` builder's known-cosmetic toc.not_readable warnings are
@@ -90,9 +91,9 @@ def suppress_warnings_for_builder(builder: str) -> List[str]:
 # toc.not_readable for BOTH phases, which is the bug fixed above — new
 # templates must use suppress_warnings_for_builder() instead, which scopes the
 # suppression to the needs phase only.
-DEFAULT_SUPPRESS_WARNINGS: List[str] = NEEDS_PHASE_SUPPRESS_WARNINGS
+DEFAULT_SUPPRESS_WARNINGS: list[str] = NEEDS_PHASE_SUPPRESS_WARNINGS
 
-DEFAULT_MYST_ENABLE_EXTENSIONS: List[str] = ["colon_fence"]
+DEFAULT_MYST_ENABLE_EXTENSIONS: list[str] = ["colon_fence"]
 
 
 # ---------------------------------------------------------------------------
@@ -100,7 +101,7 @@ DEFAULT_MYST_ENABLE_EXTENSIONS: List[str] = ["colon_fence"]
 # ---------------------------------------------------------------------------
 
 
-def resolve_graphviz_dot(required: bool = True) -> Optional[str]:
+def resolve_graphviz_dot(required: bool = True) -> str | None:
     """Resolve the hermetic Graphviz `dot` wrapper path from GRAPHVIZ_DOT.
 
     Args:
@@ -147,7 +148,7 @@ def resolve_fta_metamodel_dir() -> str:
     return resolved
 
 
-def resolve_plantuml_fontconfig() -> Optional[str]:
+def resolve_plantuml_fontconfig() -> str | None:
     """Resolve a ready-to-use sun.awt.FontConfiguration properties file from
     PLANTUML_FONTCONFIG_DIR, or None (with a warning) if it can't be built.
 
@@ -192,7 +193,7 @@ def resolve_plantuml_fontconfig() -> Optional[str]:
     template_path = os.path.join(fontconfig_dir, "fontconfig.properties.tpl")
     font_path = os.path.join(fontconfig_dir, "LiberationSans-Regular.ttf")
     try:
-        with open(template_path, "r", encoding="utf-8") as f:
+        with open(template_path, encoding="utf-8") as f:
             template = f.read()
     except OSError as e:
         logger.warning("Failed to read PlantUML fontconfig template %s: %s", template_path, e)
@@ -213,7 +214,7 @@ def resolve_plantuml_fontconfig() -> Optional[str]:
     return properties_path
 
 
-def resolve_plantuml_command(required: bool = True, graphviz_dot_path: Optional[str] = None) -> Optional[str]:
+def resolve_plantuml_command(required: bool = True, graphviz_dot_path: str | None = None) -> str | None:
     """Build the full `plantuml` conf.py setting.
 
     Combines PLANTUML_BIN with the FTA metamodel include path, the hermetic
@@ -252,18 +253,18 @@ def resolve_plantuml_command(required: bool = True, graphviz_dot_path: Optional[
     )
 
     fta_dir = resolve_fta_metamodel_dir()
-    include_flag = " --jvm_flag=-Dplantuml.include.path=%s" % fta_dir if fta_dir else ""
+    include_flag = f" --jvm_flag=-Dplantuml.include.path={fta_dir}" if fta_dir else ""
 
     fontconfig_properties = resolve_plantuml_fontconfig()
-    fontconfig_flag = " --jvm_flag=-Dsun.awt.fontconfig=%s" % fontconfig_properties if fontconfig_properties else ""
+    fontconfig_flag = f" --jvm_flag=-Dsun.awt.fontconfig={fontconfig_properties}" if fontconfig_properties else ""
 
     dot_path = graphviz_dot_path if graphviz_dot_path is not None else resolve_graphviz_dot(required=required)
-    layout_flag = " -graphvizdot %s" % dot_path if dot_path else ""
+    layout_flag = f" -graphvizdot {dot_path}" if dot_path else ""
 
-    return "%s%s%s%s" % (plantuml_path, include_flag, fontconfig_flag, layout_flag)
+    return f"{plantuml_path}{include_flag}{fontconfig_flag}{layout_flag}"
 
 
-def init_hermetic_tools(app: Any, config: Any) -> None:
+def init_hermetic_tools(app: Any, config: Any) -> None:  # noqa: ARG001  Sphinx event signature
     """Sphinx "config-inited" listener: resolve the hermetic PlantUML/Graphviz
     tool paths into config.graphviz_dot / config.plantuml.
 
@@ -299,7 +300,7 @@ def init_hermetic_tools(app: Any, config: Any) -> None:
 # ---------------------------------------------------------------------------
 
 
-def load_metamodel_needs_schema() -> Dict[str, Any]:
+def load_metamodel_needs_schema() -> dict[str, Any]:
     """Load the needs_types/needs_extra_options/needs_extra_links/
     needs_id_regex schema from score_metamodel, so a custom conf.py can't
     silently drift from the upstream S-CORE process description.
@@ -327,41 +328,40 @@ def load_metamodel_needs_schema() -> Dict[str, Any]:
     """
     fallback_id_regex = "^[A-Za-z0-9_-]{6,}"
     try:
-        from src.extensions.score_metamodel.yaml_parser import (
-            load_metamodel_data as _load_metamodel_data,
-        )
-
-        metamodel = _load_metamodel_data()
-        return {
-            "needs_types": metamodel.needs_types,
-            "needs_extra_options": metamodel.needs_extra_options,
-            "needs_extra_links": metamodel.needs_extra_links,
-            "needs_id_regex": fallback_id_regex,
-        }
-    except ImportError:
-        logger.warning("score_metamodel not available; using minimal needs_types fallback")
+        yaml_parser = importlib.import_module("src.extensions.score_metamodel.yaml_parser")
+        load_metamodel_data = yaml_parser.load_metamodel_data
+    except (ImportError, AttributeError) as e:
+        # AttributeError: score_metamodel too old to provide load_metamodel_data.
+        logger.warning("score_metamodel not available (%s); using minimal needs_types fallback", e)
         return {
             "needs_types": [],
             "needs_extra_options": [],
             "needs_extra_links": [],
             "needs_id_regex": fallback_id_regex,
         }
+    metamodel = load_metamodel_data()
+    return {
+        "needs_types": metamodel.needs_types,
+        "needs_extra_options": metamodel.needs_extra_options,
+        "needs_extra_links": metamodel.needs_extra_links,
+        "needs_id_regex": fallback_id_regex,
+    }
 
 
+# Names marked "re-exported" come from bazel_sphinx_needs, so consumers only
+# need one import for both needs-loading and hermetic-tool concerns.
 __all__ = [
     "DEFAULT_EXCLUDE_PATTERNS",
-    "NEEDS_PHASE_SUPPRESS_WARNINGS",
-    "suppress_warnings_for_builder",
-    "DEFAULT_SUPPRESS_WARNINGS",  # deprecated, see definition
     "DEFAULT_MYST_ENABLE_EXTENSIONS",
-    "resolve_graphviz_dot",
-    "resolve_fta_metamodel_dir",
-    "resolve_plantuml_command",
+    "DEFAULT_SUPPRESS_WARNINGS",  # deprecated, see definition
+    "NEEDS_PHASE_SUPPRESS_WARNINGS",
     "init_hermetic_tools",
+    "load_external_needs",  # re-exported
     "load_metamodel_needs_schema",
-    # Re-exported so consumers only need one import for both needs-loading
-    # and hermetic-tool concerns.
-    "load_external_needs",
-    "log_config_info",
-    "setup_sphinx_extension",
+    "log_config_info",  # re-exported
+    "resolve_fta_metamodel_dir",
+    "resolve_graphviz_dot",
+    "resolve_plantuml_command",
+    "setup_sphinx_extension",  # re-exported
+    "suppress_warnings_for_builder",
 ]

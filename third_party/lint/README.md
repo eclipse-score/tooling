@@ -96,7 +96,7 @@ This covers what pylint reported; `ALL` is not used because it adds style opinio
 - ty resolves pip dependencies and first-party deps declared in `deps`. An import
   of a package the target does not list in `deps` is reported as
   `unresolved-import`.
-- ty does not add the root of an external source repository whose `py_library`
-  has no `imports` but inherits some from its own deps (e.g. `@lobster//lobster/common`),
-  so imports from it are reported as `unresolved-import`. This is an
-  `aspect_rules_lint` limitation.
+- ty resolves external source repositories (e.g. `@lobster//lobster/common`,
+  `@trlc//trlc`) only because the root-module `trlc` and `lobster` overrides in
+  `MODULE.bazel` add `imports` to them. ty only searches `PyInfo.imports`, which these
+  repos do not declare; drop the `imports` edits once they do upstream.

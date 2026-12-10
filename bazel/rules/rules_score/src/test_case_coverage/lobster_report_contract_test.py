@@ -77,6 +77,7 @@ def test_report_output_is_valid_rst(tmp_path):
 
 if __name__ == "__main__":
     import sys
+
     import pytest
 
     sys.exit(pytest.main([__file__, "-v"]))

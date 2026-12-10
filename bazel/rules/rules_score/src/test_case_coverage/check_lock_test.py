@@ -10,6 +10,8 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 # *******************************************************************************
+"""Tests for check_lock.py (lock drift comparison and spec validation)."""
+
 from test_case_coverage.check_lock import compare_lock_files, validate_specs
 from test_case_coverage.compute_lock import SCHEMA_VERSION, LockFile, RequirementEntry, TestCase, TestSpec, TestStep
 
@@ -86,7 +88,7 @@ def test_version_changed_fails():
 def test_version_unchanged_passes():
     committed = _lock(_req("P.R", _tc(), version="3"))
     computed = _lock(_req("P.R", _tc(), version="3"))
-    ok, diff = compare_lock_files(committed, computed)
+    ok, _diff = compare_lock_files(committed, computed)
     assert ok
 
 
@@ -94,7 +96,7 @@ def test_description_change_does_not_fail():
     """Description is display-only — a change must not affect the drift verdict."""
     committed = _lock(RequirementEntry(id="P.R", version="1", description="old", test_cases=[_tc()]))
     computed = _lock(RequirementEntry(id="P.R", version="1", description="new", test_cases=[_tc()]))
-    ok, diff = compare_lock_files(committed, computed)
+    ok, _diff = compare_lock_files(committed, computed)
     assert ok
 
 
@@ -127,7 +129,7 @@ def test_validate_specs_fails_with_empty_spec():
 
 def test_validate_specs_fails_with_whitespace_only_spec():
     lock = _lock(_req("P.R", _tc(given="  ", when="  ", then="  ")))
-    ok, issues = validate_specs(lock)
+    ok, _issues = validate_specs(lock)
     assert not ok
 
 
@@ -159,7 +161,12 @@ def test_validate_specs_reports_all_missing():
     )
     ok, issues = validate_specs(lock)
     assert not ok
-    assert len(issues) == 2
+    expected_lines = (
+        "[P.A] test missing GWT fields (given, then): Suite:A",
+        "[P.B] test missing GWT fields (given, then): Suite:B",
+    )
+    for issue, expected in zip(issues, expected_lines, strict=True):
+        assert expected in issue.splitlines()[0]
 
 
 def test_validate_specs_empty_lock_passes():
@@ -212,6 +219,7 @@ def test_validate_specs_fails_with_unresolved_test_spec():
 
 if __name__ == "__main__":
     import sys
+
     import pytest
 
     sys.exit(pytest.main([__file__, "-v"]))

@@ -27,7 +27,7 @@ bazel_dep(name = "aspect_rules_py", version = "1.4.0")  # py_binary/py_library l
 # NOT a dev_dependency: third_party/format/macros.bzl (use_format_targets,
 # public consumer API) load()s @aspect_rules_lint//format:defs.bzl, which
 # must resolve from score_tooling's own repo mapping in CONSUMER builds too.
-bazel_dep(name = "aspect_rules_lint", version = "2.5.0")
+bazel_dep(name = "aspect_rules_lint", version = "2.5.2")
 bazel_dep(name = "rules_multitool", version = "1.9.0")
 bazel_dep(name = "rules_java", version = "8.15.1")  # required for dash
 bazel_dep(name = "buildifier_prebuilt", version = "8.2.0.2")
@@ -555,15 +555,21 @@ llvm.sysroot(
 use_repo(llvm, "llvm_toolchain", "llvm_toolchain_llvm")
 
 # Root-module only: these overrides patch dependencies for the testonly docs targets.
+# The `imports` edits put the repo root on the ty lint aspect's search path (it only
+# searches PyInfo.imports); drop them once trlc and lobster declare `imports` upstream.
 single_version_override(
     module_name = "trlc",
-    patch_cmds = ["printf 'exports_files([\"trlc.bzl\"], visibility = [\"//visibility:public\"])\\n' >> BUILD"],
+    patch_cmds = [
+        "printf 'exports_files([\"trlc.bzl\"], visibility = [\"//visibility:public\"])\\n' >> BUILD",
+        "sed -i.bak 's|name = \"trlc\",|name = \"trlc\", imports = [\"..\"],|' trlc/BUILD && rm trlc/BUILD.bak",
+    ],
 )
 
 single_version_override(
     module_name = "lobster",
     patch_cmds = [
         "printf 'exports_files([\"lobster.bzl\"], visibility = [\"//visibility:public\"])\\n' >> BUILD.bazel",
+        "sed -i.bak 's|name = \"common\",|name = \"common\", imports = [\"../..\"],|' lobster/common/BUILD.bazel && rm lobster/common/BUILD.bazel.bak",
         "printf 'exports_files([\"providers.bzl\"], visibility = [\"//visibility:public\"])\\n' >> bazel/BUILD",
         "printf 'exports_files([\"gtest_report.bzl\", \"lobster_gtest.bzl\", \"lobster_raw.bzl\", \"lobster_test.bzl\", \"lobster_trlc.bzl\"], visibility = [\"//visibility:public\"])\\n' >> bazel/private/BUILD",
     ],
