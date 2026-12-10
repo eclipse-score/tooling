@@ -28,6 +28,8 @@ A callable becomes a `FunctionDef` only when all of the following hold:
 4. it owns a direct `CompoundStmt` body.
 
 System and external dependency paths are excluded before function extraction.
+Sources of the analyzed target's own repository stay in scope even when it is a
+dependency module under `external/<repo>` (`--source-root`).
 When a project header definition is visible in multiple translation units, the
 parser retains one `FunctionDef`, keyed by its source path and byte offset.
 

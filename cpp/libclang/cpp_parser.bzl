@@ -366,6 +366,10 @@ def run_cpp_parser_action(
     if allow_parse_errors:
         args.append("--allow-parse-errors")
 
+    # Sources of a target from a dependency module live under external/<repo>; keep them in scope.
+    if target.label.workspace_root:
+        args += ["--source-root", target.label.workspace_root]
+
     target_compilation_flags_list = target[CompilationFlagsInfo].flags.to_list()
 
     target_source_files_info = target[SourceFilesInfo]

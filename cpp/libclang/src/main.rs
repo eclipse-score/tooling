@@ -24,8 +24,8 @@ use class_serializer::ClassSerializer;
 
 use utils::{render_entity_tree, write_debug_json, write_entity_tree, write_fbs_output};
 use visit_tu::{
-    is_external_dependency_path, CallableDeclarationKey, EntityMapExt, FunctionDef,
-    SourceEntityKey, SourceFileCache, VisitContext, Visitor,
+    is_external_dependency_path, set_source_roots, CallableDeclarationKey, EntityMapExt,
+    FunctionDef, SourceEntityKey, SourceFileCache, VisitContext, Visitor,
 };
 
 #[derive(ClapParser, Debug)]
@@ -56,6 +56,11 @@ struct Args {
     /// placeholders (e.g. an unresolved field type reported as `int`).
     #[arg(long)]
     allow_parse_errors: bool,
+
+    /// Bazel repository root of the analyzed target (e.g. `external/my_module+`);
+    /// its sources are parsed although their paths contain `external/`
+    #[arg(long = "source-root")]
+    source_roots: Vec<String>,
 }
 
 #[derive(Default)]
@@ -247,6 +252,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let index = init_clang_index(&clang);
 
     let command_line_args = Args::parse();
+    set_source_roots(command_line_args.source_roots.clone());
     let mut outputs = ParseOutputs::default();
     let mut state = ParseState::default();
 

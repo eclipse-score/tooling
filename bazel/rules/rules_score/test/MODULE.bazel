@@ -75,6 +75,13 @@ local_path_override(
     path = "../../../..",
 )
 
+# Dependency module whose C++ sources the parser sees under external/.
+bazel_dep(name = "external_repo_unit", version = "0.0.0", dev_dependency = True)
+local_path_override(
+    module_name = "external_repo_unit",
+    path = "fixtures/external_repo_unit",
+)
+
 tooling_provenance = use_extension(
     "@score_tooling//bazel/rules/rules_score/private:tooling_provenance.bzl",
     "tooling_provenance",

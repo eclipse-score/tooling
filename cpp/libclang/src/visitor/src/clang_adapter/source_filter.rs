@@ -11,6 +11,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // *******************************************************************************
 
+use std::sync::OnceLock;
+
 use clang::{Entity, Type};
 
 use crate::clang_adapter::scope::namespace_id;
@@ -18,7 +20,29 @@ use crate::clang_adapter::scope::namespace_id;
 const SYSTEM_HEADER_PREFIXES: &[&str] = &["/usr/include", "/usr/local/include", "/opt/"];
 const SYSTEM_HEADER_SUBSTRINGS: &[&str] = &["/gcc/"];
 const EXTERNAL_DEP_PATH_SUBSTRINGS: &[&str] = &["/external/", "external/", "_virtual_includes/"];
+const VIRTUAL_INCLUDES_SUBSTRING: &str = "_virtual_includes/";
 const EXCLUDED_TOP_LEVEL_NAMESPACES: &[&str] = &["std", "__gnu_cxx"];
+
+static SOURCE_ROOTS: OnceLock<Vec<String>> = OnceLock::new();
+
+/// Sets the Bazel repository roots (e.g. `external/my_module+`) of the analyzed
+/// targets; paths below them are not external even though they contain `external/`.
+/// Only the first call takes effect.
+pub fn set_source_roots(roots: Vec<String>) {
+    let roots = roots
+        .into_iter()
+        .map(|root| root.trim_end_matches('/').to_owned())
+        .filter(|root| !root.is_empty())
+        .collect();
+    let _ = SOURCE_ROOTS.set(roots);
+}
+
+fn is_below_source_root(path: &str, roots: &[String]) -> bool {
+    roots.iter().any(|root| {
+        let root_dir = format!("{root}/");
+        path.starts_with(&root_dir) || path.contains(&format!("/{root_dir}"))
+    })
+}
 
 /// Returns whether a path belongs to a system header location.
 pub(crate) fn is_system_header_path(path: &str) -> bool {
@@ -30,8 +54,16 @@ pub(crate) fn is_system_header_path(path: &str) -> bool {
             .any(|fragment| path.contains(fragment))
 }
 
-/// Returns whether a path belongs to a Bazel external dependency.
+/// Returns whether a path belongs to a Bazel external dependency, i.e. a
+/// repository other than the configured source roots.
 pub fn is_external_dependency_path(path: &str) -> bool {
+    is_external_dependency_path_with_roots(path, SOURCE_ROOTS.get().map_or(&[], Vec::as_slice))
+}
+
+fn is_external_dependency_path_with_roots(path: &str, source_roots: &[String]) -> bool {
+    if !path.contains(VIRTUAL_INCLUDES_SUBSTRING) && is_below_source_root(path, source_roots) {
+        return false;
+    }
     EXTERNAL_DEP_PATH_SUBSTRINGS
         .iter()
         .any(|fragment| path.contains(fragment))
@@ -78,8 +110,8 @@ pub(crate) fn is_excluded_namespace(namespace: Option<&str>) -> bool {
 #[cfg(test)]
 mod tests {
     use super::{
-        is_excluded_namespace, is_external_dependency_path, is_external_or_system_path,
-        is_system_header_path,
+        is_excluded_namespace, is_external_dependency_path, is_external_dependency_path_with_roots,
+        is_external_or_system_path, is_system_header_path,
     };
 
     #[test]
@@ -116,6 +148,37 @@ mod tests {
         assert!(!is_system_header_path(path));
         assert!(!is_external_dependency_path(path));
         assert!(!is_external_or_system_path(path));
+    }
+
+    #[test]
+    fn keeps_sources_below_a_source_root_in_the_model() {
+        let roots = vec!["external/my_module+".to_owned()];
+        for path in [
+            "external/my_module+/lib/widget.cpp",
+            "external/my_module+/lib/widget.h",
+            "/proc/self/cwd/external/my_module+/lib/widget.h",
+            "bazel-out/k8-fastbuild/bin/external/my_module+/lib/generated.h",
+        ] {
+            assert!(
+                !is_external_dependency_path_with_roots(path, &roots),
+                "expected source root path: {path}"
+            );
+        }
+    }
+
+    #[test]
+    fn classifies_other_repositories_as_external_despite_a_source_root() {
+        let roots = vec!["external/my_module+".to_owned()];
+        for path in [
+            "external/flatbuffers+/include/flatbuffers.h",
+            "external/my_module+_extension/lib/widget.h",
+            "bazel-out/k8-fastbuild/bin/external/my_module+/lib/_virtual_includes/lib/widget.h",
+        ] {
+            assert!(
+                is_external_dependency_path_with_roots(path, &roots),
+                "expected external dependency path: {path}"
+            );
+        }
     }
 
     #[test]
