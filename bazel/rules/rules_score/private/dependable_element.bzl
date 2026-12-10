@@ -70,6 +70,7 @@ load(
     "stage_artifact_files",
     "stage_artifact_type",
 )
+load("//bazel/rules/rules_score/private:de_hierarchy.bzl", "hierarchy_unit_paths", "walk_hierarchy")
 load("//bazel/rules/rules_score/private:de_traceability.bzl", "TRACEABILITY_RST_DIR", "build_de_traceability_report")
 load("//bazel/rules/rules_score/private:label_path.bzl", "label_display", _label_path = "label_path")
 load(
@@ -271,78 +272,6 @@ def _process_deps(ctx):
         )
 
     return "\n".join(links)
-
-def _add_unit(units, unit_target):
-    """Add `unit_target` to `units` by doc path; fail if another unit owns that path."""
-    unit_path = _label_path(unit_target.label)
-    existing = units.get(unit_path)
-    if existing != None and existing.label != unit_target.label:
-        fail("units {} and {} share the doc path '{}'; rename one of them".format(
-            existing.label,
-            unit_target.label,
-            unit_path,
-        ))
-    units[unit_path] = unit_target
-
-def _collect_units_recursive(components, visited_units = None):
-    """Iteratively collect all units from components, handling nested components.
-
-    Uses a stack-based approach to avoid Starlark recursion limitations.
-
-    Args:
-        components: List of component targets
-        visited_units: Dict of unit doc paths already visited (for deduplication)
-
-    Returns:
-        Dict mapping unit doc paths (see _label_path) to unit targets
-    """
-    if visited_units == None:
-        visited_units = {}
-
-    # Process components iteratively using a work queue approach
-    # Since Starlark doesn't support while loops, we use a for loop with a large enough range
-    # and track our own index
-    to_process = [] + components
-
-    for _ in range(1000):  # Max depth to prevent infinite loops
-        if not to_process:
-            break
-        comp_target = to_process.pop(0)
-
-        # Check if this is a component with ComponentInfo
-        if ComponentInfo in comp_target:
-            comp_info = comp_target[ComponentInfo]
-
-            # Process nested components
-            nested_components = comp_info.components.to_list()
-            for nested in nested_components:
-                # Check if nested item is a unit or component
-                if UnitInfo in nested:
-                    _add_unit(visited_units, nested)
-                elif ComponentInfo in nested:
-                    # Add nested component to queue for processing
-                    to_process.append(nested)
-
-    return visited_units
-
-def _enqueue_components(collected, pending, candidates):
-    for candidate in candidates:
-        label = str(candidate.label)
-        if ComponentInfo in candidate and label not in collected:
-            collected[label] = candidate
-            pending.append(candidate)
-
-def _collect_components_recursive(components):
-    """Return all nested component targets, deduplicated by label."""
-    collected = {}
-    pending = []
-    _enqueue_components(collected, pending, components)
-    for _ in range(1000):
-        if not pending:
-            return collected.values()
-        component = pending.pop(0)
-        _enqueue_components(collected, pending, component[ComponentInfo].components.to_list())
-    fail("component hierarchy exceeds 1000 components")
 
 def _generate_unit_doc(ctx, unit_target, unit_path):
     """Generate RST documentation for a single unit.
@@ -796,7 +725,8 @@ def _dependable_element_index_impl(ctx):
     fail_on_staging_errors(ctx, staging)
 
     # Collect all units recursively from components
-    all_units = _collect_units_recursive(ctx.attr.components)
+    hierarchy = walk_hierarchy(ctx.attr.components)
+    all_units = hierarchy.units
 
     # Generate a dedicated RST page for each unit. Unit pages are referenced
     # via toctree from the component RST page (see _generate_component_doc).
@@ -816,14 +746,7 @@ def _dependable_element_index_impl(ctx):
             comp_path = _label_path(comp_target.label)
 
             # Collect unit doc paths for this component's RST page
-            comp_unit_paths = []
-            for nested in comp_info.components.to_list():
-                if UnitInfo in nested:
-                    comp_unit_paths.append(_label_path(nested.label))
-                elif ComponentInfo in nested:
-                    # For nested components, collect their units recursively
-                    nested_units = _collect_units_recursive([nested])
-                    comp_unit_paths.extend(nested_units.keys())
+            comp_unit_paths = hierarchy_unit_paths(comp_target)
 
             comp_rst, comp_files = _generate_component_doc(ctx, comp_target, comp_path, comp_unit_paths)
             output_files.append(comp_rst)
@@ -932,7 +855,7 @@ def _dependable_element_index_impl(ctx):
     ]
     maturity_subjects.extend([
         struct(kind = "component", label = component.label, maturity = component[ComponentInfo].maturity)
-        for component in _collect_components_recursive(ctx.attr.components)
+        for component in hierarchy.components
     ])
     maturity_subjects.extend([
         struct(kind = "architectural design", label = ad.label, maturity = ad[ArchitecturalDesignInfo].maturity)
