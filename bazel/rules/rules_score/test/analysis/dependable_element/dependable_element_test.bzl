@@ -43,6 +43,7 @@ load(
     "inputs_of",
     "template_substitutions",
     "verdict_argv",
+    "verdict_steps",
 )
 load(
     "//lib:fixtures.bzl",
@@ -188,8 +189,18 @@ def _empty_debug_output_group_test(name):
 
 def _trlc_checks_argv_impl(env, target):
     argv = verdict_argv(env, target, _TRLC_CHECK_RUNNER)
-    env.expect.that_collection(argv).contains_at_least(["--no-lint", "--brief", "--check"])
-    env.expect.that_bool(any([arg.endswith(".trlc") for arg in argv])).equals(True)
+    env.expect.that_collection(argv[:6]).contains_exactly([
+        "--no-lint",
+        "--brief",
+        "--check",
+        "trlc_checks.asil_coverage_check",
+        "--check",
+        "trlc_checks.version_pin_check",
+    ]).in_order()
+    others = [arg for arg in argv[6:] if not arg.endswith(".trlc")]
+    env.expect.that_collection(others).has_size(1)
+    env.expect.that_str(others[0]).contains("trlc/config/score_requirements_model.rsl")
+    env.expect.that_collection(argv[6:]).contains_at_least(["lib/fixtures/asr.trlc"])
 
 def _trlc_checks_argv_test(name):
     _maturity_subject(name, "release")
@@ -575,6 +586,54 @@ def _coverage_lock_integration_test(name):
     )
     analysis_test(name = name, impl = _coverage_lock_integration_impl, target = subject)
 
+def _coverage_contract_impl(env, target, allow_failures):
+    component = _fixture_label(target, "_de_index", "_component")
+    comp_path = "_main/{}/{}".format(component.package, component.name)
+    action = find_action(env, target, "ComponentTestCaseCoverageLockCheck")
+    if action == None:
+        return
+    prefix = "{}/{}/test_case_coverage/{}".format(target.label.package, target.label.name, comp_path)
+    env.expect.that_collection(action.argv[1:] if action.argv else []).contains_exactly(
+        ["--allow-check-failures"] if allow_failures else [],
+    )
+    env.expect.that_str(action.env["TEST_CASE_COVERAGE_LABEL"]).equals(str(component))
+    env.expect.that_str(action.env["TEST_CASE_COVERAGE_PACKAGE"]).equals("//" + component.package)
+    env.expect.that_str(action.env["TEST_CASE_COVERAGE_LOBSTER_MANIFEST"]).contains(prefix + ".manifest.txt")
+    env.expect.that_str(action.env["TEST_CASE_COVERAGE_SPEC_MANIFEST"]).contains(prefix + ".spec_manifest.txt")
+    env.expect.that_str(action.env["TEST_CASE_COVERAGE_LOBSTER_OUTPUT"]).contains(prefix + ".lobster")
+    env.expect.that_str(action.env["TEST_CASE_COVERAGE_LOCK_FILE"]).contains("test_case_coverage.lock.yaml")
+    env.expect.that_collection([f.short_path for f in action.outputs.to_list()]).contains_exactly([prefix + ".lobster"])
+
+    requirements = file_content(env, target, comp_path + ".manifest.txt")
+    env.expect.that_str(requirements).equals(
+        "bazel-out/k8-fastbuild/bin/{}/{}.lobster\n".format(
+            target.label.package,
+            _fixture_label(target, "_de_index", "_comp_req").name,
+        ),
+    )
+
+def _coverage_contract_release_impl(env, target):
+    _coverage_contract_impl(env, target, False)
+
+def _coverage_contract_development_impl(env, target):
+    _coverage_contract_impl(env, target, True)
+
+def _coverage_contract_subject(name, maturity):
+    asr = fixture_asr(name + "_asr")
+    comp_req = fixture_component_requirements(name + "_comp_req", deps = [asr])
+    return fixture_dependable_element(
+        name + "_de",
+        maturity = maturity,
+        requirements = [asr],
+        components = [fixture_component(name + "_component", requirements = [comp_req], with_coverage_lock = True)],
+    )
+
+def _coverage_contract_release_test(name):
+    analysis_test(name = name, impl = _coverage_contract_release_impl, target = _coverage_contract_subject(name, "release"))
+
+def _coverage_contract_development_test(name):
+    analysis_test(name = name, impl = _coverage_contract_development_impl, target = _coverage_contract_subject(name, "development"))
+
 def _asr_only_impl(env, target, expect_checking_level):
     comp = _traceability_blocks(env, target)["{COMP_REQ_BLOCK}"]
     if expect_checking_level:
@@ -725,6 +784,112 @@ def _aou_merged_test(name):
     fixture_dependable_element(name + "_mid", deps = [lib], aou_forwarding = _AOU_FORWARDING)
     subject = fixture_dependable_element(name + "_top", deps = [lib, ":" + name + "_mid"])
     analysis_test(name = name, impl = _aou_merged_impl, target = subject)
+
+def _aou_forwarding_action_impl(env, target):
+    action = find_action(env, target, "AoUForwarding", "chain_forwarded_aous.lobster")
+    if action == None:
+        return
+    argv = action.argv
+    prefix = "{}/{}/".format(target.label.package, target.label.name)
+    env.expect.that_str(flag_value(argv, "--yaml")).contains("aou_root_cause/forwarding.yaml")
+    env.expect.that_str(flag_value(argv, "--output")).contains(prefix + "chain_forwarded_aous.lobster")
+    env.expect.that_str(flag_value(argv, "--markers-output")).contains(prefix + "forwarded_aou_markers.lobster")
+    received = argv[argv.index("--input-lobster") + 1:]
+    env.expect.that_collection(received).has_size(1)
+    env.expect.that_str(received[0]).contains(_fixture_label(target, "_mid_index", "_lib_aous").name + ".lobster")
+    env.expect.that_collection([f.basename for f in action.outputs.to_list()]).contains_exactly(
+        ["chain_forwarded_aous.lobster", "forwarded_aou_markers.lobster"],
+    )
+    env.expect.that_collection(
+        [f.basename for f in target[ForwardedAoUInfo].chain_forwarded_lobster.to_list()],
+    ).contains_exactly(["chain_forwarded_aous.lobster"])
+    markers = _traceability_blocks(env, target)["{FORWARDED_AOU_BLOCK}"]
+    env.expect.that_str(markers).contains("forwarded_aou_markers.lobster")
+
+# The forwarding tool receives the YAML and the received AoUs, and its markers feed the traceability report.
+def _aou_forwarding_action_test(name):
+    lib = _aou_element(name + "_lib")
+    subject = fixture_dependable_element(name + "_mid", deps = [lib], aou_forwarding = _AOU_FORWARDING)
+    analysis_test(name = name, impl = _aou_forwarding_action_impl, target = subject)
+
+def _no_forwarding_action_impl(env, target):
+    mnemonics = [action.mnemonic for action in target.actions]
+    env.expect.that_collection(mnemonics).contains_none_of(["AoUForwarding"])
+    env.expect.that_collection(target[ForwardedAoUInfo].chain_forwarded_lobster.to_list()).contains_exactly([])
+
+# Without an aou_forwarding file no forwarding action runs.
+def _no_forwarding_action_test(name):
+    lib = _aou_element(name + "_lib")
+    subject = fixture_dependable_element(name + "_mid", deps = [lib])
+    analysis_test(name = name, impl = _no_forwarding_action_impl, target = subject)
+
+def _empty_element_verdict_impl(env, target):
+    steps = verdict_steps(env, target)
+    env.expect.that_collection(steps.keys()).contains_exactly([_VALIDATION_CLI])
+
+# An element without any requirement, component or analysis has no report, TRLC or traceability step.
+def _empty_element_verdict_test(name):
+    fixture_dependable_element(name + "_de")
+    analysis_test(name = name, impl = _empty_element_verdict_impl, target = ":" + name + "_de")
+
+def _diagram_inputs_impl(env, targets):
+    bundle = file_write_json(env, targets.index, "validation_inputs.json")
+    links = file_write_json(env, targets.index, "diagram_links_inputs.json")
+    if bundle == None or links == None:
+        return
+    architecture = find_action(env, targets.index, "FileWrite", "architecture.json").outputs.to_list()[0]
+    env.expect.that_collection(bundle["component_diagrams"]).has_size(1)
+    env.expect.that_collection(bundle["sequence_diagrams"]).has_size(1)
+    env.expect.that_collection(bundle["link_diagrams"]).contains_exactly([])
+    env.expect.that_str(links["architecture"]).equals(architecture.path)
+    env.expect.that_collection(links["component_diagrams"]).has_size(1)
+    env.expect.that_collection(links["sequence_diagrams"]).has_size(1)
+
+    # public_api and internal_api of the design, static and dynamic of the unit design.
+    env.expect.that_collection(links["link_diagrams"]).has_size(4)
+
+    action = find_action(env, targets.index, "DiagramLinks")
+    if action == None:
+        return
+    env.expect.that_collection(action.argv[1:]).contains_at_least([
+        "--profile",
+        "dependable-element",
+        "--links-only",
+    ])
+    env.expect.that_collection([f.path for f in action.inputs.to_list()]).contains_at_least(
+        [architecture.path] + links["component_diagrams"] + links["sequence_diagrams"] + links["link_diagrams"],
+    )
+
+# The bundle lists static and dynamic diagrams; the links run also receives the API and unit design diagrams.
+def _diagram_inputs_test(name):
+    util.helper_target(
+        architectural_design,
+        name = name + "_design",
+        package = "package_pub_api",
+        static = [Label("//lib:fixtures/design.puml")],
+        dynamic = ["includes/main.puml"],
+        public_api = [Label("//:fixtures/clickable_example/public_api_detail.puml")],
+        internal_api = [Label("//:fixtures/clickable_example/public_api_overview.puml")],
+    )
+    util.helper_target(
+        unit_design,
+        name = name + "_unit_design",
+        static = [Label("//lib:fixtures/unit_same_puml/unit_a/class_diagram.puml")],
+        dynamic = ["includes/main.puml"],
+    )
+    util.helper_target(
+        unit,
+        name = name + "_unit",
+        unit_design = [":" + name + "_unit_design"],
+        implementation = [],
+        tests = [],
+    )
+    index = fixture_dependable_element(
+        name + "_de",
+        designs = [":" + name + "_design"],
+        components = [fixture_component(name + "_component", components = [":" + name + "_unit"])],
+    )
+    analysis_test(name = name, impl = _diagram_inputs_impl, targets = {"index": index})
 
 def _assessment_config_own_aou_impl(env, target):
     blocks = _traceability_blocks(env, target)
@@ -1259,12 +1424,18 @@ def dependable_element_test_suite(name):
             _integration_tests_development_test,
             _integration_test_shared_test,
             _coverage_lock_integration_test,
+            _coverage_contract_release_test,
+            _coverage_contract_development_test,
             _asr_only_release_test,
             _asr_only_development_test,
             _aou_derived_test,
             _aou_deduplicated_test,
             _aou_none_test,
             _aou_merged_test,
+            _aou_forwarding_action_test,
+            _no_forwarding_action_test,
+            _empty_element_verdict_test,
+            _diagram_inputs_test,
             _assessment_config_own_aou_test,
             _assessment_config_no_aou_test,
             _includes_staged_test,
