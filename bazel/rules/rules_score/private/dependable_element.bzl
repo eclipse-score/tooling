@@ -28,7 +28,6 @@ load("@rules_python//sphinxdocs:sphinx_docs_library.bzl", "sphinx_docs_library")
 
 # buildifier: disable=bzl-visibility
 load("@rules_python//sphinxdocs/private:sphinx_docs_library_info.bzl", "SphinxDocsLibraryInfo")
-load("@tooling_provenance//:provenance.bzl", "TOOLING_VERSION")
 load(
     "//bazel/rules/rules_score:providers.bzl",
     "ArchitecturalDesignInfo",
@@ -45,7 +44,6 @@ load(
     "SphinxIndexFileInfo",
     "SphinxModuleInfo",
     "SphinxNeedsInfo",
-    "SphinxSourcesInfo",
     "UnitInfo",
 )
 load(
@@ -58,21 +56,12 @@ load("//bazel/rules/rules_score/private:coverage_lock.bzl", "coverage_env", "req
 load("//bazel/rules/rules_score/private:de_checks.bzl", "INTEGRITY_LEVELS", "structural_findings")
 load(
     "//bazel/rules/rules_score/private:de_doc_staging.bzl",
-    "check_staged_path",
-    "compute_relative_path",
-    "create_artifact_symlink",
-    "fail_on_staging_errors",
-    "filter_doc_files",
-    "find_common_directory",
-    "is_document_file",
-    "new_staging",
-    "stage_architectural_design",
-    "stage_artifact_files",
-    "stage_artifact_type",
+    "stage_dependable_element",
 )
-load("//bazel/rules/rules_score/private:de_hierarchy.bzl", "hierarchy_unit_paths", "walk_hierarchy")
+load("//bazel/rules/rules_score/private:de_docs.bzl", "DOC_TARGET_SUFFIX", "generate_doc_pages", "render_index")
+load("//bazel/rules/rules_score/private:de_hierarchy.bzl", "walk_hierarchy")
 load("//bazel/rules/rules_score/private:de_traceability.bzl", "TRACEABILITY_RST_DIR", "build_de_traceability_report")
-load("//bazel/rules/rules_score/private:label_path.bzl", "label_display", _label_path = "label_path")
+load("//bazel/rules/rules_score/private:label_path.bzl", _label_path = "label_path")
 load(
     "//bazel/rules/rules_score/private:lobster_config.bzl",
     "MERGE_LOBSTER_ITEMS_ATTR",
@@ -88,377 +77,6 @@ load("//bazel/rules/rules_score/private:tags.bzl", "rules_score_tags")
 load("//bazel/rules/rules_score/private:validation.bzl", "PROFILES", "VALIDATION_ATTRS", "VALIDATION_TEST_ATTRS", "validation_step")
 load("//bazel/rules/rules_score/private:verbosity.bzl", "VERBOSITY_ATTR", "get_log_level")
 load("//bazel/rules/rules_score/private:verdict.bzl", "lobster_ci_step", "verdict_test")
-load("//bazel/rules/rules_score/private:views.bzl", "ARCH_VIEWS")
-
-# ============================================================================
-# Template Constants
-# ============================================================================
-
-_UNIT_DESIGN_SECTION_TEMPLATE = """Unit Design
------------
-
-{design_includes}"""
-
-_IMPLEMENTATION_SECTION_TEMPLATE = """Implementation
---------------
-
-This {entity_type} is implemented by the following targets:
-
-{implementation_list}"""
-
-_TESTS_SECTION_TEMPLATE = """Tests
------
-
-This {entity_type} is verified by the following test targets:
-
-{test_list}"""
-
-_COMPONENT_REQUIREMENTS_SECTION_TEMPLATE = """Component Requirements
-----------------------
-
-.. toctree::
-   :maxdepth: 2
-
-{requirements_refs}"""
-
-_COMPONENT_UNITS_SECTION_TEMPLATE = """Units
------
-
-.. toctree::
-   :maxdepth: 3
-
-{unit_toctree_refs}"""
-
-_UNIT_TEMPLATE = """
-
-{title}
-{underline}
-
-{design_section}{implementation_section}{tests_section}"""
-
-_COMPONENT_TEMPLATE = """
-
-{title}
-{underline}
-
-{requirements_section}{units_section}{implementation_section}{tests_section}"""
-
-# Suffix used by dependable_element to name the internal sphinx_module target.
-_DOC_TARGET_SUFFIX = "_doc"
-
-# ============================================================================
-# Helper Functions for Documentation Generation
-# ============================================================================
-
-def _label_title(label):
-    """Return `label` as an RST inline literal, so a trailing `_` or `*` stays plain text."""
-    return "``" + label_display(label) + "``"
-
-def _generate_software_arch_page(
-        ctx,
-        feature_req_refs,
-        refs_by_view,
-        unclassified_refs,
-        dependability_refs,
-        output_files):
-    """Generate software_arch.rst page with section subheadings when categorized entries exist."""
-    has_categories = bool(
-        feature_req_refs or any(refs_by_view.values()),
-    )
-
-    if not has_categories and not unclassified_refs and not dependability_refs:
-        return None
-
-    title = "Software Architectural Level"
-    underline = "-" * len(title)
-    lines = [title, underline, ""]
-
-    if has_categories:
-        if feature_req_refs:
-            lines.extend([
-                ".. toctree::",
-                "   :maxdepth: 1",
-                "",
-                "   " + "\n   ".join(feature_req_refs),
-                "",
-            ])
-
-        # Iterated in ARCH_VIEWS' static/dynamic/public_api/internal_api order
-        # so each view gets its own subsection when it has at least one ref
-        # (normally just its one root index entry).
-        for view_name, view_title in ARCH_VIEWS:
-            view_refs = refs_by_view[view_name]
-            if not view_refs:
-                continue
-            lines.extend([
-                view_title,
-                "~" * len(view_title),
-                "",
-                ".. toctree::",
-                "   :maxdepth: 1",
-                "",
-                "   " + "\n   ".join(view_refs),
-                "",
-            ])
-
-        if unclassified_refs:
-            lines.extend([
-                "Other Architectural Design",
-                "~~~~~~~~~~~~~~~~~~~~~~~~~~",
-                "",
-                ".. toctree::",
-                "   :maxdepth: 1",
-                "",
-                "   " + "\n   ".join(unclassified_refs),
-                "",
-            ])
-        if dependability_refs:
-            lines.extend([
-                "Dependability Analysis",
-                "~~~~~~~~~~~~~~~~~~~~~~",
-                "",
-                ".. toctree::",
-                "   :maxdepth: 1",
-                "",
-                "   " + "\n   ".join(dependability_refs),
-                "",
-            ])
-    else:
-        all_entries = unclassified_refs + dependability_refs
-        lines.extend([
-            ".. toctree::",
-            "   :maxdepth: 1",
-            "",
-            "   " + "\n   ".join(all_entries),
-            "",
-        ])
-
-    page = ctx.actions.declare_file(ctx.label.name + "/software_arch.rst")
-    ctx.actions.write(
-        output = page,
-        content = "\n".join(lines),
-    )
-    output_files.append(page)
-    return "software_arch"
-
-def _process_deps(ctx):
-    """Process deps to generate references to submodule documentation.
-
-    The HTML merger in sphinx_module will copy the HTML directories from deps.
-    We generate RST bullet list with links to those HTML directories.
-
-    Args:
-        ctx: Rule context
-
-    Returns:
-        String containing RST-formatted bullet list of links
-    """
-    if not ctx.attr.deps:
-        return ""
-
-    # Generate RST bullet list with links to submodule HTML
-    links = []
-    for dep in ctx.attr.deps:
-        # The merge step places each dep's HTML at the label path of its
-        # sphinx_module target, i.e. _label_path(dep.label) + _DOC_TARGET_SUFFIX
-        # for dependable_element deps.
-        links.append(
-            "* `{} <{}{}{}>`_".format(
-                label_display(dep.label),
-                _label_path(dep.label),
-                _DOC_TARGET_SUFFIX,
-                "/index.html",
-            ),
-        )
-
-    return "\n".join(links)
-
-def _generate_unit_doc(ctx, unit_target, unit_path):
-    """Generate RST documentation for a single unit.
-
-    Args:
-        ctx: Rule context
-        unit_target: The unit target
-        unit_path: Doc path of the unit (see _label_path)
-
-    Returns:
-        Tuple of (rst_file, list_of_output_files)
-    """
-    unit_info = unit_target[UnitInfo]
-
-    # Per-unit directory: same-named files of different units can't collide.
-    unit_dir = "units/" + unit_path
-    unit_rst = ctx.actions.declare_file(ctx.label.name + "/" + unit_dir + "/index.rst")
-
-    # Collect design files - unit_design depset contains File objects
-    design_files = []
-    design_include_lines = []
-    staging = new_staging()
-    if unit_info.unit_design:
-        doc_files = filter_doc_files(unit_info.unit_design.to_list())
-
-        if doc_files:
-            common_dir = find_common_directory(doc_files)
-
-            for f in doc_files:
-                if is_document_file(f):
-                    # ".inc" keeps Sphinx from building the fragment as a page of its own.
-                    staged_path = compute_relative_path(f, common_dir) + ".inc"
-                else:
-                    # Included fragments resolve .. uml:: and .. image:: paths
-                    # against the unit page, so assets are staged beside it.
-                    staged_path = f.basename
-
-                if check_staged_path(staging, unit_dir + "/" + staged_path, f.short_path):
-                    continue
-                design_files.append(create_artifact_symlink(ctx, unit_dir, f, staged_path))
-
-                if is_document_file(f):
-                    design_include_lines.append(".. include:: " + staged_path)
-                    if f.extension == "md":
-                        design_include_lines.append("   :parser: myst_parser.sphinx_")
-                    design_include_lines.append("")
-
-    if staging.errors:
-        fail("unit {}: {}".format(unit_target.label, "; ".join(staging.errors)))
-
-    # Collect implementation target names
-    impl_names = []
-    if unit_info.implementation:
-        for impl in unit_info.implementation.to_list():
-            impl_names.append(impl.label)
-
-    # Collect test target names
-    test_names = []
-    if unit_info.tests:
-        for test in unit_info.tests.to_list():
-            test_names.append(test.short_path)
-
-    # Generate RST content using template
-    title = _label_title(unit_target.label)
-    underline = "=" * len(title)
-
-    # Generate sections from template constants
-    design_section = ""
-    if design_include_lines:
-        design_section = "\n" + _UNIT_DESIGN_SECTION_TEMPLATE.format(
-            design_includes = "\n".join(design_include_lines),
-        ) + "\n"
-
-    implementation_section = ""
-    if impl_names:
-        impl_list = "\n".join(["- " + _label_title(impl) for impl in impl_names])
-        implementation_section = "\n" + _IMPLEMENTATION_SECTION_TEMPLATE.format(
-            entity_type = "unit",
-            implementation_list = impl_list,
-        ) + "\n"
-
-    tests_section = ""
-    if test_names:
-        test_list = "\n".join(["- ``" + str(test) + "``" for test in test_names])
-        tests_section = "\n" + _TESTS_SECTION_TEMPLATE.format(
-            entity_type = "unit",
-            test_list = test_list,
-        ) + "\n"
-
-    # Generate unit RST content from template constant
-    unit_content = _UNIT_TEMPLATE.format(
-        title = title,
-        underline = underline,
-        design_section = design_section,
-        implementation_section = implementation_section,
-        tests_section = tests_section,
-    )
-
-    ctx.actions.write(
-        output = unit_rst,
-        content = unit_content,
-    )
-
-    return (unit_rst, design_files)
-
-def _generate_component_doc(ctx, comp_target, comp_path, unit_paths):
-    """Generate RST documentation for a single component.
-
-    Args:
-        ctx: Rule context
-        comp_target: The component target
-        comp_path: Doc path of the component (see _label_path)
-        unit_paths: List of unit doc paths that belong to this component
-
-    Returns:
-        Tuple of (rst_file, list_of_output_files)
-    """
-
-    # Create RST file for this component
-    comp_dir = "components/" + comp_path
-    comp_rst = ctx.actions.declare_file(ctx.label.name + "/" + comp_dir + "/index.rst")
-
-    # Collect requirements files from SphinxSourcesInfo (ComponentInfo.requirements holds
-    # only lobster traceability files; Sphinx docs are carried via SphinxSourcesInfo)
-    req_files = []
-    req_refs = []
-    if SphinxSourcesInfo in comp_target:
-        doc_files = filter_doc_files(comp_target[SphinxSourcesInfo].srcs.to_list())
-
-        if doc_files:
-            # Find common directory
-            common_dir = find_common_directory(doc_files)
-
-            for f in doc_files:
-                relative_path = compute_relative_path(f, common_dir)
-                output_file = create_artifact_symlink(
-                    ctx,
-                    comp_dir + "/requirements",
-                    f,
-                    relative_path,
-                )
-                req_files.append(output_file)
-
-                if is_document_file(f):
-                    doc_path = "requirements/" + relative_path
-                    doc_ref = doc_path.removesuffix(".rst").removesuffix(".md")
-                    req_refs.append("   " + doc_ref)
-
-    # Generate RST content using template
-    title = _label_title(comp_target.label)
-    underline = "=" * len(title)
-
-    # Generate sections from template constants
-    requirements_section = ""
-    if req_refs:
-        requirements_section = "\n" + _COMPONENT_REQUIREMENTS_SECTION_TEMPLATE.format(
-            requirements_refs = "\n".join(req_refs),
-        ) + "\n"
-
-    units_section = ""
-    if unit_paths:
-        # Relative: an absolute "/units/..." would resolve against the root of
-        # whatever Sphinx tree embeds this page.
-        to_srcdir = "../" * (comp_path.count("/") + 2)
-        unit_toctree_refs = "\n".join(["   " + to_srcdir + "units/" + path + "/index" for path in unit_paths])
-        units_section = "\n" + _COMPONENT_UNITS_SECTION_TEMPLATE.format(
-            unit_toctree_refs = unit_toctree_refs,
-        ) + "\n"
-
-    tests_section = ""
-
-    # Generate component RST content from template constant
-    component_content = _COMPONENT_TEMPLATE.format(
-        title = title,
-        underline = underline,
-        requirements_section = requirements_section,
-        units_section = units_section,
-        implementation_section = "",
-        tests_section = tests_section,
-    )
-
-    ctx.actions.write(
-        output = comp_rst,
-        content = component_content,
-    )
-
-    return (comp_rst, req_files)
 
 # ============================================================================
 # Architecture Verification Helper Function
@@ -646,115 +264,21 @@ def _dependable_element_index_impl(ctx):
     index_rst = ctx.actions.declare_file(ctx.label.name + "/index.rst")
     output_files = [index_rst]
 
-    # Two labels staging to the same relative path fail with a message naming both.
-    staging = new_staging()
+    own_aou_targets = _own_aou_targets(ctx)
+    staged = stage_dependable_element(ctx, own_aou_targets)
+    output_files.extend(staged.files)
 
-    # Each well-known artifact type is staged into symlinked output files and
-    # toctree references for the index template.
-    artifact_types = [
-        "dependability_analysis",
-        "checklists",
-        "glossary",
-    ]
-
-    artifacts_by_type = {}
-    for artifact_name in artifact_types:
-        files, refs = stage_artifact_type(ctx, artifact_name, staging)
-        output_files.extend(files)
-        artifacts_by_type[artifact_name] = refs
-
-    # Own AoUs are the safety analyses' measures, namespaced like every other
-    # artifact type under each target's own <repo>/<package>/<name>.
-    own_aou_refs = []
-    for aou_target in _own_aou_targets(ctx):
-        label_files, label_refs = stage_artifact_files(
-            ctx,
-            "assumptions_of_use",
-            aou_target,
-            staging,
-            path_prefix = _label_path(aou_target.label) + "/",
-        )
-        output_files.extend(label_files)
-        own_aou_refs.extend(label_refs)
-
-    arch_refs_by_view = {view_name: [] for view_name, _ in ARCH_VIEWS}
-    arch_unclassified_refs = []
-
-    # Every architectural_design label is staged under its own label path, so
-    # the staged layout keeps its shape however many labels are attached.
-    for ad_target in ctx.attr.architectural_design:
-        ad_files, view_refs, u_refs = stage_architectural_design(
-            ctx,
-            ad_target,
-            staging,
-            path_prefix = _label_path(ad_target.label) + "/",
-        )
-        output_files.extend(ad_files)
-        for view_name, refs in view_refs.items():
-            arch_refs_by_view[view_name].extend(refs)
-        arch_unclassified_refs.extend(u_refs)
-
-    # Feature requirements and assumed system requirements are namespaced under
-    # each label's own path, like every other artifact type.
-    feature_req_refs = []
-    for req_target in ctx.attr.requirements:
-        if FeatureRequirementsInfo in req_target:
-            label_files, label_refs = stage_artifact_files(
-                ctx,
-                "feature_requirements",
-                req_target,
-                staging,
-                path_prefix = _label_path(req_target.label) + "/",
-            )
-            output_files.extend(label_files)
-            feature_req_refs.extend(label_refs)
-
-    assumed_system_req_refs = []
-    for req_target in ctx.attr.requirements:
-        if AssumedSystemRequirementsInfo in req_target:
-            label_files, label_refs = stage_artifact_files(
-                ctx,
-                "assumed_system_requirements",
-                req_target,
-                staging,
-                path_prefix = _label_path(req_target.label) + "/",
-            )
-            output_files.extend(label_files)
-            assumed_system_req_refs.extend(label_refs)
-
-    fail_on_staging_errors(ctx, staging)
-
-    # Collect all units recursively from components
     hierarchy = walk_hierarchy(ctx.attr.components)
     all_units = hierarchy.units
+    pages = generate_doc_pages(ctx, staged, hierarchy)
+    output_files.extend(pages.files)
 
-    # Generate a dedicated RST page for each unit. Unit pages are referenced
-    # via toctree from the component RST page (see _generate_component_doc).
-    for unit_path, unit_target in all_units.items():
-        unit_rst, unit_files = _generate_unit_doc(ctx, unit_target, unit_path)
-        output_files.append(unit_rst)
-        output_files.extend(unit_files)
-
-    # Generate a dedicated RST page for each component and collect certification
-    # metadata (certified scopes, dependent labels) for later validation.
-    component_refs = []
+    # Certification metadata (certified scopes, dependent labels) for the structural findings.
     collected_certified_scopes = []
     collected_dependent_labels = []
     for comp_target in ctx.attr.components:
-        if ComponentInfo in comp_target:
-            comp_info = comp_target[ComponentInfo]
-            comp_path = _label_path(comp_target.label)
-
-            # Collect unit doc paths for this component's RST page
-            comp_unit_paths = hierarchy_unit_paths(comp_target)
-
-            comp_rst, comp_files = _generate_component_doc(ctx, comp_target, comp_path, comp_unit_paths)
-            output_files.append(comp_rst)
-            output_files.extend(comp_files)
-            component_refs.append(comp_path)
-
-            if comp_info.dependent_labels:
-                collected_dependent_labels.append(comp_info.dependent_labels)
+        if ComponentInfo in comp_target and comp_target[ComponentInfo].dependent_labels:
+            collected_dependent_labels.append(comp_target[ComponentInfo].dependent_labels)
         if CertifiedScope in comp_target:
             collected_certified_scopes.append(comp_target[CertifiedScope].transitive_scopes)
 
@@ -762,70 +286,6 @@ def _dependable_element_index_impl(ctx):
     for dep in ctx.attr.processed_deps:
         if CertifiedScope in dep:
             collected_certified_scopes.append(dep[CertifiedScope].transitive_scopes)
-
-    # Reference component pages directly in the outer toctree, avoiding an
-    # intermediate components/index.rst that would repeat "Components" in the
-    # Sphinx sidebar navigation.
-    component_entries = ["components/" + path + "/index" for path in component_refs]
-
-    # Generate submodule links for the index page
-    deps_links = _process_deps(ctx)
-
-    # Generate one section page per top-level group so each becomes a proper
-    # clickable sidebar entry.  Each block is explicit and independently controlled.
-    # Note: the "Traceability" section page is built later, after the lobster
-    # traceability block below determines whether traceability_report/index.rst
-    # actually gets generated (see the `_section_page("traceability", ...)` call
-    # near the end of this function).
-
-    def _section_page(name, title, entries, maxdepth = 1):
-        """Declare + expand one section page; return filename or None when empty."""
-        if not entries:
-            return None
-        page = ctx.actions.declare_file(ctx.label.name + "/" + name + ".rst")
-        ctx.actions.expand_template(
-            template = ctx.file.section_template,
-            output = page,
-            substitutions = {
-                "{title}": title,
-                "{underline}": "-" * len(title),
-                "{maxdepth}": str(maxdepth),
-                "{entries}": "\n   ".join(entries),
-            },
-        )
-        output_files.append(page)
-        return name
-
-    assumed_system_ref = _section_page(
-        "assumed_system",
-        "Assumed System",
-        assumed_system_req_refs + own_aou_refs,
-    )
-    software_arch_ref = _generate_software_arch_page(
-        ctx,
-        feature_req_refs = feature_req_refs,
-        refs_by_view = arch_refs_by_view,
-        unclassified_refs = arch_unclassified_refs,
-        dependability_refs = artifacts_by_type["dependability_analysis"],
-        output_files = output_files,
-    )
-    components_ref = _section_page(
-        "components",
-        "Components",
-        component_entries,
-    )
-    checklists_ref = _section_page(
-        "checklists",
-        "Checklists",
-        artifacts_by_type["checklists"],
-        maxdepth = 2,
-    )
-    glossary_ref = _section_page(
-        "glossary",
-        "Glossary",
-        artifacts_by_type["glossary"],
-        maxdepth = 2,
-    )
 
     # =========================================================================
     # Architecture evidence: current-architecture JSON and verdict test inputs
@@ -1054,7 +514,7 @@ def _dependable_element_index_impl(ctx):
     # Own AoUs are the measures of the safety analyses.
     own_aou_lobster_files = [
         aou_target[AssumptionsOfUseInfo].aou_lobster
-        for aou_target in _own_aou_targets(ctx)
+        for aou_target in own_aou_targets
     ]
     own_aou_lobster_depset = depset(transitive = own_aou_lobster_files)
     own_aou_list = own_aou_lobster_depset.to_list()
@@ -1171,41 +631,7 @@ def _dependable_element_index_impl(ctx):
     traceability_entries = (
         ["{}/index".format(TRACEABILITY_RST_DIR)] if lobster_rst_dir != None else []
     )
-    traceability_ref = _section_page(
-        "traceability",
-        "Traceability",
-        traceability_entries,
-    )
-
-    section_refs = [
-        ref
-        for ref in [
-            assumed_system_ref,
-            software_arch_ref,
-            components_ref,
-            traceability_ref,
-            checklists_ref,
-            glossary_ref,
-        ]
-        if ref != None
-    ]
-
-    # Render the index.rst using the template
-    title = ctx.attr.module_name
-    underline = "=" * len(title)
-
-    ctx.actions.expand_template(
-        template = ctx.file.template,
-        output = index_rst,
-        substitutions = {
-            "{title}": title,
-            "{underline}": underline,
-            "{sections}": "\n   ".join(section_refs),
-            "{submodules}": deps_links,
-            "{tooling_version}": TOOLING_VERSION,
-        },
-    )
-
+    output_files.extend(render_index(ctx, index_rst, pages, traceability_entries))
     return [
         DefaultInfo(files = depset(output_files)),
         SphinxIndexFileInfo(index_file = index_rst),
@@ -1609,7 +1035,7 @@ def dependable_element(
         name = name + "_doc",
         srcs = [":" + name + "_index"],
         index = ":" + name + "_index",
-        deps = [_label_with_target_suffix(d, _DOC_TARGET_SUFFIX) for d in deps],
+        deps = [_label_with_target_suffix(d, DOC_TARGET_SUFFIX) for d in deps],
         allow_persistent_workers = allow_persistent_workers,
         testonly = testonly,
         **kwargs
