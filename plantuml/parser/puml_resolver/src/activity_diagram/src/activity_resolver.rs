@@ -16,6 +16,7 @@ use activity_diagram::{
     IfNode, LoopDisplay, RepeatWhileNode, TitleNode, WhileNode,
 };
 use activity_parser::{RawActivityDiagram, RawActivitySourceSpan, RawActivityStmt, RawControlKind};
+use diagnostics::{Finding, SourceLocation, ToFinding};
 use resolver_traits::DiagramResolver;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -68,6 +69,26 @@ pub enum ActivityResolverError {
         line: usize,
         column: usize,
     },
+}
+
+impl ToFinding for ActivityResolverError {
+    fn to_finding(&self) -> Finding {
+        let (rule, line, column) = match self {
+            Self::UnexpectedEndOfInput { line, column, .. } => {
+                ("activity-resolver.unexpected-end", line, column)
+            }
+            Self::UnexpectedStatement { line, column, .. } => {
+                ("activity-resolver.unexpected-statement", line, column)
+            }
+            Self::UnsupportedStatement { line, column, .. } => {
+                ("activity-resolver.unsupported-statement", line, column)
+            }
+        };
+        // The resolver does not know the file; `Finding::in_file` names it.
+        let place = SourceLocation::new("", u32::try_from(*line).unwrap_or_default())
+            .with_column(u32::try_from(*column).unwrap_or_default());
+        Finding::new(rule, self.to_string()).at(&place)
+    }
 }
 
 #[derive(Debug, Default)]

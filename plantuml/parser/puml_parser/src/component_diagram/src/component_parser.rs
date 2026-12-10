@@ -10,6 +10,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 // *******************************************************************************
+use diagnostics::{Finding, ToFinding};
 use log::debug;
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -42,6 +43,17 @@ impl ErrorLocation for ComponentError {
         match self {
             Self::Base(b) => b.error_location(),
             _ => None,
+        }
+    }
+}
+
+impl ToFinding for ComponentError {
+    fn to_finding(&self) -> Finding {
+        match self {
+            Self::Base(base) => base.finding("component-parser.syntax-error"),
+            Self::InvalidStatement(_) => {
+                Finding::new("component-parser.invalid-statement", self.to_string())
+            }
         }
     }
 }

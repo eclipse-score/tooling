@@ -62,10 +62,12 @@ Options:
 | `--api-package <NAME>` | TRLC package of the public API file (a TRLC identifier); requires `--api-output-file` | none |
 | `--fta-output-dir <DIR>` | Treat all inputs as fault-tree diagrams and write the `RootCause` stub `fta_events.trlc` to this directory; requires `--fta-package` | none (no output) |
 | `--fta-package <NAME>` | TRLC package of the generated FTA stub (a TRLC identifier); requires `--fta-output-dir` | none |
-| `--fta-check` | Treat all inputs as fault-tree diagrams, validate them strictly and write nothing: a duplicate alias, and a `$RootCause` or `$TransferInGate` not connected to any `$FailureMode`, are errors (all reported together) instead of warnings. Not combinable with `--fta-output-dir`, `--fta-package`, `--fbs-output-dir`, `--api-output-file`, `--source-name`, `--output-stem`, `--include-file` or `--include-source-name` | off |
+| `--fta-check` | Treat all inputs as fault-tree diagrams, validate them strictly and write nothing: a duplicate alias, and a `$RootCause` or `$TransferInGate` not connected to any `$FailureMode`, are errors instead of warnings. Not combinable with `--fta-output-dir`, `--fta-package`, `--fbs-output-dir`, `--api-output-file`, `--source-name`, `--output-stem`, `--include-file` or `--include-source-name` | off |
 | `--output-stem <STEM>` | Override the file stem used to name every output file for this run, instead of deriving it from the input file's own basename. Requires exactly one input file. | none (uses the input file's basename) |
+| `--source-name <PATH>...` | Workspace-relative path embedded in the source locations and findings of each `--file`; give none or one per `--file`, in the same order. Not combinable with `--folders`. Also applies to fault-tree diagrams (`--fta-output-dir`, `--fta-check`). | the file's absolute path |
 | `--include-file <FILE>...` | File that `!include` directives may name besides the diagrams (repeatable; `.puml` or `.iuml`). It is neither parsed as a diagram nor written as an output. Not combinable with `--fta-output-dir`. | none |
 | `--include-source-name <PATH>...` | Workspace-relative path embedded in the source locations of each `--include-file`; give none or one per `--include-file`, in the same order. | the file's absolute path |
+| `--sarif-output <FILE>` | Write the findings as SARIF 2.1.0 (see Findings below), also when the run fails; the file is replaced atomically | none (no output) |
 
 At least one of `--file` or `--folders` is required. Inputs must have the `.puml`
 extension; the same file given twice is an error.
@@ -83,6 +85,46 @@ diagram kind, the files form one group in which a top-level declaration with a b
 reparented onto the nested declaration it matches in another file, and a relation
 endpoint unknown to its file resolves in the other files. Run separate invocations to
 keep files apart.
+
+Every file is parsed, and each one that fails is reported; resolution starts only if all
+parse, and stops at its first error. The errors of all fault-tree diagrams are reported
+together, with or without `--fta-check`. The exit code is 1 for errors in the diagrams and 2
+if the tool itself cannot run (bad arguments, unreadable or unwritable files).
+
+### Findings
+
+Each error is a finding with a rule id, a message and a source location. The log has one
+result per finding, at level `error`. A finding has no
+location when the tool cannot name one; such a result is listed without one. The location
+is the file and line of the user-written source (`--source-name`, else the path), never a
+generated file. Findings about a fault-tree diagram have a line but no column.
+
+Rule ids have the form `<checker>.<kind>` in kebab-case and are stable: an id is not
+renamed or reused for another meaning. The checker is one of:
+
+| Checker | Reports |
+|---------|---------|
+| `puml-parser`, `class-parser`, `component-parser`, `sequence-parser`, `activity-parser` | Unreadable files and syntax errors of a diagram; `puml-parser.unrecognized-diagram` and `puml-parser.wrong-diagram-kind` for a diagram no parser, or not the requested one, accepts |
+| `puml-preprocessor` | `!include` and `!procedure` errors |
+| `class-resolver`, `component-resolver`, `activity-resolver`, `sequence-resolver`, `puml-resolver` | Names that do not resolve, and duplicates, within a diagram kind or the group of files |
+| `public-api` | A class diagram that does not yield a public API (`public-api.not-a-class-diagram`, `public-api.invalid-record-name`, `public-api.unsupported-operator`, `public-api.record-name-collision`) |
+| `fta` | Fault-tree defects (for example `fta.dangling-root-cause`, `fta.dangling-transfer-gate`, `fta.invalid-transfer-alias`, `fta.transfer-cycle`, `fta.root-cause-title-mismatch`); `fta.multiple-errors` is only the fallback for an aggregate without individual findings |
+
+The `rules` of the log carry a short description of each id used.
+
+The `rules_score` parse actions write a `.sarif` file next to their outputs in
+`bazel-bin` (`<target>/static.sarif`, `dynamic.sarif`, `public_api.sarif`,
+`fta_events.sarif`). The file is also in the `sarif` output group of `unit_design`,
+`architectural_design`, `fault_trees` and `safety_analysis`:
+
+```
+bazel build --keep_going --output_groups=sarif //...
+```
+
+The output group is not aggregated over dependencies, so name every target (`//...` does).
+Bazel keeps the file when the action fails, and `--keep_going` builds the other targets
+regardless. With remote execution or `--remote_download_minimal`, the file of a failed
+action may not be downloaded; add `--remote_download_outputs=all` to get it.
 
 Example:
 ```

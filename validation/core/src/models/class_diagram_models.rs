@@ -294,7 +294,10 @@ impl ClassEntityIndex {
                         let (first_source_file, _) = first.display();
                         let (second_source_file, _) = second.display();
                         result.add_failure(
-                            ErrorBuilder::new(ErrorCategory::Class)
+                            ErrorBuilder::new("class-model.conflicting-declaration")
+                                .category(ErrorCategory::Class)
+                                .at(&first)
+                                .at(&second)
                                 .title(format!(
                                     "class \"{}\" is re-declared with a conflicting {field} in another class diagram file.",
                                     prev.id,
@@ -321,7 +324,10 @@ impl ClassEntityIndex {
                         entities.insert(key, merged);
                     } else {
                         result.add_failure(
-                            ErrorBuilder::new(ErrorCategory::Class)
+                            ErrorBuilder::new("class-model.duplicate-class")
+                                .category(ErrorCategory::Class)
+                                .at(&prev.source_location)
+                                .at(&indexed_entity.source_location)
                                 .title(format!(
                                     "class \"{}\" is defined more than once in the class {}.",
                                     prev.id,

@@ -33,6 +33,7 @@ rust_library(
         "//plantuml/parser/puml_resolver:resolver_traits",
         "//plantuml/parser/puml_resolver:uid_normalization",
         "//plantuml/parser/puml_utils",
+        "//tools/metamodel/common:diagnostics",
         "//tools/metamodel/sequence:sequence_diagram",
         "@crates_score_tooling//:log",
         "@crates_score_tooling//:serde",

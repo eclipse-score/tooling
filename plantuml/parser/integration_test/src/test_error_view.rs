@@ -276,7 +276,7 @@ impl ErrorView for SequenceError {
 impl ErrorView for ComponentResolverError {
     fn project(&self, _base_dir: &Path) -> ProjectedError {
         match self {
-            ComponentResolverError::UnresolvedReference { reference } => {
+            ComponentResolverError::UnresolvedReference { reference, .. } => {
                 ProjectedError::new("UnresolvedReference")
                     .with_field("reference", reference.clone())
             }
@@ -286,21 +286,22 @@ impl ErrorView for ComponentResolverError {
                     .with_field("component_id", element_id.clone())
             }
 
-            ComponentResolverError::UnknownElementType { element_type } => {
+            ComponentResolverError::UnknownElementType { element_type, .. } => {
                 ProjectedError::new("UnknownComponentType")
                     .with_field("component_type", element_type.clone())
             }
 
-            ComponentResolverError::InvalidRelationship { from, to, reason } => {
-                ProjectedError::new("InvalidRelationship")
-                    .with_field("from", from.clone())
-                    .with_field("to", to.clone())
-                    .with_field("reason", reason.clone())
-            }
+            ComponentResolverError::InvalidRelationship {
+                from, to, reason, ..
+            } => ProjectedError::new("InvalidRelationship")
+                .with_field("from", from.clone())
+                .with_field("to", to.clone())
+                .with_field("reason", reason.clone()),
 
             ComponentResolverError::AmbiguousReference {
                 reference,
                 candidates,
+                ..
             } => ProjectedError::new("AmbiguousReference")
                 .with_field("reference", reference.clone())
                 .with_field("candidates", candidates.join(", ")),
@@ -310,11 +311,11 @@ impl ErrorView for ComponentResolverError {
                     .with_field("source_location", format!("{:?}", source_location))
             }
 
-            ComponentResolverError::NameOfAliasedElement { reference, alias } => {
-                ProjectedError::new("NameOfAliasedElement")
-                    .with_field("reference", reference.clone())
-                    .with_field("alias", alias.clone())
-            }
+            ComponentResolverError::NameOfAliasedElement {
+                reference, alias, ..
+            } => ProjectedError::new("NameOfAliasedElement")
+                .with_field("reference", reference.clone())
+                .with_field("alias", alias.clone()),
 
             ComponentResolverError::DuplicateAlias { alias, .. } => {
                 ProjectedError::new("DuplicateAlias").with_field("alias", alias.clone())
@@ -383,7 +384,7 @@ impl ErrorView for ActivityResolverError {
 impl ErrorView for ClassPumlResolverError {
     fn project(&self, _base_dir: &Path) -> ProjectedError {
         match self {
-            ClassPumlResolverError::UnresolvedReference { reference } => {
+            ClassPumlResolverError::UnresolvedReference { reference, .. } => {
                 ProjectedError::new("UnresolvedReference")
                     .with_field("reference", reference.clone())
             }
@@ -395,11 +396,11 @@ impl ErrorView for ClassPumlResolverError {
                 .with_field("entity_id", entity_id.clone())
                 .with_field("line", source_location.line.to_string()),
 
-            ClassPumlResolverError::NameOfAliasedElement { reference, alias } => {
-                ProjectedError::new("NameOfAliasedElement")
-                    .with_field("reference", reference.clone())
-                    .with_field("alias", alias.clone())
-            }
+            ClassPumlResolverError::NameOfAliasedElement {
+                reference, alias, ..
+            } => ProjectedError::new("NameOfAliasedElement")
+                .with_field("reference", reference.clone())
+                .with_field("alias", alias.clone()),
 
             ClassPumlResolverError::DuplicateAlias {
                 alias,
@@ -426,6 +427,7 @@ impl ErrorView for ClassPumlResolverError {
             ClassPumlResolverError::AmbiguousReference {
                 reference,
                 candidates,
+                ..
             } => ProjectedError::new("AmbiguousReference")
                 .with_field("reference", reference.clone())
                 .with_field("candidates", candidates.join(", ")),
@@ -435,12 +437,12 @@ impl ErrorView for ClassPumlResolverError {
                     .with_field("entity_type", entity_type.clone())
             }
 
-            ClassPumlResolverError::InvalidRelationship { from, to, reason } => {
-                ProjectedError::new("InvalidRelationship")
-                    .with_field("from", from.clone())
-                    .with_field("to", to.clone())
-                    .with_field("reason", reason.clone())
-            }
+            ClassPumlResolverError::InvalidRelationship {
+                from, to, reason, ..
+            } => ProjectedError::new("InvalidRelationship")
+                .with_field("from", from.clone())
+                .with_field("to", to.clone())
+                .with_field("reason", reason.clone()),
 
             ClassPumlResolverError::CircularInheritance { cycle } => {
                 ProjectedError::new("CircularInheritance").with_field("cycle", cycle.clone())
@@ -462,6 +464,10 @@ impl ErrorView for ClassPumlResolverError {
             } => ProjectedError::new("CrossFileRelationSource")
                 .with_field("reference", reference.clone())
                 .with_field("line", source_location.line.to_string()),
+
+            ClassPumlResolverError::Internal(message) => {
+                ProjectedError::new("Internal").with_field("message", message.clone())
+            }
         }
     }
 }

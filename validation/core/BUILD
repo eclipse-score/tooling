@@ -96,7 +96,7 @@ rust_library(
         "src/readers/component_diagram_reader.rs",
         "src/readers/mod.rs",
         "src/readers/sequence_diagram_reader.rs",
-        "src/results/diagnostics.rs",
+        "src/results/diagnostic_log.rs",
         "src/results/error_models.rs",
         "src/results/mod.rs",
         "src/validators/bazel_component_validator.rs",
@@ -133,6 +133,7 @@ rust_library(
     deps = [
         "//plantuml/parser/puml_parser/src/parser_core:puml_parser_core",
         "//tools/metamodel/class:class_diagram",
+        "//tools/metamodel/common:diagnostics",
         "//tools/metamodel/common:source_location",
         "//tools/metamodel/common:uid_utils",
         "//tools/metamodel/component:component_diagram",
@@ -160,8 +161,9 @@ rust_binary(
     visibility = ["//visibility:public"],
     deps = [
         ":validation",
+        "//tools/metamodel/common:diagnostics",
+        "//tools/metamodel/common:diagnostics_cli",
         "@crates_score_tooling//:clap",
-        "@crates_score_tooling//:env_logger",
         "@crates_score_tooling//:log",
         "@crates_score_tooling//:serde",
         "@crates_score_tooling//:serde_json",

@@ -10,6 +10,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 // *******************************************************************************
+use diagnostics::{Finding, ToFinding};
 use pest::iterators::Pair;
 use pest::Parser;
 use pest_derive::Parser;
@@ -30,6 +31,14 @@ pub struct ProcedureParser;
 pub enum ProcedureParseError {
     #[error(transparent)]
     Base(#[from] BaseParseError<Rule>),
+}
+
+impl ToFinding for ProcedureParseError {
+    fn to_finding(&self) -> Finding {
+        match self {
+            Self::Base(base) => base.finding("puml-preprocessor.unparsable-procedure"),
+        }
+    }
 }
 
 #[derive(Default)]

@@ -39,13 +39,15 @@ def _unit_design_impl(ctx):
     Collects unit design artifacts (RST documents and PlantUML diagrams) and
     provides them through the UnitDesignInfo and SphinxSourcesInfo providers.
     PlantUML files are passed through for Sphinx rendering and parsed into
-    FlatBuffers binaries.
+    FlatBuffers binaries. The `sarif` output group holds the SARIF findings
+    of each view's parser action.
 
     Args:
         ctx: Rule context
 
     Returns:
-        List of providers including DefaultInfo, UnitDesignInfo, SphinxSourcesInfo
+        List of providers including DefaultInfo, OutputGroupInfo, UnitDesignInfo,
+        SphinxSourcesInfo
     """
 
     all_source_files = depset(
@@ -59,21 +61,25 @@ def _unit_design_impl(ctx):
         ctx,
         ctx.files.static,
         stems,
+        "static",
         progress_label = "{} (static)".format(ctx.label),
     )
     dynamic = run_puml_parser(
         ctx,
         ctx.files.dynamic,
         stems,
+        "dynamic",
         progress_label = "{} (dynamic)".format(ctx.label),
     )
     static_fbs = depset(static.fbs)
     dynamic_fbs = depset(dynamic.fbs)
 
     sphinx_srcs = all_source_files
+    sarif = [r.sarif for r in (static, dynamic) if r.sarif]
 
     return [
         DefaultInfo(files = all_source_files),
+        OutputGroupInfo(sarif = depset(sarif)),
         UnitDesignInfo(
             static = static_fbs,
             dynamic = dynamic_fbs,

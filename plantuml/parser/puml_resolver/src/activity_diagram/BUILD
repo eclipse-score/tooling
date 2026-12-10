@@ -25,6 +25,7 @@ rust_library(
         "//plantuml/parser/puml_parser:activity_diagram",
         "//plantuml/parser/puml_resolver:resolver_traits",
         "//tools/metamodel/activity:activity_diagram",
+        "//tools/metamodel/common:diagnostics",
         "@crates_score_tooling//:serde",
         "@crates_score_tooling//:thiserror",
     ],

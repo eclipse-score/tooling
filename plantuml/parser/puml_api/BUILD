@@ -25,6 +25,7 @@ rust_library(
     deps = [
         "//plantuml/parser/puml_utils",
         "//tools/metamodel/class:class_diagram",
+        "//tools/metamodel/common:diagnostics",
         "@crates_score_tooling//:thiserror",
     ],
 )

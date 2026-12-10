@@ -18,6 +18,7 @@
 //! (internal API or public API). Calls to or from a component lifeline are
 //! checked against the interfaces both ends share.
 
+use crate::Finding;
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::shared::{
@@ -236,7 +237,7 @@ impl<'a> SequenceInternalApiValidator<'a> {
         component_context: &ComponentContext,
         call_context: &SequenceCallContext,
         method_name: &str,
-    ) -> Option<String> {
+    ) -> Option<Finding> {
         if call_context.caller_environment != Some(Environment::Gate)
             || call_context.callee_environment.is_some()
             || call_context.callee_contained_units.is_empty()
@@ -279,7 +280,7 @@ impl<'a> SequenceInternalApiValidator<'a> {
         component_context: &ComponentContext,
         call_context: &SequenceCallContext,
         method_name: &str,
-    ) -> Option<String> {
+    ) -> Option<Finding> {
         let matching_interfaces =
             self.interfaces_declaring(&component_context.all_interfaces, method_name);
 
@@ -313,7 +314,7 @@ impl<'a> SequenceInternalApiValidator<'a> {
         component_context: &ComponentContext,
         call_context: &SequenceCallContext,
         method_name: &str,
-    ) -> Option<String> {
+    ) -> Option<Finding> {
         if !call_context.has_shared_interfaces() {
             // The structural component-sequence validator reports missing shared interface relations.
             return None;
@@ -371,7 +372,7 @@ impl<'a> SequenceInternalApiValidator<'a> {
         component_context: &ComponentContext,
         call_context: &SequenceCallContext,
         method_name: &str,
-    ) -> Option<String> {
+    ) -> Option<Finding> {
         if !call_context.has_shared_interfaces() {
             // The structural component-sequence validator reports missing shared interface relations.
             return None;
@@ -422,7 +423,7 @@ impl<'a> SequenceInternalApiValidator<'a> {
         call_context: &SequenceCallContext,
         method_name: &str,
         shared_method_interfaces: &BTreeSet<String>,
-    ) -> Option<String> {
+    ) -> Option<Finding> {
         let caller_bindings = component_context
             .unit_bindings
             .get(&call_context.caller_unit)?;
@@ -713,11 +714,13 @@ fn collect_units_with_missing_internal_api_interfaces(
 fn format_interface_method_coverage_error(
     interface: &InternalApiInterface,
     missing_methods: &BTreeSet<String>,
-) -> String {
+) -> Finding {
     let missing_functions = format_name_list(missing_methods);
     let (source_file, source_line) = interface.source_location.display();
 
-    ErrorBuilder::new(ErrorCategory::Coverage)
+    ErrorBuilder::new("sequence-internal-api.uncovered-method")
+        .category(ErrorCategory::Coverage)
+        .at(&interface.source_location)
         .title(format!(
             "methods {missing_functions} declared on internal API interface \"{}\" in the internal API diagram are not exercised in the sequence diagram",
             interface.id
@@ -737,7 +740,7 @@ fn format_gate_call_error(
     call_context: &SequenceCallContext,
     method_name: &str,
     suggested_method: Option<&str>,
-) -> String {
+) -> Finding {
     let sequence_call = format_sequence_call(
         &call_context.caller_unit,
         &call_context.callee_unit,
@@ -745,7 +748,9 @@ fn format_gate_call_error(
     );
     let (source_file, source_line) = call_context.source_location.display();
 
-    let mut error = ErrorBuilder::new(ErrorCategory::Method)
+    let mut error = ErrorBuilder::new("sequence-internal-api.undeclared-gate-method")
+        .category(ErrorCategory::Method)
+        .at(&call_context.source_location)
         .title(format!(
             "sequence function \"{method_name}\" from gate message {sequence_call} in the sequence diagram is not declared on an interface provided by the callee"
         ))
@@ -777,7 +782,7 @@ fn format_sequence_method_consistency_error(
     method_name: &str,
     description: &str,
     suggested_method: Option<&str>,
-) -> String {
+) -> Finding {
     let sequence_call = format_sequence_call(
         &call_context.caller_unit,
         &call_context.callee_unit,
@@ -785,7 +790,9 @@ fn format_sequence_method_consistency_error(
     );
     let (source_file, source_line) = call_context.source_location.display();
 
-    let mut error = ErrorBuilder::new(ErrorCategory::Method)
+    let mut error = ErrorBuilder::new("sequence-internal-api.unknown-method")
+        .category(ErrorCategory::Method)
+        .at(&call_context.source_location)
         .title(format!(
             "sequence function \"{method_name}\" from sequence call {sequence_call} in the sequence diagram not found in the internal API diagram"
         ))
@@ -809,7 +816,7 @@ fn format_sequence_role_consistency_error(
     call_context: &SequenceCallContext,
     method_name: &str,
     expected_interfaces: &BTreeSet<String>,
-) -> String {
+) -> Finding {
     let sequence_call = format_sequence_call(
         &call_context.caller_unit,
         &call_context.callee_unit,
@@ -819,7 +826,9 @@ fn format_sequence_role_consistency_error(
     let expected_interfaces = format_name_list(expected_interfaces);
     let (source_file, source_line) = call_context.source_location.display();
 
-    ErrorBuilder::new(ErrorCategory::Interface)
+    ErrorBuilder::new("sequence-internal-api.role-mismatch")
+        .category(ErrorCategory::Interface)
+        .at(&call_context.source_location)
         .title(format!(
             "sequence call {sequence_call} in the sequence diagram does not match the required/provided interface roles in the component diagram"
         ))

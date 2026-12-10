@@ -21,6 +21,7 @@ use class_parser::{
     Method as ParserMethod, Name, Namespace, Package, Param as ParserParam,
     Relationship as ParserRelationship, TypeAlias as ParserTypeAlias, TypeDefinition,
 };
+use diagnostics::{Failure, Finding, ToFinding, ToolError};
 use group_resolution::{
     unique_peer_match, ImplicitParentError, NestedCandidate, TopLevelCandidate,
 };
@@ -35,13 +36,20 @@ use uid_normalization::{
 #[derive(Debug, Error)]
 pub enum ClassPumlResolverError {
     #[error("Class Resolver: Unresolved reference: {reference}")]
-    UnresolvedReference { reference: String },
+    UnresolvedReference {
+        reference: String,
+        source_location: SourceLocation,
+    },
 
     #[error(
         "Class Resolver: {reference} is the name of an element declared with alias {alias}; \
          refer to it by the alias"
     )]
-    NameOfAliasedElement { reference: String, alias: String },
+    NameOfAliasedElement {
+        reference: String,
+        alias: String,
+        source_location: SourceLocation,
+    },
 
     #[error("Duplicate entity id: {entity_id} (line {line})", line = source_location.line)]
     DuplicateEntity {
@@ -72,6 +80,7 @@ pub enum ClassPumlResolverError {
     AmbiguousReference {
         reference: String,
         candidates: Vec<String>,
+        source_location: SourceLocation,
     },
 
     #[error("Unknown entity type: {entity_type}")]
@@ -82,6 +91,7 @@ pub enum ClassPumlResolverError {
         from: String,
         to: String,
         reason: String,
+        source_location: SourceLocation,
     },
 
     #[error("Circular inheritance detected: {cycle}")]
@@ -105,6 +115,63 @@ pub enum ClassPumlResolverError {
         reference: String,
         source_location: SourceLocation,
     },
+
+    #[error("Class Resolver: {0}")]
+    Internal(String),
+}
+
+impl ToFinding for ClassPumlResolverError {
+    fn to_finding(&self) -> Finding {
+        let (rule, location) = match self {
+            Self::UnresolvedReference {
+                source_location, ..
+            } => ("class-resolver.unresolved-reference", Some(source_location)),
+            Self::NameOfAliasedElement {
+                source_location, ..
+            } => (
+                "class-resolver.name-of-aliased-element",
+                Some(source_location),
+            ),
+            Self::DuplicateEntity {
+                source_location, ..
+            } => ("class-resolver.duplicate-entity", Some(source_location)),
+            Self::DuplicateAlias {
+                source_location, ..
+            } => ("class-resolver.duplicate-alias", Some(source_location)),
+            Self::InvalidIdentifier {
+                source_location, ..
+            } => (
+                "class-resolver.invalid-identifier",
+                source_location.as_ref(),
+            ),
+            Self::AmbiguousReference {
+                source_location, ..
+            } => ("class-resolver.ambiguous-reference", Some(source_location)),
+            Self::UnknownEntityType { .. } => ("class-resolver.unknown-entity-type", None),
+            Self::InvalidRelationship {
+                source_location, ..
+            } => ("class-resolver.invalid-relationship", Some(source_location)),
+            Self::CircularInheritance { .. } => ("class-resolver.circular-inheritance", None),
+            Self::InvalidVisibility { .. } => ("class-resolver.invalid-visibility", None),
+            Self::ParseError { .. } => ("class-resolver.parse-error", None),
+            Self::ImplicitParent(error) => (error.rule(), Some(error.source_location())),
+            Self::CrossFileRelationSource {
+                source_location, ..
+            } => (
+                "class-resolver.cross-file-relation-source",
+                Some(source_location),
+            ),
+            Self::Internal(_) => ("class-resolver.internal", None),
+        };
+        Finding::new(rule, self.to_string()).at_all(location)
+    }
+
+    fn to_failure(&self) -> Failure {
+        match self {
+            Self::Internal(_) => ToolError::Internal(self.to_string()).into(),
+            _ => self.to_finding().into(),
+        }
+    }
 }
 
 /// An entity as Rule C sees it.
@@ -343,19 +410,19 @@ impl ClassResolver {
         &self,
         raw: &str,
         scope: &DeclarationScope,
-        reference_line: u32,
+        at: &SourceLocation,
     ) -> Result<String, ClassPumlResolverError> {
         let resolution = uid_normalization::resolve_reference(
             &scope.reference,
             raw,
             |path| self.declared.contains_key(path),
-            |path| self.declared_before(path, reference_line),
-            |leaf| self.leaf_candidates(leaf, reference_line),
+            |path| self.declared_before(path, at.line),
+            |leaf| self.leaf_candidates(leaf, at.line),
         );
 
         match resolution {
             Resolution::Resolved(path) => Ok(self.declared[&path].id.clone()),
-            Resolution::Unresolved => Err(self.unresolved(raw, scope)),
+            Resolution::Unresolved => Err(self.unresolved(raw, scope, at)),
             Resolution::Ambiguous(paths) => {
                 let mut candidates: Vec<String> = paths
                     .iter()
@@ -365,6 +432,7 @@ impl ClassResolver {
                 Err(ClassPumlResolverError::AmbiguousReference {
                     reference: raw.to_string(),
                     candidates,
+                    source_location: at.clone(),
                 })
             }
         }
@@ -376,9 +444,9 @@ impl ClassResolver {
         &self,
         raw: &str,
         scope: &DeclarationScope,
-        reference_line: u32,
+        at: &SourceLocation,
     ) -> Result<Endpoint, ClassPumlResolverError> {
-        let error = match self.resolve_reference(raw, scope, reference_line) {
+        let error = match self.resolve_reference(raw, scope, at) {
             Ok(id) => return Ok(Endpoint { id, local: true }),
             Err(error @ ClassPumlResolverError::UnresolvedReference { .. }) => error,
             Err(error) => return Err(error),
@@ -394,6 +462,7 @@ impl ClassResolver {
             Err(candidates) => Err(ClassPumlResolverError::AmbiguousReference {
                 reference: raw.to_string(),
                 candidates,
+                source_location: at.clone(),
             }),
         }
     }
@@ -401,7 +470,12 @@ impl ClassResolver {
     /// `raw` names an aliased element by its name instead of its alias, or
     /// nothing at all. A path also hides its name behind an aliased package
     /// or namespace.
-    fn unresolved(&self, raw: &str, scope: &DeclarationScope) -> ClassPumlResolverError {
+    fn unresolved(
+        &self,
+        raw: &str,
+        scope: &DeclarationScope,
+        at: &SourceLocation,
+    ) -> ClassPumlResolverError {
         let through_scopes = is_identifier_path(raw);
         let hidden = |id: &str| {
             self.ids.contains(id)
@@ -424,9 +498,11 @@ impl ClassResolver {
             Resolution::Resolved(id) => ClassPumlResolverError::NameOfAliasedElement {
                 reference: raw.to_string(),
                 alias: self.alias_on_path(&id).cloned().unwrap_or_default(),
+                source_location: at.clone(),
             },
             _ => ClassPumlResolverError::UnresolvedReference {
                 reference: raw.to_string(),
+                source_location: at.clone(),
             },
         }
     }
@@ -695,7 +771,7 @@ impl ClassResolver {
 
         for declared_target in targets {
             let target = self
-                .resolve_endpoint(declared_target, scope, source_location.line)?
+                .resolve_endpoint(declared_target, scope, source_location)?
                 .id;
 
             self.add_relationship(Relationship {
@@ -1036,7 +1112,11 @@ impl ClassResolver {
         self.push_entity(entity, &declared, def.declaration.name.alias.as_deref())
     }
 
-    fn convert_arrow(&self, arrow: &Arrow) -> Result<(RelationType, bool), ClassPumlResolverError> {
+    fn convert_arrow(
+        &self,
+        arrow: &Arrow,
+        at: &SourceLocation,
+    ) -> Result<(RelationType, bool), ClassPumlResolverError> {
         let left = arrow.left.as_ref().map(|d| d.raw.as_str()).unwrap_or("");
         let line = arrow.line.raw.as_str();
         let right = arrow.right.as_ref().map(|d| d.raw.as_str()).unwrap_or("");
@@ -1105,6 +1185,7 @@ impl ClassResolver {
             from: left.to_string(),
             to: right.to_string(),
             reason: format!("Unsupported arrow pattern: {}{}{}", left, line, right),
+            source_location: at.clone(),
         })
     }
 
@@ -1113,10 +1194,10 @@ impl ClassResolver {
         rel: &ParserRelationship,
         scope: &DeclarationScope,
     ) -> Result<(), ClassPumlResolverError> {
-        let left = self.resolve_endpoint(&rel.left, scope, rel.source_location.line)?;
-        let right = self.resolve_endpoint(&rel.right, scope, rel.source_location.line)?;
+        let left = self.resolve_endpoint(&rel.left, scope, &rel.source_location)?;
+        let right = self.resolve_endpoint(&rel.right, scope, &rel.source_location)?;
 
-        let (relation_type, reversed) = self.convert_arrow(&rel.arrow)?;
+        let (relation_type, reversed) = self.convert_arrow(&rel.arrow, &rel.source_location)?;
 
         let (source, target) = if reversed {
             (right, left)
@@ -1165,8 +1246,10 @@ impl ClassResolver {
             .entities
             .iter_mut()
             .find(|entity| entity.id == *source_id)
-            .ok_or_else(|| ClassPumlResolverError::UnresolvedReference {
-                reference: source_id.clone(),
+            .ok_or_else(|| {
+                ClassPumlResolverError::Internal(format!(
+                    "resolved source {source_id} is not an entity"
+                ))
             })?;
 
         source_entity.relationships.push(relationship);
@@ -1461,6 +1544,10 @@ mod tests {
     use class_parser::{ClassLikeDef, ClassLikeKind, EnumItem, Name};
     use parser_core::common_ast::{ArrowDecor, ArrowLine};
 
+    fn at(line: u32) -> SourceLocation {
+        SourceLocation::new("test.puml", line)
+    }
+
     // ----------------------------
     // whl Name / Class / Arrow
     // ----------------------------
@@ -1720,7 +1807,9 @@ mod tests {
             .process_element(&make_class("User"), &scope)
             .unwrap();
 
-        let resolved = resolver.resolve_reference("User", &scope, 100).unwrap();
+        let resolved = resolver
+            .resolve_reference("User", &scope, &at(100))
+            .unwrap();
         assert_eq!(resolved, "core.User");
     }
 
@@ -1735,7 +1824,11 @@ mod tests {
             .unwrap();
 
         let resolved = resolver
-            .resolve_reference("core::geometry::User", &DeclarationScope::default(), 100)
+            .resolve_reference(
+                "core::geometry::User",
+                &DeclarationScope::default(),
+                &at(100),
+            )
             .unwrap();
 
         assert_eq!(resolved, "core.geometry.User");
@@ -1749,7 +1842,7 @@ mod tests {
             .unwrap();
 
         let resolved = resolver
-            .resolve_reference("User", &DeclarationScope::from_path("other"), 100)
+            .resolve_reference("User", &DeclarationScope::from_path("other"), &at(100))
             .unwrap();
 
         assert_eq!(resolved, "core.User");
@@ -1765,7 +1858,7 @@ mod tests {
             .process_element(&make_class("User"), &DeclarationScope::from_path("q"))
             .unwrap();
 
-        let result = resolver.resolve_reference("User", &DeclarationScope::default(), 100);
+        let result = resolver.resolve_reference("User", &DeclarationScope::default(), &at(100));
 
         assert!(matches!(
             result,
@@ -1784,14 +1877,14 @@ mod tests {
             )
             .unwrap();
 
-        let too_early = resolver.resolve_reference("User", &DeclarationScope::default(), 5);
+        let too_early = resolver.resolve_reference("User", &DeclarationScope::default(), &at(5));
         assert!(matches!(
             too_early,
             Err(ClassPumlResolverError::UnresolvedReference { .. })
         ));
 
         let resolved = resolver
-            .resolve_reference("User", &DeclarationScope::default(), 20)
+            .resolve_reference("User", &DeclarationScope::default(), &at(20))
             .unwrap();
         assert_eq!(resolved, "p.User");
     }
@@ -1804,7 +1897,7 @@ mod tests {
             .process_element(&make_class_at("User", 10), &scope)
             .unwrap();
 
-        let resolved = resolver.resolve_reference("User", &scope, 1).unwrap();
+        let resolved = resolver.resolve_reference("User", &scope, &at(1)).unwrap();
         assert_eq!(resolved, "p.User");
     }
 
@@ -1819,7 +1912,7 @@ mod tests {
             .unwrap();
 
         let resolved = resolver
-            .resolve_reference(".X", &DeclarationScope::from_path("a"), 100)
+            .resolve_reference(".X", &DeclarationScope::from_path("a"), &at(100))
             .unwrap();
         assert_eq!(resolved, "X");
     }
@@ -1833,12 +1926,12 @@ mod tests {
             .unwrap();
 
         assert_eq!(
-            resolver.resolve_reference("Y", &scope, 100).unwrap(),
+            resolver.resolve_reference("Y", &scope, &at(100)).unwrap(),
             "p.score.x.Y"
         );
         assert_eq!(
             resolver
-                .resolve_reference("p::Y", &DeclarationScope::default(), 100)
+                .resolve_reference("p::Y", &DeclarationScope::default(), &at(100))
                 .unwrap(),
             "p.score.x.Y"
         );
@@ -1853,7 +1946,7 @@ mod tests {
             .unwrap();
 
         for raw in ["Y", "score::x::Y"] {
-            let result = resolver.resolve_reference(raw, &scope, 100);
+            let result = resolver.resolve_reference(raw, &scope, &at(100));
             assert!(
                 matches!(
                     result,
@@ -1918,11 +2011,11 @@ mod tests {
         resolver.process_package(&package, &root).unwrap();
 
         assert_eq!(
-            resolver.resolve_reference("B::C", &root, 100).unwrap(),
+            resolver.resolve_reference("B::C", &root, &at(100)).unwrap(),
             "a.b.C"
         );
         assert!(matches!(
-            resolver.resolve_reference("a::b::C", &root, 100),
+            resolver.resolve_reference("a::b::C", &root, &at(100)),
             Err(ClassPumlResolverError::NameOfAliasedElement { ref alias, .. }) if alias == "B"
         ));
     }
@@ -1935,7 +2028,7 @@ mod tests {
         resolver.process_package(&package, &root).unwrap();
 
         assert!(matches!(
-            resolver.resolve_reference("C", &root, 5),
+            resolver.resolve_reference("C", &root, &at(5)),
             Err(ClassPumlResolverError::UnresolvedReference { .. })
         ));
     }
@@ -1997,7 +2090,7 @@ mod tests {
         ];
 
         for (i, case) in cases.into_iter().enumerate() {
-            let (ty, reversed) = resolver.convert_arrow(&case.arrow).unwrap();
+            let (ty, reversed) = resolver.convert_arrow(&case.arrow, &at(1)).unwrap();
 
             assert_eq!(ty, case.expected_ty, "case {} failed: type mismatch", i);
             assert_eq!(
@@ -2020,7 +2113,7 @@ mod tests {
         ];
 
         for arrow in invalid_cases {
-            let result = resolver.convert_arrow(&arrow);
+            let result = resolver.convert_arrow(&arrow, &at(1));
             assert!(matches!(
                 result,
                 Err(ClassPumlResolverError::InvalidRelationship { .. })
@@ -2089,7 +2182,7 @@ mod tests {
 
         assert!(matches!(
             result,
-            Err(ClassPumlResolverError::UnresolvedReference { ref reference }) if reference == "UnknownA"
+            Err(ClassPumlResolverError::UnresolvedReference { ref reference, .. }) if reference == "UnknownA"
         ));
     }
 

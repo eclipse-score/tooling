@@ -148,10 +148,11 @@ def _process_root_causes(ctx, fta_package, puml_inputs):
         puml_inputs: The authored ``.puml`` diagrams.
 
     Returns:
-        Tuple ``(puml_inputs, fta_events_trlc)``.
+        Tuple ``(puml_inputs, fta_events_trlc, sarif)``.
         ``puml_inputs`` is empty when there are no PlantUML inputs;
         ``fta_events_trlc`` is always a File (an empty stub package when there
-        are no diagrams).
+        are no diagrams); ``sarif`` is the SARIF findings File, or ``None``
+        when there are no diagrams.
     """
     fta_events_trlc = ctx.actions.declare_file("{}/fta_events.trlc".format(ctx.label.name))
 
@@ -175,23 +176,29 @@ def _process_root_causes(ctx, fta_package, puml_inputs):
             fta_events_trlc,
             "// no root cause diagrams\npackage {}\n".format(fta_package),
         )
-        return [], fta_events_trlc
+        return [], fta_events_trlc, None
 
+    sarif = ctx.actions.declare_file("{}/fta_events.sarif".format(ctx.label.name))
+
+    # `--source-name` makes the findings name the workspace path, not the
+    # exec-root one.
     args = ctx.actions.args()
     for src in puml_inputs:
         args.add("--file", src.path)
+        args.add("--source-name", src.short_path)
+    args.add("--sarif-output", sarif)
     args.add("--fta-output-dir", fta_events_trlc.dirname)
     args.add("--fta-package", fta_package)
     args.add("--log-level", get_log_level(ctx))
     ctx.actions.run(
         inputs = puml_inputs,
-        outputs = [fta_events_trlc],
+        outputs = [fta_events_trlc, sarif],
         executable = ctx.executable._puml_cli,
         arguments = [args],
         progress_message = "Processing root cause FTA diagrams for %s" % ctx.label.name,
     )
 
-    return puml_inputs, fta_events_trlc
+    return puml_inputs, fta_events_trlc, sarif
 
 def _unseen_files(depsets, known):
     """Files of *depsets* whose path is not in *known*; adds them to *known*."""
@@ -209,7 +216,7 @@ def _unseen_files(depsets, known):
 def _fault_trees_impl(ctx):
     fta_package = ctx.attr.fta_package if ctx.attr.fta_package else _default_fta_package(ctx.label)
 
-    diagrams, fta_events_trlc = _process_root_causes(ctx, fta_package, ctx.files.srcs)
+    diagrams, fta_events_trlc, sarif = _process_root_causes(ctx, fta_package, ctx.files.srcs)
 
     # fta_events.trlc ``import``s every FailureMode package its RootCause
     # records reference, so the failure mode files travel with it in every
@@ -233,6 +240,7 @@ def _fault_trees_impl(ctx):
 
     return [
         DefaultInfo(files = depset([fta_events_trlc] + lobster_files.values())),
+        OutputGroupInfo(sarif = depset([sarif] if sarif else [])),
         FaultTreesInfo(
             fta_package = fta_package,
             fta_events = fta_events_trlc,
@@ -264,9 +272,12 @@ def _safety_analysis_impl(ctx):
         diagrams = fault_trees.diagrams
         ft_deps = fault_trees_trlc.deps
         ft_spec = fault_trees_trlc.spec
+
+        # The `fault_trees` target holds the findings of its diagrams.
+        sarif = None
     else:
         fta_package = ctx.attr.fta_package if ctx.attr.fta_package else _default_fta_package(ctx.label)
-        diagrams, fta_events_trlc = _process_root_causes(ctx, fta_package, ctx.files.srcs)
+        diagrams, fta_events_trlc, sarif = _process_root_causes(ctx, fta_package, ctx.files.srcs)
         ft_deps = depset()
         ft_spec = depset()
 
@@ -414,6 +425,7 @@ def _safety_analysis_impl(ctx):
             files = depset(diagram_aux_files + [safety_analysis_rst] + lobster_files.values()),
             runfiles = verdict.runfiles,
         ),
+        OutputGroupInfo(sarif = depset([sarif] if sarif else [])),
         AnalysisInfo(
             name = ctx.label.name,
             lobster_files = lobster_files,

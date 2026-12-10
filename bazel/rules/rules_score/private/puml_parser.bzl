@@ -62,7 +62,7 @@ def disambiguated_stems(ctx, files):
         stems[f.path] = stem
     return stems
 
-def run_puml_parser(ctx, files, stems, diagram_type = None, public_api_package = None, progress_label = None, include_files = []):
+def run_puml_parser(ctx, files, stems, view, diagram_type = None, public_api_package = None, progress_label = None, include_files = []):
     """Run `puml_cli` once for a whole `.puml` file list, resolving the files as one group.
 
     `--output-stem` is each file's disambiguated stem, so the output names
@@ -71,10 +71,18 @@ def run_puml_parser(ctx, files, stems, diagram_type = None, public_api_package =
     `clickable_plantuml` Sphinx extension matches against its own doctree
     paths.
 
+    The action also writes its findings, also when it succeeds, to
+    `{label}/{view}.sarif` as SARIF 2.1.0. Bazel keeps that file when a local
+    action fails, but a remote one may not download it (remote execution,
+    `--remote_download_minimal`); the rules put it in the `sarif` output group:
+    `bazel build --keep_going --output_groups=sarif //...`.
+
     Args:
         ctx: Rule context.
         files: List of File objects to parse (non-.puml entries ignored).
         stems: Dict from File.path to unique output stem (see `disambiguated_stems`).
+        view: Name of the group of files, such as "static"; names the SARIF
+            file, so it is unique among the calls of one rule.
         diagram_type: Optional CLI `--diagram-type` value (e.g. "component");
             `None` leaves detection to the parser. With a value, a diagram of
             another kind fails the action.
@@ -90,14 +98,14 @@ def run_puml_parser(ctx, files, stems, diagram_type = None, public_api_package =
             of the locations inside them.
     Returns:
         Struct with `fbs` (output File list, one entry per `.puml` file in
-        `files`, in order) and `public_api` (the declared
-        `public_api.trlc` File, or `None` without `public_api_package` or
-        `.puml` files).
+        `files`, in order), `public_api` (the declared `public_api.trlc` File,
+        or `None` without `public_api_package` or `.puml` files) and `sarif`
+        (the declared SARIF File, or `None` without `.puml` files).
     """
     puml_files = [f for f in files if f.extension == "puml"]
 
     if not puml_files:
-        return struct(fbs = [], public_api = None)
+        return struct(fbs = [], public_api = None, sarif = None)
 
     public_api = None
     if public_api_package:
@@ -128,7 +136,10 @@ def run_puml_parser(ctx, files, stems, diagram_type = None, public_api_package =
     if diagram_type:
         arguments.extend(["--diagram-type", diagram_type])
 
+    sarif = ctx.actions.declare_file("{}/{}.sarif".format(ctx.label.name, view))
     arguments.extend([
+        "--sarif-output",
+        sarif.path,
         "--fbs-output-dir",
         fbs_outputs[0].dirname,
         "--log-level",
@@ -141,10 +152,10 @@ def run_puml_parser(ctx, files, stems, diagram_type = None, public_api_package =
 
     ctx.actions.run(
         inputs = puml_files + include_files,
-        outputs = fbs_outputs + api_outputs,
+        outputs = fbs_outputs + api_outputs + [sarif],
         executable = ctx.executable._puml_parser,
         arguments = arguments,
         progress_message = "Parsing PlantUML diagram group: %s" % (progress_label or str(ctx.label)),
     )
 
-    return struct(fbs = fbs_outputs, public_api = public_api)
+    return struct(fbs = fbs_outputs, public_api = public_api, sarif = sarif)

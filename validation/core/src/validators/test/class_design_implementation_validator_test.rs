@@ -733,7 +733,7 @@ fn namespace_type_alias_namespace_is_case_sensitive() {
         mismatch_case.failures
     );
     let failure = &mismatch_case.failures[0];
-    let failure_lower = failure.to_lowercase();
+    let failure_lower = failure.to_string().to_lowercase();
     assert!(
         failure_lower.contains("namespace of type alias \"alias\" differs"),
         "{failure}"
@@ -1933,6 +1933,7 @@ fn callable_group_matrix_is_directional_and_injective() {
                 match expected {
                     2 => assert!(
                         message
+                            .to_string()
                             .to_lowercase()
                             .contains("no injective overload matching"),
                         "{message}"
@@ -2023,7 +2024,7 @@ fn documented_template_callable_cases_apply_to_methods_and_free_functions() {
                     result
                         .failures
                         .iter()
-                        .any(|message| message.to_lowercase().contains(expected)),
+                        .any(|message| message.to_string().to_lowercase().contains(expected)),
                     "{case}: {:?}",
                     result.failures
                 );
@@ -2502,7 +2503,11 @@ fn simple_callable_fields_preserve_raw_parameters_and_sort_without_deduplication
             "{message}"
         );
     }
-    assert_eq!(message.matches(&declaration).count(), 5, "{message}");
+    assert_eq!(
+        message.to_string().matches(&declaration).count(),
+        5,
+        "{message}"
+    );
     assert!(!message.contains("\n\n"), "{message}");
 }
 
@@ -2560,6 +2565,7 @@ fn conflicting_callable_attributes_remain_distinct_on_both_sides() {
             } else {
                 assert_eq!(result.failures.len(), 1, "{field}: {:?}", result.failures);
                 assert!(result.failures[0]
+                    .to_string()
                     .to_lowercase()
                     .contains("no injective overload matching"));
             }
@@ -2609,7 +2615,7 @@ fn empty_candidate_rows_do_not_hide_contention_or_fail_valid_ambiguity() {
                     assert!(result
                         .failures
                         .iter()
-                        .any(|message| message.to_lowercase().contains(reason)));
+                        .any(|message| message.to_string().to_lowercase().contains(reason)));
                 }
             }
         }

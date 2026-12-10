@@ -11,10 +11,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // *******************************************************************************
 
+use crate::Finding;
 use serde::Deserialize;
 use std::collections::{btree_map::Entry, BTreeMap, BTreeSet};
 
-use super::shared::{entity_path, label_short_name};
+use super::shared::{bazel_label_location, entity_path, label_short_name};
 use super::EntityKey;
 use crate::{ErrorBuilder, ErrorCategory, ValidationResult};
 
@@ -89,16 +90,23 @@ impl BazelInput {
 
         // Defend against malformed generated input, normal Bazel output has exactly one root.
         if roots.is_empty() {
-            result
-                .add_failure("Bazel architecture has no top-level dependable element.".to_string());
+            result.add_failure(
+                ErrorBuilder::new("bazel-architecture.no-root")
+                    .category(ErrorCategory::Design)
+                    .title("Bazel architecture has no top-level dependable element")
+                    .build(),
+            );
             return architecture;
         }
         if roots.len() > 1 {
-            let mut error = ErrorBuilder::new(ErrorCategory::Design)
+            let mut error = ErrorBuilder::new("bazel-architecture.multiple-roots")
+                .category(ErrorCategory::Design)
                 .title("Bazel architecture must have exactly one top-level dependable element")
                 .field("root count", roots.len().to_string());
             for (index, (label, _)) in roots.iter().enumerate() {
-                error = error.field(format!("bazel label {}", index + 1), *label);
+                error = error
+                    .field(format!("bazel label {}", index + 1), *label)
+                    .at_all(&bazel_label_location(label));
             }
             result.add_failure(
                 error
@@ -150,9 +158,15 @@ impl BazelInput {
         result: &mut ValidationResult,
     ) {
         let Some(entry) = self.components.get(label) else {
-            result.add_failure(format!(
-                "Bazel component {label} referenced at design path \"{path}\" has no architecture entry."
-            ));
+            result.add_failure(
+                ErrorBuilder::new("bazel-architecture.missing-entry")
+                    .category(ErrorCategory::Design)
+                    .title("Bazel component referenced in the design has no architecture entry")
+                    .field("bazel label", label)
+                    .field("design path", format!("\"{path}\""))
+                    .at_all(&bazel_label_location(label))
+                    .build(),
+            );
             architecture.unmatchable_paths.insert(path.to_string());
             return;
         };
@@ -235,8 +249,9 @@ fn duplicate_bazel_entity_error(
     parent: &str,
     first_label: &str,
     second_label: &str,
-) -> String {
-    ErrorBuilder::new(ErrorCategory::Design)
+) -> Finding {
+    ErrorBuilder::new("bazel-architecture.duplicate-entity")
+        .category(ErrorCategory::Design)
         .title(format!(
             "{kind} \"{name}\" is defined more than once in Bazel."
         ))
@@ -244,6 +259,8 @@ fn duplicate_bazel_entity_error(
         .field("parent", parent)
         .field("first bazel label", first_label)
         .field("second bazel label", second_label)
+        .at_all(&bazel_label_location(first_label))
+        .at_all(&bazel_label_location(second_label))
         .fix(format!(
             "keep only one Bazel {kind} definition for \"{name}\" under \"{parent}\", or give one of the duplicates a distinct design_name"
         ))

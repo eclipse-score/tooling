@@ -17,6 +17,7 @@ use serde::Serialize;
 use std::collections::HashMap;
 
 use activity_diagram::ActivityDiagram;
+use diagnostics::{Failure, ToFinding};
 use puml_resolver::{
     ActivityResolver, ClassResolver, ComponentResolver, DiagramResolver, DiagramSource,
     SequenceResolver,
@@ -49,7 +50,7 @@ impl ResolvedDiagram {
 pub fn resolve_parsed_diagrams(
     names: &[String],
     parsed: &[ParsedDiagram],
-) -> Result<Vec<ResolvedDiagram>, Box<dyn std::error::Error>> {
+) -> Result<Vec<ResolvedDiagram>, Failure> {
     let mut activity = Vec::new();
     let mut component = Vec::new();
     let mut class = Vec::new();
@@ -87,9 +88,10 @@ fn resolve_bucket<R>(
     bucket: &[(usize, &R::Document)],
     wrap: fn(R::Output) -> ResolvedDiagram,
     results: &mut [Option<ResolvedDiagram>],
-) -> Result<(), Box<dyn std::error::Error>>
+) -> Result<(), Failure>
 where
     R: DiagramResolver + Default,
+    R::Error: ToFinding,
 {
     if bucket.is_empty() {
         return Ok(());
@@ -101,7 +103,7 @@ where
             document,
         })
         .collect();
-    let resolved = R::resolve_group(&sources)?;
+    let resolved = R::resolve_group(&sources).map_err(|error| error.to_failure())?;
     for (&(i, _), output) in bucket.iter().zip(resolved) {
         results[i] = Some(wrap(output));
     }
@@ -110,8 +112,6 @@ where
 
 /// Resolves one diagram alone.
 #[cfg(test)]
-pub fn resolve_single(
-    parsed: ParsedDiagram,
-) -> Result<ResolvedDiagram, Box<dyn std::error::Error>> {
+pub fn resolve_single(parsed: ParsedDiagram) -> Result<ResolvedDiagram, Failure> {
     resolve_parsed_diagrams(&[String::new()], &[parsed]).map(|mut resolved| resolved.remove(0))
 }

@@ -21,6 +21,7 @@ use activity_serializer::ActivitySerializer;
 use class_diagram::ClassDiagram;
 use class_serializer::ClassSerializer;
 use component_serializer::ComponentSerializer;
+use diagnostics::{Failure, Finding, ToFinding, ToolError};
 use sequence_logic::SequenceTree;
 use sequence_serializer::SequenceSerializer;
 
@@ -30,7 +31,7 @@ use puml_utils::{write_fbs_to_file, write_json_to_file};
 use crate::parsing::ParsedDiagram;
 use crate::resolving::ResolvedDiagram;
 
-type SinkResult = Result<(), Box<dyn std::error::Error>>;
+type SinkResult = Result<(), Failure>;
 
 /// One resolved diagram as handed to the sinks.
 pub struct DiagramOutput<'a> {
@@ -58,9 +59,10 @@ pub trait OutputSink {
 }
 
 /// Creates the output directory of an `--*-output-dir` flag.
-pub fn create_output_dir(dir: &str) -> Result<PathBuf, Box<dyn std::error::Error>> {
+pub fn create_output_dir(dir: &str) -> Result<PathBuf, ToolError> {
     let path = PathBuf::from(dir);
-    fs::create_dir_all(&path)?;
+    fs::create_dir_all(&path)
+        .map_err(|e| ToolError::io(format!("Failed to create output directory {dir}"), e))?;
     Ok(path)
 }
 
@@ -80,7 +82,8 @@ impl FbsSink {
 impl OutputSink for FbsSink {
     fn parsed(&mut self, naming_path: &Path, parsed: &ParsedDiagram) -> SinkResult {
         if self.debug_json {
-            write_json_to_file(parsed, naming_path, &self.dir, "raw.ast")?;
+            write_json_to_file(parsed, naming_path, &self.dir, "raw.ast")
+                .map_err(|e| ToolError::io("Failed to write the raw AST", e))?;
         }
         Ok(())
     }
@@ -92,11 +95,13 @@ impl OutputSink for FbsSink {
                 diagram.naming_path,
                 &self.dir,
                 "logic.ast",
-            )?;
+            )
+            .map_err(|e| ToolError::io("Failed to write the resolved AST", e))?;
         }
         let buffer =
             serialize_resolved_diagram(diagram.resolved, diagram.diagram_name, diagram.source_file);
-        write_fbs_to_file(&buffer, diagram.naming_path, &self.dir)?;
+        write_fbs_to_file(&buffer, diagram.naming_path, &self.dir)
+            .map_err(|e| ToolError::io("Failed to write the FlatBuffers file", e))?;
         Ok(())
     }
 }
@@ -147,24 +152,31 @@ impl OutputSink for PublicApiSink {
     fn write(&mut self, diagram: &DiagramOutput<'_>) -> SinkResult {
         match diagram.resolved {
             ResolvedDiagram::Class(model) => {
-                self.collector.add_diagram(diagram.source_file, model)?;
+                self.collector
+                    .add_diagram(diagram.source_file, model)
+                    .map_err(|e| e.to_finding().in_file(diagram.source_file))?;
                 Ok(())
             }
-            other => Err(format!(
-                "{}: the public API is collected from class diagrams, found a {} diagram",
-                diagram.source_file,
-                other.kind_name()
+            other => Err(Finding::new(
+                "public-api.not-a-class-diagram",
+                format!(
+                    "{}: the public API is collected from class diagrams, found a {} diagram",
+                    diagram.source_file,
+                    other.kind_name()
+                ),
             )
+            .in_file(diagram.source_file)
             .into()),
         }
     }
 
     fn finish(&mut self) -> SinkResult {
         let methods = std::mem::take(&mut self.collector).into_methods();
+        let failed = |e| ToolError::io(format!("Failed to write {}", self.file.display()), e);
         if let Some(parent) = self.file.parent() {
-            fs::create_dir_all(parent)?;
+            fs::create_dir_all(parent).map_err(failed)?;
         }
-        fs::write(&self.file, render_trlc(&self.package, &methods))?;
+        fs::write(&self.file, render_trlc(&self.package, &methods)).map_err(failed)?;
         Ok(())
     }
 }

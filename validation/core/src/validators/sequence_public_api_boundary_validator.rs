@@ -20,6 +20,7 @@
 //! the whole public API by name. Callback values may also be named by their
 //! public API parameter or by an earlier registration in the same diagram.
 
+use crate::Finding;
 use std::collections::BTreeSet;
 
 use super::shared::{
@@ -189,7 +190,7 @@ fn boundary_error(
     direction: BoundaryDirection,
     scope: &BTreeSet<String>,
     hint: Option<&str>,
-) -> String {
+) -> Finding {
     let candidates = boundary_candidates(public_api, direction, scope);
     format_boundary_call_error(
         call,
@@ -209,7 +210,7 @@ fn check_callback_value(
     provided_scope: &BTreeSet<String>,
     required_scope: &BTreeSet<String>,
     callbacks: &CallbackIndex,
-) -> Option<Result<(), String>> {
+) -> Option<Result<(), Finding>> {
     let required_types = callbacks.callback_types_named_by(label, provided_scope, required_scope);
     match required_types.len() {
         0 => {
@@ -223,6 +224,7 @@ fn check_callback_value(
             Some(check_arity(call, label, type_id, callbacks))
         }
         _ => Some(Err(format_callback_error(
+            "sequence-public-api.ambiguous-callback-name",
             call,
             label,
             "callback parameter name is ambiguous",
@@ -238,9 +240,10 @@ fn check_registered_callback(
     registered: &[CallbackBinding],
     required_scope: &BTreeSet<String>,
     callbacks: &CallbackIndex,
-) -> Result<(), String> {
+) -> Result<(), Finding> {
     let [binding] = registered else {
         return Err(format_callback_error(
+            "sequence-public-api.ambiguous-callback-binding",
             call,
             label,
             "registered callback binding is ambiguous",
@@ -255,6 +258,7 @@ fn check_registered_callback(
     }
     if binding.owner != call.callee_unit {
         return Err(format_callback_error(
+            "sequence-public-api.callback-wrong-actor",
             call,
             label,
             "callback is invoked on a different actor than the one that registered it",
@@ -268,8 +272,9 @@ fn check_registered_callback(
     check_arity(call, label, &binding.callback_type_id, callbacks)
 }
 
-fn not_required_error(call: &SequenceCallContext, label: &str, callback_type_id: &str) -> String {
+fn not_required_error(call: &SequenceCallContext, label: &str, callback_type_id: &str) -> Finding {
     format_callback_error(
+        "sequence-public-api.callback-not-required",
         call,
         label,
         "callback type is not required by the calling element",
@@ -287,7 +292,7 @@ fn check_arity(
     label: &str,
     callback_type_id: &str,
     callbacks: &CallbackIndex,
-) -> Result<(), String> {
+) -> Result<(), Finding> {
     let Some(arguments) = parse_call_arguments(&call.method) else {
         return Ok(());
     };
@@ -306,6 +311,7 @@ fn check_arity(
         .collect::<Vec<_>>()
         .join(" or ");
     Err(format_callback_error(
+            "sequence-public-api.callback-argument-count",
         call,
         label,
         "callback argument count does not match operator()",
@@ -318,15 +324,18 @@ fn check_arity(
 }
 
 fn format_callback_error(
+    rule: &'static str,
     call: &SequenceCallContext,
     label: &str,
     title: &str,
     detail: String,
     fix: &str,
-) -> String {
+) -> Finding {
     let sequence_call = format_sequence_call(&call.caller_unit, &call.callee_unit, label);
     let (source_file, source_line) = call.source_location.display();
-    ErrorBuilder::new(ErrorCategory::Method)
+    ErrorBuilder::new(rule)
+        .category(ErrorCategory::Method)
+        .at(&call.source_location)
         .title(format!(
             "callback \"{label}\" from sequence call {sequence_call}: {title}"
         ))
@@ -399,11 +408,12 @@ fn format_boundary_call_error(
     scope: &BTreeSet<String>,
     suggested: Option<&str>,
     hint: Option<&str>,
-) -> String {
+) -> Finding {
     let sequence_call = format_sequence_call(&call.caller_unit, &call.callee_unit, label);
     let (source_file, source_line) = call.source_location.display();
-    let (title, fix, suggestion_subject) = match direction {
+    let (rule, title, fix, suggestion_subject) = match direction {
         BoundaryDirection::Incoming => (
+            "sequence-public-api.undeclared-call",
             format!(
                 "sequence function \"{label}\" from actor call {sequence_call} in the sequence diagram not found in the public API diagram"
             ),
@@ -413,6 +423,7 @@ fn format_boundary_call_error(
             "method",
         ),
         BoundaryDirection::Callback => (
+            "sequence-public-api.undeclared-callback",
             format!(
                 "callback \"{label}\" from sequence call {sequence_call} in the sequence diagram not found in the public API diagram"
             ),
@@ -423,7 +434,9 @@ fn format_boundary_call_error(
         ),
     };
 
-    let mut error = ErrorBuilder::new(ErrorCategory::Method)
+    let mut error = ErrorBuilder::new(rule)
+        .category(ErrorCategory::Method)
+        .at(&call.source_location)
         .title(title)
         .field("sequence call", sequence_call)
         .field("sequence source file", format!("\"{source_file}\""))

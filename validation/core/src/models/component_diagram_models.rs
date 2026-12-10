@@ -135,7 +135,10 @@ impl ComponentDiagramArchitecture {
                 let ((source_file, source_line), (duplicate_file, duplicate_line)) =
                     ordered_source_locations(&prev.source_location, &entity.source_location);
                 result.add_failure(
-                    ErrorBuilder::new(ErrorCategory::Design)
+                    ErrorBuilder::new("component-model.duplicate-entity")
+                        .category(ErrorCategory::Design)
+                        .at(&prev.source_location)
+                        .at(&entity.source_location)
                         .title(format!(
                             "{kind} \"{name}\" is defined more than once in the component diagram."
                         ))
@@ -193,19 +196,23 @@ impl ComponentDiagramArchitecture {
                         let kind = entity_kind_name(entity);
                         let name = entity.match_key();
                         let (source_file, source_line) = entity.source_location.display();
-                        let (title_reason, fix) = if matches!(problem, IdLookup::Ambiguous) {
+                        let (rule, title_reason, fix) = if matches!(problem, IdLookup::Ambiguous) {
                             (
+                                "component-model.ambiguous-parent",
                                 "references a parent that matches several entities differing only in letter case",
                                 format!("use the exact id of the parent of {kind} \"{name}\""),
                             )
                         } else {
                             (
+                                "component-model.unknown-parent",
                                 "references a parent that is not defined in the component diagram.",
                                 format!("update the parent reference for {kind} \"{name}\", or add the missing parent entity in the component diagram"),
                             )
                         };
                         result.add_failure(
-                            ErrorBuilder::new(ErrorCategory::Design)
+                            ErrorBuilder::new(rule)
+                                .category(ErrorCategory::Design)
+                                .at(&entity.source_location)
                                 .title(format!("{kind} \"{name}\" {title_reason}"))
                                 .field(kind, format!("\"{name}\""))
                                 .field("parent", format!("\"{parent_id}\""))
@@ -237,7 +244,10 @@ impl ComponentDiagramArchitecture {
                 let ((source_file, source_line), (duplicate_file, duplicate_line)) =
                     ordered_source_locations(&prev.source_location, &entity.source_location);
                 result.add_failure(
-                    ErrorBuilder::new(ErrorCategory::Design)
+                    ErrorBuilder::new("component-model.duplicate-entity")
+                        .category(ErrorCategory::Design)
+                        .at(&prev.source_location)
+                        .at(&entity.source_location)
                         .title(format!(
                             "{kind} \"{name}\" is defined more than once in the component diagram."
                         ))

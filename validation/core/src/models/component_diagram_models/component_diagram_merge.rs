@@ -15,6 +15,7 @@
 //! benign re-declaration merging, conflicting re-declaration detection, and
 //! single-home decomposition.
 
+use crate::Finding;
 use std::collections::BTreeMap;
 use std::collections::BTreeSet;
 
@@ -66,14 +67,17 @@ pub(super) fn format_conflicting_declaration_error(
     prev: &LogicComponent,
     entity: &LogicComponent,
     field: &'static str,
-) -> String {
+) -> Finding {
     // Order by source location so the message is stable regardless of file order.
     let (first, second) = ordered_declarations(prev, entity);
     let kind = entity_kind_name(first);
     let name = first.match_key();
     let (source_file, source_line) = first.source_location.display();
     let (conflicting_file, conflicting_line) = second.source_location.display();
-    ErrorBuilder::new(ErrorCategory::Design)
+    ErrorBuilder::new("component-model.conflicting-declaration")
+        .category(ErrorCategory::Design)
+        .at(&first.source_location)
+        .at(&second.source_location)
         .title(format!(
             "{kind} \"{name}\" is re-declared with a conflicting {field} in another component diagram file"
         ))
@@ -149,7 +153,14 @@ pub(super) fn check_single_home_decomposition(
             .unwrap_or_else(|| parent_key.clone());
 
         // Report per file so a benign subset re-declaration isn't shown as a duplicate.
-        let mut error = ErrorBuilder::new(ErrorCategory::Design)
+        let mut error = ErrorBuilder::new("component-model.split-decomposition")
+            .category(ErrorCategory::Design)
+            .at_all(
+                by_file
+                    .values()
+                    .filter_map(|children| children.values().next())
+                    .map(|child| &child.source_location),
+            )
             .title(format!(
                 "entity \"{parent_name}\" has children declared across more than one component diagram file, with no single file containing all of them"
             ))

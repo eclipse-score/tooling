@@ -18,6 +18,7 @@
 //! `fta_metamodel.puml` has been inlined) and turns it into the generated
 //! `RootCause` TRLC records (`fta_events.trlc`, see [`render_trlc_stub`]).
 
+use diagnostics::{Finding, SourceLocation, ToFinding};
 use std::collections::{BTreeMap, HashMap};
 
 use log::warn;
@@ -146,10 +147,20 @@ pub struct RootCauseStub {
 #[derive(Debug, thiserror::Error)]
 #[non_exhaustive]
 pub enum FtaError {
-    #[error("FTA macro {macro_name} requires at least {expected} argument(s)")]
-    MissingArgs { macro_name: String, expected: usize },
-    #[error("FTA macro {macro_name} expected a string argument at position {index}")]
-    NonStringArg { macro_name: String, index: usize },
+    #[error("FTA macro {macro_name} at line {line} requires at least {expected} argument(s)")]
+    MissingArgs {
+        macro_name: String,
+        line: usize,
+        expected: usize,
+    },
+    #[error(
+        "FTA macro {macro_name} at line {line} expected a string argument at position {index}"
+    )]
+    NonStringArg {
+        macro_name: String,
+        line: usize,
+        index: usize,
+    },
     #[error(
         "FTA macro $FailureMode at line {line}: failure mode {fm_fqn:?} is not a valid TRLC \
          fully-qualified name (expected 'Package.Name')"
@@ -231,21 +242,32 @@ pub enum FtaError {
     #[error(
         "FTA $TransferInGate cycle (failure mode, diagram:line of its transferring gate): {cycle}"
     )]
-    TransferCycle { cycle: String },
+    TransferCycle {
+        cycle: String,
+        /// Diagram and line of each transferring gate of the cycle.
+        places: Vec<(String, usize)>,
+    },
     #[error("{}", join_errors(.0))]
     Multiple(Vec<FtaError>),
     #[error(
-        "FTA root cause {name:?} has a different title in {first_diagram} ({first_title:?}) than \
-         in {second_diagram} ({second_title:?}); use the same title everywhere the same root \
-         cause is referenced"
+        "FTA root cause {:?} has a different title in {}:{} ({:?}) than in {}:{} ({:?}); use the \
+         same title everywhere the same root cause is referenced",
+        .0.name, .0.first_diagram, .0.first_line, .0.first_title,
+        .0.second_diagram, .0.second_line, .0.second_title
     )]
-    RootCauseTitleMismatch {
-        name: String,
-        first_diagram: String,
-        first_title: String,
-        second_diagram: String,
-        second_title: String,
-    },
+    RootCauseTitleMismatch(Box<TitleMismatch>),
+}
+
+/// A root cause that carries a different title in two places.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TitleMismatch {
+    pub name: String,
+    pub first_diagram: String,
+    pub first_line: usize,
+    pub first_title: String,
+    pub second_diagram: String,
+    pub second_line: usize,
+    pub second_title: String,
 }
 
 fn join_errors(errors: &[FtaError]) -> String {
@@ -254,6 +276,109 @@ fn join_errors(errors: &[FtaError]) -> String {
         .map(ToString::to_string)
         .collect::<Vec<_>>()
         .join("\n")
+}
+
+impl ToFinding for FtaError {
+    fn to_finding(&self) -> Finding {
+        let at = |file: &str, line: usize| {
+            SourceLocation::new(file, u32::try_from(line).unwrap_or_default())
+        };
+        // Without a diagram name, `Finding::in_file` names the file.
+        let (rule, places) = match self {
+            Self::MissingArgs { line, .. } => ("fta.missing-argument", vec![at("", *line)]),
+            Self::NonStringArg { line, .. } => ("fta.non-string-argument", vec![at("", *line)]),
+            Self::InvalidFailureModeFqn { line, .. } => {
+                ("fta.invalid-failure-mode-name", vec![at("", *line)])
+            }
+            Self::InvalidTransferInAlias { line, .. } => {
+                ("fta.invalid-transfer-alias", vec![at("", *line)])
+            }
+            Self::InvalidRootCauseAlias { diagram, line, .. } => {
+                ("fta.invalid-root-cause-alias", vec![at(diagram, *line)])
+            }
+            Self::TransferAliasCollision { diagram, line, .. } => {
+                ("fta.transfer-alias-collision", vec![at(diagram, *line)])
+            }
+            Self::UnknownTransferTarget { diagram, line, .. } => {
+                ("fta.unknown-transfer-target", vec![at(diagram, *line)])
+            }
+            Self::AmbiguousTransferTarget { diagram, line, .. } => {
+                ("fta.ambiguous-transfer-target", vec![at(diagram, *line)])
+            }
+            Self::DuplicateAlias { diagram, line, .. } => {
+                ("fta.duplicate-alias", vec![at(diagram, *line)])
+            }
+            Self::DanglingRootCause { diagram, line, .. } => {
+                ("fta.dangling-root-cause", vec![at(diagram, *line)])
+            }
+            Self::DanglingTransferGate { diagram, line, .. } => {
+                ("fta.dangling-transfer-gate", vec![at(diagram, *line)])
+            }
+            Self::TransferCycle { places, .. } => (
+                "fta.transfer-cycle",
+                places
+                    .iter()
+                    .map(|(diagram, line)| at(diagram, *line))
+                    .collect(),
+            ),
+            Self::RootCauseTitleMismatch(mismatch) => (
+                "fta.root-cause-title-mismatch",
+                vec![
+                    at(&mismatch.second_diagram, mismatch.second_line),
+                    at(&mismatch.first_diagram, mismatch.first_line),
+                ],
+            ),
+            // The errors in one text; `to_findings` has a finding for each.
+            Self::Multiple(_) => ("fta.multiple-errors", Vec::new()),
+        };
+        Finding::new(rule, self.to_string()).at_all(&places)
+    }
+}
+
+impl FtaError {
+    /// The findings of this error: one for each error of a [`FtaError::Multiple`].
+    pub fn to_findings(&self) -> Vec<Finding> {
+        self.leaves()
+            .into_iter()
+            .map(ToFinding::to_finding)
+            .collect()
+    }
+
+    /// [`FtaError::to_findings`] for errors found in `diagram`, a name for a
+    /// finding that has no diagram of its own.
+    pub fn to_findings_in(&self, diagram: &str) -> Vec<Finding> {
+        self.leaves()
+            .into_iter()
+            .map(|error| {
+                let finding = error.to_finding();
+                let finding = if error.names_diagram() {
+                    finding
+                } else {
+                    finding.prefixed(&format!("{diagram}: "))
+                };
+                finding.in_file(diagram)
+            })
+            .collect()
+    }
+
+    /// The errors this one holds: those of a [`FtaError::Multiple`], else itself.
+    fn leaves(&self) -> Vec<&FtaError> {
+        match self {
+            Self::Multiple(errors) => errors.iter().flat_map(Self::leaves).collect(),
+            error => vec![error],
+        }
+    }
+
+    /// Whether the message names the diagram of the error.
+    fn names_diagram(&self) -> bool {
+        !matches!(
+            self,
+            Self::MissingArgs { .. }
+                | Self::NonStringArg { .. }
+                | Self::InvalidFailureModeFqn { .. }
+                | Self::InvalidTransferInAlias { .. }
+        )
+    }
 }
 
 fn is_transfer_in(node: &FtaNode) -> bool {
@@ -279,14 +404,17 @@ fn is_valid_identifier(s: &str) -> bool {
 }
 
 fn string_arg(call: &MacroCallDef, index: usize) -> Result<String, FtaError> {
+    let line = call.line.unwrap_or(0);
     let arg = call.args.get(index).ok_or_else(|| FtaError::MissingArgs {
         macro_name: call.name.clone(),
+        line,
         expected: index + 1,
     })?;
     match arg {
         Arg::String(s) => Ok(s.clone()),
         _ => Err(FtaError::NonStringArg {
             macro_name: call.name.clone(),
+            line,
             index,
         }),
     }
@@ -308,6 +436,7 @@ impl FtaModel {
                     if call.args.len() < 2 {
                         return Err(FtaError::MissingArgs {
                             macro_name: call.name.clone(),
+                            line: line.unwrap_or(0),
                             expected: 2,
                         });
                     }
@@ -583,8 +712,10 @@ impl FtaModel {
 fn resolve_transfers(trees: &mut [FaultTree]) -> Result<(), FtaError> {
     let edges = transfer_edges(trees)?;
     if let Some(cycle) = find_cycle(&edges) {
+        let (description, places) = describe_cycle(trees, &cycle);
         return Err(FtaError::TransferCycle {
-            cycle: describe_cycle(trees, &cycle),
+            cycle: description,
+            places,
         });
     }
 
@@ -662,8 +793,10 @@ fn transfer_edges(trees: &[FaultTree]) -> Result<Vec<Vec<usize>>, FtaError> {
 }
 
 /// `a (x.puml:3) -> b (y.puml:7) -> a`: each tree with the line of its gate
-/// that leads to the next tree of `cycle` (first and last entries equal).
-fn describe_cycle(trees: &[FaultTree], cycle: &[usize]) -> String {
+/// that leads to the next tree of `cycle` (first and last entries equal); and
+/// the diagram and line of each such gate.
+fn describe_cycle(trees: &[FaultTree], cycle: &[usize]) -> (String, Vec<(String, usize)>) {
+    let mut places = Vec::new();
     let mut steps: Vec<String> = cycle
         .windows(2)
         .map(|pair| {
@@ -673,11 +806,12 @@ fn describe_cycle(trees: &[FaultTree], cycle: &[usize]) -> String {
                 .iter()
                 .find(|t| to.failure_modes.contains(&t.target))
                 .map_or(0, |t| t.line);
+            places.push((from.diagram.clone(), line));
             format!("{} ({}:{})", from.failure_modes[0], from.diagram, line)
         })
         .collect();
     steps.push(trees[cycle[0]].failure_modes[0].clone());
-    steps.join(" -> ")
+    (steps.join(" -> "), places)
 }
 
 /// First cycle found in the directed graph, as a node path whose first and
@@ -760,13 +894,15 @@ pub fn merge_root_causes(trees: &[FaultTree]) -> Result<Vec<RootCauseStub>, FtaE
                 continue;
             };
             if existing.title != rc.title {
-                return Err(FtaError::RootCauseTitleMismatch {
+                return Err(FtaError::RootCauseTitleMismatch(Box::new(TitleMismatch {
                     name: rc.name.clone(),
                     first_diagram: existing.diagram.clone(),
+                    first_line: existing.line,
                     first_title: existing.title.clone(),
                     second_diagram: rc.diagram.clone(),
+                    second_line: rc.line,
                     second_title: rc.title.clone(),
-                });
+                })));
             }
             for fm in &tree.failure_modes {
                 if !existing.failure_modes.contains(fm) {
@@ -1146,6 +1282,24 @@ $RootCause("No More Coffee", "NoMoreCoffee", "AG2")
         );
     }
 
+    #[test]
+    fn to_findings_lists_each_error_of_multiple() {
+        let model = model_from_stmts(vec![
+            mk_call(FAILURE_MODE, &["FM", "Lib.Fm"], 1),
+            mk_call(ROOT_CAUSE, &["a", "A", "Missing"], 2),
+            mk_call(ROOT_CAUSE, &["b", "B", "AlsoMissing"], 3),
+        ]);
+        let err = model.fault_trees_with("d.puml", true).unwrap_err();
+
+        let findings = err.to_findings();
+
+        let places: Vec<_> = findings.iter().map(|f| f.locations()[0].line).collect();
+        assert_eq!(places, [2, 3]);
+        assert!(findings
+            .iter()
+            .all(|finding| finding.rule() == "fta.dangling-root-cause"));
+    }
+
     fn tree(diagram: &str, fms: &[&str], rcs: &[(&str, &str, usize)]) -> FaultTree {
         FaultTree {
             diagram: diagram.into(),
@@ -1364,10 +1518,14 @@ $RootCause("No More Coffee", "NoMoreCoffee", "AG2")
             tree("c.puml", &["Lib.C"], &[]),
         ];
         let err = resolve_transfers(&mut trees).unwrap_err();
-        let FtaError::TransferCycle { cycle } = err else {
+        let FtaError::TransferCycle { cycle, places } = err else {
             panic!("expected TransferCycle, got {err:?}");
         };
         assert_eq!(cycle, "Lib.A (a.puml:10) -> Lib.B (b.puml:11) -> Lib.A");
+        assert_eq!(
+            places,
+            [("a.puml".to_string(), 10), ("b.puml".to_string(), 11)]
+        );
     }
 
     #[test]
@@ -1441,7 +1599,156 @@ $RootCause("No More Coffee", "NoMoreCoffee", "AG2")
         let a = tree("a.puml", &["Lib.Fm"], &[("X", "one title", 1)]);
         let b = tree("b.puml", &["Lib.Fm"], &[("X", "different title", 2)]);
         let err = merge_root_causes(&[a, b]).unwrap_err();
-        assert!(matches!(err, FtaError::RootCauseTitleMismatch { .. }));
+        assert!(matches!(err, FtaError::RootCauseTitleMismatch(_)));
+    }
+
+    #[test]
+    fn a_title_mismatch_is_located_at_both_root_causes() {
+        let a = tree("a.puml", &["Lib.Fm"], &[("X", "one title", 1)]);
+        let b = tree("b.puml", &["Lib.Fm"], &[("X", "different title", 2)]);
+
+        let finding = merge_root_causes(&[a, b]).unwrap_err().to_finding();
+
+        assert_eq!(
+            finding.locations(),
+            [
+                SourceLocation::new("b.puml", 2),
+                SourceLocation::new("a.puml", 1)
+            ]
+        );
+    }
+
+    #[test]
+    fn a_transfer_cycle_is_located_at_its_gates() {
+        let mut trees = vec![
+            transferring(tree("a.puml", &["Lib.A"], &[]), &["Lib.B"]),
+            transferring(tree("b.puml", &["Lib.B"], &[]), &["Lib.A"]),
+        ];
+
+        let finding = resolve_transfers(&mut trees).unwrap_err().to_finding();
+
+        assert_eq!(
+            finding.locations(),
+            [
+                SourceLocation::new("a.puml", 10),
+                SourceLocation::new("b.puml", 10)
+            ]
+        );
+    }
+
+    #[test]
+    fn a_macro_without_arguments_is_located_at_its_line() {
+        let file = ProcedureFile {
+            stmts: vec![mk_call(FAILURE_MODE, &["only name"], 7)],
+        };
+        let err = FtaModel::from_procedure_file(&file).unwrap_err();
+
+        let findings = err.to_findings_in("d.puml");
+
+        assert_eq!(findings.len(), 1);
+        assert_eq!(findings[0].locations(), [SourceLocation::new("d.puml", 7)]);
+        assert!(findings[0]
+            .to_string()
+            .starts_with("d.puml: FTA macro $FailureMode at line 7 requires"));
+    }
+
+    #[test]
+    fn an_error_that_names_its_diagram_is_not_prefixed_with_it_again() {
+        let err = FtaError::DanglingRootCause {
+            diagram: "d.puml".into(),
+            line: 4,
+            alias: "rc".into(),
+        };
+
+        let findings = err.to_findings_in("d.puml");
+
+        assert_eq!(findings[0].to_string(), err.to_string());
+    }
+
+    #[test]
+    fn every_error_has_a_well_formed_rule_id() {
+        let place = || ("d.puml".to_string(), 1);
+        let errors = [
+            FtaError::MissingArgs {
+                macro_name: "m".into(),
+                line: 1,
+                expected: 1,
+            },
+            FtaError::NonStringArg {
+                macro_name: "m".into(),
+                line: 1,
+                index: 0,
+            },
+            FtaError::InvalidFailureModeFqn {
+                line: 1,
+                fm_fqn: "x".into(),
+            },
+            FtaError::InvalidTransferInAlias {
+                line: 1,
+                alias: "x".into(),
+            },
+            FtaError::InvalidRootCauseAlias {
+                diagram: place().0,
+                line: 1,
+                alias: "x".into(),
+            },
+            FtaError::TransferAliasCollision {
+                diagram: place().0,
+                line: 1,
+                alias: "x".into(),
+            },
+            FtaError::UnknownTransferTarget {
+                diagram: place().0,
+                line: 1,
+                target: "x".into(),
+            },
+            FtaError::AmbiguousTransferTarget {
+                diagram: place().0,
+                line: 1,
+                target: "x".into(),
+                owners: "y".into(),
+            },
+            FtaError::DuplicateAlias {
+                diagram: place().0,
+                line: 2,
+                first_line: 1,
+                alias: "x".into(),
+            },
+            FtaError::DanglingRootCause {
+                diagram: place().0,
+                line: 1,
+                alias: "x".into(),
+            },
+            FtaError::DanglingTransferGate {
+                diagram: place().0,
+                line: 1,
+                alias: "x".into(),
+            },
+            FtaError::TransferCycle {
+                cycle: "x".into(),
+                places: vec![place()],
+            },
+            FtaError::Multiple(Vec::new()),
+            FtaError::RootCauseTitleMismatch(Box::new(TitleMismatch {
+                name: "x".into(),
+                first_diagram: "a.puml".into(),
+                first_line: 1,
+                first_title: "t".into(),
+                second_diagram: "b.puml".into(),
+                second_line: 2,
+                second_title: "u".into(),
+            })),
+        ];
+
+        for error in &errors {
+            let rule = error.to_finding().rule();
+            assert!(rule.starts_with("fta."), "{rule}");
+            assert!(
+                rule.chars()
+                    .all(|c| c.is_ascii_lowercase() || c == '-' || c == '.'),
+                "{rule}"
+            );
+        }
     }
 
     #[test]

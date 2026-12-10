@@ -16,10 +16,14 @@ use std::{fmt, rc::Rc};
 
 use serde::{Deserialize, Serialize};
 
+/// A place in a source file.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Default)]
 pub struct SourceLocation {
     pub file: Rc<str>,
     pub line: u32,
+    /// 1-based; only parse errors know it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub column: Option<u32>,
 }
 
 impl SourceLocation {
@@ -27,7 +31,13 @@ impl SourceLocation {
         Self {
             file: file.into(),
             line,
+            column: None,
         }
+    }
+
+    pub fn with_column(mut self, column: u32) -> Self {
+        self.column = Some(column);
+        self
     }
 
     fn display_file(&self) -> String {
@@ -97,5 +107,16 @@ mod tests {
     fn display_strips_dot_slash_prefix() {
         let location = SourceLocation::new("./relative/path.puml", 9);
         assert_eq!(location.to_string(), "relative/path.puml:9");
+    }
+
+    #[test]
+    fn equality_ordering_and_hash_agree_on_the_column() {
+        let plain = SourceLocation::new("a.puml", 3);
+        let with_column = plain.clone().with_column(7);
+
+        assert_ne!(plain, with_column);
+        assert_eq!(plain.cmp(&with_column), std::cmp::Ordering::Less);
+        let places: std::collections::HashSet<_> = [plain, with_column].into_iter().collect();
+        assert_eq!(places.len(), 2);
     }
 }

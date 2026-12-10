@@ -206,6 +206,20 @@ def _deprecated_testonly_test(name):
         target = _full_unit(name, testonly = False),
     )
 
+def _unit_design_sarif_impl(env, target):
+    env.expect.that_collection(
+        [f.short_path.rpartition("/")[2] for f in target[OutputGroupInfo].sarif.to_list()],
+    ).contains_exactly(["static.sarif", "dynamic.sarif"])
+
+def _unit_design_sarif_test(name):
+    util.helper_target(
+        unit_design,
+        name = name + "_design",
+        static = [_DESIGN_SRC],
+        dynamic = [Label("//lib:fixtures/unit_same_puml/unit_a/class_diagram.puml")],
+    )
+    analysis_test(name = name, impl = _unit_design_sarif_impl, target = ":" + name + "_design")
+
 def unit_test_suite(name):
     """Registers the unit analysis tests as test suite `name`."""
     test_suite(
@@ -216,6 +230,7 @@ def unit_test_suite(name):
             _certified_scope_test,
             _sphinx_sources_test,
             _test_specs_test,
+            _unit_design_sarif_test,
             _development_maturity_test,
             _allow_parse_errors_test,
             _deprecated_testonly_test,

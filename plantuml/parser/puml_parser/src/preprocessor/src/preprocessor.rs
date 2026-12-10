@@ -18,6 +18,7 @@
 //! - `IncludeExpander`: Responsible for resolving and expanding `!include` directives, ensuring that all included content is inlined correctly.
 //! - `ProcedureExpander`: Handles the expansion of procedures and macros defined within the PlantUML files, replacing calls with their corresponding definitions.
 
+use diagnostics::{Finding, SourceLocation, ToFinding};
 use log::{debug, warn};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -63,6 +64,62 @@ impl PreprocessError {
             }
             other => other.to_string(),
         }
+    }
+}
+
+impl PreprocessError {
+    /// The finding, with `name_of` naming the files.
+    pub fn finding(&self, name_of: &dyn Fn(&Path) -> String) -> Finding {
+        let in_file = |file: &Path| Some(SourceLocation::new(name_of(file), 0));
+        let (rule, place) = match self {
+            Self::IncludeFailed(error) => match error {
+                IncludeExpandError::FileNotFound { file, site, .. } => (
+                    "puml-preprocessor.include-not-found",
+                    match site {
+                        Some(site) => Some(SourceLocation::new(name_of(&site.from), site.line)),
+                        None => in_file(file),
+                    },
+                ),
+                IncludeExpandError::ParseFailed { file, .. } => {
+                    ("puml-preprocessor.unparsable-include", in_file(file))
+                }
+                IncludeExpandError::CycleInclude { chain } => (
+                    "puml-preprocessor.include-cycle",
+                    chain.last().and_then(|file| in_file(file)),
+                ),
+                IncludeExpandError::IncludeOnceViolated { file, .. } => {
+                    ("puml-preprocessor.included-twice", in_file(file))
+                }
+                IncludeExpandError::UnknownSub { file, .. } => {
+                    ("puml-preprocessor.unknown-sub", in_file(file))
+                }
+            },
+            Self::ProcedureFailed(error) => match error {
+                ProcedureExpandError::ParseFailed { file, .. } => {
+                    ("puml-preprocessor.unparsable-procedure", in_file(file))
+                }
+                ProcedureExpandError::MacroNotDefined(_) => {
+                    ("puml-preprocessor.undefined-macro", None)
+                }
+                ProcedureExpandError::ArgumentMismatch { .. } => {
+                    ("puml-preprocessor.argument-count", None)
+                }
+                ProcedureExpandError::UnknownVariable { .. } => {
+                    ("puml-preprocessor.undefined-variable", None)
+                }
+                ProcedureExpandError::RecursiveMacro { .. } => {
+                    ("puml-preprocessor.recursive-macro", None)
+                }
+                ProcedureExpandError::MaxDepthExceeded => ("puml-preprocessor.macro-depth", None),
+            },
+        };
+        Finding::new(rule, self.describe(name_of)).at_all(place.as_ref())
+    }
+}
+
+impl ToFinding for PreprocessError {
+    fn to_finding(&self) -> Finding {
+        self.finding(&|path| path.display().to_string())
     }
 }
 

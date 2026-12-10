@@ -19,6 +19,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
+use diagnostics::ToolError;
 use puml_utils::is_trlc_identifier;
 
 /// Collects the input files, deduplicated: every `files` entry in the given
@@ -27,14 +28,16 @@ use puml_utils::is_trlc_identifier;
 pub fn collect_input_files(
     files: &[String],
     folder: Option<&str>,
-) -> Result<Vec<Rc<PathBuf>>, Box<dyn std::error::Error>> {
+) -> Result<Vec<Rc<PathBuf>>, ToolError> {
     let mut ordered: Vec<Rc<PathBuf>> = Vec::new();
     let mut seen: HashSet<Rc<PathBuf>> = HashSet::new();
 
     for file_path in files {
         let abs_path = Rc::new(resolve_puml_file(Path::new(file_path))?);
         if !seen.insert(Rc::clone(&abs_path)) {
-            return Err(format!("Duplicate --file entry: {file_path}").into());
+            return Err(ToolError::Usage(format!(
+                "Duplicate --file entry: {file_path}"
+            )));
         }
         ordered.push(abs_path);
     }
@@ -59,28 +62,32 @@ pub fn collect_input_files(
 pub fn collect_include_files(
     files: &[String],
     diagrams: &[Rc<PathBuf>],
-) -> Result<Vec<Rc<PathBuf>>, Box<dyn std::error::Error>> {
+) -> Result<Vec<Rc<PathBuf>>, ToolError> {
     let mut include_files: Vec<Rc<PathBuf>> = Vec::with_capacity(files.len());
 
     for file_path in files {
         let abs_path = resolve_path(Path::new(file_path))?;
         if !abs_path.is_file() {
-            return Err(format!("Path is not a file: {file_path}").into());
+            return Err(ToolError::Usage(format!("Path is not a file: {file_path}")));
         }
         if !matches!(
             abs_path.extension().and_then(|ext| ext.to_str()),
             Some("puml" | "iuml")
         ) {
-            return Err(format!("File is not a .puml or .iuml file: {file_path}").into());
+            return Err(ToolError::Usage(format!(
+                "File is not a .puml or .iuml file: {file_path}"
+            )));
         }
         let abs_path = Rc::new(abs_path);
         if include_files.contains(&abs_path) {
-            return Err(format!("Duplicate --include-file entry: {file_path}").into());
+            return Err(ToolError::Usage(format!(
+                "Duplicate --include-file entry: {file_path}"
+            )));
         }
         if diagrams.contains(&abs_path) {
-            return Err(
-                format!("--include-file entry is also an input diagram: {file_path}").into(),
-            );
+            return Err(ToolError::Usage(format!(
+                "--include-file entry is also an input diagram: {file_path}"
+            )));
         }
         include_files.push(abs_path);
     }
@@ -88,7 +95,7 @@ pub fn collect_include_files(
     Ok(include_files)
 }
 
-fn resolve_path(path: &Path) -> Result<PathBuf, Box<dyn std::error::Error>> {
+fn resolve_path(path: &Path) -> Result<PathBuf, ToolError> {
     if path.is_absolute() {
         return Ok(path.to_path_buf());
     }
@@ -96,7 +103,8 @@ fn resolve_path(path: &Path) -> Result<PathBuf, Box<dyn std::error::Error>> {
     // When running with 'bazel run', use BUILD_WORKSPACE_DIRECTORY
     let base_dir = match std::env::var("BUILD_WORKSPACE_DIRECTORY") {
         Ok(dir) => PathBuf::from(dir),
-        Err(_) => std::env::current_dir()?,
+        Err(_) => std::env::current_dir()
+            .map_err(|e| ToolError::io("Failed to read the working directory", e))?,
     };
 
     Ok(base_dir.join(path))
@@ -108,15 +116,14 @@ pub fn require_one_per_file_or_none(
     file_count: usize,
     flag_name: &str,
     entity: &str,
-) -> Result<(), Box<dyn std::error::Error>> {
+) -> Result<(), ToolError> {
     if !values.is_empty() && values.len() != file_count {
-        return Err(format!(
+        return Err(ToolError::Usage(format!(
             "--{flag_name} must be given exactly once per {entity} (in the same \
              order) or not at all; got {file_count} {entity}(s), \
              {} --{flag_name}",
             values.len(),
-        )
-        .into());
+        )));
     }
     Ok(())
 }
@@ -127,15 +134,14 @@ pub fn require_one_per_file_or_none(
 /// local machine's directory layout into build outputs (breaking build
 /// reproducibility) and would defeat the whole purpose of the flag, which is
 /// to supply a *stable, workspace-relative* key for cross-diagram matching.
-pub fn validate_source_name(flag: &str, name: &str) -> Result<(), Box<dyn std::error::Error>> {
+pub fn validate_source_name(flag: &str, name: &str) -> Result<(), ToolError> {
     if name.is_empty() {
-        return Err(format!("--{flag} must not be empty").into());
+        return Err(ToolError::Usage(format!("--{flag} must not be empty")));
     }
     if Path::new(name).is_absolute() {
-        return Err(format!(
+        return Err(ToolError::Usage(format!(
             "--{flag} must be a workspace-relative path, got an absolute path: {name}"
-        )
-        .into());
+        )));
     }
     Ok(())
 }
@@ -146,34 +152,34 @@ pub fn validate_source_name(flag: &str, name: &str) -> Result<(), Box<dyn std::e
 /// this becomes the output *filename* stem itself, so it must be a single
 /// path component: rejects empty strings and anything containing a `/` or
 /// resolving to `.`/`..`.
-pub fn validate_output_stem(stem: &str) -> Result<(), Box<dyn std::error::Error>> {
+pub fn validate_output_stem(stem: &str) -> Result<(), ToolError> {
     if stem.is_empty() {
-        return Err("--output-stem must not be empty".into());
+        return Err(ToolError::Usage(
+            "--output-stem must not be empty".to_string(),
+        ));
     }
     let mut components = Path::new(stem).components();
     let is_single_normal_component =
         matches!(components.next(), Some(std::path::Component::Normal(_)))
             && components.next().is_none();
     if !is_single_normal_component {
-        return Err(format!(
+        return Err(ToolError::Usage(format!(
             "--output-stem must be a single path component (no '/', '.', or '..'), got: {stem}"
-        )
-        .into());
+        )));
     }
     Ok(())
 }
 
 /// Validate a `--*-package` value: the generated TRLC file is only valid for a
 /// plain TRLC identifier.
-pub fn validate_trlc_package(flag: &str, package: &str) -> Result<(), Box<dyn std::error::Error>> {
+pub fn validate_trlc_package(flag: &str, package: &str) -> Result<(), ToolError> {
     if is_trlc_identifier(package) {
         Ok(())
     } else {
-        Err(format!(
+        Err(ToolError::Usage(format!(
             "--{flag} must be a TRLC identifier (an ASCII letter followed by letters, digits \
              and '_'), got: {package:?}"
-        )
-        .into())
+        )))
     }
 }
 
@@ -238,14 +244,20 @@ pub fn output_naming_path<'a>(output_stem: Option<&str>, path: &'a Path) -> Cow<
 
 /// Resolve a `--file`/folder-entry path to an absolute path, checking it is
 /// an existing `.puml` file.
-fn resolve_puml_file(path: &Path) -> Result<PathBuf, Box<dyn std::error::Error>> {
+fn resolve_puml_file(path: &Path) -> Result<PathBuf, ToolError> {
     let abs_path = resolve_path(path)?;
 
     if !abs_path.is_file() {
-        return Err(format!("Path is not a file: {}", path.display()).into());
+        return Err(ToolError::Usage(format!(
+            "Path is not a file: {}",
+            path.display()
+        )));
     }
     if abs_path.extension().and_then(|ext| ext.to_str()) != Some("puml") {
-        return Err(format!("File is not a .puml file: {}", path.display()).into());
+        return Err(ToolError::Usage(format!(
+            "File is not a .puml file: {}",
+            path.display()
+        )));
     }
     Ok(abs_path)
 }
@@ -253,22 +265,23 @@ fn resolve_puml_file(path: &Path) -> Result<PathBuf, Box<dyn std::error::Error>>
 fn collect_puml_files_from_folder(
     dir: &Path,
     file_list: &mut HashSet<Rc<PathBuf>>,
-) -> Result<(), Box<dyn std::error::Error>> {
+) -> Result<(), ToolError> {
     let abs_dir = resolve_path(dir)?;
 
     if !abs_dir.is_dir() {
-        return Err(format!("Path is not a directory: {}", dir.display()).into());
+        return Err(ToolError::Usage(format!(
+            "Path is not a directory: {}",
+            dir.display()
+        )));
     }
     collect_puml_files(&abs_dir, file_list)?;
     Ok(())
 }
 
-fn collect_puml_files(
-    dir: &Path,
-    file_list: &mut HashSet<Rc<PathBuf>>,
-) -> Result<(), Box<dyn std::error::Error>> {
-    for entry in fs::read_dir(dir)? {
-        let entry = entry?;
+fn collect_puml_files(dir: &Path, file_list: &mut HashSet<Rc<PathBuf>>) -> Result<(), ToolError> {
+    let failed = |e| ToolError::io(format!("Failed to read directory {}", dir.display()), e);
+    for entry in fs::read_dir(dir).map_err(failed)? {
+        let entry = entry.map_err(failed)?;
         let path = entry.path();
         if path.is_dir() {
             collect_puml_files(&path, file_list)?;

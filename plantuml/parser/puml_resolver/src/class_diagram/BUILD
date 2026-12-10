@@ -28,6 +28,7 @@ rust_library(
         "//plantuml/parser/puml_resolver:resolver_traits",
         "//plantuml/parser/puml_resolver:uid_normalization",
         "//tools/metamodel/class:class_diagram",
+        "//tools/metamodel/common:diagnostics",
         "@crates_score_tooling//:log",
         "@crates_score_tooling//:serde",
         "@crates_score_tooling//:thiserror",

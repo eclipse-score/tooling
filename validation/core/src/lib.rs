@@ -15,6 +15,9 @@
 //!
 //! This crate contains the shared models, readers, and validators used by the
 //! CLI entrypoints for architecture and design verification.
+//!
+//! The Rust API is internal to this repository and not stable: a failure is a
+//! [`Finding`], and the builder types change with the findings.
 
 pub mod links;
 mod models;
@@ -27,4 +30,4 @@ pub use links::DiagramLinks;
 pub use profiles::{
     diagram_links, read_profile_inputs, run_profile, Profile, ProfileInputs, ProfileRun,
 };
-pub use results::{Diagnostics, ErrorBuilder, ErrorCategory, ValidationResult};
+pub use results::{Diagnostics, ErrorBuilder, ErrorCategory, Finding, ValidationResult};

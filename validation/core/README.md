@@ -71,13 +71,16 @@ The CLI accepts a validation profile and a JSON input bundle:
 
 - `--profile`: validation scenario to run. Named profiles such as `architectural-design` select validators in the Rust validation layer.
 - `--inputs`: JSON file containing the input paths for the selected profile.
+- `--sarif-output`: optional; writes the findings as SARIF 2.1.0, replacing the file
+  atomically. In a Bazel test it defaults to `validation.sarif` among the test's
+  undeclared outputs (`bazel-testlogs/<package>/<name>/test.outputs`).
 - `--links-output`: optional; writes the diagram links (`diagram_links.json`)
   for clickable diagrams in the docs. Only with `dependable-element`; the file
   is written even when validation fails. Call links lead only to refinements
   that pass the refinement check.
 - `--links-only`: optional; with `--links-output`, writes the links without
-  validating and without a report. It conflicts with `--output` and
-  `--warn-on-errors`.
+  validating and without a report. It conflicts with `--output`,
+  `--sarif-output` and `--warn-on-errors`.
 
 Supported profiles:
 
@@ -182,6 +185,37 @@ actual parent target, identified by its label. A shared component is matched
 under every containing design path. Conflicting component paths are excluded
 from downstream matching diagnostics to avoid cascading errors. An entry without
 its own `design_name` is rejected when reading the JSON.
+
+## Findings
+
+Each failure is a finding: a rule id, a message (a title, fields and a fix) and the
+source locations it concerns. The report lists the findings numbered.
+
+Exit codes of the CLI:
+
+| Code | Meaning |
+|------|---------|
+| 0 | No findings, or findings under `--warn-on-errors` (printed with a `warning:` prefix) |
+| 1 | Findings |
+| 2 | The tool could not run: bad arguments, unreadable inputs, unwritable outputs, internal error |
+
+Before, every failure exited with 1. The SARIF log (`--sarif-output`) records the exit
+code in its invocation and reports a tool error as a notification. Results have level
+`error`, or `warning` under `--warn-on-errors`. A finding about the Bazel graph (an invalid
+label, multiple roots, a missing entry, a duplicate, an empty composition, a target missing
+in the diagram) is placed at the `BUILD` file of the package of the Bazel label it names
+(`pkg/BUILD`, or `../repo/pkg/BUILD` for an external repository). A finding without a label
+or source file (no root) has no location. The generated `--inputs` bundle is never a location.
+
+Rule ids have the form `<checker>.<kind>` in kebab-case and are stable. The checker is the
+validator that reports (`component-anchoring`, `component-sequence`,
+`component-internal-api`, `component-public-api`, `sequence-internal-api`,
+`sequence-public-api`, `sequence-refinement`, `public-api-callback`,
+`class-implementation`, `class-sequence`, `bazel-architecture`, `bazel-component`) or the
+model that is read (`component-model`, `sequence-model`, `class-model`).
+
+The Rust API of the `validation` crate (`ValidationResult`, `ErrorBuilder`, `Finding`) is
+internal to this repository and not stable.
 
 ## Class Design Validation Semantics
 

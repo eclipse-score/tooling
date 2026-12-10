@@ -22,8 +22,9 @@ use crate::ValidationResult;
 pub fn validate_public_api_callbacks(public_api: &PublicApiIndex) -> ValidationResult {
     let mut result = ValidationResult::default();
     for declaration in public_api.callbacks().declaration_issues() {
-        let (title, detail, fix) = match &declaration.issue {
+        let (rule, title, detail, fix) = match &declaration.issue {
             CallbackDeclarationIssue::NotAnInterface(entity_type) => (
+                "public-api-callback.not-an-interface",
                 "callback stereotype on an entity that is not an interface",
                 format!(
                     "\"{}\" is declared as {entity_type:?}, but <<callback>> is only valid on an interface",
@@ -32,6 +33,7 @@ pub fn validate_public_api_callbacks(public_api: &PublicApiIndex) -> ValidationR
                 "declare the entity as an interface, or remove the <<callback>> stereotype",
             ),
             CallbackDeclarationIssue::MissingOperator => (
+                "public-api-callback.missing-operator",
                 "callback interface without a public operator()",
                 format!(
                     "\"{}\" declares no public operator(), so its signature is unknown",
@@ -40,6 +42,7 @@ pub fn validate_public_api_callbacks(public_api: &PublicApiIndex) -> ValidationR
                 "declare the callable signature as a public operator() of the callback interface",
             ),
             CallbackDeclarationIssue::OverloadedOperator(count) => (
+                "public-api-callback.overloaded-operator",
                 "callback interface with several operator() overloads",
                 format!(
                     "\"{}\" declares {count} public operator() overloads; a callback has one signature",
@@ -52,6 +55,7 @@ pub fn validate_public_api_callbacks(public_api: &PublicApiIndex) -> ValidationR
                 parameter,
                 candidates,
             } => (
+                "public-api-callback.ambiguous-parameter-type",
                 "callback parameter type is ambiguous",
                 format!(
                     "parameter \"{parameter}\" of \"{method}\" names several callback interfaces: {}",
@@ -60,6 +64,7 @@ pub fn validate_public_api_callbacks(public_api: &PublicApiIndex) -> ValidationR
                 "qualify the parameter type with its namespace, or rename one of the callback interfaces",
             ),
             CallbackDeclarationIssue::Unused => (
+                "public-api-callback.unused",
                 "callback interface is not used by any public API method",
                 format!(
                     "no public API method takes \"{}\" as a parameter",
@@ -70,7 +75,9 @@ pub fn validate_public_api_callbacks(public_api: &PublicApiIndex) -> ValidationR
         };
         let (source_file, source_line) = declaration.source_location.display();
         result.add_failure(
-            ErrorBuilder::new(ErrorCategory::Interface)
+            ErrorBuilder::new(rule)
+                .category(ErrorCategory::Interface)
+                .at(&declaration.source_location)
                 .title(format!("{title} \"{}\"", declaration.entity_id))
                 .field("public API source file", format!("\"{source_file}\""))
                 .field("public API source line", source_line.to_string())
