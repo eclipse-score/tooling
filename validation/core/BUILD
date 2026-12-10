@@ -76,7 +76,6 @@ rust_library(
         "src/models/class_diagram_models.rs",
         "src/models/component_diagram_models.rs",
         "src/models/component_diagram_models/component_diagram_merge.rs",
-        "src/models/method_name.rs",
         "src/models/mod.rs",
         "src/models/sequence_diagram_models.rs",
         "src/models/sequence_flow.rs",
@@ -85,6 +84,7 @@ rust_library(
         "src/models/sequence_refinement_models/refs.rs",
         "src/models/sequence_refinement_models/window.rs",
         "src/models/shared.rs",
+        "src/models/type_matching.rs",
         "src/models/type_names.rs",
         "src/profiles/architectural_design.rs",
         "src/profiles/dependable_element.rs",
@@ -116,7 +116,6 @@ rust_library(
         "src/validators/shared/diagram_analysis.rs",
         "src/validators/shared/helpers.rs",
         "src/validators/shared/mod.rs",
-        "src/validators/shared/type_matching.rs",
         "src/validators/test/class_design_implementation_validator_test.rs",
         "src/validators/test/class_design_sequence_validator_test.rs",
         "src/validators/test/component_internal_api_validator_test.rs",
@@ -131,8 +130,8 @@ rust_library(
     crate_root = "src/lib.rs",
     visibility = ["//visibility:public"],
     deps = [
-        "//plantuml/parser/puml_parser/src/parser_core:puml_parser_core",
         "//tools/metamodel/class:class_diagram",
+        "//tools/metamodel/common:call_label",
         "//tools/metamodel/common:diagnostics",
         "//tools/metamodel/common:source_location",
         "//tools/metamodel/common:uid_utils",
@@ -173,6 +172,10 @@ rust_binary(
 rust_test(
     name = "validation_test",
     crate = ":validation",
+    deps = [
+        "//plantuml/parser/puml_parser/src/parser_core:puml_parser_core",
+        "//tools/serialization/flatbuffers/sequence:sequence_serializer",
+    ],
 )
 
 rust_test(

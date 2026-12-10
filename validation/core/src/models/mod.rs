@@ -18,11 +18,11 @@ mod bazel_models;
 mod callback_models;
 mod class_diagram_models;
 mod component_diagram_models;
-mod method_name;
 mod sequence_diagram_models;
 mod sequence_flow;
 mod sequence_refinement_models;
 mod shared;
+pub(crate) mod type_matching;
 pub(crate) mod type_names;
 
 pub(crate) use shared::bazel_label_location;
@@ -41,15 +41,12 @@ pub use component_diagram_models::{
     ComponentDiagramArchitecture, ComponentDiagramInputs, ComponentRelationType, ComponentType,
     EndpointRole, EntityIdIndex, LogicComponent, LogicComponentExt, LogicRelation,
 };
-pub use method_name::{
-    arguments_conflict, extract_call_arguments, extract_method_name, extract_method_qualifier,
-    extract_qualified_method_name, parse_call_arguments, qualifier_interface_name,
-};
 pub use sequence_diagram_models::{
     CallFlow, Environment, ObservedSequenceCall, SequenceDiagramIndex, SequenceDiagramInputs,
     SequenceParticipantInfo, GATE_LABEL,
 };
 pub use sequence_flow::Group;
+pub(crate) use sequence_logic::call_label::{ArgumentList, CallLabel};
 pub use sequence_refinement_models::{
     InteractionRef, Lifeline, SequenceRefinementIndex, WindowCall, ZoomEntry,
 };

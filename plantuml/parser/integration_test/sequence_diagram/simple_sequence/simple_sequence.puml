@@ -19,38 +19,38 @@ participant ComponentC <<component>>
 
 ComponentA -> ComponentB : callMethod1()
 alt condition1
-    ComponentB --> ComponentA : Return Result
+    ComponentB --> ComponentA : ReturnResult
 else
     ComponentB -> ComponentC : method2(1)
-    ComponentC --> ComponentB : Return Result
+    ComponentC --> ComponentB : ReturnResult
 
     loop for i = 0; i < 3; ++i
         ComponentB -> ComponentC : method2(i)
-        ComponentC --> ComponentB : Return Result
+        ComponentC --> ComponentB : ReturnResult
         alt innerConditionA
             ComponentB -> ComponentC : method2(extra)
-            ComponentC --> ComponentB : Return Result
+            ComponentC --> ComponentB : ReturnResult
         end
     end
 
     loop while count > 0
         ComponentB -> ComponentC : method2(count)
-        ComponentC --> ComponentB : Return Result
+        ComponentC --> ComponentB : ReturnResult
         alt innerConditionB
             ComponentB -> ComponentC : method2(fallback)
-            ComponentC --> ComponentB : Return Result
+            ComponentC --> ComponentB : ReturnResult
         else
             ComponentB -> ComponentC : method2(default)
-            ComponentC --> ComponentB : Return Result
+            ComponentC --> ComponentB : ReturnResult
         end
     end
 
     alt condition2
         ComponentB -> ComponentC : method2(result)
-        ComponentC --> ComponentB : Return Result
+        ComponentC --> ComponentB : ReturnResult
     end
 
-    ComponentB --> ComponentA : Return Result
+    ComponentB --> ComponentA : ReturnResult
 end
 
 @enduml

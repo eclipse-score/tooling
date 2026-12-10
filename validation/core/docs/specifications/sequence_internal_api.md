@@ -58,11 +58,8 @@ that has methods. Only method names are indexed here: overloads and
 redeclarations collapse into one name, and signature conflicts are not checked.
 *(Requirement: {requirement:downstream-ref}`Tools.InternalApiInterfaceMerge`)*
 
-Method names are extracted by taking the text before the first `(` and
-trimming whitespace, so a sequence call `GetData(d: Data*)` is compared
-against an internal API method declared as `GetData()` using the same name
-`GetData`. Sequence interactions that reduce to an empty method name after
-this extraction are silently skipped.
+Method queries and coverage use the method name, not the signature. For example,
+`GetData(d: Data*)` matches `GetData()` by name. Empty names are skipped.
 
 Method-name consistency and consumer/provider roles consistency are checked only
 when component context is available. Without component context, the validator

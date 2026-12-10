@@ -21,7 +21,6 @@ use sequence_logic::{
 
 use super::refs::arch_ref_target;
 use super::{Lifeline, WindowCall};
-use crate::models::{extract_call_arguments, extract_method_name};
 
 /// Text of the `ref over <receiver>` that ends an asynchronous window.
 const WINDOW_END_MARKER: &str = "score-window-end";
@@ -166,12 +165,16 @@ pub(super) fn flatten(
                 let to = lifeline(interaction.receiver.as_ref());
                 match interaction.kind {
                     MessageKind::SynchCall | MessageKind::AsynchCall => {
-                        let label = interaction.message.as_deref().unwrap_or_default();
+                        interaction
+                            .validate_label()
+                            .expect("invalid structured call data; regenerate sequence data");
                         items.push(Item::Call(WindowCall {
                             from,
                             to,
-                            method: extract_method_name(label).to_string(),
-                            arguments: extract_call_arguments(label),
+                            label: interaction
+                                .message
+                                .clone()
+                                .expect("call label checked above"),
                             asynchronous: interaction.kind == MessageKind::AsynchCall,
                             source_location: interaction.source_location.clone(),
                         }));

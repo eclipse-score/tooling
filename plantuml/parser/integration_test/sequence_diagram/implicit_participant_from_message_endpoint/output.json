@@ -31,7 +31,22 @@
           "Interaction": {
             "sender": "Client",
             "receiver": "Service",
-            "message": "request()",
+            "message": {
+              "raw_label": "request()",
+              "qualifier": null,
+              "method_name": "request",
+              "template_arguments": {
+                "Listed": {
+                  "items": []
+                }
+              },
+              "arguments": {
+                "Listed": {
+                  "items": []
+                }
+              },
+              "error": null
+            },
             "source_location": {
               "file": "",
               "line": 18

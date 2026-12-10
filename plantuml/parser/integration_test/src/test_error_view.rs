@@ -524,6 +524,14 @@ impl ErrorView for SequenceResolverError {
             } => ProjectedError::new("InvalidMessageDirection")
                 .with_field("arrow", arrow.clone())
                 .with_field("line", source_location.line.to_string()),
+            SequenceResolverError::InvalidMessageLabel {
+                label,
+                reason,
+                source_location,
+            } => ProjectedError::new("InvalidMessageLabel")
+                .with_field("label", label.clone())
+                .with_field("reason", reason.clone())
+                .with_field("line", source_location.line.to_string()),
             SequenceResolverError::UnterminatedGroup { source_location } => {
                 ProjectedError::new("UnterminatedGroup")
                     .with_field("line", source_location.line.to_string())

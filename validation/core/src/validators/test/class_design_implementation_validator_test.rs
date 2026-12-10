@@ -2155,7 +2155,7 @@ fn type_expressions_match(
     allow_prefix: bool,
     parameter: bool,
 ) -> bool {
-    crate::validators::shared::type_matching::type_expressions_match(
+    crate::models::type_matching::type_expressions_match(
         design,
         implementation,
         allow_prefix,

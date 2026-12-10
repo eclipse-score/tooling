@@ -98,10 +98,10 @@ A message endpoint or `create` target that the scenario does not declare resolve
 Messages with exactly one arrowhead are supported.
 
 ```text
-A -> B : A call B with a solid line
-A --> B : A call B with a dashed line
-A <- B : B call A with a solid line   // not recommended
-A <-- B : B call A with a dashed line // not recommended
+A -> B : solid_call
+A --> B : dashed_reply
+A <- B : reverse_call
+A <-- B : reverse_reply
 ```
 
 The resolver determines the sender and receiver from the arrow direction. Reverse arrows such as `<-` are not recommended. Line styles and arrow decorations do not change the sender/receiver relationship. The message text follows the colon and may be omitted:
@@ -133,7 +133,7 @@ an API. A response that only needs to be shown in the PlantUML diagram can use
 `return`:
 
 ```text
-Service -> Worker : process(item)
+Service -> Worker ++ : process(item)
 return result
 ```
 
@@ -145,13 +145,33 @@ Self-messages, messages with a missing endpoint, and lost/found markers are supp
 
 ```text
 Service -> Service : retry()
---> Service : incoming request
-Service --> : outgoing response
-[-> Service : incoming from outside
-Service -->] : outgoing to outside
+--> Service : incoming_request
+Service --> : outgoing_response
+[-> Service : incoming_from_outside
+Service -->] : outgoing_to_outside
 ```
 
 Messages with missing endpoints and lost/found markers (`[`, `]`, and `?`) are represented with a `null` endpoint in the logical model (a UML gate) and do not create user-declared participants. Validators treat the `null` endpoint as an unspecified environment. When the partner is known, declare an `actor` or a `participant ... <<external>>` instead.
+
+### Call labels
+
+Every nonempty call, create or delete label must follow the class-diagram method
+grammar or be a bare method name. Omitted and empty labels are allowed.
+
+| Label | Meaning |
+|-------|---------------|
+| `Foo` | Method `Foo`, no arguments |
+| `Foo()` | Method `Foo`, no arguments |
+| `Box<T>::Foo<U>(x)` | Qualifier `Box<T>`, method `Foo`, template argument `U`, argument `x` |
+| `operator()(x)` | Method `operator()`, argument `x` |
+| `Foo(x,)` | Error for a call, create or delete message |
+
+Reply and `return` labels retain raw text; when they match the call grammar,
+they also retain structured fields. This does not make the reply a call.
+If template lists appear both before and after the method parameters, only the
+last list is retained. Parameters follow declaration syntax; general expressions
+are not supported. Argument types are not resolved and template arguments are
+not inferred.
 
 ### Lifecycle
 
@@ -165,10 +185,10 @@ deactivate Worker
 Worker ++
 Worker --
 
-Service -> Worker ++ : activate Worker
-Worker -> Repository ** : create Repository
+Service -> Worker ++ : activateWorker
+Worker -> Repository ** : createRepository
 Repository --> Worker -- : response
-Service -> Worker !! : destroy Worker
+Service -> Worker !! : destroyWorker
 ```
 
 Message suffixes apply as follows:
@@ -187,7 +207,7 @@ The `create` command may also specify a participant type, name, alias, and stere
 Combined suffixes are supported. The resolver creates lifecycle nodes in the source-code order of the suffixes. `**` creates the participant before the message interaction; other actions are created after the interaction. For example:
 
 ```text
-Service -> Worker --++ : response // not recommended
+Service -> Worker --++ : response
 ```
 
 is equivalent to the following logical nodes:
@@ -206,7 +226,7 @@ Within the same logical block or branch, the resolver prohibits using a particip
 create Worker
 destroy Worker
 create Worker
-Service -> Worker : usable again
+Service -> Worker : usableAgain
 ```
 
 ### Control structures
@@ -216,9 +236,9 @@ Nested `alt`, `opt`, `loop`, `par`, `break`, and `group` structures are supporte
 ```text
 // alt-else
 alt cache hit
-    Client -> Service : return cached value
+    Client -> Service : returnCachedValue
 else cache miss
-    Client -> Service : fetch value
+    Client -> Service : fetchValue
 end
 
 // opt
@@ -277,7 +297,7 @@ In particular, the current logical model does not support `critical`. The parser
 |---|---|---|
 | Participant order and colors | `participant Service order 1 #LightBlue` | Parsed, but order and color are ignored |
 | Lifecycle colors | `activate Service #LightBlue`, `Service -> Worker ++ #gold` | Parsed, but color is ignored |
-| Parallel message marker | `&Service -> Worker : parallel call` | Parsed, but the parallel marker is ignored; use a `par` block for modeled parallel control flow |
+| Parallel message marker | `&Service -> Worker : parallelCall` | Parsed, but the parallel marker is ignored; use a `par` block for modeled parallel control flow |
 | Visual grouping | `group Deployment ... end group` | Contents are retained, but no `group` container node is created |
 | Critical section | `critical exclusive ... end` | Syntax and group balance are checked, but its contents do not enter the logical model |
 | Return command | `return result` | Resolved as a reply to the caller of the innermost open activation; no node without one |

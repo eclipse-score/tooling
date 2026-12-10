@@ -33,7 +33,21 @@
           "Interaction": {
             "sender": "Service",
             "receiver": "Client1",
-            "message": "solid right",
+            "message": {
+              "raw_label": "solid_right",
+              "qualifier": null,
+              "method_name": "solid_right",
+              "template_arguments": {
+                "Listed": {
+                  "items": []
+                }
+              },
+              "arguments": {
+                "Listed": {
+                  "items": []
+                }
+              }
+            },
             "source_location": { "file": "", "line": 20 }
           }
         },
@@ -41,7 +55,7 @@
           "Interaction": {
             "sender": "Client2",
             "receiver": "Service",
-            "message": "dashed left short",
+            "message": {"raw_label":"dashed_left_short","qualifier":null,"method_name":"dashed_left_short","template_arguments":{"Listed":{"items":[]}},"arguments":{"Listed":{"items":[]}}},
             "kind": "Reply",
             "source_location": { "file": "", "line": 21 }
           }
@@ -50,7 +64,7 @@
           "Interaction": {
             "sender": "Service",
             "receiver": "Client1",
-            "message": "dashed right",
+            "message": {"raw_label":"dashed_right","qualifier":null,"method_name":"dashed_right","template_arguments":{"Listed":{"items":[]}},"arguments":{"Listed":{"items":[]}}},
             "kind": "Reply",
             "source_location": { "file": "", "line": 22 }
           }
@@ -59,7 +73,7 @@
           "Interaction": {
             "sender": "Client2",
             "receiver": "Service",
-            "message": "dashed left",
+            "message": {"raw_label":"dashed_left","qualifier":null,"method_name":"dashed_left","template_arguments":{"Listed":{"items":[]}},"arguments":{"Listed":{"items":[]}}},
             "kind": "Reply",
             "source_location": { "file": "", "line": 23 }
           }
@@ -68,7 +82,21 @@
           "Interaction": {
             "sender": "Service",
             "receiver": "Client1",
-            "message": "cross head right",
+            "message": {
+              "raw_label": "cross_head_right",
+              "qualifier": null,
+              "method_name": "cross_head_right",
+              "template_arguments": {
+                "Listed": {
+                  "items": []
+                }
+              },
+              "arguments": {
+                "Listed": {
+                  "items": []
+                }
+              }
+            },
             "source_location": { "file": "", "line": 24 }
           }
         },
@@ -76,7 +104,7 @@
           "Interaction": {
             "sender": "Service",
             "receiver": "Client1",
-            "message": "cross head right dashed",
+            "message": {"raw_label":"cross_head_right_dashed","qualifier":null,"method_name":"cross_head_right_dashed","template_arguments":{"Listed":{"items":[]}},"arguments":{"Listed":{"items":[]}}},
             "kind": "Reply",
             "source_location": { "file": "", "line": 25 }
           }
@@ -85,7 +113,21 @@
           "Interaction": {
             "sender": "Client2",
             "receiver": "Service",
-            "message": "cross head left",
+            "message": {
+              "raw_label": "cross_head_left",
+              "qualifier": null,
+              "method_name": "cross_head_left",
+              "template_arguments": {
+                "Listed": {
+                  "items": []
+                }
+              },
+              "arguments": {
+                "Listed": {
+                  "items": []
+                }
+              }
+            },
             "source_location": { "file": "", "line": 26 }
           }
         },
@@ -93,7 +135,7 @@
           "Interaction": {
             "sender": "Client2",
             "receiver": "Service",
-            "message": "cross head left dashed",
+            "message": {"raw_label":"cross_head_left_dashed","qualifier":null,"method_name":"cross_head_left_dashed","template_arguments":{"Listed":{"items":[]}},"arguments":{"Listed":{"items":[]}}},
             "kind": "Reply",
             "source_location": { "file": "", "line": 27 }
           }
