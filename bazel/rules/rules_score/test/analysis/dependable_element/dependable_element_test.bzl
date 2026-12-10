@@ -834,6 +834,15 @@ def _toplevel_unit_rejected_test(name):
     subject = fixture_dependable_element(name + "_de", components = [fixture_unit(name + "_unit")])
     analysis_test(name = name, impl = _toplevel_unit_rejected_impl, target = subject, expect_failure = True)
 
+def _hierarchy_cap_impl(env, target):
+    expect_failure_message(env, target, "component hierarchy has more than 1000 components")
+
+def _hierarchy_cap_test(name):
+    leaves = [fixture_component("{}_leaf_{}".format(name, i)) for i in range(1001)]
+    root = fixture_component(name + "_root", components = leaves)
+    subject = fixture_dependable_element(name + "_de", components = [root])
+    analysis_test(name = name, impl = _hierarchy_cap_impl, target = subject, expect_failure = True)
+
 def _scope_subject(name, maturity):
     util.helper_target(cc_library, name = name + "_dep")
     util.helper_target(cc_library, name = name + "_impl", deps = [":" + name + "_dep"])
@@ -1161,6 +1170,7 @@ def dependable_element_test_suite(name):
             _same_design_names_test,
             _unit_design_collision_test,
             _toplevel_unit_rejected_test,
+            _hierarchy_cap_test,
             _unit_scope_release_test,
             _unit_scope_development_test,
             _manual_analysis_development_test,

@@ -29,9 +29,7 @@ def _add_unit(units, unit_target):
     units[unit_path] = unit_target
 
 def collect_units(components, visited_units = None):
-    """Iteratively collect all units from components, handling nested components.
-
-    Uses a stack-based approach to avoid Starlark recursion limitations.
+    """Collects the units below `components`; fails when more than 1000 components are queued.
 
     Args:
         components: List of component targets
@@ -43,29 +41,25 @@ def collect_units(components, visited_units = None):
     if visited_units == None:
         visited_units = {}
 
-    # Process components iteratively using a work queue approach
-    # Since Starlark doesn't support while loops, we use a for loop with a large enough range
-    # and track our own index
     to_process = [] + components
 
-    for _ in range(1000):  # Max depth to prevent infinite loops
+    for _ in range(1000):
         if not to_process:
             break
         comp_target = to_process.pop(0)
 
-        # Check if this is a component with ComponentInfo
         if ComponentInfo in comp_target:
             comp_info = comp_target[ComponentInfo]
 
-            # Process nested components
             nested_components = comp_info.components.to_list()
             for nested in nested_components:
-                # Check if nested item is a unit or component
                 if UnitInfo in nested:
                     _add_unit(visited_units, nested)
                 elif ComponentInfo in nested:
-                    # Add nested component to queue for processing
                     to_process.append(nested)
+
+    if to_process:
+        fail("component hierarchy has more than 1000 components; split it into several dependable elements")
 
     return visited_units
 
