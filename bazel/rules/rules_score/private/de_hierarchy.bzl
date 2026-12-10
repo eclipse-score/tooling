@@ -118,6 +118,9 @@ def _children_of(component):
 def walk_hierarchy(components):
     """Walks the hierarchy below the `components` targets; fails on unit path clashes or overflow.
 
+    Args:
+        components: Component targets at the root of the hierarchy.
+
     Returns:
         struct(components, units): every component (the roots included) once, and the units by
         documentation path (see label_path).

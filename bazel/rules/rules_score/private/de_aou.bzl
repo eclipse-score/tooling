@@ -17,7 +17,14 @@ load("//bazel/rules/rules_score/private:collect.bzl", "unique_by_label")
 load("//bazel/rules/rules_score/private:lobster_config.bzl", "merge_lobster_files")
 
 def own_aou_targets(ctx):
-    """Returns the AoU targets the element owns: the measures of its safety analyses, deduplicated."""
+    """Returns the AoU targets the element owns: the measures of its safety analyses, deduplicated.
+
+    Args:
+        ctx: Rule context of the dependable element index.
+
+    Returns:
+        AoU targets owned by the element, deduplicated by label.
+    """
     targets = []
     for da_target in ctx.attr.dependability_analysis:
         if DependabilityAnalysisInfo in da_target:

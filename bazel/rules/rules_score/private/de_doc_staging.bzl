@@ -54,6 +54,12 @@ def find_common_directory(files):
 
     Uses `short_path`: a source file's `.path` and a generated file's `.path` share no
     prefix, which would flatten the staged tree.
+
+    Args:
+        files: Files whose shared directory is being found.
+
+    Returns:
+        The longest shared directory path, or an empty string.
     """
     if not files:
         return ""
@@ -72,7 +78,15 @@ def find_common_directory(files):
     return "/".join(common_parts)
 
 def compute_relative_path(file, common_dir):
-    """Returns the path of `file` below `common_dir`, or its basename when it is not below it."""
+    """Returns the path of `file` below `common_dir`, or its basename when it is not below it.
+
+    Args:
+        file: File whose relative path is being computed.
+        common_dir: Directory path shared by the files.
+
+    Returns:
+        The path below `common_dir`, or the file basename.
+    """
     file_dir = paths.dirname(file.short_path)
     if not common_dir or file_dir == common_dir:
         return file.basename
@@ -87,6 +101,13 @@ def architectural_design_root(files, target_name):
 
     The files live under `<package>/<target name>/`, but the common directory can sink one
     level deeper; truncating at the target-name segment keeps `<target name>/<view>/...`.
+
+    Args:
+        files: Documentation files of the architectural design target.
+        target_name: Name of the architectural design target.
+
+    Returns:
+        The staging root for the target's files.
     """
     common_dir = find_common_directory(files)
     parts = common_dir.split("/")
@@ -107,6 +128,14 @@ def check_staged_path(staging, declared_relative_path, source_label):
 
     A collision appends a message naming the labels to `staging.errors`. Staging a colliding
     path anyway would hit Bazel's action-conflict error before the rule can fail readably.
+
+    Args:
+        staging: Shared staging state.
+        declared_relative_path: Path being claimed by the file.
+        source_label: Label of the file's source target.
+
+    Returns:
+        Whether another file already claimed the path.
     """
     existing = staging.seen.get(declared_relative_path)
     if existing == None:
@@ -189,6 +218,11 @@ def stage_artifact_type(ctx, section, staging):
     The label path keeps labels exporting the same file names apart and the staged layout
     the same however many labels are attached.
 
+    Args:
+        ctx: Rule context of the dependable element index.
+        section: Rule attribute and staging section name.
+        staging: Shared staging state.
+
     Returns:
         (output_files, toctree refs)
     """
@@ -208,6 +242,12 @@ def stage_artifact_type(ctx, section, staging):
 
 def stage_architectural_design(ctx, label, staging, path_prefix = ""):
     """Stages an architectural_design label under `architectural_design`.
+
+    Args:
+        ctx: Rule context of the dependable element index.
+        label: Architectural design target to stage.
+        staging: Shared staging state.
+        path_prefix: Prefix added to staged paths.
 
     Returns:
         (output_files, refs_by_view, unclassified_refs). `refs_by_view` maps each `ARCH_VIEWS`

@@ -29,7 +29,8 @@ Scope check
    ├── component.bzl              # aggregates CertifiedScope + dependent_labels from children
    ├── certified_scope.bzl        # scope index and violation collection (Starlark)
    ├── de_checks.bzl              # scope, integrity and maturity findings of a dependable element
-   └── dependable_element.bzl     # aggregates scopes; writes structural_findings.txt that the verdict test reports
+   ├── de_evidence.bzl            # aggregates scopes; writes structural_findings.txt that the verdict test reports
+   └── dependable_element.bzl     # wires the evidence into the index rule and the verdict test
 
 The ``CertifiedScope``, ``UnitInfo.dependent_labels`` and
 ``ComponentInfo.dependent_labels`` providers in

@@ -37,6 +37,9 @@ load("//bazel/rules/rules_score/private:requirement_sources.bzl", "collect_requi
 def collect_certification(ctx):
     """Collects the certified scopes and unit dependency closures of the element.
 
+    Args:
+        ctx: Rule context of the dependable element index.
+
     Returns:
         struct(scopes, dependent_labels): lists of depsets; the scopes include those of the
         dependable element dependencies.
@@ -57,6 +60,14 @@ def write_structural_findings(ctx, hierarchy, certification):
     """Writes the certified scope, integrity level and maturity findings, one per line.
 
     The verdict test reports them; the file is empty when there are none.
+
+    Args:
+        ctx: Rule context of the dependable element index.
+        hierarchy: Result of `walk_hierarchy`.
+        certification: Result of `collect_certification`.
+
+    Returns:
+        File containing the findings.
     """
     maturity_subjects = [
         struct(kind = "unit", label = unit.label, maturity = unit[UnitInfo].maturity)
@@ -93,7 +104,14 @@ def write_structural_findings(ctx, hierarchy, certification):
     return findings_file
 
 def collect_all_trlc_files(ctx):
-    """Returns the TRLC files of all requirement levels, checked together by the TRLC plugin checks."""
+    """Returns the TRLC files of all requirement levels, checked together by the TRLC plugin checks.
+
+    Args:
+        ctx: Rule context of the dependable element index.
+
+    Returns:
+        Depset of TRLC input files.
+    """
     trlc_files = collect_trlc_files(ctx.attr.requirements)
     for comp_target in ctx.attr.components:
         if ComponentInfo in comp_target:

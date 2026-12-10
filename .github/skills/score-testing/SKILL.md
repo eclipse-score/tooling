@@ -270,8 +270,9 @@ The `.update` target is only generated when `test_case_coverage_lock` is set on 
 
 ### Enforcement stringency follows `dependable_element.maturity`
 
-The coverage check runs inside the enclosing `dependable_element`, and its `maturity` attribute
-controls how strict it is:
+The coverage check runs inside the enclosing `dependable_element` for every component of its
+hierarchy that sets `test_case_coverage_lock`, nested components included. Its `maturity`
+attribute controls how strict it is:
 
 | `maturity` | Behavior |
 |------------|----------|

@@ -44,7 +44,8 @@ Two phases
 **Test phase** — ``bazel build //...`` / ``bazel test //...``
 
   ``test_runner`` is invoked as a **build action** inside the
-  ``dependable_element`` rule for each component that has ``test_case_coverage_lock``
+  ``dependable_element`` rule for each component of its hierarchy, nested
+  components included, that has ``test_case_coverage_lock``
   set.  The effective enforcement stringency is controlled by the enclosing
   ``dependable_element``'s ``maturity`` attribute:
 

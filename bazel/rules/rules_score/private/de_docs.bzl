@@ -87,6 +87,13 @@ def label_title(label):
 def section_page(ctx, name, title, entries, maxdepth = 1):
     """Declares and expands one section page.
 
+    Args:
+        ctx: Rule context of the dependable element index.
+        name: Name of the output page.
+        title: Section heading.
+        entries: Toctree entries for the page.
+        maxdepth: Maximum toctree depth.
+
     Returns:
         (name, [page file]), or (None, []) when `entries` is empty.
     """
@@ -342,7 +349,17 @@ def generate_doc_pages(ctx, staged, hierarchy):
     )
 
 def render_index(ctx, index_rst, pages, traceability_entries):
-    """Writes the Traceability section page and renders index.rst; returns the generated files."""
+    """Writes the Traceability section page and renders index.rst.
+
+    Args:
+        ctx: Rule context of the dependable element index.
+        index_rst: Output file for index.rst.
+        pages: Result of `generate_doc_pages`.
+        traceability_entries: Toctree entries for the Traceability page.
+
+    Returns:
+        Generated files for the Traceability page.
+    """
     traceability_ref, files = section_page(ctx, "traceability", "Traceability", traceability_entries)
     section_refs = pages.refs_before_traceability + ([traceability_ref] if traceability_ref else []) + pages.refs_after_traceability
     title = ctx.attr.module_name

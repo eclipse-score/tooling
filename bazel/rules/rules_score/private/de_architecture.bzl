@@ -23,6 +23,9 @@ def collect_architecture_components(ctx):
     Combines the `collect_current_architecture_aspect` results of the components with a
     top-level entry for the dependable element itself.
 
+    Args:
+        ctx: Rule context of the dependable element index.
+
     Returns:
         Dict mapping label strings to architecture entries.
     """
