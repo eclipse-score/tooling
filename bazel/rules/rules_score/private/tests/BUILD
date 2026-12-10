@@ -16,6 +16,7 @@ load(":certified_scope_test.bzl", "certified_scope_index_test_suite", "certified
 load(":collect_test.bzl", "collect_test_suite")
 load(":coverage_lock_test.bzl", "coverage_lock_test_suite")
 load(":de_checks_test.bzl", "de_checks_test_suite")
+load(":de_doc_staging_test.bzl", "de_doc_staging_test_suite")
 load(":label_path_test.bzl", "label_path_test_suite")
 load(":lobster_config_test.bzl", "lobster_config_test_suite")
 load(":maturity_test.bzl", "maturity_test_suite")
@@ -37,6 +38,8 @@ collect_test_suite(name = "collect_test")
 coverage_lock_test_suite(name = "coverage_lock_test")
 
 de_checks_test_suite(name = "de_checks_test")
+
+de_doc_staging_test_suite(name = "de_doc_staging_test")
 
 label_path_test_suite(name = "label_path_test")
 
