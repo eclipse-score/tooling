@@ -54,6 +54,8 @@ LINE_REST = { (!EOL ~ ANY)* }
 STRING    = @{ "\"" ~ ( "\\\"" | !"\"" ~ ANY )* ~ "\"" }
 EOL       = _{ "\r\n" | "\n" | "\r" }
 
+varargs = { "..." }
+
 NAME_ATOM   = @{ (ASCII_ALPHANUMERIC | "_" | "." | "@")+ }
 COMPOUND_NAME = @{ NAME_ATOM ~ ("-" ~ NAME_ATOM)* }
 LOOSE_NAME  = @{ (ASCII_ALPHANUMERIC | "_") ~ (ASCII_ALPHANUMERIC | "_" | "-")* }
@@ -390,3 +392,195 @@ arrow_direction = @{
     ("up" | "u" | "right" | "ri" | "r" | "down" | "do" | "d" | "left" | "le" | "l")
     ~ keyword_boundary
 }
+
+///////////////////////////////////////////////////////////////
+// Type Expressions
+///////////////////////////////////////////////////////////////
+type_name = { type_expr }
+
+type_expr = {
+  brace_enclosed_type
+  | cv_qualifier*
+    ~ prefix_array_prefix*
+    ~ (builtin_type | named_type_expr)
+    ~ cv_qualifier*
+    ~ type_suffix*
+    ~ (
+      function_pointer_suffix
+      | (function_type_suffix ~ function_type_noexcept?)
+    )?
+}
+brace_enclosed_type = { "{" ~ type_expr ~ "}" }
+named_type_expr = _{ typename_keyword? ~ type_qualified_name ~ generic_type_args? ~ member_type_suffix* }
+type_qualified_name = @{ ("::" | ".")? ~ identifier ~ (("::" | (!".." ~ ".")) ~ !template_keyword ~ identifier)* }
+typename_keyword = @{ "typename" ~ keyword_boundary }
+member_type_suffix = { "::" ~ ((template_keyword ~ member_type_name ~ generic_type_args) | (member_type_name ~ generic_type_args?)) }
+member_type_name = @{ identifier ~ (("::" | (!".." ~ ".")) ~ !template_keyword ~ identifier)* }
+
+///////////////////////////////////////////////////////////////
+// Builtin Types
+///////////////////////////////////////////////////////////////
+builtin_type = {
+  (floating_builtin_type | void_keyword | integral_builtin_type)
+  ~ !("::" | ".")
+}
+floating_builtin_type = {
+  (long_keyword ~ double_keyword) | floating_type_keyword
+}
+integral_builtin_type = {
+  integral_scalar_keyword
+  | signedness_keyword?
+    ~ (
+      char_keyword
+      | (short_keyword ~ int_keyword?)
+      | (long_keyword ~ long_keyword? ~ int_keyword?)
+      | int_keyword
+    )
+  | signedness_keyword
+}
+integral_scalar_keyword = @{
+  ("bool" | "wchar_t" | "char8_t" | "char16_t" | "char32_t")
+  ~ keyword_boundary
+}
+signedness_keyword = @{ ("unsigned" | "signed") ~ keyword_boundary }
+floating_type_keyword = @{ ("float" | "double") ~ keyword_boundary }
+double_keyword = @{ "double" ~ keyword_boundary }
+int_keyword = @{ "int" ~ keyword_boundary }
+void_keyword = @{ "void" ~ keyword_boundary }
+char_keyword = @{ "char" ~ keyword_boundary }
+short_keyword = @{ "short" ~ keyword_boundary }
+long_keyword = @{ "long" ~ keyword_boundary }
+
+///////////////////////////////////////////////////////////////
+// Template Arguments and Literals
+///////////////////////////////////////////////////////////////
+generic_type_args = { "<" ~ !"<" ~ (type_arg ~ ("," ~ type_arg)*)? ~ ">" }
+
+type_arg = { template_value | type_expr }
+template_value = { (boolean_literal | integer_literal) ~ &( "," | ">") }
+boolean_literal = @{ ("true" | "false") ~ keyword_boundary }
+integer_literal = @{
+  ("+" | "-")?
+  ~ (
+    (("0x" | "0X") ~ ASCII_HEX_DIGIT+)
+    | (("0b" | "0B") ~ ("0" | "1")+)
+    | ASCII_DIGIT+
+  )
+  ~ integer_suffix?
+  ~ keyword_boundary
+}
+integer_suffix = _{
+  ("u" | "U") ~ ("ll" | "LL" | "l" | "L")?
+  | ("ll" | "LL" | "l" | "L") ~ ("u" | "U")?
+}
+
+///////////////////////////////////////////////////////////////
+// Type Qualifiers and Suffixes
+///////////////////////////////////////////////////////////////
+// A `const` after `*` qualifies that pointer, e.g. `void* const`.
+type_suffix = {
+  array_suffix
+  | reference_suffix
+  | (pointer_suffix ~ cv_qualifier*)
+}
+cv_qualifier = _{ const_qualifier | volatile_qualifier }
+const_qualifier = @{ "const" ~ keyword_boundary }
+volatile_qualifier = @{ "volatile" ~ keyword_boundary }
+prefix_array_prefix = { "[" ~ "]" }
+array_suffix = { "[" ~ (!("+" | "-") ~ integer_literal | identifier)? ~ "]" }
+reference_suffix = { "&&" | "&" }
+pointer_suffix = { "*" }
+
+type_expr_list = { type_expr ~ ("," ~ type_expr)* }
+function_type_suffix = {
+  "("
+  ~ (
+    (type_expr_list ~ ("," ~ varargs)?)
+    | varargs
+  )?
+  ~ ")"
+}
+function_pointer_suffix = {
+  "(" ~ function_pointer_declarator ~ ")"
+  ~ function_type_suffix
+  ~ function_type_noexcept?
+}
+function_pointer_declarator = { pointer_suffix ~ cv_qualifier* }
+function_type_noexcept = @{ "noexcept" ~ keyword_boundary }
+qualified_type = @{ ("::" | ".")? ~ identifier ~ (("::" | (!".." ~ ".")) ~ identifier)* }
+template_keyword = @{ "template" ~ keyword_boundary }
+
+operator_call_token = _{ "()" }
+operator_symbol_token = _{
+  "->*" | "->" | operator_call_token | "[]" | "<=>" | "<<" | ">>"
+  | "<=" | ">=" | "==" | "!=" | "&&" | "||"
+  | "+=" | "-=" | "*=" | "/=" | "%=" | "^=" | "&=" | "|="
+  | "++" | "--" | "+" | "-" | "*" | "/" | "%" | "^" | "&" | "|"
+  | "~" | "!" | "=" | "<" | ">" | ","
+}
+operator_keyword = _{ "operator" ~ !identifier_char }
+operator_overload_name = {
+  operator_keyword ~ space
+  ~ (operator_symbol_token | (("new" | "delete") ~ !identifier_char ~ "[]"?) | "co_await" ~ !identifier_char)
+}
+// Conversion targets deliberately exclude function suffixes: the following ()
+// belongs to the method, not to the target type. Do not relax type_expr globally.
+conversion_operator_name = { conversion_operator_keyword ~ !non_conversion_operator_keyword ~ conversion_target }
+conversion_operator_keyword = @{ "operator" ~ (" " | "\t")+ }
+non_conversion_operator_keyword = @{ ("new" | "delete" | "co_await") ~ keyword_boundary }
+conversion_target = !{
+  cv_qualifier* ~ (builtin_type | named_type_expr) ~ cv_qualifier*
+  ~ (pointer_suffix ~ cv_qualifier*)* ~ reference_suffix?
+  ~ &("(" | EOI | method_qualifier)
+}
+unqualified_method_name = { operator_overload_name | conversion_operator_name | ordinary_name }
+method_name = ${ "::"? ~ qualifier* ~ unqualified_method_name }
+method_qualifier = _{
+  const_method_qualifier | noexcept_method_qualifier | trailing_override_qualifier | final_method_qualifier
+}
+const_method_qualifier = @{ ("<<" ~ space ~ "const" ~ space ~ ">>") | "const" ~ !identifier_char }
+noexcept_method_qualifier = @{ "noexcept" ~ !identifier_char }
+trailing_override_qualifier = @{ "override" ~ !identifier_char }
+final_method_qualifier = @{ ("<<" ~ space ~ "final" ~ space ~ ">>") | "final" ~ !identifier_char }
+
+space = _{ WHITE_SPACE* }
+call_number = _{ DECIMAL_NUMBER | LETTER_NUMBER | OTHER_NUMBER }
+identifier_char = _{ ASCII_ALPHANUMERIC | ALPHABETIC | call_number | "_" }
+call_identifier = @{ !call_number ~ identifier_char+ }
+ordinary_name = { "~"? ~ call_identifier }
+segment = { call_identifier ~ space ~ explicit_angle? ~ space }
+qualifier = { segment ~ "::" ~ space }
+call_escape = _{ "\\" ~ ANY }
+call_double_quote_text = _{ !("\"" | "\\") ~ ANY }
+double_quote = { "\"" ~ (call_escape | call_double_quote_text)* ~ ("\"" | unclosed_quote) }
+single_quote = { "'" ~ (call_escape | !("'" | "\\") ~ ANY)* ~ ("'" | unclosed_quote) }
+unclosed_quote = { "\\"? ~ EOI }
+unclosed = { EOI }
+mismatch = { (")" | "]" | "}" | ">") ~ ANY* }
+call_list = { "(" ~ slots ~ (")" | mismatch | unclosed) }
+round = { "(" ~ pieces ~ (")" | mismatch | unclosed) }
+square = { "[" ~ pieces ~ ("]" | mismatch | unclosed) }
+brace = { "{" ~ pieces ~ ("}" | mismatch | unclosed) }
+slots = _{ slot ~ ("," ~ slot)* }
+slot = { piece* }
+pieces = _{ (piece | ",")* }
+piece = _{ double_quote | single_quote | round | square | brace | tight_template | varargs | !("," | "(" | "[" | "{" | ")" | "]" | "}" | "\"" | "'") ~ ANY }
+explicit_angle = { "<" ~ angle_slots ~ (">" | mismatch | unclosed) }
+angle_slots = _{ angle_slot ~ ("," ~ angle_slot)* }
+angle_slot = { angle_piece* }
+angle_piece = _{ double_quote | single_quote | round | square | brace | strict_nested | ">=" | !("," | ">" | "(" | "[" | "{" | ")" | "]" | "}" | "\"" | "'") ~ ANY }
+strict_nested = { identifier_char+ ~ ("::" ~ identifier_char+)* ~ &("<" ~ !("=" | "<")) ~ explicit_angle }
+tight_template = { (identifier_char | ">" | ":")+ ~ candidate_angle ~ &template_tail }
+template_tail = _{ space ~ (">" ~ space)* ~ (EOI | "::" | "(" | ")" | "[" | "]" | "{" | "}" | "," | "." | "*" | "&" | "+" | "-" | "/" | "%" | "|" | "^" | "=" | "!" | "?") }
+candidate_angle = { "<" ~ !("=" | "<") ~ candidate_angle_piece* ~ ">" ~ !"=" }
+candidate_nested = _{ (identifier_char | ">" | ":")+ ~ candidate_angle }
+candidate_opener = _{ (identifier_char | ">" | ":")+ ~ "<" ~ !("=" | "<") }
+candidate_angle_piece = _{ balanced_quote | candidate_round | candidate_square | candidate_brace | candidate_nested | ">=" | !candidate_opener ~ !(">" | "(" | "[" | "{" | ")" | "]" | "}" | "\"" | "'") ~ ANY }
+balanced_quote = _{ "\"" ~ (call_escape | call_double_quote_text)* ~ "\"" | "'" ~ (call_escape | !("'" | "\\") ~ ANY)* ~ "'" }
+candidate_round = _{ "(" ~ candidate_piece* ~ ")" }
+candidate_square = _{ "[" ~ candidate_piece* ~ "]" }
+candidate_brace = _{ "{" ~ candidate_piece* ~ "}" }
+candidate_piece = _{ balanced_quote | candidate_round | candidate_square | candidate_brace | !("(" | "[" | "{" | ")" | "]" | "}" | "\"" | "'") ~ ANY }
+call_method = { method_name ~ space ~ explicit_angle? ~ space ~ call_list? ~ space ~ (method_qualifier ~ space)* }
+trailing = { ANY+ }
+call_label = ${ SOI ~ space ~ call_method ~ space ~ trailing? ~ EOI }

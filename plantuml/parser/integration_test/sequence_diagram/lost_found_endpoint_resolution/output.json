@@ -20,7 +20,22 @@
           "Interaction": {
             "sender": null,
             "receiver": "Service",
-            "message": "incoming",
+            "message": {
+              "raw_label": "incoming",
+              "qualifier": null,
+              "name": "incoming",
+              "template_arguments": {
+                "Listed": {
+                  "items": []
+                }
+              },
+              "arguments": {
+                "Listed": {
+                  "items": []
+                }
+              },
+              "error": null
+            },
             "source_location": {
               "file": "",
               "line": 16
@@ -31,7 +46,7 @@
           "Interaction": {
             "sender": "Service",
             "receiver": null,
-            "message": "outgoing",
+            "message": {"raw_label":"outgoing","qualifier":null,"name":"outgoing","template_arguments":{"Listed":{"items":[]}},"arguments":{"Listed":{"items":[]}},"error":null},
             "kind": "Reply",
             "source_location": {
               "file": "",

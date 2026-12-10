@@ -70,7 +70,7 @@ fn node(step: &S) -> Node {
         Node::Interaction(Interaction {
             sender: Some(from.to_string().into()),
             receiver: Some(to.to_string().into()),
-            message: Some(message.to_string()),
+            message: parser_core::call_label_parser::label(kind, message),
             kind,
             source_location: dummy_source_location(),
         })
@@ -1264,7 +1264,7 @@ fn same_level_overview_call_need_not_lead_its_diagram() {
     let overview = index
         .entries
         .iter()
-        .position(|entry| entry.diagram == "overview" && entry.method == "Get")
+        .position(|entry| entry.diagram == "overview" && entry.label.name == "Get")
         .unwrap();
     let detail = leading_position(&index, "detail");
 
@@ -1671,7 +1671,7 @@ fn entry_in(index: &SequenceRefinementIndex, diagram: &str, method: &str) -> usi
     index
         .entries
         .iter()
-        .position(|entry| entry.diagram == diagram && entry.method == method)
+        .position(|entry| entry.diagram == diagram && entry.label.name == method)
         .unwrap_or_else(|| panic!("no entry {method} in {diagram}"))
 }
 
@@ -1705,14 +1705,23 @@ fn detail_with_contradicting_arguments_does_not_refine() {
         detail("qualified", "Create(handle, Mode::kSet)"),
         detail("getter", "Create(handle, kGet)"),
         detail("fewer", "Create(handle)"),
-        detail("unwritten", "Create"),
+        detail("bare", "Create"),
+        detail("empty", "Create()"),
     ]);
     let refined: Vec<&str> = index.details[entry_in(&index, "overview", "Create")]
         .iter()
         .map(|&detail| index.entries[detail].diagram.as_str())
         .collect();
 
-    assert_eq!(refined, ["qualified", "unwritten"]);
+    assert_eq!(refined, ["qualified", "bare", "empty"]);
+    let bare = &index.entries[entry_in(&index, "bare", "Create")].label;
+    let empty = &index.entries[entry_in(&index, "empty", "Create")].label;
+    assert_eq!(bare.arguments, empty.arguments);
+    assert_eq!(bare.template_arguments, empty.template_arguments);
+    assert_eq!(
+        bare.arguments,
+        crate::models::ArgumentList::Listed { items: vec![] }
+    );
 }
 
 #[test]
@@ -1732,6 +1741,199 @@ fn entry_records_its_enclosing_groups() {
         index.entries[entry_in(&index, "overview", "Get")].context,
         ["loop \"for all fields\"", "case \"getter\""]
     );
+}
+
+#[test]
+fn refinement_preserves_empty_list_permissiveness_but_rejects_malformed() {
+    for (label, expected_link, expected_malformed) in [
+        ("Create", true, false),
+        ("Create()", true, false),
+        ("Create(handle", false, true),
+        ("Create(handle) junk", false, true),
+        ("Create<T,>(handle)", false, true),
+        ("Create(handle,,x)", false, true),
+    ] {
+        let index = index_of(vec![
+            diagram(
+                "overview",
+                vec![
+                    S::Call("app", "comp", "Create(handle)"),
+                    S::Reply("comp", "app"),
+                ],
+            ),
+            diagram(
+                "detail",
+                vec![
+                    S::Call("app", "u1", label),
+                    S::Call("u1", "u2", "Bind()"),
+                    S::Reply("u2", "u1"),
+                    S::Reply("u1", "app"),
+                ],
+            ),
+        ]);
+        let overview = entry_in(&index, "overview", "Create");
+        let detail = entry_in(&index, "detail", "Create");
+        assert_eq!(
+            index.entries[detail].label.has_errors(),
+            expected_malformed,
+            "{label}"
+        );
+        assert_eq!(
+            index.details[overview].contains(&detail),
+            expected_link,
+            "{label}"
+        );
+        assert!(!index.details[detail].contains(&overview), "{label}");
+        assert_findings(&validate_sequence_refinement(&index), &[]);
+    }
+}
+
+#[test]
+fn refinement_shares_entry_labels_and_preserves_raw_locations() {
+    let raw = " ns::Box<void(int)>::Create<T>(\"a\\\", b\",\n value) ";
+    let mut input = diagram(
+        "overview",
+        vec![S::Call("app", "comp", raw), S::Reply("comp", "app")],
+    );
+    input.source = Some("raw.puml".to_string());
+    if let Node::Interaction(call) = &mut input.root.items[0] {
+        call.source_location = sequence_logic::SourceLocation::new("included.puml", 42);
+    }
+    let index = index_of(vec![input]);
+    let entry = &index.entries[0];
+    let call = &index.diagrams[0].calls[0];
+    assert!(std::sync::Arc::ptr_eq(&entry.label, &call.label));
+    assert_eq!(entry.label.raw_label, raw);
+    assert_eq!(entry.label.name, "Create");
+    assert!(!entry.label.has_errors());
+    assert_eq!(entry.source.as_deref(), Some("raw.puml"));
+    assert_eq!(
+        entry.source_location.display(),
+        ("included.puml".to_string(), 42)
+    );
+    let crate::models::ArgumentList::Listed { items, .. } = &entry.label.arguments else {
+        panic!("listed")
+    };
+    assert_eq!(items.len(), 2);
+    for (item, expected) in items.iter().zip(["\"a\\\", b\"", "value"]) {
+        let crate::models::Argument::Value { value } = item else {
+            panic!("value")
+        };
+        assert_eq!(value.raw_text, expected);
+    }
+}
+
+#[test]
+fn refinement_uses_shared_operator_template_comparison_and_literal_parsing() {
+    for (overview_label, detail_label, matches) in [
+        ("operator()(value)", "operator()(value)", true),
+        (
+            "Create<int>(Map<A, B>, a < b, c > d)",
+            "Create<double>(Map<A,B>, a < b, c > d)",
+            true,
+        ),
+        (
+            r#"Create("a\", b", value)"#,
+            r#"Create("a\", b", value)"#,
+            true,
+        ),
+        (r#"Create("a\nb", value)"#, "Create(\"a\nb\", value)", false),
+        ("Create(...)", "Create(value)", false),
+        ("Create(a, ..., b)", "Create(a, ..., b)", true),
+        ("Create(a, ..., b)", "Create(a, value, b)", false),
+    ] {
+        let index = index_of(vec![
+            diagram(
+                "overview",
+                vec![
+                    S::Call("app", "comp", overview_label),
+                    S::Reply("comp", "app"),
+                ],
+            ),
+            diagram(
+                "detail",
+                vec![S::Call("app", "u1", detail_label), S::Reply("u1", "app")],
+            ),
+        ]);
+        assert_eq!(
+            !index.details[0].is_empty(),
+            matches,
+            "{overview_label} / {detail_label}"
+        );
+    }
+}
+
+#[test]
+fn malformed_detail_exit_cannot_cover_a_valid_overview_exit() {
+    let index = index_of(vec![
+        diagram(
+            "overview",
+            vec![
+                S::Call("app", "comp", "Get()"),
+                S::Call("comp", "platform", "Log(value)"),
+                S::Reply("platform", "comp"),
+                S::Reply("comp", "app"),
+            ],
+        ),
+        diagram(
+            "detail",
+            vec![
+                S::Call("app", "u1", "Get()"),
+                S::Call("u1", "platform", "Log(value) junk"),
+                S::Reply("platform", "u1"),
+                S::Reply("u1", "app"),
+            ],
+        ),
+    ]);
+    assert_findings(&validate_sequence_refinement(&index), &["ZoomExitMissing"]);
+}
+
+#[test]
+fn malformed_overview_exit_is_not_suppressed_by_a_valid_exit() {
+    for labels in [
+        ["Log(value)", "Log(value) junk"],
+        ["Log(value) junk", "Log(value)"],
+    ] {
+        let mut steps = vec![S::Call("app", "comp", "Get()")];
+        for label in labels {
+            steps.extend([
+                S::Call("comp", "platform", label),
+                S::Reply("platform", "comp"),
+            ]);
+        }
+        steps.push(S::Reply("comp", "app"));
+        let index = index_of(vec![
+            with_source_file(diagram("overview", steps), "test.puml"),
+            with_source_file(
+                diagram(
+                    "detail",
+                    vec![
+                        S::Call("app", "u1", "Get()"),
+                        S::Call("u1", "platform", "Log(value)"),
+                        S::Reply("platform", "u1"),
+                        S::Reply("u1", "app"),
+                    ],
+                ),
+                "detail.puml",
+            ),
+        ]);
+        let overview = entry_in(&index, "overview", "Get");
+        let detail = entry_in(&index, "detail", "Get");
+        let exits: Vec<_> = index.exits(&index.entries[overview]).collect();
+        assert_eq!(exits.len(), 2);
+        for (exit, label) in exits.iter().zip(labels) {
+            assert_eq!(exit.label.name, "Log");
+            assert_eq!(exit.label.has_errors(), label.ends_with(" junk"));
+        }
+        assert_eq!(index.zoom_details(overview), &[detail]);
+
+        let check = check_sequence_refinement(&index);
+        assert_findings(&check.result, &["ZoomExitMissing"]);
+        assert!(!check.accepts(overview, detail));
+        assert!(crate::links::diagram_links(&[], Some(&index))
+            .call_links
+            .is_empty());
+    }
 }
 
 fn refined_alt(setter: &'static str, getter: Vec<S>) -> SequenceTree {

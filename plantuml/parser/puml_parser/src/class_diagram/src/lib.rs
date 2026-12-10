@@ -20,4 +20,4 @@ pub use class_ast::{
     NamespaceSeparator, Package, Param, QualifiedTypeName, Relationship, TemplateParameter,
     TypeAlias, TypeArgument, TypeDefinition, TypeDescription, TypeExpr, Visibility,
 };
-pub use class_parser::{ClassError, PumlClassParser};
+pub use class_parser::{parse_type_expression, ClassError, PumlClassParser};

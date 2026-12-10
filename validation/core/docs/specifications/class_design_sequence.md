@@ -74,15 +74,17 @@ Controller -> Repository : FindById(id)
 
 Every synchronous or asynchronous call sent to a participant must correspond to
 an operation on the target class. Replies, create and delete messages and calls
-to actors or `<<external>>` participants are not checked. The validator should match at least the operation name and may
-optionally compare parameter arity and normalized parameter types when that
-information is available in both diagrams.
+to actors or `<<external>>` participants are not checked. The validator matches
+operation names, not parameter arity or types.
 *(Requirement: {requirement:downstream-ref}`Tools.ClassDesignSequenceMessageOperationConsistency`)*
 
 This includes both cross-class messages and self-calls. Operation lookup may
 resolve either on the target class itself or on inherited operations available
 through its base classes or interfaces. The sequence may only invoke behavior
 that the class design actually declares or inherits.
+
+Lookup uses `label.name`: unrecognized names are skipped, while reliably
+recognized names in malformed labels still take part in name-only checks.
 
 Operation lookup shall follow these rules:
 

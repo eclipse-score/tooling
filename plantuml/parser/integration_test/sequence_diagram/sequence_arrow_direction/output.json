@@ -25,7 +25,24 @@
           "Interaction": {
             "sender": "A",
             "receiver": "B",
-            "message": "solid right",
+            "message": {
+              "raw_label": "solid right",
+              "qualifier": null,
+              "name": "solid",
+              "template_arguments": {
+                "Listed": {
+                  "items": []
+                }
+              },
+              "arguments": {
+                "Listed": {
+                  "items": []
+                }
+              },
+              "error": {
+                "kind": "TrailingText"
+              }
+            },
             "source_location": { "file": "", "line": 19 }
           }
         },
@@ -33,7 +50,24 @@
           "Interaction": {
             "sender": "B",
             "receiver": "A",
-            "message": "solid left",
+            "message": {
+              "raw_label": "solid left",
+              "qualifier": null,
+              "name": "solid",
+              "template_arguments": {
+                "Listed": {
+                  "items": []
+                }
+              },
+              "arguments": {
+                "Listed": {
+                  "items": []
+                }
+              },
+              "error": {
+                "kind": "TrailingText"
+              }
+            },
             "source_location": { "file": "", "line": 20 }
           }
         },
@@ -41,7 +75,7 @@
           "Interaction": {
             "sender": "A",
             "receiver": "B",
-            "message": "dashed right",
+            "message": {"raw_label":"dashed right","qualifier":null,"name":"dashed","template_arguments":{"Listed":{"items":[]}},"arguments":{"Listed":{"items":[]}},"error":{"kind":"TrailingText"}},
             "kind": "Reply",
             "source_location": { "file": "", "line": 21 }
           }
@@ -50,7 +84,7 @@
           "Interaction": {
             "sender": "B",
             "receiver": "A",
-            "message": "dashed left",
+            "message": {"raw_label":"dashed left","qualifier":null,"name":"dashed","template_arguments":{"Listed":{"items":[]}},"arguments":{"Listed":{"items":[]}},"error":{"kind":"TrailingText"}},
             "kind": "Reply",
             "source_location": { "file": "", "line": 22 }
           }

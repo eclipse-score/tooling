@@ -11,7 +11,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # *******************************************************************************
 load("@flatbuffers//:build_defs.bzl", "flatbuffer_library_public")
-load("@rules_rust//rust:defs.bzl", "rust_library")
+load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -20,15 +20,25 @@ flatbuffer_library_public(
     srcs = ["sequence_diagram.fbs"],
     outs = ["sequence_diagram_generated.rs"],
     flatc_args = [],
+    includes = [
+        "//tools/serialization/flatbuffers/common:call_label.fbs",
+        "//tools/serialization/flatbuffers/common:type_description.fbs",
+    ],
     language_flag = "--rust",
 )
 
 rust_library(
     name = "sequence_fbs",
-    srcs = [":sequence_fbs_codegen"],
+    srcs = [
+        "lib.rs",
+        ":sequence_fbs_codegen",
+    ],
+    crate_root = "lib.rs",
     # Generated code from flatc - suppress all lints we can't fix
     rustc_flags = ["--cap-lints=allow"],
     deps = [
+        "//tools/serialization/flatbuffers/common:call_fbs",
+        "//tools/serialization/flatbuffers/common:type_fbs",
         "@crates_score_tooling//:flatbuffers",
     ],
 )
@@ -41,7 +51,14 @@ rust_library(
     edition = "2021",
     deps = [
         ":sequence_fbs",
+        "//tools/metamodel/common:call_label",
         "//tools/metamodel/sequence:sequence_diagram",
+        "//tools/serialization/flatbuffers/common:type_codec",
         "@crates_score_tooling//:flatbuffers",
     ],
+)
+
+rust_test(
+    name = "sequence_serializer_test",
+    crate = ":sequence_serializer",
 )

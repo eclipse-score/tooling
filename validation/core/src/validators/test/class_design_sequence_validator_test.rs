@@ -154,6 +154,25 @@ fn passes_when_sequence_call_targets_existing_method_on_callee_class() {
 }
 
 #[test]
+fn name_only_lookup_uses_shared_name_and_keeps_recognized_malformed_names() {
+    for label in [
+        "FindById<int>(value)",
+        "Repository<T>::FindById(value)",
+        "FindById(value",
+        "FindById(value) junk",
+        "FindById<T,>(value)",
+    ] {
+        let mut repository = class_entity("Repository", None);
+        repository.methods = vec![method("FindById")];
+        let result = validate(
+            class_diagrams(vec![class_entity("Controller", None), repository]),
+            sequence_calls(&[("Controller", "Repository", label)]),
+        );
+        assert!(result.is_empty(), "{label}: {:?}", result.failures);
+    }
+}
+
+#[test]
 fn reports_sequence_call_method_missing_from_callee_class() {
     let mut repository = class_entity("Repository", None);
     repository.methods = vec![method("Store")];

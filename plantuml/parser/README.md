@@ -154,9 +154,14 @@ then builds a typed AST. The CLI (`puml_cli`) dispatches to the appropriate pars
 
 Shared model and serialization crates are split by responsibility:
 
-- `tools/metamodel/{class,component,sequence}` contains the logical model types.
+- `tools/metamodel/common` contains independent type and call models, reexported by class and sequence.
+- `tools/metamodel/{class,component,sequence}` contains the logical diagram model types.
+- `tools/serialization/flatbuffers/common` contains shared type/call schemas and generated crates.
 - `tools/serialization/flatbuffers/{class,component,sequence}` contains the FlatBuffers
   schemas and serializer crates that produce `.fbs.bin` outputs.
+
+Omitted and explicitly empty call or template argument lists share an empty
+`Listed` value; malformed lists use `Malformed`. The raw label preserves spelling.
 
 For the detailed design and users Guide, see `docs/README.md` in the source tree.
 

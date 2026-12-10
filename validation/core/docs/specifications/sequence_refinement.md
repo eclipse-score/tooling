@@ -66,10 +66,8 @@ windows require explicit end markers; other matching needs no marker.
   have an explicit end marker. An unresolved sender cannot form a same-level
   refinement.
 
-- **Arguments** of a call: the comma-separated text between the parentheses
-  after the method name, split outside of `()`, `<>`, `[]`, `{}` and quotes.
-  Whitespace is collapsed and type names are normalized (leading `::` and
-  `std::` dropped, `T &` read as `T&`); a literal is kept as written, so `.`
+- **Arguments** of a call: whitespace is collapsed and type names are normalized
+  (leading `::` and `std::` dropped, `T &` read as `T&`); a literal is kept as written, so `.`
   in a value (`1.5`, `cfg.timeout`) is no scope. A call
   without parentheses or with `()` has no arguments. Two arguments are equal
   when they are equal or one is the other with a scope (`Mode::kSet` equals
@@ -90,6 +88,13 @@ is no variant of the entry and is not reported. An entry can have no, one or sev
 details (variants). A call that does not lead its diagram is no detail. A
 call is never refined by its own diagram. A diagram given more than once
 (same source and name) counts once.
+
+Bare calls and calls with `()` have no arguments and do not constrain argument
+matching. `...` compares as a literal placeholder, not an inferred pack.
+Method template arguments are not compared or inferred.
+
+Malformed labels cannot match details, cover exits or produce call links;
+existing window, boundary and exit findings still apply.
 
 Participants are matched by uid, never by alias. A participant that is not
 exactly one element of the component diagram is skipped. Such a participant is

@@ -135,7 +135,9 @@ mod lifecycle_validator_tests {
         Node::Interaction(Interaction {
             sender: Some(sender.to_string().into()),
             receiver: Some(receiver.to_string().into()),
-            message: Some("message".to_string()),
+            message: Some(std::sync::Arc::new(
+                parser_core::call_label_parser::parse_call_label("message"),
+            )),
             kind: Default::default(),
             source_location: dummy_source_location(),
         })

@@ -13,6 +13,10 @@
 
 //! Reader for sequence-diagram FlatBuffer exports used by design verification.
 
+use super::class_diagram_reader::read_type_description;
+use call_label::{
+    Argument, ArgumentList, CallLabel, CallParseError, CallParseErrorKind, CallQualifier,
+};
 use std::fs;
 
 use sequence_fbs::sequence_metamodel as fb_sequence;
@@ -26,31 +30,6 @@ use crate::models::SequenceDiagramInputs;
 use crate::readers::{to_source_location, Reader};
 
 pub struct SequenceDiagramReader;
-
-fn map_participant_type(value: fb_sequence::ParticipantType) -> Result<ParticipantType, String> {
-    match value {
-        fb_sequence::ParticipantType::Participant => Ok(ParticipantType::Participant),
-        fb_sequence::ParticipantType::Actor => Ok(ParticipantType::Actor),
-        fb_sequence::ParticipantType::Boundary => Ok(ParticipantType::Boundary),
-        fb_sequence::ParticipantType::Control => Ok(ParticipantType::Control),
-        fb_sequence::ParticipantType::Entity => Ok(ParticipantType::Entity),
-        fb_sequence::ParticipantType::Queue => Ok(ParticipantType::Queue),
-        fb_sequence::ParticipantType::Database => Ok(ParticipantType::Database),
-        fb_sequence::ParticipantType::Collections => Ok(ParticipantType::Collections),
-        other => Err(format!("unsupported participant type {:?}", other)),
-    }
-}
-
-fn map_message_kind(value: fb_sequence::MessageKind) -> Result<MessageKind, String> {
-    match value {
-        fb_sequence::MessageKind::SynchCall => Ok(MessageKind::SynchCall),
-        fb_sequence::MessageKind::AsynchCall => Ok(MessageKind::AsynchCall),
-        fb_sequence::MessageKind::Reply => Ok(MessageKind::Reply),
-        fb_sequence::MessageKind::Create => Ok(MessageKind::Create),
-        fb_sequence::MessageKind::Delete => Ok(MessageKind::Delete),
-        other => Err(format!("unsupported message kind {:?}", other)),
-    }
-}
 
 impl Reader for SequenceDiagramReader {
     type Input = [String];
@@ -123,19 +102,28 @@ fn read_node_item(item: fb_sequence::NodeItem<'_>, node_path: &str) -> Result<No
             let interaction = item.node_as_interaction().ok_or_else(|| {
                 format!("{node_path}: node_type is Interaction, but payload is missing")
             })?;
-            Ok(Node::Interaction(Interaction {
+            let kind = map_message_kind(interaction.kind())
+                .map_err(|err| format!("{node_path}: {err}"))?;
+            let message = interaction
+                .message()
+                .map(|label| read_call_label(label, node_path).map(std::sync::Arc::new))
+                .transpose()?;
+            let parsed = Interaction {
                 sender: interaction.sender().map(|sender| sender.to_string().into()),
                 receiver: interaction
                     .receiver()
                     .map(|receiver| receiver.to_string().into()),
-                message: interaction.message().map(|s| s.to_string()),
-                kind: map_message_kind(interaction.kind())
-                    .map_err(|err| format!("{node_path}: {err}"))?,
+                message,
+                kind,
                 source_location: to_source_location(
                     interaction.source_location().file(),
                     interaction.source_location().line(),
                 ),
-            }))
+            };
+            parsed
+                .validate_label()
+                .map_err(|err| format!("{node_path}: {err}"))?;
+            Ok(Node::Interaction(parsed))
         }
         fb_sequence::Node::Branch => {
             let branch = item.node_as_branch().ok_or_else(|| {
@@ -198,6 +186,78 @@ fn read_node_item(item: fb_sequence::NodeItem<'_>, node_path: &str) -> Result<No
         fb_sequence::Node::NONE => Err(format!("{node_path}: node_type is NONE")),
         other => Err(format!("{node_path}: unsupported node_type {other:?}")),
     }
+}
+
+fn read_call_label(label: fb_sequence::CallLabel<'_>, context: &str) -> Result<CallLabel, String> {
+    let qualifier = label
+        .qualifier()
+        .map(|qualifier| {
+            Ok::<_, String>(CallQualifier {
+                name: read_type_description(qualifier.name(), context)?,
+            })
+        })
+        .transpose()?;
+    let parsed = CallLabel {
+        raw_label: label
+            .raw_label()
+            .ok_or("missing raw label; regenerate sequence data")?
+            .to_string(),
+        name: label.name().to_string(),
+        qualifier,
+        template_arguments: read_arguments(label.template_arguments(), context)?,
+        arguments: read_arguments(label.arguments(), context)?,
+        error: label.error().map(read_error).transpose()?,
+    };
+    Ok(parsed)
+}
+
+fn read_arguments(
+    list: fb_sequence::ArgumentList<'_>,
+    context: &str,
+) -> Result<ArgumentList, String> {
+    match list.state() {
+        fb_sequence::ArgumentListState::Malformed if list.items().is_none() => {
+            Ok(ArgumentList::Malformed(read_error(
+                list.error().ok_or("missing malformed call error")?,
+            )?))
+        }
+        fb_sequence::ArgumentListState::Listed if list.error().is_none() => {
+            let items = list
+                .items()
+                .ok_or("missing listed call arguments")?
+                .iter()
+                .map(|item| match item.kind() {
+                    fb_sequence::ArgumentKind::Value => Ok(Argument::Value {
+                        value: read_type_description(
+                            item.value().ok_or("missing call argument value")?,
+                            context,
+                        )?,
+                    }),
+                    fb_sequence::ArgumentKind::Placeholder if item.value().is_none() => {
+                        Ok(Argument::Placeholder {})
+                    }
+                    other => Err(format!("invalid call argument kind/payload {other:?}")),
+                })
+                .collect::<Result<Vec<_>, String>>()?;
+            Ok(ArgumentList::Listed { items })
+        }
+        other => Err(format!("invalid call-list state/payload {other:?}")),
+    }
+}
+
+fn read_error(error: fb_sequence::CallParseError<'_>) -> Result<CallParseError, String> {
+    let kind = match error.kind() {
+        fb_sequence::CallParseErrorKind::UnclosedDelimiter => CallParseErrorKind::UnclosedDelimiter,
+        fb_sequence::CallParseErrorKind::MismatchedDelimiter => {
+            CallParseErrorKind::MismatchedDelimiter
+        }
+        fb_sequence::CallParseErrorKind::UnclosedQuote => CallParseErrorKind::UnclosedQuote,
+        fb_sequence::CallParseErrorKind::MissingArgument => CallParseErrorKind::MissingArgument,
+        fb_sequence::CallParseErrorKind::TrailingText => CallParseErrorKind::TrailingText,
+        fb_sequence::CallParseErrorKind::InvalidCallSyntax => CallParseErrorKind::InvalidCallSyntax,
+        other => return Err(format!("unsupported call error kind {other:?}")),
+    };
+    Ok(CallParseError { kind })
 }
 
 fn read_branch(branch: fb_sequence::Branch<'_>, branch_path: &str) -> Result<Branch, String> {
@@ -281,6 +341,31 @@ fn read_participant(
         ),
         stereotype: participant.stereotype().map(|s| s.to_string()),
     })
+}
+
+fn map_participant_type(value: fb_sequence::ParticipantType) -> Result<ParticipantType, String> {
+    match value {
+        fb_sequence::ParticipantType::Participant => Ok(ParticipantType::Participant),
+        fb_sequence::ParticipantType::Actor => Ok(ParticipantType::Actor),
+        fb_sequence::ParticipantType::Boundary => Ok(ParticipantType::Boundary),
+        fb_sequence::ParticipantType::Control => Ok(ParticipantType::Control),
+        fb_sequence::ParticipantType::Entity => Ok(ParticipantType::Entity),
+        fb_sequence::ParticipantType::Queue => Ok(ParticipantType::Queue),
+        fb_sequence::ParticipantType::Database => Ok(ParticipantType::Database),
+        fb_sequence::ParticipantType::Collections => Ok(ParticipantType::Collections),
+        other => Err(format!("unsupported participant type {:?}", other)),
+    }
+}
+
+fn map_message_kind(value: fb_sequence::MessageKind) -> Result<MessageKind, String> {
+    match value {
+        fb_sequence::MessageKind::SynchCall => Ok(MessageKind::SynchCall),
+        fb_sequence::MessageKind::AsynchCall => Ok(MessageKind::AsynchCall),
+        fb_sequence::MessageKind::Reply => Ok(MessageKind::Reply),
+        fb_sequence::MessageKind::Create => Ok(MessageKind::Create),
+        fb_sequence::MessageKind::Delete => Ok(MessageKind::Delete),
+        other => Err(format!("unsupported message kind {:?}", other)),
+    }
 }
 
 fn map_lifecycle_action(value: fb_sequence::LifecycleAction) -> Result<LifecycleAction, String> {

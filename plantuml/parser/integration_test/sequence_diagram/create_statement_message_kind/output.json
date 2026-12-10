@@ -42,7 +42,22 @@
           "Interaction": {
             "sender": "Client",
             "receiver": "Service",
-            "message": "start()",
+            "message": {
+              "raw_label": "start()",
+              "qualifier": null,
+              "name": "start",
+              "template_arguments": {
+                "Listed": {
+                  "items": []
+                }
+              },
+              "arguments": {
+                "Listed": {
+                  "items": []
+                }
+              },
+              "error": null
+            },
             "source_location": {
               "file": "",
               "line": 19
@@ -63,7 +78,22 @@
           "Interaction": {
             "sender": "Client",
             "receiver": "Service",
-            "message": "prepare()",
+            "message": {
+              "raw_label": "prepare()",
+              "qualifier": null,
+              "name": "prepare",
+              "template_arguments": {
+                "Listed": {
+                  "items": []
+                }
+              },
+              "arguments": {
+                "Listed": {
+                  "items": []
+                }
+              },
+              "error": null
+            },
             "source_location": {
               "file": "",
               "line": 21
@@ -74,7 +104,22 @@
           "Interaction": {
             "sender": "Client",
             "receiver": "Worker",
-            "message": "init()",
+            "message": {
+              "raw_label": "init()",
+              "qualifier": null,
+              "name": "init",
+              "template_arguments": {
+                "Listed": {
+                  "items": []
+                }
+              },
+              "arguments": {
+                "Listed": {
+                  "items": []
+                }
+              },
+              "error": null
+            },
             "source_location": {
               "file": "",
               "line": 22
@@ -85,7 +130,7 @@
           "Interaction": {
             "sender": "Worker",
             "receiver": "Client",
-            "message": "ready()",
+            "message": {"raw_label":"ready()","qualifier":null,"name":"ready","template_arguments":{"Listed":{"items":[]}},"arguments":{"Listed":{"items":[]}},"error":null},
             "kind": "Reply",
             "source_location": {
               "file": "",
@@ -97,7 +142,22 @@
           "Interaction": {
             "sender": "Client",
             "receiver": "Worker",
-            "message": "run()",
+            "message": {
+              "raw_label": "run()",
+              "qualifier": null,
+              "name": "run",
+              "template_arguments": {
+                "Listed": {
+                  "items": []
+                }
+              },
+              "arguments": {
+                "Listed": {
+                  "items": []
+                }
+              },
+              "error": null
+            },
             "source_location": {
               "file": "",
               "line": 24

@@ -1,0 +1,58 @@
+///////////////////////////////////////////////////////////////////////////////////
+// Copyright (c) 2026 Contributors to the Eclipse Foundation
+//
+// See the NOTICE file(s) distributed with this work for additional
+// information regarding copyright ownership.
+//
+// This program and the accompanying materials are made available under the
+// terms of the Apache License Version 2.0 which is available at
+// https://www.apache.org/licenses/LICENSE-2.0
+//
+// SPDX-License-Identifier: Apache-2.0
+////////////////////////////////////////////////////////////////////////////////////
+
+include "type_description.fbs";
+
+namespace call_label;
+
+enum CallParseErrorKind : byte {
+    UnclosedDelimiter, MismatchedDelimiter, UnclosedQuote,
+    MissingArgument, TrailingText, InvalidCallSyntax
+}
+
+table CallParseError {
+    kind: CallParseErrorKind;
+    reserved_offset: uint32 (deprecated);
+}
+
+enum ArgumentKind : byte { Value, Placeholder }
+
+table Argument {
+    kind: ArgumentKind;
+    value: type_description.TypeDescription;
+    reserved_offset: uint32 (deprecated);
+}
+
+enum ArgumentListState : byte { Listed = 1, Malformed = 2 }
+
+table ArgumentList {
+    state: ArgumentListState = Listed;
+    items: [Argument];
+    reserved_offset: uint32 (deprecated);
+    error: CallParseError;
+}
+
+table CallQualifier {
+    name: type_description.TypeDescription (required);
+    reserved_offset: uint32 (deprecated);
+}
+
+table CallLabel {
+    name: string (required);
+    reserved_offset: uint32 (deprecated);
+    qualifier: CallQualifier;
+    template_arguments: ArgumentList (required);
+    arguments: ArgumentList (required);
+    error: CallParseError;
+    raw_label: string;
+}

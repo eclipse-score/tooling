@@ -140,6 +140,23 @@ fn self_calls_count_as_internal_api_method_usage() {
 }
 
 #[test]
+fn shared_names_preserve_name_only_coverage_without_syntax_findings() {
+    for label in [
+        "GetData<int>(value)",
+        "Box<T>::GetData(value)",
+        "GetData(value",
+        "GetData(value) junk",
+        "GetData<T,>(value)",
+    ] {
+        let result = validate(
+            sequence_calls(&[("u1", "u1", label)]),
+            &internal_api_index(vec![("InternalInterface", vec!["GetData"])]),
+        );
+        assert!(result.is_empty(), "{label}: {:?}", result.failures);
+    }
+}
+
+#[test]
 fn reports_sequence_function_missing_from_available_interfaces_with_component_context() {
     let component_diagrams = component_diagram(vec![
         unit("u1", &["InternalInterface"], &[]),

@@ -198,8 +198,11 @@ pub(super) fn sequence_calls(calls: &[(&str, &str, &str)]) -> SequenceDiagramInp
                         Node::Interaction(Interaction {
                             sender: Some((*caller).to_string().into()),
                             receiver: Some((*callee).to_string().into()),
-                            message: Some((*method).to_string()),
                             kind: Default::default(),
+                            message: parser_core::call_label_parser::label(
+                                Default::default(),
+                                method,
+                            ),
                             source_location: dummy_source_location(),
                         })
                     })
@@ -255,8 +258,8 @@ pub(super) fn sequence_of(
                         Node::Interaction(Interaction {
                             sender: caller.map(|caller| caller.to_string().into()),
                             receiver: callee.map(|callee| callee.to_string().into()),
-                            message: Some((*method).to_string()),
                             kind: *kind,
+                            message: parser_core::call_label_parser::label(*kind, method),
                             source_location: dummy_source_location(),
                         })
                     })

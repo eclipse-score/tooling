@@ -28,7 +28,7 @@ use class_diagram::{
 
 pub struct ClassDiagramReader;
 
-fn read_type_description(
+pub(super) fn read_type_description(
     description: fb_class::TypeDescription<'_>,
     context: &str,
 ) -> Result<TypeDescription, String> {

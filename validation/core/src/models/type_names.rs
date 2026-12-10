@@ -11,8 +11,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // *******************************************************************************
 
-//! Normalization of C++ type spellings and method identities, shared by the
-//! class declaration merge and the design-vs-implementation validator.
+//! C++ type spellings and method identities used by model indexing and validation.
 
 use class_diagram::{FunctionArgument, Method, MethodModifier, TemplateParameter, TypeDescription};
 use source_location::SourceLocation;
@@ -184,14 +183,22 @@ pub(crate) fn normalize_type_name(type_name: &str) -> String {
 /// Type spelling without the namespace separator rewrite, which would turn
 /// the `.` of a value like `1.5` or `cfg.timeout` into `::`.
 pub(crate) fn normalize_type_spelling(type_name: &str) -> String {
-    tighten_pointer_const(
-        &type_name
-            .trim()
-            .trim_start_matches("::")
-            .replace("std::", "")
-            .replace(" *", "*")
-            .replace(" &", "&"),
-    )
+    let type_name = type_name.trim().trim_start_matches("::");
+    let mut spelling = String::with_capacity(type_name.len());
+    let mut start = 0;
+    for (index, _) in type_name.match_indices("std::") {
+        if type_name[..index]
+            .chars()
+            .next_back()
+            .is_some_and(|c| c.is_alphanumeric() || c == '_')
+        {
+            continue;
+        }
+        spelling.push_str(&type_name[start..index]);
+        start = index + "std::".len();
+    }
+    spelling.push_str(&type_name[start..]);
+    tighten_pointer_const(&spelling.replace(" *", "*").replace(" &", "&"))
 }
 
 pub(crate) fn normalize_qualified_name(reference: &str) -> String {
@@ -247,6 +254,13 @@ mod tests {
             ("struct ns::Callback*", "ns::Callback"),
             ("::ns.Callback", "ns::Callback"),
             ("std::Callback", "Callback"),
+            ("::std::string", "string"),
+            ("Map<std::string, std::Callback>", "Map<string, Callback>"),
+            ("ns::std::Callback", "ns::Callback"),
+            ("mystd::Callback", "mystd::Callback"),
+            ("my_std::Callback", "my_std::Callback"),
+            ("_std::Callback", "_std::Callback"),
+            ("2std::Callback", "2std::Callback"),
             ("Callback<int>", "Callback<int>"),
             ("constant", "constant"),
         ] {

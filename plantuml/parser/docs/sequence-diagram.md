@@ -153,6 +153,48 @@ Service -->] : outgoing to outside
 
 Messages with missing endpoints and lost/found markers (`[`, `]`, and `?`) are represented with a `null` endpoint in the logical model (a UML gate) and do not create user-declared participants. Validators treat the `null` endpoint as an unspecified environment. When the partner is known, declare an `actor` or a `participant ... <<external>>` instead.
 
+### Call labels
+
+Every message carries a structured `CallLabel`. Its `raw_label` preserves the
+original text; omitted and empty text both become an empty string.
+
+Labels capture qualifiers, method names, template arguments, call arguments and
+standalone `...` placeholders:
+
+| Label | Parsed result |
+|-------|---------------|
+| `Foo` | Name `Foo`, empty `Listed` arguments |
+| `Foo()` | Name `Foo`, empty `Listed` arguments |
+| `Box<T>::Foo<U>(x)` | Qualifier `Box<T>`, name `Foo`, template argument `U`, argument `x` |
+| `operator()(x)` | Name `operator()`, argument `x` |
+| `Foo(x,)` | Name `Foo`, arguments `Malformed` |
+
+Argument lists are either `Listed` or `Malformed`. Omitted and explicitly empty
+call or template argument lists have the same empty `Listed` value; `raw_label`
+preserves their spelling.
+
+The shared parser uses the common pest grammar for names, nested delimiters,
+quotes, argument splitting and recovery. Tight argument templates require balanced
+lookahead and a punctuation/end continuation; spaced or unbalanced candidates
+remain expressions. Explicit method and qualifier templates remain strict.
+Type enrichment is independent and conservative; this is not a full C++ parser
+and performs no name resolution, template deduction or default-argument inference.
+
+The common grammar supplies the ellipsis rule used by call and class grammars.
+Call identifiers remain Unicode-aware and cannot start with a Unicode number;
+diagram identifiers retain their ASCII policy. Quote wrappers remain independent:
+calls escape any following character, `STRING` recognizes escaped double quotes, and
+`quoted_string` does not interpret escapes. The compound-atomic call entry retains
+recovery nodes while disabling implicit diagram whitespace/comment skipping;
+spacing and comment-like text inside labels are not discarded.
+
+Malformed labels retain parse errors without adding parser findings. See the
+[structured input contract](../../../validation/core/docs/specifications/sequence_design.md#structured-input-contract)
+for validation transport and malformed-label handling.
+
+The wire layout is incompatible with previous outputs: regenerate sequence
+artifacts and upgrade producers and consumers together.
+
 ### Lifecycle
 
 Standalone commands and message suffixes are supported. Each action with a concrete participant target produces a lifecycle node. Lost/found endpoints have no participant target and therefore do not produce a corresponding lifecycle node.

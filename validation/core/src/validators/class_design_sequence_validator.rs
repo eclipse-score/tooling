@@ -17,7 +17,6 @@ use crate::Finding;
 use std::collections::BTreeSet;
 
 use super::shared::{best_string_suggestion, format_sequence_call};
-use crate::models::extract_method_name;
 use crate::models::{
     ClassEntityIndex, ObservedSequenceCall, SequenceDiagramIndex, SequenceParticipantInfo,
 };
@@ -176,7 +175,7 @@ impl<'a> ClassDesignSequenceValidator<'a> {
             return;
         };
 
-        let method_name = extract_method_name(&observed_call.method);
+        let method_name = observed_call.label.name.as_str();
         if method_name.is_empty() {
             return;
         }
@@ -451,7 +450,7 @@ fn append_debug_log(
         diagnostics.debug(|| {
             format!(
                 "  {} -> {} : {}",
-                observed_call.caller, observed_call.callee, observed_call.method
+                observed_call.caller, observed_call.callee, observed_call.label.raw_label
             )
         });
     }

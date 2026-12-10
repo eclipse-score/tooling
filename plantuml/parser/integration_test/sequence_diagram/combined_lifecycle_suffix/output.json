@@ -31,7 +31,22 @@
           "Interaction": {
             "sender": "alice",
             "receiver": "bob",
-            "message": "hello",
+            "message": {
+              "raw_label": "hello",
+              "qualifier": null,
+              "name": "hello",
+              "template_arguments": {
+                "Listed": {
+                  "items": []
+                }
+              },
+              "arguments": {
+                "Listed": {
+                  "items": []
+                }
+              },
+              "error": null
+            },
             "source_location": {
               "file": "",
               "line": 16
@@ -62,7 +77,22 @@
           "Interaction": {
             "sender": "alice",
             "receiver": "bob",
-            "message": "step1",
+            "message": {
+              "raw_label": "step1",
+              "qualifier": null,
+              "name": "step1",
+              "template_arguments": {
+                "Listed": {
+                  "items": []
+                }
+              },
+              "arguments": {
+                "Listed": {
+                  "items": []
+                }
+              },
+              "error": null
+            },
             "source_location": {
               "file": "",
               "line": 17
