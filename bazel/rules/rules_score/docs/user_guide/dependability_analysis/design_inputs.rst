@@ -15,35 +15,35 @@
 Analysis and Design
 ===================
 
-The safety analysis does not stand beside the design; it reads it. The
-:doc:`architectural design <../architectural_design>` supplies the entry points,
-the architecture and the :doc:`unit design <../unit_design>` show where causes
-can arise, and the measures flow back into the design as requirements. This
-page shows how to use each part. For the concepts see
+The analysis does not stand beside the design, it reads it. The public API of
+the :doc:`architectural design <../architectural_design>` is where failures
+start. The architecture and the :doc:`unit design <../unit_design>` are where
+their causes hide. The measures land back in the design as requirements. This
+page shows where to look in each step. For the concepts see
 :doc:`../dependability_analysis`.
 
 Entry points: the public API
 ----------------------------
 
-The analysis is done once per SEooC, at its boundary. Every method and free
+The analysis happens once per SEooC, at its boundary. Every method and free
 function of the ``public_api`` class diagrams yields one ``ApiMethod`` record,
 and a ``FailureMode`` must refer to it from ``interface``, see
-:ref:`api-method-records`. A method added to the public API is therefore
-visible to the analysis and fails it until a failure mode covers it.
+:ref:`api-method-records`. Add a method to the public API and the analysis
+fails until a failure mode covers it, so nothing slips through unnoticed.
 
-The internal API creates no records. Failures of an internal interface are not
-analysed on their own; they appear as causes in the fault trees of the public
-methods they serve.
+The internal API creates no records. A failing internal interface is never
+analysed on its own; it shows up as a cause in the fault trees of the public
+methods it serves.
 
-Components and units are no analysis scope of their own: there is one
-``dependability_analysis`` for the element, not one per component. They are the
-places where causes are located and where measures are allocated.
+Components and units are no analysis scope either: there is one
+``dependability_analysis`` per element, not one per component. They are where
+causes are located and measures are allocated.
 
 Finding causes in the design
 ----------------------------
 
-For each failure mode, walk the design from the public method inwards and ask
-what could produce the failure there. The answers are the nodes of the
+For each failure mode, walk the design inwards from the public method and ask
+what could produce the failure on the way. The answers become the nodes of the
 :doc:`fault tree <fault_trees>`.
 
 .. list-table::
@@ -79,11 +79,16 @@ A component or unit boundary that lets a failure be argued about and a measure
 be placed at a single element makes this walk short; see
 :doc:`../architecture/decomposition`.
 
-Closing causes in the design
-----------------------------
+Do not look beyond the boundary. The assumed system (hardware included) and the
+connected components are assumed to work as specified. If the SEooC relies on
+a property of them, state it as an ``AssumedSystemReq``; if it relies on the
+integrator or caller, state it as an ``AoU``.
 
-Each root cause is closed by a :doc:`root cause assessment
-<root_cause_assessment>`. The measures return into the design:
+Where the measures land
+-----------------------
+
+Every root cause ends in a :doc:`root cause assessment <root_cause_assessment>`.
+Its measures land in different places:
 
 .. list-table::
    :header-rows: 1
@@ -102,6 +107,10 @@ Each root cause is closed by a :doc:`root cause assessment
      - The integrator, who receives it with the element,
        :doc:`../assumptions_of_use`.
      - The integrator's analysis of the received AoU.
+   * - ``AssumedSystemReq``
+     - The assumed system. The SEooC relies on the property, for example a
+       qualified platform or a defined safe state, and does not implement it.
+     - The system that integrates the element.
    * - None, with ``rationale``
      - A property of the design.
      - A reviewer. Cite the design property, for example that the component runs
@@ -125,7 +134,8 @@ The analysis follows the design, so a design change reaches it:
        resolves and TRLC reports the broken reference.
    * - A unit or a sequence changes.
      - Nothing is reported. Review the fault trees whose causes name it.
-   * - A ``CompReq`` or ``AoU`` used as measure is changed.
+   * - A ``CompReq``, ``AoU`` or ``AssumedSystemReq`` used as measure is
+       changed.
      - The traceability report flags the assessment whose pinned version
        differs, prompting a new review.
 

@@ -21,5 +21,6 @@ exports_files(
         "check_pages_exist.sh",
         "check_no_args.sh",
         "check_verdict_output.sh",
+        "check_verdict_result.sh",
     ],
 )

@@ -36,7 +36,6 @@ REQ_KIND_TITLES = {
     "component": "Component Requirements",
     "assumed_system": "Assumed System Requirements",
     "aou": "Assumptions of Use",
-    "failure_mode": "Failure Modes",
 }
 
 _REQ_KIND_MACROS = {
@@ -105,23 +104,27 @@ def _requirements_impl(ctx):
     # --source-files: own .trlc/.trlc.md files — rendered AND registered for parsing.
     # --dep-files:    spec .rsl + transitive .trlc deps — parsed but not rendered.
     # -------------------------------------------------------------------------
-    rendered_file = ctx.actions.declare_file("{}.rst".format(ctx.attr.name))
-    dep_files_depset = depset(transitive = [spec_depset, deps_depset])
+    # Failure modes are rendered as part of the safety analysis page.
+    rendered_files = []
+    if ctx.attr.req_kind != "failure_mode":
+        rendered_file = ctx.actions.declare_file("{}.rst".format(ctx.attr.name))
+        rendered_files.append(rendered_file)
+        dep_files_depset = depset(transitive = [spec_depset, deps_depset])
 
-    render_args = ctx.actions.args()
-    render_args.add("--output", rendered_file.path)
-    render_args.add("--title", REQ_KIND_TITLES[ctx.attr.req_kind])
-    render_args.add_all("--source-files", own_srcs)
-    render_args.add_all("--dep-files", dep_files_depset)
+        render_args = ctx.actions.args()
+        render_args.add("--output", rendered_file.path)
+        render_args.add("--title", REQ_KIND_TITLES[ctx.attr.req_kind])
+        render_args.add_all("--source-files", own_srcs)
+        render_args.add_all("--dep-files", dep_files_depset)
 
-    ctx.actions.run(
-        inputs = all_trlc_files,
-        outputs = [rendered_file],
-        executable = ctx.executable._renderer,
-        arguments = [render_args],
-        progress_message = "Rendering TRLC to RST for %s" % ctx.label,
-        mnemonic = "TrlcToRst",
-    )
+        ctx.actions.run(
+            inputs = all_trlc_files,
+            outputs = [rendered_file],
+            executable = ctx.executable._renderer,
+            arguments = [render_args],
+            progress_message = "Rendering TRLC to RST for %s" % ctx.label,
+            mnemonic = "TrlcToRst",
+        )
 
     # -------------------------------------------------------------------------
     # Lobster traceability extraction.
@@ -160,7 +163,7 @@ def _requirements_impl(ctx):
 
     image_outputs = subrule_trlc_image_stage(ctx.files.image_srcs)
 
-    sphinx_srcs = depset([rendered_file] + image_outputs)
+    sphinx_srcs = depset(rendered_files + image_outputs)
 
     transitive_sphinx = [sphinx_srcs]
     for dep in deps:

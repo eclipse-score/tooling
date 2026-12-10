@@ -31,6 +31,15 @@ MERGE_LOBSTER_ITEMS_ATTR = {
     ),
 }
 
+LOBSTER_RELOCATE_ATTR = {
+    "_lobster_relocate_tool": attr.label(
+        default = Label("//bazel/rules/rules_score:lobster_relocate"),
+        executable = True,
+        cfg = "exec",
+        doc = "Tool pointing lobster items of generated TRLC at their diagram source.",
+    ),
+}
+
 def merge_lobster_files(ctx, files, output_name):
     """Merge lobster files so an item defined by several of them is kept once.
 
@@ -65,6 +74,41 @@ def merge_lobster_files(ctx, files, output_name):
         mnemonic = "MergeLobsterItems",
     )
     return [merged], [merged]
+
+def relocate_lobster(ctx, lobster, generated, output_name, diagrams = []):
+    """Point the items of a generated TRLC file at the diagram source they came from.
+
+    ``lobster-trlc`` locates generated records in the generated file, which is
+    absent outside the Bazel output tree. The rule must declare
+    ``LOBSTER_RELOCATE_ATTR`` and ``VERBOSITY_ATTR``.
+
+    Args:
+        ctx: Rule context.
+        lobster: The .lobster File ``lobster-trlc`` wrote for *generated*.
+        generated: The generated TRLC File carrying ``// <diagram>:<line>`` comments.
+        output_name: Path of the relocated file, relative to the package.
+        diagrams: Files of the diagrams whose records name them by basename only.
+
+    Returns:
+        The relocated .lobster File.
+    """
+    relocated = ctx.actions.declare_file(output_name)
+    args = ctx.actions.args()
+    args.add("--input", lobster)
+    args.add("--output", relocated)
+    args.add("--generated", generated.path)
+    for diagram in diagrams:
+        args.add("--source", "{}={}".format(diagram.basename, diagram.path))
+    args.add("--log-level", get_log_level(ctx))
+    ctx.actions.run(
+        inputs = [lobster, generated],
+        outputs = [relocated],
+        executable = ctx.executable._lobster_relocate_tool,
+        arguments = [args],
+        progress_message = "Relocating lobster items to %s" % relocated.short_path,
+        mnemonic = "RelocateLobster",
+    )
+    return relocated
 
 def unique_test_reports(test_results):
     """Collect the gtest XML reports of test results, one per test target.

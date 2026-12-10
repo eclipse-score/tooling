@@ -22,7 +22,6 @@ load(
     "dependability_analysis",
     "dependable_element",
     "failure_modes",
-    "fault_trees",
     "feature_requirements",
     "safety_analysis",
     "unit",
@@ -139,18 +138,12 @@ failure_modes(
     deps = [":my_arch"],
 )
 
-fault_trees(
-    name = "my_fault_trees",
-    srcs = ["safety_analysis/fta_wrong_value_returned.puml"],
-    fta_package = "minimal_fta",
-    deps = [":my_failure_modes"],
-)
-
 safety_analysis(
     name = "my_safety_analysis",
+    srcs = ["safety_analysis/fta_wrong_value_returned.puml"],
     assessments = ["safety_analysis/assessments.trlc"],
     failure_modes = [":my_failure_modes"],
-    fault_trees = ":my_fault_trees",
+    fta_package = "minimal_fta",
     safety_measures = [":component_requirements"],
 )
 

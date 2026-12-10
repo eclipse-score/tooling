@@ -145,7 +145,7 @@ Each card is a step of the :doc:`tutorial <tutorial/index>`.
       * - Dependability analysis
         - ``.trlc``, ``.puml``
         - :ref:`failure_modes <rule-failure-modes>`,
-          :ref:`fault_trees <rule-fault-trees>`,
+          :ref:`fault_trees <rule-fault-trees>` (deprecated),
           :ref:`safety_analysis <rule-safety-analysis>`,
           :ref:`dependability_analysis <rule-dependability-analysis>`
 

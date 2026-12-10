@@ -13,6 +13,7 @@
 """Helpers for TL3 artifact tests: pick a single output of a target and diff it against a golden file."""
 
 load("@aspect_bazel_lib//lib:write_source_files.bzl", "write_source_files")
+load("@bazel_skylib//lib:shell.bzl", "shell")
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
 load("@score_tooling//bazel/rules/rules_score:providers.bzl", "ComponentInfo")
 
@@ -147,6 +148,30 @@ def verdict_output_test(name, src, forbidden, **kwargs):
         name = name,
         srcs = [Label("//lib:check_verdict_output.sh")],
         args = ["$(rootpath :{}_verdict)".format(name), forbidden],
+        data = [":" + name + "_verdict"],
+        **kwargs
+    )
+
+def verdict_result_test(name, src, expect, contains, **kwargs):
+    """Fails unless the verdict test of `src` passes or fails as `expect` says and its output matches `contains`.
+
+    Args:
+        name: Test name.
+        src: The verdict test target.
+        expect: "pass" or "fail", the required outcome.
+        contains: Regex the output must match.
+        **kwargs: Passed to the `sh_test`.
+    """
+    kwargs.setdefault("testonly", True)
+    verdict_executable_rule(
+        name = name + "_verdict",
+        src = src,
+        testonly = True,
+    )
+    sh_test(
+        name = name,
+        srcs = [Label("//lib:check_verdict_result.sh")],
+        args = [expect, shell.quote(contains), "$(rootpath :{}_verdict)".format(name)],
         data = [":" + name + "_verdict"],
         **kwargs
     )

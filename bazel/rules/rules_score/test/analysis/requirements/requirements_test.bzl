@@ -244,7 +244,11 @@ def _failure_modes_impl(env, target):
     info = target[FailureModesInfo]
     env.expect.that_collection(_basenames(info.srcs)).contains_exactly([target.label.name + ".lobster"])
     _expect_trlc_info(env, target, reqs = [_fixture_path("fm")], deps = [])
-    _expect_sphinx(env, target, deps = [])
+
+    # The failure modes are rendered by the safety analysis, not on their own.
+    sphinx = target[SphinxSourcesInfo]
+    env.expect.that_collection(_short_paths(sphinx.srcs)).contains_exactly([])
+    env.expect.that_collection(_short_paths(sphinx.deps)).contains_exactly([])
 
 def _failure_modes_test(name):
     subject = _trlc_fixture(name + "_fm", failure_modes, "fm")

@@ -39,7 +39,29 @@ pub fn run_fta(
     log_level: LogLevel,
 ) -> Result<(), Box<dyn std::error::Error>> {
     let out = create_output_dir(output_dir)?;
+    let trees = collect_fault_trees(args, false, log_level)?;
+    let root_causes = merge_root_causes(&trees)?;
+    fs::write(
+        out.join("fta_events.trlc"),
+        render_trlc_stub(fta_package, &root_causes),
+    )?;
+    Ok(())
+}
 
+/// `--fta-check` mode: validate the diagrams strictly and write nothing. A
+/// duplicate alias and a root cause or transfer gate that connects to no failure
+/// mode are errors; all findings of all diagrams are reported together.
+pub fn check_fta(args: &Args, log_level: LogLevel) -> Result<(), Box<dyn std::error::Error>> {
+    let trees = collect_fault_trees(args, true, log_level)?;
+    merge_root_causes(&trees)?;
+    Ok(())
+}
+
+fn collect_fault_trees(
+    args: &Args,
+    strict: bool,
+    log_level: LogLevel,
+) -> Result<Vec<FaultTree>, Box<dyn std::error::Error>> {
     let inputs = collect_input_files(&args.file, args.folders.as_deref())?;
     if inputs.is_empty() {
         return Err("No valid PUML files found.".into());
@@ -50,6 +72,7 @@ pub fn run_fta(
     sorted.sort();
 
     let mut all_trees: Vec<FaultTree> = Vec::new();
+    let mut findings: Vec<String> = Vec::new();
     // Fault trees reference each diagram by basename; two inputs sharing a
     // basename (in different directories) would be indistinguishable downstream.
     let mut seen_basenames: HashSet<String> = HashSet::new();
@@ -67,9 +90,8 @@ pub fn run_fta(
         }
         if !seen_basenames.insert(basename.to_string()) {
             return Err(format!(
-                "duplicate FTA diagram basename {:?}: inputs in different directories \
-                 would be indistinguishable in {}",
-                basename, output_dir,
+                "duplicate FTA diagram basename {basename:?}: inputs in different directories \
+                 would be indistinguishable downstream",
             )
             .into());
         }
@@ -84,15 +106,17 @@ pub fn run_fta(
         let parsed = ProcedureParserService.parse_file(file, &source, log_level)?;
         let model =
             FtaModel::from_procedure_file(&parsed).map_err(|e| format!("FTA {basename}: {e}"))?;
-        all_trees.extend(model.fault_trees(basename)?);
+        match model.fault_trees_with(basename, strict) {
+            Ok(trees) => all_trees.extend(trees),
+            Err(e) if strict => findings.push(e.to_string()),
+            Err(e) => return Err(e.into()),
+        }
 
         debug!("Processed FTA diagram: {}", file.display());
     }
 
-    let root_causes = merge_root_causes(&all_trees)?;
-    fs::write(
-        out.join("fta_events.trlc"),
-        render_trlc_stub(fta_package, &root_causes),
-    )?;
-    Ok(())
+    if !findings.is_empty() {
+        return Err(findings.join("\n").into());
+    }
+    Ok(all_trees)
 }

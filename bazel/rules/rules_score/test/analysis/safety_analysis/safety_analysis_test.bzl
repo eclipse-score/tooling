@@ -17,19 +17,22 @@ load("@rules_testing//lib:util.bzl", "util")
 load(
     "@score_tooling//bazel/rules/rules_score:providers.bzl",
     "AnalysisInfo",
+    "DependabilityAnalysisInfo",
     "FaultTreesInfo",
+    "SafetyAnalysisInfo",
     "SafetyAnalysisProviderInfo",
 )
 load(
     "@score_tooling//bazel/rules/rules_score:rules_score.bzl",
     "assumptions_of_use",
     "component_requirements",
+    "dependability_analysis",
     "failure_modes",
     "fault_trees",
     "safety_analysis",
 )
 load("@trlc//:trlc.bzl", "trlc_specification")
-load("//lib:analysis.bzl", "argv_of", "file_content", "inputs_of")
+load("//lib:analysis.bzl", "argv_of", "expect_failure_message", "file_content", "file_write_json", "inputs_of", "verdict_argv", "verdict_steps")
 
 _ASSEMBLER = "Action"
 _FM_SRC = Label("//:fixtures/aou_root_cause/failure_modes.trlc")
@@ -145,6 +148,175 @@ def _fta_default_package_test(name):
     util.helper_target(fault_trees, name = name + "_fault_trees")
     analysis_test(name = name, impl = _fta_default_package_impl, target = ":" + name + "_fault_trees")
 
+def _srcs_helper(name):
+    """safety_analysis parsing the shared diagram directly (no fault_trees target)."""
+    util.helper_target(failure_modes, name = name + "_failure_modes", srcs = [_FM_SRC])
+    util.helper_target(
+        safety_analysis,
+        name = name + "_sa",
+        srcs = [_FTA_SRC],
+        fta_package = "AouRootCauseFta",
+        failure_modes = [":" + name + "_failure_modes"],
+        assessments = [_ASSESSMENTS_SRC],
+    )
+
+def _srcs_impl(env, target):
+    info = target[SafetyAnalysisInfo]
+    env.expect.that_collection([f.basename for f in info.root_cause_lobster.to_list()]).contains_exactly(["fta_root_causes.lobster"])
+    env.expect.that_collection([f.basename for f in info.failure_mode_lobster.to_list()]).contains_exactly([target.label.name.removesuffix("_sa") + "_failure_modes.lobster"])
+    env.expect.that_collection([f.basename for f in info.assessment_lobster.to_list()]).contains_exactly([target.label.name + ".lobster"])
+    env.expect.that_collection(_assembler_flag(env, target, "--fta-package")).contains_exactly(["AouRootCauseFta"])
+
+    # Defects only warn at build time; the safety_analysis test checks strictly.
+    env.expect.that_collection(argv_of(env, target, "Action", "fta_events.trlc")).contains_none_of(["--fta-strict", "--fta-check"])
+
+    config = file_write_json(env, target, "safety_analysis_check.json")
+    env.expect.that_collection(config.keys()).contains_exactly(["failure_modes", "assessments", "measures", "fta_events"])
+    env.expect.that_collection(_basenames(config["assessments"])).contains_exactly(["assessments.trlc"])
+    env.expect.that_collection(_basenames(config["fta_events"])).contains_exactly(["fta_events.trlc"])
+
+def _srcs_test(name):
+    _srcs_helper(name)
+    analysis_test(name = name, impl = _srcs_impl, target = ":" + name + "_sa")
+
+def _srcs_default_package_impl(env, target):
+    expected = "{}__{}_fta".format(target.label.package.replace("/", "_"), target.label.name)
+    env.expect.that_collection(_assembler_flag(env, target, "--fta-package")).contains_exactly([expected])
+    env.expect.that_collection(file_write_json(env, target, "safety_analysis_check.json")["fta_events"]).has_size(1)
+
+def _srcs_default_package_test(name):
+    util.helper_target(safety_analysis, name = name + "_sa", srcs = [_FTA_SRC])
+    analysis_test(name = name, impl = _srcs_default_package_impl, target = ":" + name + "_sa")
+
+def _measure_file_shared_impl(env, target):
+    # A measure file that another list holds is still a measure of the analysis.
+    env.expect.that_collection(_assembler_flag(env, target, "--safetymeasures")).contains_exactly([])
+    config = file_write_json(env, target, "safety_analysis_check.json")
+    env.expect.that_collection(_basenames(config["measures"])).contains_exactly(["assessments.trlc"])
+
+def _measure_file_shared_test(name):
+    util.helper_target(assumptions_of_use, name = name + "_measures", srcs = [_ASSESSMENTS_SRC])
+    util.helper_target(
+        safety_analysis,
+        name = name + "_sa",
+        srcs = [_FTA_SRC],
+        assessments = [_ASSESSMENTS_SRC],
+        safety_measures = [":" + name + "_measures"],
+        tags = ["manual"],
+    )
+    analysis_test(name = name, impl = _measure_file_shared_impl, target = ":" + name + "_sa")
+
+def _srcs_same_basename_impl(env, target):
+    expect_failure_message(env, target, "srcs share the file name 'class_diagram.puml'")
+
+def _srcs_same_basename_test(name):
+    util.helper_target(
+        safety_analysis,
+        name = name + "_sa",
+        srcs = [
+            Label("//lib:fixtures/unit_same_puml/unit_a/class_diagram.puml"),
+            Label("//lib:fixtures/unit_same_puml/unit_b/class_diagram.puml"),
+        ],
+        tags = ["manual"],
+    )
+    analysis_test(name = name, impl = _srcs_same_basename_impl, target = ":" + name + "_sa", expect_failure = True)
+
+def _srcs_and_fault_trees_impl(env, target):
+    expect_failure_message(env, target, "either srcs or fault_trees")
+
+def _srcs_and_fault_trees_test(name):
+    util.helper_target(fault_trees, name = name + "_fault_trees")
+    util.helper_target(
+        safety_analysis,
+        name = name + "_sa",
+        srcs = [_FTA_SRC],
+        fta_package = "AouRootCauseFta",
+        fault_trees = ":" + name + "_fault_trees",
+        tags = ["manual"],
+    )
+    analysis_test(name = name, impl = _srcs_and_fault_trees_impl, target = ":" + name + "_sa", expect_failure = True)
+
+def _sa_verdict_impl(env, target):
+    env.expect.that_collection(verdict_steps(env, target).keys()).contains_exactly(["puml_cli", "trlc_check_runner"])
+    fta_argv = verdict_argv(env, target, "puml_cli")
+    env.expect.that_collection(fta_argv).contains("--fta-check")
+    env.expect.that_collection(_basenames(_flag_values(fta_argv, "--file"))).contains_exactly(["fta.puml"])
+    argv = verdict_argv(env, target, "trlc_check_runner")
+    env.expect.that_collection(argv).contains_at_least(["--check", "trlc_checks.safety_analysis_check", "--check-config"])
+    env.expect.that_str(argv[argv.index("--check-config") + 1].split("/")[-1]).equals("safety_analysis_check.json")
+    env.expect.that_collection(argv).contains_none_of(["--warn-only"])
+
+def _sa_verdict_test(name):
+    _srcs_helper(name)
+    analysis_test(name = name, impl = _sa_verdict_impl, target = ":" + name + "_sa")
+
+def _sa_verdict_development_impl(env, target):
+    env.expect.that_collection(verdict_argv(env, target, "trlc_check_runner")).contains("--warn-only")
+    script = file_content(env, target, target.label.name + "_verdict_test")
+    env.expect.that_str(script).contains("fault-tree diagram check failed (maturity=development)")
+
+def _sa_verdict_development_test(name):
+    util.helper_target(failure_modes, name = name + "_failure_modes", srcs = [_FM_SRC])
+    util.helper_target(
+        safety_analysis,
+        name = name + "_sa",
+        srcs = [_FTA_SRC],
+        fta_package = "AouRootCauseFta",
+        failure_modes = [":" + name + "_failure_modes"],
+        maturity = "development",
+    )
+    analysis_test(name = name, impl = _sa_verdict_development_impl, target = ":" + name + "_sa")
+
+def _sa_fault_trees_checked_impl(env, target):
+    env.expect.that_collection(verdict_steps(env, target).keys()).contains_exactly(["puml_cli", "trlc_check_runner"])
+    env.expect.that_collection(_basenames(_flag_values(verdict_argv(env, target, "puml_cli"), "--file"))).contains_exactly(["fta.puml"])
+
+def _sa_fault_trees_checked_test(name):
+    trees = _fixture_fault_trees(name)
+    util.helper_target(
+        safety_analysis,
+        name = name + "_sa",
+        failure_modes = [trees.failure_modes],
+        fault_trees = trees.fault_trees,
+    )
+    analysis_test(name = name, impl = _sa_fault_trees_checked_impl, target = ":" + name + "_sa")
+
+def _da_not_a_test_impl(env, target):
+    env.expect.that_bool(target[DefaultInfo].files_to_run.executable == None).equals(True)
+    env.expect.that_collection(target[DependabilityAnalysisInfo].lobster_files.keys()).contains_at_least(["failuremodes.lobster"])
+
+def _da_not_a_test_test(name):
+    _srcs_helper(name)
+    util.helper_target(dependability_analysis, name = name + "_da", safety_analysis = [":" + name + "_sa"])
+    analysis_test(name = name, impl = _da_not_a_test_impl, target = ":" + name + "_da")
+
+def _da_deprecated_maturity_impl(env, target):
+    env.expect.that_str(target[DependabilityAnalysisInfo].maturity).equals("development")
+    env.expect.that_bool(target[DefaultInfo].files_to_run.executable == None).equals(True)
+
+def _da_deprecated_maturity_test(name):
+    _srcs_helper(name)
+    util.helper_target(dependability_analysis, name = name + "_da", safety_analysis = [":" + name + "_sa"], maturity = "development")
+    analysis_test(name = name, impl = _da_deprecated_maturity_impl, target = ":" + name + "_da")
+
+def _legacy_analysis_impl(ctx):
+    lobster = ctx.actions.declare_file(ctx.label.name + ".lobster")
+    ctx.actions.write(lobster, "{}")
+    return [
+        DefaultInfo(files = depset([lobster])),
+        AnalysisInfo(name = ctx.label.name, lobster_files = {"failuremodes.lobster": lobster}),
+    ]
+
+_legacy_analysis = rule(implementation = _legacy_analysis_impl)
+
+def _da_legacy_analysis_impl(env, target):
+    env.expect.that_collection(target[DependabilityAnalysisInfo].lobster_files.keys()).contains_exactly(["failuremodes.lobster"])
+
+def _da_legacy_analysis_test(name):
+    util.helper_target(_legacy_analysis, name = name + "_legacy")
+    util.helper_target(dependability_analysis, name = name + "_da", safety_analysis = [":" + name + "_legacy"])
+    analysis_test(name = name, impl = _da_legacy_analysis_impl, target = ":" + name + "_da")
+
 def safety_analysis_test_suite(name):
     """Registers the safety_analysis analysis tests as test suite `name`."""
     test_suite(
@@ -153,5 +325,16 @@ def safety_analysis_test_suite(name):
             _measure_deps_are_context_only_test,
             _measure_spec_is_merged_test,
             _fta_default_package_test,
+            _srcs_test,
+            _srcs_default_package_test,
+            _measure_file_shared_test,
+            _srcs_and_fault_trees_test,
+            _srcs_same_basename_test,
+            _sa_verdict_test,
+            _sa_verdict_development_test,
+            _sa_fault_trees_checked_test,
+            _da_not_a_test_test,
+            _da_deprecated_maturity_test,
+            _da_legacy_analysis_test,
         ],
     )

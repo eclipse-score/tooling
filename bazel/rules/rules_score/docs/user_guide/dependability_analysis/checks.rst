@@ -18,9 +18,9 @@ Checks
 ======
 
 The rules verify that the chain from the public API to the root cause
-assessments is complete. Two tests share the work: ``bazel test`` of the
-``dependability_analysis`` checks everything down to the root causes, the
-traceability report of the ``dependable_element`` checks the last link. The
+assessments is complete. ``safety_analysis`` tests the diagrams and TRLC
+consistency; ``dependable_element`` tests the traceability from the
+public API down to the root cause assessments and own AoUs. The
 complete list of checks is in :doc:`../../reference/checks`.
 
 .. code-block:: text
@@ -33,42 +33,55 @@ complete list of checks is in :doc:`../../reference/checks`.
                                       |
                                   $RootCause <- RootCauseAssessment.root_causes
                                                        |
-                                                 CompReq / AoU
+                                       CompReq / AoU / AssumedSystemReq
 
-Dependability analysis test
----------------------------
+Safety analysis test
+--------------------
 
-``bazel test`` of the ``dependability_analysis`` target (e.g.
-``bazel test //:sample_dependability_analysis`` in the SEooC example) builds
-the fault trees and fails if:
+``bazel test //safety_analysis:sample_safety_analysis`` in the SEooC example
+runs the strict diagram check (``puml_cli --fta-check``) and TRLC consistency
+checks. It fails if:
 
-- an ``ApiMethod`` is referenced by no ``FailureMode``,
-- a ``$FailureMode`` names a fully qualified name that matches no
-  ``FailureMode`` record,
-- a ``$RootCause`` alias is not a plain TRLC identifier (dotted
-  ``Package.Name`` aliases are rejected),
-- a ``FailureMode`` is defined but no ``$RootCause`` hangs under a
-  ``$FailureMode`` covering it.
+- a ``$FailureMode`` names no ``FailureMode`` record,
+- a ``FailureMode`` of ``failure_modes`` has no ``interface``,
+- an alias is defined twice, a root cause is dangling or a transfer target
+  is not covered,
+- a root cause references a failure mode outside ``failure_modes``,
+- an assessment references an unknown root cause or a measure outside
+  the ``AoU``, ``CompReq`` and ``AssumedSystemReq`` records of
+  ``safety_measures``,
+- several assessments list the same root cause, or
+- an assessment's ASIL is below its failure modes' or above its measures'.
 
-With ``maturity = "development"`` on the ``dependability_analysis``, a failed
-traceability check is a warning instead of an error.
+``maturity = "development"`` reports findings as warnings.
 
 Dependable element traceability
 -------------------------------
 
-The last link, ``$RootCause`` to ``RootCauseAssessment``, is checked by the
-traceability report of the enclosing ``dependable_element``
-(:doc:`../verification`). A root cause listed in no assessment's ``root_causes``
-is reported as *missing reference to Root Cause Assessments*, and so is an own
-``AoU`` that no assessment lists. With the ``dependable_element``'s
-``maturity = "release"`` (default) this fails ``bazel test`` of the
-``dependable_element``; ``development`` reports a warning.
+The traceability report of the enclosing ``dependable_element``
+(:doc:`../verification`) checks the whole chain. ``bazel test`` of the
+``dependable_element`` reports:
+
+- an ``ApiMethod`` referenced by no ``FailureMode``,
+- a ``FailureMode`` defined but covered by no ``$RootCause`` under a
+  ``$FailureMode``,
+- a ``$RootCause`` listed in no assessment's ``root_causes``, and an own
+  ``AoU`` that no assessment lists (*missing reference to Root Cause
+  Assessments*),
+- a ``FailureMode`` referencing an ``ApiMethod`` of another architectural
+  design (*unknown tracing target*), and stale measure version pins.
+
+With the ``dependable_element``'s ``maturity = "release"`` (default) these fail
+``bazel test``; ``development`` reports warnings. An element with a public API
+needs a ``dependability_analysis`` with ``arch_design`` covering it. The
+``dependability_analysis`` is no longer a test; its ``maturity`` is deprecated
+and has no effect.
 
 Build-time checks
 -----------------
 
-The build itself rejects inconsistent inputs, see :doc:`wiring`,
-:doc:`fault_trees` and :doc:`root_cause_assessment`:
+The build rejects invalid inputs. Assessment consistency is tested
+by ``safety_analysis``, see :doc:`wiring` and :doc:`root_cause_assessment`:
 
 .. list-table::
    :header-rows: 1
@@ -76,13 +89,12 @@ The build itself rejects inconsistent inputs, see :doc:`wiring`,
 
    * - Input
      - Fails when
-   * - Assessment
-     - It references a root cause no ``fault_trees`` target generates, lists a
-       measure that is no ``AoU`` or ``CompReq`` of ``safety_measures``, or its
-       ``safety`` is below that of a covered failure mode or above that of a
-       measure.
-   * - Root cause
-     - Several assessments list it.
+   * - ``$FailureMode``
+     - An ``fm*`` argument is not a fully qualified name
+       (``Package.RecordName``).
+   * - ``$RootCause``
+     - Its alias is not a plain TRLC identifier (no ``.``), or the same alias
+       is used with different titles.
    * - ``$TransferInGate``
      - Its target is no failure mode, is covered by no or several
        ``$FailureMode``, or leads back to the transferring tree.
@@ -91,6 +103,6 @@ Fixing a finding
 ----------------
 
 Fix a traceability error by making the reference explicit: the assessment must
-import the generated ``<fta_package>`` package (the ``fta_package`` of the
-``fault_trees`` target) and reference the ``RootCause`` record by name, e.g.
+import the generated root cause package (the ``fta_package`` of the
+``safety_analysis`` target) and reference the ``RootCause`` record by name, e.g.
 ``sample_safety_analysis_fta.JustBadLuck``. See :doc:`root_cause_assessment`.

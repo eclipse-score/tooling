@@ -671,7 +671,7 @@ Additional element-level checks (see [Concepts and checks](https://eclipse-score
 > ids of different kinds may (unit `runtime` next to interface `Runtime` is fine).
 >
 > `maturity = "development"` turns findings into warnings for that target only; set it per
-> `architectural_design`, `unit`, `dependability_analysis` and `dependable_element`. A `release`
+> `architectural_design`, `unit`, `component`, `safety_analysis` and `dependable_element`. A `release`
 > `dependable_element` rejects `development` units and architectural designs. Switch back
 > to `"release"` before certification.
 

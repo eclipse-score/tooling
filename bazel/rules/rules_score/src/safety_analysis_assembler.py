@@ -15,27 +15,27 @@
 The page is pivoted around the safety chain: an overview summary table followed
 by one section per failure mode, each containing the failure-mode detail and one
 card per root cause (``RootCause``) of that failure mode, holding the rationale
-and the measures (``AoU``, ``CompReq``) of its ``RootCauseAssessment``.  A
-"Fault Trees" section shows every fault-tree diagram once.  Failure modes
+and the measures (``AoU``, ``CompReq``, ``AssumedSystemReq``) of its
+``RootCauseAssessment``.  A "Fault Trees" section shows every fault-tree diagram once.  Failure modes
 without a root cause and measures no assessment lists still render, so nothing
 is dropped.
 
 Each root cause is listed by exactly one ``RootCauseAssessment`` (``root_causes``
-field), which names the measures addressing it (``measures`` field: an ``AoU``
-or a ``CompReq`` and its version).  A root cause without an assessment renders
-as "Not assessed"; an assessment without measures as "Not applicable".
+field), which names the measures addressing it (``measures`` field: an ``AoU``,
+a ``CompReq`` or an ``AssumedSystemReq`` and its version).  A root cause without
+an assessment renders as "Not assessed"; an assessment without measures as "Not applicable".
 
 All links (``RootCause`` -> ``FailureMode``, assessment -> ``RootCause`` /
 measure) are regular, strongly-typed TRLC references (see
 ``puml_fta::render_trlc_stub``), so a single in-process TRLC parse (via the
 extended ``TRLCRST`` library) backs the whole page.  Coverage of the links is
-checked by lobster; this tool only rejects inconsistent inputs.
+checked by lobster and the ``safety_analysis_check`` TRLC plugin; this tool only
+renders and tolerates inconsistent inputs.
 """
 
 import argparse
 import dataclasses
 import logging
-import os
 import re
 import sys
 
@@ -64,17 +64,16 @@ _FAULT_TREES_TITLE = "Fault Trees"
 _SAFETY_MEASURES_TITLE = "Safety Measures"
 _ROOT_CAUSES_TITLE = "Root Causes"
 
-# TRLC record types an assessment lists as measures addressing a root cause.
-_MEASURE_KINDS = ("AoU", "CompReq")
-
 # Measure kind -> sphinx-design badge role and human-readable label.
 _MEASURE_KIND_BADGE = {
     "AoU": "bdg-info",
     "CompReq": "bdg-success",
+    "AssumedSystemReq": "bdg-primary",
 }
 _MEASURE_KIND_LABEL = {
     "AoU": "Assumption of Use",
     "CompReq": "Control Measure",
+    "AssumedSystemReq": "Assumed System Requirement",
 }
 
 # ASIL value -> sphinx-design badge role (severity-coloured).
@@ -83,8 +82,6 @@ _ASIL_BADGE = {
     "B": "bdg-warning",
     "D": "bdg-danger",
 }
-# ASIL values from lowest to highest.
-_ASIL_ORDER = ("QM", "B", "D")
 _DEFAULT_BADGE = "bdg-secondary"
 _VERSION_BADGE = "bdg-light"
 _GUIDEWORD_BADGE = "bdg-info"
@@ -394,89 +391,9 @@ def _render_measures(renderer: TRLCRST, obj_map: dict, measure_fqns: list[str], 
     return _heading(_SAFETY_MEASURES_TITLE, "-") + "\n" + body + "\n"
 
 
-def _safety(obj: object) -> str:
-    return obj.to_python_dict()["safety"]
-
-
-def _asil_errors(fqn: str, assessment: object, obj_map: dict) -> list[str]:
-    """ASIL of *assessment* below a failure mode of its root causes or above a measure.
-
-    References missing from *obj_map* are reported by ``_check_inputs`` itself.
-    """
-    fields = assessment.to_python_dict()
-    safety = fields["safety"]
-    rank = _ASIL_ORDER.index(safety)
-    errors = []
-    for rc_fqn in fields.get("root_causes") or []:
-        root_cause = obj_map.get(rc_fqn)
-        for fm_fqn in (root_cause.to_python_dict().get("failure_modes") or []) if root_cause else []:
-            fm = obj_map.get(fm_fqn)
-            if fm is not None and _ASIL_ORDER.index(_safety(fm)) > rank:
-                errors.append(
-                    f"RootCauseAssessment {fqn} has ASIL {safety}, below ASIL {_safety(fm)} "
-                    f"of failure mode {fm_fqn} of root cause {rc_fqn}"
-                )
-    for measure_fqn in _measures_of_assessment(assessment):
-        measure = obj_map.get(measure_fqn)
-        if measure is not None and _ASIL_ORDER.index(_safety(measure)) < rank:
-            errors.append(
-                f"RootCauseAssessment {fqn} has ASIL {safety}, above ASIL {_safety(measure)} of measure {measure_fqn}"
-            )
-    return errors
-
-
-def _check_inputs(obj_map: dict, assessment_files: list[str]) -> list[str]:
-    """Input errors.
-
-    * a root cause whose failure mode is not rendered;
-    * a record that is not a ``RootCauseAssessment`` in an ``--assessments`` file;
-    * an assessment root cause that no fault tree generates;
-    * an assessment measure that is not an own AoU / CompReq of ``safety_measures``;
-    * an assessment ASIL below that of a failure mode of its root causes or above that of a measure;
-    * a root cause listed by more than one assessment.
-
-    Only records of the source files are in *obj_map*; a record parsed for
-    reference resolution only (failure mode, measure of a dependency) is
-    therefore reported.
-    """
-    errors = []
-    fm_fqns = {fqn for fqn, obj in obj_map.items() if obj.n_typ.name == "FailureMode"}
-    rc_fqns = {fqn for fqn, obj in obj_map.items() if obj.n_typ.name == "RootCause"}
-    measure_fqns = {fqn for fqn, obj in obj_map.items() if obj.n_typ.name in _MEASURE_KINDS}
-    assessment_paths = {os.path.abspath(f) for f in assessment_files}
-    for fqn, obj in obj_map.items():
-        kind = obj.n_typ.name
-        if kind != "RootCauseAssessment" and os.path.abspath(obj.location.file_name) in assessment_paths:
-            errors.append(f"{kind} {fqn} is in an assessments file; only RootCauseAssessment records belong there")
-            continue
-        if kind == "RootCause":
-            for fm_fqn in obj.to_python_dict().get("failure_modes") or []:
-                if fm_fqn not in fm_fqns:
-                    errors.append(f"RootCause {fqn} references failure mode {fm_fqn}, which is not in failure_modes")
-        elif kind == "RootCauseAssessment":
-            for rc_fqn in obj.to_python_dict().get("root_causes") or []:
-                if rc_fqn not in rc_fqns:
-                    errors.append(
-                        f"RootCauseAssessment {fqn} references root cause {rc_fqn}, "
-                        "which is not generated by the fault_trees target"
-                    )
-            for measure_fqn in _measures_of_assessment(obj):
-                if measure_fqn not in measure_fqns:
-                    errors.append(
-                        f"RootCauseAssessment {fqn} lists measure {measure_fqn}, "
-                        "which is not an AoU or CompReq of the safety_measures targets"
-                    )
-            errors.extend(_asil_errors(fqn, obj, obj_map))
-    for rc_fqn, assessment_fqns in _assessments_by_root_cause(obj_map).items():
-        if len(assessment_fqns) > 1:
-            errors.append(f"RootCause {rc_fqn} is listed by several assessments: {', '.join(sorted(assessment_fqns))}")
-    return errors
-
-
 def _build_body(renderer: TRLCRST, title: str, fta_package: str, diagram_names: list[str]) -> str:
     obj_map = renderer.objects_by_fqn()
     fm_fqns = [fqn for fqn, obj in obj_map.items() if obj.n_typ.name == "FailureMode"]
-    measure_fqns = [fqn for fqn, obj in obj_map.items() if obj.n_typ.name in _MEASURE_KINDS]
     diagrams = {name: _diagram_anchor(fta_package, name) for name in sorted(set(diagram_names))}
     by_root_cause = _assessments_by_root_cause(obj_map)
     assessments = {rc_fqn: fqns[0] for rc_fqn, fqns in by_root_cause.items()}
@@ -486,6 +403,12 @@ def _build_body(renderer: TRLCRST, title: str, fta_package: str, diagram_names: 
         if obj.n_typ.name == "RootCauseAssessment"
         for measure_fqn in _measures_of_assessment(obj)
     }
+    # An assumed system requirement is shown only when an assessment lists it.
+    measure_fqns = [
+        fqn
+        for fqn, obj in obj_map.items()
+        if obj.n_typ.name in ("AoU", "CompReq") or (obj.n_typ.name == "AssumedSystemReq" and fqn in listed)
+    ]
 
     sections = [
         _heading(title, "="),
@@ -525,13 +448,13 @@ def main() -> None:
         "--assessments",
         nargs="*",
         default=[],
-        help="RootCauseAssessment .trlc files; any other record type in them is an error.",
+        help="RootCauseAssessment .trlc files.",
     )
     parser.add_argument(
         "--safetymeasures",
         nargs="*",
         default=[],
-        help="AoU/CompReq .trlc files of the measure targets scoped to this safety_analysis target.",
+        help="AoU/CompReq/AssumedSystemReq .trlc files of the measure targets scoped to this safety_analysis target.",
     )
     parser.add_argument(
         "--dep-files",
@@ -561,12 +484,6 @@ def main() -> None:
         renderer.parse_trlc_files()
     except TRLCParseError as exc:
         logger.error("TRLC parse error: %s", exc)
-        sys.exit(1)
-
-    errors = _check_inputs(renderer.objects_by_fqn(), args.assessments)
-    if errors:
-        for error in errors:
-            logger.error("%s", error)
         sys.exit(1)
 
     body = _build_body(renderer, args.title, args.fta_package, args.diagrams)

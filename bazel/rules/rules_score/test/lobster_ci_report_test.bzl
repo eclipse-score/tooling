@@ -33,6 +33,12 @@ def _lobster_ci_report_test_impl(ctx):
             t = shell.quote(text),
             m = shell.quote("missing in the lobster-ci-report output: " + text),
         ))
+    for text in ctx.attr.report_contains:
+        lines.append("tr -d ' \\n' < {r} | grep -qF -- {t} || {{ echo {m}; exit 1; }}".format(
+            r = shell.quote(report.short_path),
+            t = shell.quote(text),
+            m = shell.quote("missing in the lobster report: " + text),
+        ))
     for text in ctx.attr.lacks:
         lines.append("! grep -qF -- {t} \"$out\" || {{ echo {m}; cat \"$out\"; exit 1; }}".format(
             t = shell.quote(text),
@@ -67,6 +73,9 @@ lobster_ci_report_test = rule(
         ),
         "lacks": attr.string_list(
             doc = "Texts the output must not contain.",
+        ),
+        "report_contains": attr.string_list(
+            doc = "Texts the lobster report JSON must contain; compared with whitespace removed.",
         ),
         "_lobster_ci_report": attr.label(
             default = Label("@lobster//:lobster-ci-report"),

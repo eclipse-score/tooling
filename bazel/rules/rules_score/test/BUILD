@@ -489,6 +489,64 @@ dependable_element(
     tests = [],
 )
 
+safety_analysis(
+    name = "asr_measure_safety_analysis",
+    srcs = ["fixtures/aou_root_cause/fta.puml"],
+    assessments = ["fixtures/aou_root_cause/assessments_asr.trlc"],
+    failure_modes = [":aou_root_cause_failure_modes"],
+    fta_package = "AouRootCauseFta",
+    safety_measures = [":asr_trlc"],
+)
+
+dependability_analysis(
+    name = "asr_measure_dependability_analysis",
+    arch_design = ":arch_design_public_api_example",
+    safety_analysis = [":asr_measure_safety_analysis"],
+    tags = ["manual"],
+)
+
+dependable_element(
+    name = "asr_measure_example_lib",
+    testonly = True,
+    architectural_design = [":arch_design_public_api_example"],
+    components = [":test_component"],
+    dependability_analysis = [":asr_measure_dependability_analysis"],
+    integrity_level = "B",
+    maturity = "release",
+    requirements = [":feat_req"],
+    tags = ["manual"],
+    tests = [],
+)
+
+safety_analysis(
+    name = "stale_asr_measure_safety_analysis",
+    srcs = ["fixtures/aou_root_cause/fta.puml"],
+    assessments = ["fixtures/aou_root_cause/assessments_asr_stale_version.trlc"],
+    failure_modes = [":aou_root_cause_failure_modes"],
+    fta_package = "AouRootCauseFta",
+    safety_measures = [":asr_trlc"],
+)
+
+dependability_analysis(
+    name = "stale_asr_measure_dependability_analysis",
+    arch_design = ":arch_design_public_api_example",
+    safety_analysis = [":stale_asr_measure_safety_analysis"],
+    tags = ["manual"],
+)
+
+dependable_element(
+    name = "stale_asr_measure_example_lib",
+    testonly = True,
+    architectural_design = [":arch_design_public_api_example"],
+    components = [":test_component"],
+    dependability_analysis = [":stale_asr_measure_dependability_analysis"],
+    integrity_level = "B",
+    maturity = "release",
+    requirements = [":feat_req"],
+    tags = ["manual"],
+    tests = [],
+)
+
 # Outer Bazel of this module must match the root workspace.
 diff_test(
     name = "bazelversion_in_sync_test",
