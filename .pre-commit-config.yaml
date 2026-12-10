@@ -38,3 +38,24 @@ repos:
         language: system
         pass_filenames: false
         minimum_pre_commit_version: 3.2.0
+      - id: buildifier-lint
+        name: Lint Starlark files with buildifier
+        entry: bazel test //:buildifier_lint.check
+        language: system
+        pass_filenames: false
+        minimum_pre_commit_version: 3.2.0
+        types: [bazel]
+      - id: actionlint
+        name: Lint GitHub workflows with actionlint
+        entry: bazel run //tools:actionlint
+        language: system
+        pass_filenames: false
+        minimum_pre_commit_version: 3.2.0
+        files: ^\.github/workflows/
+      - id: ruff-ty
+        name: Lint Python with ruff and ty (CI-blocking scope)
+        entry: bazel build --config=lint --@aspect_rules_lint//lint:fail_on_violation //bazel/rules/rules_score/src/tests/...
+        language: system
+        pass_filenames: false
+        minimum_pre_commit_version: 3.2.0
+        types: [python]
