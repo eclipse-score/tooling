@@ -634,6 +634,79 @@ def _coverage_contract_release_test(name):
 def _coverage_contract_development_test(name):
     analysis_test(name = name, impl = _coverage_contract_development_impl, target = _coverage_contract_subject(name, "development"))
 
+def _lock_check_labels(target):
+    return sorted([
+        action.env["TEST_CASE_COVERAGE_LABEL"]
+        for action in target.actions
+        if action.mnemonic == "ComponentTestCaseCoverageLockCheck"
+    ])
+
+def _nested_coverage_lock_impl(env, target):
+    nested = _fixture_label(target, "_de_index", "_nested")
+    env.expect.that_collection(_lock_check_labels(target)).contains_exactly([str(nested)])
+    action = find_action(env, target, "ComponentTestCaseCoverageLockCheck")
+    if action == None:
+        return
+    env.expect.that_str(action.env["TEST_CASE_COVERAGE_LOBSTER_OUTPUT"]).contains(
+        "{}/test_case_coverage/_main/{}/{}.lobster".format(target.label.name, nested.package, nested.name),
+    )
+
+# The lock of a nested component is checked although its parent declares none.
+def _nested_coverage_lock_test(name):
+    nested = fixture_component(name + "_nested", with_coverage_lock = True)
+    subject = fixture_dependable_element(
+        name + "_de",
+        components = [fixture_component(name + "_parent", components = [nested])],
+    )
+    analysis_test(name = name, impl = _nested_coverage_lock_impl, target = subject)
+
+def _nested_and_parent_coverage_lock_impl(env, target):
+    expected = [
+        str(_fixture_label(target, "_de_index", "_nested")),
+        str(_fixture_label(target, "_de_index", "_parent")),
+    ]
+    env.expect.that_collection(_lock_check_labels(target)).contains_exactly(expected)
+
+def _nested_and_parent_coverage_lock_test(name):
+    nested = fixture_component(name + "_nested", with_coverage_lock = True)
+    subject = fixture_dependable_element(
+        name + "_de",
+        components = [fixture_component(name + "_parent", components = [nested], with_coverage_lock = True)],
+    )
+    analysis_test(name = name, impl = _nested_and_parent_coverage_lock_impl, target = subject)
+
+def _shared_coverage_lock_impl(env, target):
+    shared = _fixture_label(target, "_de_index", "_shared")
+    env.expect.that_collection(_lock_check_labels(target)).contains_exactly([str(shared)])
+
+# A component reachable from two parents is checked once.
+def _shared_coverage_lock_test(name):
+    shared = fixture_component(name + "_shared", with_coverage_lock = True)
+    subject = fixture_dependable_element(
+        name + "_de",
+        components = [
+            fixture_component(name + "_a", components = [shared]),
+            fixture_component(name + "_b", components = [shared]),
+        ],
+    )
+    analysis_test(name = name, impl = _shared_coverage_lock_impl, target = subject)
+
+def _nested_coverage_lock_development_impl(env, target):
+    action = find_action(env, target, "ComponentTestCaseCoverageLockCheck")
+    if action == None:
+        return
+    env.expect.that_collection(action.argv[1:] if action.argv else []).contains_exactly(["--allow-check-failures"])
+
+# Drift of a nested lock only warns in a development element.
+def _nested_coverage_lock_development_test(name):
+    nested = fixture_component(name + "_nested", with_coverage_lock = True)
+    subject = fixture_dependable_element(
+        name + "_de",
+        maturity = "development",
+        components = [fixture_component(name + "_parent", components = [nested])],
+    )
+    analysis_test(name = name, impl = _nested_coverage_lock_development_impl, target = subject)
+
 def _asr_only_impl(env, target, expect_checking_level):
     comp = _traceability_blocks(env, target)["{COMP_REQ_BLOCK}"]
     if expect_checking_level:
@@ -1426,6 +1499,10 @@ def dependable_element_test_suite(name):
             _coverage_lock_integration_test,
             _coverage_contract_release_test,
             _coverage_contract_development_test,
+            _nested_coverage_lock_test,
+            _nested_and_parent_coverage_lock_test,
+            _shared_coverage_lock_test,
+            _nested_coverage_lock_development_test,
             _asr_only_release_test,
             _asr_only_development_test,
             _aou_derived_test,

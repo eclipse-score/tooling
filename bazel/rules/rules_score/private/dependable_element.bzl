@@ -124,7 +124,7 @@ def _dependable_element_index_impl(ctx):
     aous = collect_aous(ctx, aou_targets)
     output_files.extend(aous.files)
 
-    coverage_files = run_coverage_checks(ctx, ctx.attr.components)
+    coverage_files = run_coverage_checks(ctx, hierarchy.components)
     traceability = collect_traceability_sources(ctx, aous, coverage_files)
     output_files.extend(traceability.files)
 
