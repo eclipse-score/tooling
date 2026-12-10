@@ -239,9 +239,9 @@ impl DefaultTypeParser<'_> {
 fn to_type_expr(resolved: &ResolvedType) -> Option<TypeExpr> {
     Some(match resolved {
         ResolvedType::Builtin(name) => TypeExpr::Builtin(name.clone()),
-        ResolvedType::UserDefined(name) | ResolvedType::TemplateTypeParameter(name) => {
-            TypeExpr::NamedType(qualified_name(name)?)
-        }
+        ResolvedType::UserDefined(name)
+        | ResolvedType::Alias { name, .. }
+        | ResolvedType::TemplateTypeParameter(name) => TypeExpr::NamedType(qualified_name(name)?),
         ResolvedType::Template { base, args } => TypeExpr::Template {
             name: qualified_name(base)?,
             arguments: type_arguments(args)?,
@@ -374,6 +374,46 @@ mod tests {
                 ))],
             })
         );
+    }
+
+    #[test]
+    fn describes_alias_names_without_expanding_their_targets() {
+        let alias = ResolvedType::Alias {
+            name: "a::Alias".into(),
+            target: Box::new(ResolvedType::Pointer(Box::new(ResolvedType::Builtin(
+                "int".into(),
+            )))),
+        };
+        let alias_expr = TypeExpr::NamedType(QualifiedTypeName {
+            segments: vec!["a".into(), "Alias".into()],
+            is_global: false,
+        });
+        for (raw, resolved, expected) in [
+            ("Alias", alias.clone(), alias_expr.clone()),
+            (
+                "Alias &",
+                ResolvedType::Reference(Box::new(alias.clone())),
+                TypeExpr::Reference(Box::new(alias_expr.clone())),
+            ),
+            (
+                "Box<Alias>",
+                ResolvedType::Template {
+                    base: "Box".into(),
+                    args: vec![ResolvedTemplateArgument::Type(alias)],
+                },
+                TypeExpr::Template {
+                    name: QualifiedTypeName {
+                        segments: vec!["Box".into()],
+                        is_global: false,
+                    },
+                    arguments: vec![TypeArgument::Type(alias_expr)],
+                },
+            ),
+        ] {
+            let description = describe_type(raw.into(), &resolved);
+            assert_eq!(description.raw_text, raw);
+            assert_eq!(description.expression, Some(expected));
+        }
     }
 
     #[test]

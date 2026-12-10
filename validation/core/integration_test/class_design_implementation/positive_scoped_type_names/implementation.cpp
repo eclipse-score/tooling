@@ -43,6 +43,7 @@ class SkeletonMemoryManager
 {
   public:
     using Count = std::uint8_t;
+    using EventAlias = storage::EventDataStorage;
 
     storage::EventDataStorage& CreateEventDataInCreatedSharedMemory();
     QualityType SelectQuality();
@@ -55,6 +56,10 @@ class SkeletonMemoryManager
     void StoreRootColon(::RootPayload& data);
     ::RootPayload& GetRootPayload();
     void StoreRootVector(const std::vector<::RootPayload*>& data);
+    EventAlias alias_data;
+    EventAlias GetAlias();
+    void StoreAlias(EventAlias& data);
+    std::vector<EventAlias> GetAliasVector();
 };
 }
 }

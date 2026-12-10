@@ -276,7 +276,10 @@
       },
       "kind": "ConversionFunction",
       "return_type": {
-        "UserDefined": "score::memory::shared::OffsetPtr::pointer"
+        "Alias": {
+          "name": "score::memory::shared::OffsetPtr::pointer",
+          "target": { "Pointer": { "TemplateTypeParameter": "PointedType" } }
+        }
       },
       "body": []
     },
@@ -320,7 +323,10 @@
       },
       "kind": "StaticMethod",
       "return_type": {
-        "UserDefined": "score::memory::shared::OffsetPtr::pointer"
+        "Alias": {
+          "name": "score::memory::shared::OffsetPtr::pointer",
+          "target": { "Pointer": { "TemplateTypeParameter": "PointedType" } }
+        }
       },
       "body": []
     }

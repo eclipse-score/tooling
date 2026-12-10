@@ -515,3 +515,8 @@ fn positive_move_only_function_undefined_primary() {
 fn positive_move_only_function_defined_primary() {
     assert_case("positive_move_only_function_defined_primary");
 }
+
+#[test]
+fn negative_alias_target_substitution() {
+    assert_case("negative_alias_target_substitution");
+}
