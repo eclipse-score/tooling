@@ -20,6 +20,8 @@ namespace a {
         + AliasVar : Payload
         + AliasRet() : Payload
         + AliasParam(data : Payload&) : void
+        + SpecializedVar : Manager::Owner<int>::pointer
+        + ValuesVar : Manager::Owner<int>::Values
     }
 }
 @enduml

@@ -11,14 +11,21 @@
  * SPDX-License-Identifier: Apache-2.0
  ********************************************************************************/
 
+#include <memory>
+
 namespace qualified_names
 {
+
+template <typename T>
+struct Container {};
 
 // Qualified hierarchy: Owner<T>::Inner<U, Count>::Deep<V>::Leaf.
 template <typename T>
 class Owner
 {
   public:
+    using pointer = T*;
+    using Values = Container<T>;
     template <typename First, int Count, typename Last>
     class Mixed
     {
@@ -58,6 +65,13 @@ class Probe
     // Ordinary nested types retain and distinguish their owners' arguments.
     Owner<double>::Nested ordinary_double();
     Owner<int>::Nested ordinary_int();
+    // Alias names retain owner arguments, not their targets' template arguments.
+    Owner<double>::pointer pointer_double;
+    Owner<int>::pointer pointer_int;
+    Owner<int>::Values values_int;
+
+    // External aliases retain full owner arguments, including defaults.
+    std::unique_ptr<int>::pointer external_pointer_int;
 
     // Nested enums retain the instantiated owner.
     Owner<double>::Kind kind();

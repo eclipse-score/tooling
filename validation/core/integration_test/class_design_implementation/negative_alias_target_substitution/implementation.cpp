@@ -23,5 +23,13 @@ class Manager {
     Alias AliasVar;
     Alias AliasRet();
     void AliasParam(Alias& data);
+
+    template <typename T>
+    struct Owner {
+        using pointer = T*;
+        using Values = Owner<T>;
+    };
+    Owner<double>::pointer SpecializedVar;
+    Owner<double>::Values ValuesVar;
 };
 }  // namespace a

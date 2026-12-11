@@ -171,6 +171,10 @@ For example, `std::vector<std::uint64_t>` keeps `uint64_t` as a
 underlying builtin.
 Project aliases also retain their declared names in `expression`; their targets
 are used separately for relationship inference.
+Alias names preserve Clang-resolved owner template arguments, including defaults,
+also for aliases from excluded sources. Non-template alias segments do not inherit
+their targets' template arguments. `raw_text` retains Clang's declaration spelling,
+while `expression` may include default owner arguments.
 Alias targets use the declared underlying type when available, preserving
 template parameter names such as `PointedType` in `PointedType*`.
 

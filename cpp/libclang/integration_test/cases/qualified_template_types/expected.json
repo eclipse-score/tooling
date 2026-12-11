@@ -7,7 +7,32 @@
       "stereotypes": [],
       "entity_type": "Class",
       "template_kind": "Primary",
-      "type_aliases": [],
+      "type_aliases": [
+        {
+          "alias": "pointer",
+          "original_type": {
+            "raw_text": "T *",
+            "expression": {"Pointer": {"NamedType": {"segments": ["T"]}}}
+          },
+          "source_location": {
+            "file": "cpp/libclang/integration_test/cases/qualified_template_types/qualified_template_types.cpp",
+            "line": 27
+          }
+        },
+        {
+          "alias": "Values",
+          "original_type": {
+            "raw_text": "Container<T>",
+            "expression": {
+              "Template": {"name": {"segments": ["qualified_names", "Container"]}, "arguments": [{"NamedType": {"segments": ["T"]}}]}
+            }
+          },
+          "source_location": {
+            "file": "cpp/libclang/integration_test/cases/qualified_template_types/qualified_template_types.cpp",
+            "line": 28
+          }
+        }
+      ],
       "variables": [],
       "methods": [],
       "template_parameters": [
@@ -17,7 +42,7 @@
       "relationships": [],
       "source_location": {
         "file": "cpp/libclang/integration_test/cases/qualified_template_types/qualified_template_types.cpp",
-        "line": 19
+        "line": 24
       }
     },
     "qualified_names::Owner::Inner": {
@@ -38,7 +63,7 @@
       "relationships": [],
       "source_location": {
         "file": "cpp/libclang/integration_test/cases/qualified_template_types/qualified_template_types.cpp",
-        "line": 37
+        "line": 44
       }
     },
     "qualified_names::Owner::Inner::Deep": {
@@ -58,7 +83,7 @@
       "relationships": [],
       "source_location": {
         "file": "cpp/libclang/integration_test/cases/qualified_template_types/qualified_template_types.cpp",
-        "line": 41
+        "line": 48
       }
     },
     "qualified_names::Owner::Inner::Deep::Leaf": {
@@ -75,7 +100,7 @@
       "relationships": [],
       "source_location": {
         "file": "cpp/libclang/integration_test/cases/qualified_template_types/qualified_template_types.cpp",
-        "line": 44
+        "line": 51
       }
     },
     "qualified_names::Owner::Kind": {
@@ -94,14 +119,14 @@
           "value": 0,
           "source_location": {
             "file": "cpp/libclang/integration_test/cases/qualified_template_types/qualified_template_types.cpp",
-            "line": 33
+            "line": 40
           }
         }
       ],
       "relationships": [],
       "source_location": {
         "file": "cpp/libclang/integration_test/cases/qualified_template_types/qualified_template_types.cpp",
-        "line": 31
+        "line": 38
       }
     },
     "qualified_names::Owner::Mixed": {
@@ -123,7 +148,7 @@
       "relationships": [],
       "source_location": {
         "file": "cpp/libclang/integration_test/cases/qualified_template_types/qualified_template_types.cpp",
-        "line": 23
+        "line": 30
       }
     },
     "qualified_names::Owner::Nested": {
@@ -140,7 +165,7 @@
       "relationships": [],
       "source_location": {
         "file": "cpp/libclang/integration_test/cases/qualified_template_types/qualified_template_types.cpp",
-        "line": 27
+        "line": 34
       }
     },
     "qualified_names::Probe": {
@@ -150,7 +175,74 @@
       "stereotypes": [],
       "entity_type": "Class",
       "type_aliases": [],
-      "variables": [],
+      "variables": [
+        {
+          "name": "pointer_double",
+          "data_type": {
+            "raw_text": "Owner<double>::pointer",
+            "expression": {"NamedType": {"segments": ["qualified_names", {"name": "Owner", "arguments": [{"Builtin": "double"}]}, "pointer"]}}
+          },
+          "visibility": "public",
+          "is_static": false,
+          "source_location": {
+            "file": "cpp/libclang/integration_test/cases/qualified_template_types/qualified_template_types.cpp",
+            "line": 69
+          }
+        },
+        {
+          "name": "pointer_int",
+          "data_type": {
+            "raw_text": "Owner<int>::pointer",
+            "expression": {"NamedType": {"segments": ["qualified_names", {"name": "Owner", "arguments": [{"Builtin": "int"}]}, "pointer"]}}
+          },
+          "visibility": "public",
+          "is_static": false,
+          "source_location": {
+            "file": "cpp/libclang/integration_test/cases/qualified_template_types/qualified_template_types.cpp",
+            "line": 70
+          }
+        },
+        {
+          "name": "values_int",
+          "data_type": {
+            "raw_text": "Owner<int>::Values",
+            "expression": {"NamedType": {"segments": ["qualified_names", {"name": "Owner", "arguments": [{"Builtin": "int"}]}, "Values"]}}
+          },
+          "visibility": "public",
+          "is_static": false,
+          "source_location": {
+            "file": "cpp/libclang/integration_test/cases/qualified_template_types/qualified_template_types.cpp",
+            "line": 71
+          }
+        },
+        {
+          "name": "external_pointer_int",
+          "data_type": {
+            "raw_text": "std::unique_ptr<int>::pointer",
+            "expression": {
+              "NamedType": {
+                "segments": [
+                  "std",
+                  {
+                    "name": "unique_ptr",
+                    "arguments": [
+                      {"Builtin": "int"},
+                      {"Template": {"name": {"segments": ["std", "default_delete"]}, "arguments": [{"Builtin": "int"}]}}
+                    ]
+                  },
+                  "pointer"
+                ]
+              }
+            }
+          },
+          "visibility": "public",
+          "is_static": false,
+          "source_location": {
+            "file": "cpp/libclang/integration_test/cases/qualified_template_types/qualified_template_types.cpp",
+            "line": 74
+          }
+        }
+      ],
       "methods": [
         {
           "name": "nested",
@@ -160,15 +252,8 @@
               "NamedType": {
                 "segments": [
                   "qualified_names",
-                  { "name": "Owner", "arguments": [{ "Builtin": "double" }] },
-                  {
-                    "name": "Mixed",
-                    "arguments": [
-                      { "Builtin": "int" },
-                      "3",
-                      { "Builtin": "float" }
-                    ]
-                  }
+                  {"name": "Owner", "arguments": [{"Builtin": "double"}]},
+                  {"name": "Mixed", "arguments": [{"Builtin": "int"}, "3", {"Builtin": "float"}]}
                 ]
               }
             }
@@ -179,7 +264,7 @@
           "modifiers": [],
           "source_location": {
             "file": "cpp/libclang/integration_test/cases/qualified_template_types/qualified_template_types.cpp",
-            "line": 55
+            "line": 62
           }
         },
         {
@@ -192,15 +277,8 @@
                   "NamedType": {
                     "segments": [
                       "qualified_names",
-                      { "name": "Owner", "arguments": [{ "Builtin": "double" }] },
-                      {
-                        "name": "Mixed",
-                        "arguments": [
-                          { "Builtin": "int" },
-                          "3",
-                          { "Builtin": "float" }
-                        ]
-                      }
+                      {"name": "Owner", "arguments": [{"Builtin": "double"}]},
+                      {"name": "Mixed", "arguments": [{"Builtin": "int"}, "3", {"Builtin": "float"}]}
                     ]
                   }
                 }
@@ -213,7 +291,7 @@
           "modifiers": [],
           "source_location": {
             "file": "cpp/libclang/integration_test/cases/qualified_template_types/qualified_template_types.cpp",
-            "line": 56
+            "line": 63
           }
         },
         {
@@ -224,7 +302,7 @@
               "NamedType": {
                 "segments": [
                   "qualified_names",
-                  { "name": "Owner", "arguments": [{ "Builtin": "double" }] },
+                  {"name": "Owner", "arguments": [{"Builtin": "double"}]},
                   "Nested"
                 ]
               }
@@ -236,7 +314,7 @@
           "modifiers": [],
           "source_location": {
             "file": "cpp/libclang/integration_test/cases/qualified_template_types/qualified_template_types.cpp",
-            "line": 59
+            "line": 66
           }
         },
         {
@@ -247,7 +325,7 @@
               "NamedType": {
                 "segments": [
                   "qualified_names",
-                  { "name": "Owner", "arguments": [{ "Builtin": "int" }] },
+                  {"name": "Owner", "arguments": [{"Builtin": "int"}]},
                   "Nested"
                 ]
               }
@@ -259,7 +337,7 @@
           "modifiers": [],
           "source_location": {
             "file": "cpp/libclang/integration_test/cases/qualified_template_types/qualified_template_types.cpp",
-            "line": 60
+            "line": 67
           }
         },
         {
@@ -270,7 +348,7 @@
               "NamedType": {
                 "segments": [
                   "qualified_names",
-                  { "name": "Owner", "arguments": [{ "Builtin": "double" }] },
+                  {"name": "Owner", "arguments": [{"Builtin": "double"}]},
                   "Kind"
                 ]
               }
@@ -282,7 +360,7 @@
           "modifiers": [],
           "source_location": {
             "file": "cpp/libclang/integration_test/cases/qualified_template_types/qualified_template_types.cpp",
-            "line": 63
+            "line": 77
           }
         },
         {
@@ -293,9 +371,9 @@
               "NamedType": {
                 "segments": [
                   "qualified_names",
-                  { "name": "Owner", "arguments": [{ "Builtin": "double" }] },
-                  { "name": "Inner", "arguments": [{ "Builtin": "int" }, "7"] },
-                  { "name": "Deep", "arguments": [{ "Builtin": "long" }] },
+                  {"name": "Owner", "arguments": [{"Builtin": "double"}]},
+                  {"name": "Inner", "arguments": [{"Builtin": "int"}, "7"]},
+                  {"name": "Deep", "arguments": [{"Builtin": "long"}]},
                   "Leaf"
                 ]
               }
@@ -307,7 +385,7 @@
           "modifiers": [],
           "source_location": {
             "file": "cpp/libclang/integration_test/cases/qualified_template_types/qualified_template_types.cpp",
-            "line": 66
+            "line": 80
           }
         }
       ],
@@ -316,13 +394,24 @@
       "relationships": [
         {
           "source": "qualified_names::Probe",
+          "target": "qualified_names::Container",
+          "relation_type": "Composition",
+          "source_multiplicity": null,
+          "target_multiplicity": null,
+          "source_location": {
+            "file": "cpp/libclang/integration_test/cases/qualified_template_types/qualified_template_types.cpp",
+            "line": 71
+          }
+        },
+        {
+          "source": "qualified_names::Probe",
           "target": "qualified_names::Owner::Mixed",
           "relation_type": "Association",
           "source_multiplicity": null,
           "target_multiplicity": null,
           "source_location": {
             "file": "cpp/libclang/integration_test/cases/qualified_template_types/qualified_template_types.cpp",
-            "line": 55
+            "line": 62
           }
         },
         {
@@ -333,7 +422,7 @@
           "target_multiplicity": null,
           "source_location": {
             "file": "cpp/libclang/integration_test/cases/qualified_template_types/qualified_template_types.cpp",
-            "line": 59
+            "line": 66
           }
         },
         {
@@ -344,7 +433,7 @@
           "target_multiplicity": null,
           "source_location": {
             "file": "cpp/libclang/integration_test/cases/qualified_template_types/qualified_template_types.cpp",
-            "line": 63
+            "line": 77
           }
         },
         {
@@ -355,13 +444,33 @@
           "target_multiplicity": null,
           "source_location": {
             "file": "cpp/libclang/integration_test/cases/qualified_template_types/qualified_template_types.cpp",
-            "line": 66
+            "line": 80
           }
         }
       ],
       "source_location": {
         "file": "cpp/libclang/integration_test/cases/qualified_template_types/qualified_template_types.cpp",
-        "line": 51
+        "line": 58
+      }
+    },
+    "qualified_names::Container": {
+      "id": "qualified_names::Container",
+      "name": "Container",
+      "enclosing_namespace_id": "qualified_names",
+      "stereotypes": [],
+      "entity_type": "Class",
+      "template_kind": "Primary",
+      "type_aliases": [],
+      "variables": [],
+      "methods": [],
+      "template_parameters": [
+        {"Type": {"name": "T", "is_pack": false}}
+      ],
+      "enum_literals": [],
+      "relationships": [],
+      "source_location": {
+        "file": "cpp/libclang/integration_test/cases/qualified_template_types/qualified_template_types.cpp",
+        "line": 20
       }
     }
   },

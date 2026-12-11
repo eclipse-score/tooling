@@ -55,7 +55,7 @@ pub enum ResolvedType {
     UserDefined(EntityId),
     /// Declared alias identity with a target for semantic analysis.
     Alias {
-        name: EntityId,
+        name: Vec<ResolvedNameSegment>,
         target: Box<ResolvedType>,
     },
     TemplateTypeParameter(String),
@@ -280,10 +280,7 @@ impl ResolvedType {
             Self::RValueReference(inner) => render_function_wrapper(inner, "&&"),
             Self::Const(inner) => render_qualified_type(inner, true, false),
             Self::Volatile(inner) => render_qualified_type(inner, false, true),
-            Self::Array { element, size } => match size {
-                Some(size) => format!("{}[{size}]", element.render()),
-                None => format!("{}[]", element.render()),
-            },
+            Self::Array { .. } => render_qualified_type(self, false, false),
         }
     }
 }
@@ -293,6 +290,7 @@ fn render_qualified_type(
     mut is_const: bool,
     mut is_volatile: bool,
 ) -> String {
+    let mut dimensions = String::new();
     loop {
         match inner {
             ResolvedType::Alias { target, .. } => inner = target,
@@ -304,6 +302,13 @@ fn render_qualified_type(
                 is_volatile = true;
                 inner = target;
             }
+            ResolvedType::Array { element, size } => {
+                match size {
+                    Some(size) => dimensions.push_str(&format!("[{size}]")),
+                    None => dimensions.push_str("[]"),
+                }
+                inner = element;
+            }
             _ => break,
         }
     }
@@ -312,14 +317,15 @@ fn render_qualified_type(
         (true, true) => "const volatile",
         (true, false) => "const",
         (false, true) => "volatile",
-        (false, false) => return inner.render(),
+        (false, false) => return format!("{}{dimensions}", inner.render()),
     };
-    match inner {
+    let rendered = match inner {
         ResolvedType::Pointer(pointee) | ResolvedType::FunctionPointer(pointee) => {
             render_function_wrapper(pointee, &format!("*{qualifiers}"))
         }
         _ => format!("{qualifiers} {}", inner.render()),
-    }
+    };
+    format!("{rendered}{dimensions}")
 }
 
 fn render_template(name: &str, args: &[ResolvedTemplateArgument]) -> String {
@@ -470,7 +476,10 @@ mod tests {
             },
         ] {
             let alias = ResolvedType::Alias {
-                name: "a::Alias".into(),
+                name: vec![
+                    ResolvedNameSegment::Identifier("a".into()),
+                    ResolvedNameSegment::Identifier("Alias".into()),
+                ],
                 target: Box::new(target.clone()),
             };
             assert_eq!(alias.relationship_target_entity_id(), Some("a::Payload"));
@@ -534,6 +543,12 @@ mod tests {
         };
         assert_eq!(array.render_for_display(), "int[8]");
 
+        let multidimensional_array = ResolvedType::Array {
+            element: Box::new(array),
+            size: Some(2),
+        };
+        assert_eq!(multidimensional_array.render_for_display(), "int[2][8]");
+
         let mixed = ResolvedType::Template {
             base: "Mixed".into(),
             args: vec![
@@ -563,7 +578,7 @@ mod tests {
             ),
         ] {
             let alias = ResolvedType::Alias {
-                name: "Ptr".into(),
+                name: vec![ResolvedNameSegment::Identifier("Ptr".into())],
                 target: Box::new(target),
             };
             assert_eq!(
@@ -576,9 +591,9 @@ mod tests {
     #[test]
     fn renders_function_alias_declarators() {
         let callback = ResolvedType::Alias {
-            name: "Callback".into(),
+            name: vec![ResolvedNameSegment::Identifier("Callback".into())],
             target: Box::new(ResolvedType::Alias {
-                name: "Signature".into(),
+                name: vec![ResolvedNameSegment::Identifier("Signature".into())],
                 target: Box::new(ResolvedType::Function {
                     return_type: Box::new(ResolvedType::Builtin("void".into())),
                     parameter_types: vec![ResolvedType::Builtin("int".into())],

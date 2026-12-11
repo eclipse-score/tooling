@@ -23,7 +23,7 @@ namespace score::memory::shared {
   class OffsetRef<class T> {
     +using value_type = T
     +get() const : T&
-    +operator T&() const : T&
+    +operator T&() const
   }
 }
 @enduml

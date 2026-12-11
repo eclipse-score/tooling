@@ -2,7 +2,7 @@
   "namespace_type_aliases": [
     {
       "alias": "difference_type",
-      "original_type": {"raw_text": "std::ptrdiff_t", "expression": {"Builtin": "long"}},
+      "original_type": {"raw_text": "std::ptrdiff_t", "expression": {"NamedType": {"segments": ["std", "ptrdiff_t"]}}},
       "source_location": {"file": "", "line": 22},
       "enclosing_namespace_id": "score::memory::shared::detail_offset_ptr"
     },
@@ -277,7 +277,7 @@
       "kind": "ConversionFunction",
       "return_type": {
         "Alias": {
-          "name": "score::memory::shared::OffsetPtr::pointer",
+          "name": ["score", "memory", "shared", "OffsetPtr", "pointer"],
           "target": { "Pointer": { "TemplateTypeParameter": "PointedType" } }
         }
       },
@@ -324,7 +324,7 @@
       "kind": "StaticMethod",
       "return_type": {
         "Alias": {
-          "name": "score::memory::shared::OffsetPtr::pointer",
+          "name": ["score", "memory", "shared", "OffsetPtr", "pointer"],
           "target": { "Pointer": { "TemplateTypeParameter": "PointedType" } }
         }
       },

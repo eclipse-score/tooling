@@ -504,8 +504,27 @@ fn resolve_alias_type(
     template_type_parameters: &[String],
 ) -> Option<ResolvedType> {
     let name = alias_type_name(original)?;
+    let specialized_declaration = original.get_declaration().filter(has_specialized_owner);
+    let segments = if let Some(declaration) = specialized_declaration {
+        match resolve_qualified_type(&declaration, template_type_parameters) {
+            Some(ResolvedType::Qualified { segments, .. }) => segments,
+            _ => return Some(unknown(original)),
+        }
+    } else {
+        name.trim_start_matches("::")
+            .split("::")
+            .map(|segment| ResolvedNameSegment::Identifier(segment.to_string()))
+            .collect()
+    };
+
     if let Some(alias) = external_alias_type(original, &name) {
-        return Some(alias);
+        return Some(match specialized_declaration {
+            Some(declaration) => ResolvedType::Qualified {
+                declaration_id: entity_id_from_decl(&declaration),
+                segments,
+            },
+            None => alias,
+        });
     }
 
     let underlying = original
@@ -514,7 +533,7 @@ fn resolve_alias_type(
         .unwrap_or(*canonical);
 
     Some(ResolvedType::Alias {
-        name,
+        name: segments,
         target: Box::new(resolve_type_with_parameters(
             &underlying,
             template_type_parameters,
@@ -522,6 +541,7 @@ fn resolve_alias_type(
     })
 }
 
+// Alias IDs omit owner arguments; specialized owners are resolved separately.
 fn alias_type_name(ty: &Type) -> Option<String> {
     if let Some(declaration) = ty.get_declaration().filter(|declaration| {
         matches!(
@@ -703,14 +723,24 @@ fn resolve_qualified_type(
             | EntityKind::TypeAliasDecl => {
                 let name = entity.get_name()?;
                 let ty = entity.get_type()?;
-                segments.push(if ty.get_template_argument_types().is_some() {
-                    ResolvedNameSegment::Template {
-                        name,
-                        args: resolve_template_arguments(&ty, &entity, template_type_parameters)?,
-                    }
-                } else {
-                    ResolvedNameSegment::Identifier(name)
-                });
+                segments.push(
+                    if !matches!(
+                        entity.get_kind(),
+                        EntityKind::TypedefDecl | EntityKind::TypeAliasDecl
+                    ) && ty.get_template_argument_types().is_some()
+                    {
+                        ResolvedNameSegment::Template {
+                            name,
+                            args: resolve_template_arguments(
+                                &ty,
+                                &entity,
+                                template_type_parameters,
+                            )?,
+                        }
+                    } else {
+                        ResolvedNameSegment::Identifier(name)
+                    },
+                );
             }
             _ => {}
         }

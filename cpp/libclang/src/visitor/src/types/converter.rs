@@ -239,31 +239,33 @@ impl DefaultTypeParser<'_> {
 fn to_type_expr(resolved: &ResolvedType) -> Option<TypeExpr> {
     Some(match resolved {
         ResolvedType::Builtin(name) => TypeExpr::Builtin(name.clone()),
-        ResolvedType::UserDefined(name)
-        | ResolvedType::Alias { name, .. }
-        | ResolvedType::TemplateTypeParameter(name) => TypeExpr::NamedType(qualified_name(name)?),
+        ResolvedType::UserDefined(name) | ResolvedType::TemplateTypeParameter(name) => {
+            TypeExpr::NamedType(qualified_name(name)?)
+        }
         ResolvedType::Template { base, args } => TypeExpr::Template {
             name: qualified_name(base)?,
             arguments: type_arguments(args)?,
         },
-        ResolvedType::Qualified { segments, .. } => TypeExpr::NamedType(QualifiedTypeName {
-            segments: segments
-                .iter()
-                .map(|segment| match segment {
-                    ResolvedNameSegment::Identifier(name) if is_identifier(name) => {
-                        Some(TypeNameSegment::Identifier(name.clone()))
-                    }
-                    ResolvedNameSegment::Template { name, args } if is_identifier(name) => {
-                        Some(TypeNameSegment::Template {
-                            name: name.clone(),
-                            arguments: type_arguments(args)?,
-                        })
-                    }
-                    _ => None,
-                })
-                .collect::<Option<_>>()?,
-            is_global: false,
-        }),
+        ResolvedType::Qualified { segments, .. } | ResolvedType::Alias { name: segments, .. } => {
+            TypeExpr::NamedType(QualifiedTypeName {
+                segments: segments
+                    .iter()
+                    .map(|segment| match segment {
+                        ResolvedNameSegment::Identifier(name) if is_identifier(name) => {
+                            Some(TypeNameSegment::Identifier(name.clone()))
+                        }
+                        ResolvedNameSegment::Template { name, args } if is_identifier(name) => {
+                            Some(TypeNameSegment::Template {
+                                name: name.clone(),
+                                arguments: type_arguments(args)?,
+                            })
+                        }
+                        _ => None,
+                    })
+                    .collect::<Option<_>>()?,
+                is_global: false,
+            })
+        }
         ResolvedType::Function {
             return_type,
             parameter_types,
@@ -379,7 +381,10 @@ mod tests {
     #[test]
     fn describes_alias_names_without_expanding_their_targets() {
         let alias = ResolvedType::Alias {
-            name: "a::Alias".into(),
+            name: vec![
+                ResolvedNameSegment::Identifier("a".into()),
+                ResolvedNameSegment::Identifier("Alias".into()),
+            ],
             target: Box::new(ResolvedType::Pointer(Box::new(ResolvedType::Builtin(
                 "int".into(),
             )))),
