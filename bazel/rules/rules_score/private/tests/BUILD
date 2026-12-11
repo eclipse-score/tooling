@@ -18,6 +18,9 @@ load(":coverage_lock_test.bzl", "coverage_lock_test_suite")
 load(":de_checks_test.bzl", "de_checks_test_suite")
 load(":de_doc_staging_test.bzl", "de_doc_staging_test_suite")
 load(":de_hierarchy_test.bzl", "de_hierarchy_test_suite")
+load(":docs_layout_test.bzl", "docs_layout_test_suite")
+load(":docs_rst_test.bzl", "docs_rst_test_suite")
+load(":docs_tree_test.bzl", "docs_tree_test_suite")
 load(":label_path_test.bzl", "label_path_test_suite")
 load(":lobster_config_test.bzl", "lobster_config_test_suite")
 load(":maturity_test.bzl", "maturity_test_suite")
@@ -43,6 +46,12 @@ de_checks_test_suite(name = "de_checks_test")
 de_doc_staging_test_suite(name = "de_doc_staging_test")
 
 de_hierarchy_test_suite(name = "de_hierarchy_test")
+
+docs_layout_test_suite(name = "docs_layout_test")
+
+docs_rst_test_suite(name = "docs_rst_test")
+
+docs_tree_test_suite(name = "docs_tree_test")
 
 label_path_test_suite(name = "label_path_test")
 
