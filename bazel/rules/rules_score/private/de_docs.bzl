@@ -15,17 +15,14 @@
 The `render_*` functions are pure and return the content of a page.
 """
 
-load("@tooling_provenance//:provenance.bzl", "TOOLING_VERSION")
 load("//bazel/rules/rules_score/private:docs_layout.bzl", "page_name")
 load("//bazel/rules/rules_score/private:docs_rst.bzl", "rst")
 load("//bazel/rules/rules_score/private:label_path.bzl", "label_display", "label_path")
-load("//bazel/rules/rules_score/private:maturity.bzl", "maturity_stamp")
-load("//bazel/rules/rules_score/private:views.bzl", "ARCH_VIEWS")
+load("//bazel/rules/rules_score/private:maturity.bzl", "maturity_metadata")
+load("//bazel/rules/rules_score/private:views.bzl", "ARCH_VIEWS", "ARCH_VIEW_CARDS")
 
 # Suffix used by dependable_element to name the internal sphinx_module target.
 DOC_TARGET_SUFFIX = "_doc"
-
-_RULES_SCORE_URL = "https://github.com/eclipse-score/tooling/tree/main/bazel/rules/rules_score"
 
 # Title, octicon and summary of each section of the start page.
 _SECTIONS = {
@@ -37,13 +34,9 @@ _SECTIONS = {
     "glossary": ("Glossary", "book", "Terms and definitions."),
 }
 
-# Icon and summary of each group of the software architecture page.
+# Icon and summary of each group of the software architecture page that is no view.
 _ARCH_CARDS = {
     "feature_requirements": ("list-unordered", "What the element shall do."),
-    "static": ("package", "Components and how they relate."),
-    "dynamic": ("workflow", "How the components interact."),
-    "public_api": ("plug", "Interfaces offered to users of the element."),
-    "internal_api": ("code", "Interfaces between the components."),
     "other": ("file", "Further architecture documents."),
     "dependability_analysis": ("shield-check", "Failure modes and their root causes."),
 }
@@ -108,7 +101,7 @@ def render_software_arch(staged):
                 rst.item(staged.design_names.get(entry) or page_name(entry), entry)
                 for entry in docs
             ])])
-        icon, summary = _ARCH_CARDS[key]
+        icon, summary = ARCH_VIEW_CARDS.get(key) or _ARCH_CARDS[key]
         items.append(rst.item(title, doc, icon, summary))
     if items:
         pages["software_arch"] = rst.page("Software Architectural Level", [rst.overview(items)])
@@ -122,7 +115,7 @@ def _section_cards(sections):
         items.append(rst.item(title, doc, icon, summary))
     return rst.cards(items)
 
-def render_index(title, sections, submodules, maturity, tooling_version):
+def render_index(title, sections, submodules, maturity):
     """Returns the index page of a dependable element.
 
     Args:
@@ -130,7 +123,6 @@ def render_index(title, sections, submodules, maturity, tooling_version):
         sections: (key of `_SECTIONS`, doc path) per section, in order.
         submodules: `rst.item()` per dependency, linking to its HTML.
         maturity: Maturity of the dependable element.
-        tooling_version: Version of score_tooling.
 
     Returns:
         Page content.
@@ -138,17 +130,13 @@ def render_index(title, sections, submodules, maturity, tooling_version):
 
     # A page listed directly goes under the title of its section.
     entries = [doc if doc == key else "{} <{}>".format(_SECTIONS[key][0], doc) for key, doc in sections]
-    generated_with = "Generated with `rules_score <{}>`__ version {}.".format(_RULES_SCORE_URL, rst.literal(tooling_version))
     return rst.page("Dependable element: " + title, [
-        maturity_stamp(maturity),
-        # `score_theme` sets the tag when its footer says this.
-        rst.only("not score_footer", [[generated_with]]),
         _section_cards(sections),
         # Navigation only; the cards are what the page shows.
         rst.toctree(entries, maxdepth = None, hidden = True),
         # Only the standalone build has the HTML of the dependencies.
         rst.only("score_standalone", [rst.section("Submodules", [rst.cards(submodules)])]),
-    ])
+    ], maturity_metadata(maturity))
 
 def _write_page(ctx, doc, content):
     """Writes the page with doc path `doc`; returns the file."""
@@ -247,6 +235,5 @@ def write_index(ctx, index_rst, pages, traceability_report):
             sections,
             _submodules(ctx),
             ctx.attr.maturity,
-            TOOLING_VERSION,
         ),
     )

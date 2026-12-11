@@ -99,7 +99,8 @@ struct Args {
     /// Output directory for Fault-Tree-Analysis artifacts (optional).
     /// When set, every input diagram is treated as an FTA and
     /// ``fta_events.trlc`` (the generated ``RootCause`` records; see
-    /// ``--fta-package``) is written to this directory.  No
+    /// ``--fta-package``) and ``fault_trees.json`` (what each diagram
+    /// draws) are written to this directory.  No
     /// FlatBuffers / component processing is performed in this mode.
     #[arg(
         long,
@@ -1242,6 +1243,16 @@ mod fta_pipeline_tests {
         assert!(trlc.contains("failure_modes = [Lib.FmA]"));
         assert!(trlc.contains("ScoreReq.RootCause CmB {"));
         assert!(trlc.contains("failure_modes = [Lib.FmB]"));
+
+        let trees: serde_json::Value =
+            serde_json::from_str(&fs::read_to_string(out.join("fault_trees.json")).unwrap())
+                .unwrap();
+        assert_eq!(trees["trees"][0]["diagram"], "a.puml");
+        assert_eq!(trees["trees"][0]["root_causes"], serde_json::json!(["CmA"]));
+        assert_eq!(
+            trees["trees"][1]["failure_modes"],
+            serde_json::json!(["Lib.FmB"])
+        );
 
         fs::remove_dir_all(&dir).ok();
     }

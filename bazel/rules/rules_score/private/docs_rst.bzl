@@ -56,10 +56,19 @@ def _heading(title, level):
     title = _text(title)
     return [title, _UNDERLINES[level] * len(title)]
 
-def _page(title, blocks):
-    """Returns the content of a page; `title` is plain text, or None if a block brings the title."""
+def _page(title, blocks, metadata = []):
+    """Returns the content of a page.
+
+    Args:
+        title: Plain text, or None if a block brings the title.
+        blocks: Blocks below the title.
+        metadata: File-wide metadata, the field list that starts the page.
+
+    Returns:
+        Page content.
+    """
     heading = [] if title == None else _heading(title, 0)
-    return "\n".join(_join([heading] + blocks)) + "\n"
+    return "\n".join(_join([metadata, heading] + blocks)) + "\n"
 
 def _section(title, blocks, level = 1):
     """Returns a heading with its `blocks`, or nothing if all of them are empty."""
@@ -121,6 +130,10 @@ def _overview(items):
     entries = ["{} <{}>".format(item.title, item.link) for item in items]
     return _join([_cards(items), _toctree(entries, maxdepth = None, hidden = True)])
 
+def _badge(text, style = "secondary"):
+    """Returns `text` as an inline sphinx-design badge."""
+    return ":bdg-{}:`{}`".format(style, _text(text))
+
 def _bullet_list(items):
     """Returns a list of the RST inline strings `items`."""
     return ["- " + item for item in items]
@@ -131,6 +144,7 @@ def _only(tag, blocks):
     return _directive("only", tag, content = body) if body else []
 
 rst = struct(
+    badge = _badge,
     bullet_list = _bullet_list,
     cards = _cards,
     directive = _directive,

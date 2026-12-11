@@ -14,7 +14,7 @@
 
 load("@rules_testing//lib:analysis_test.bzl", "analysis_test", "test_suite")
 load("@rules_testing//lib:util.bzl", "util")
-load("@score_tooling//bazel/rules/rules_score:providers.bzl", "ArchitecturalDesignInfo")
+load("@score_tooling//bazel/rules/rules_score:providers.bzl", "ArchitecturalDesignInfo", "SphinxSourcesInfo")
 load("@score_tooling//bazel/rules/rules_score:rules_score.bzl", "architectural_design")
 load("//lib:analysis.bzl", "expect_failure_message", "file_content", "flag_value", "inputs_of", "verdict_argv", "verdict_steps")
 
@@ -128,9 +128,17 @@ def _expect_staged_from(env, target, staged, source):
 
 def _authored_compose_impl(env, target):
     env.expect.that_str(file_content(env, target, "static/authored/index.rst")).equals(
-        ".. include:: index.rst.inc\n\n.. toctree::\n   :maxdepth: 1\n\n   overview\n",
+        ".. include:: index.rst.inc\n\n.. grid:: 1 2 2 3\n   :gutter: 3\n\n   .. grid-item-card:: :octicon:`package` Overview\n      :link: overview\n      :link-type: doc\n\n      :bdg-secondary:`Diagram`\n\n.. toctree::\n   :maxdepth: 1\n   :hidden:\n\n   overview\n",
     )
     _expect_staged_from(env, target, "static/authored/index.rst.inc", "authored/index.rst")
+
+    # The deprecated `aux_srcs` hold the pages without a toctree entry: all but the view's root index.
+    sources = target[SphinxSourcesInfo]
+    env.expect.that_collection([f.short_path.rpartition("_docs/")[2] for f in sources.aux_srcs.to_list()]).contains_exactly([
+        "static/authored/index.rst",
+        "static/authored/overview.rst",
+    ])
+    env.expect.that_collection([f.basename for f in sources.srcs.to_list()]).contains_at_least(["index.rst", "index.rst.inc", "overview.puml"])
 
 def _authored_compose_test(name):
     subject = _positive_design(name, static = ["authored/index.rst", "authored/overview.puml"])

@@ -35,6 +35,7 @@ def docs_rst_test_suite(name):
     loadingtest.equals(env, "page", "T\n=\n\n- a\n\n- b\n", rst.page("T", [["- a"], [], ["- b"]]))
     loadingtest.equals(env, "page_title_escaped", "a\\_b\n====\n", rst.page("a_b", []))
     loadingtest.equals(env, "page_without_title", "- a\n", rst.page(None, [["- a"]]))
+    loadingtest.equals(env, "page_metadata", ":k: v\n\nT\n=\n\n- a\n", rst.page("T", [["- a"]], [":k: v"]))
 
     loadingtest.equals(env, "section", ["S", "-", "", "a", "", "b"], rst.section("S", [["a"], ["b"]]))
     loadingtest.equals(env, "section_subsection", ["S", "~", "", "a"], rst.section("S", [["a"]], level = 2))
@@ -70,6 +71,8 @@ def docs_rst_test_suite(name):
 
     loadingtest.equals(env, "bullet_list", ["- a", "- b"], rst.bullet_list(["a", "b"]))
     loadingtest.equals(env, "bullet_list_empty", [], rst.bullet_list([]))
+    loadingtest.equals(env, "badge", ":bdg-secondary:`a\\_b`", rst.badge("a_b"))
+    loadingtest.equals(env, "badge_style", ":bdg-info:`2 pages`", rst.badge("2 pages", "info"))
 
     loadingtest.equals(
         env,

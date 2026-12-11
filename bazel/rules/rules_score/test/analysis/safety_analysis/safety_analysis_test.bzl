@@ -145,6 +145,8 @@ def _fta_default_package_impl(env, target):
     expected = "{}__{}_fta".format(target.label.package.replace("/", "_"), target.label.name)
     env.expect.that_str(target[FaultTreesInfo].fta_package).equals(expected)
     env.expect.that_str(file_content(env, target, "fta_events.trlc")).equals("// no root cause diagrams\npackage {}\n".format(expected))
+    env.expect.that_str(target[FaultTreesInfo].fault_trees.basename).equals("fault_trees.json")
+    env.expect.that_str(file_content(env, target, "fault_trees.json")).equals('{"trees":[],"version":1}\n')
 
 def _fta_default_package_test(name):
     util.helper_target(fault_trees, name = name + "_fault_trees")
@@ -168,6 +170,12 @@ def _srcs_impl(env, target):
     env.expect.that_collection([f.basename for f in info.failure_mode_lobster.to_list()]).contains_exactly([target.label.name.removesuffix("_sa") + "_failure_modes.lobster"])
     env.expect.that_collection([f.basename for f in info.assessment_lobster.to_list()]).contains_exactly([target.label.name + ".lobster"])
     env.expect.that_collection(_assembler_flag(env, target, "--fta-package")).contains_exactly(["AouRootCauseFta"])
+    env.expect.that_collection(_assembler_flag(env, target, "--fault-trees")).contains_exactly(["fault_trees.json"])
+
+    # The cli writes the diagrams' contents next to the trlc stub; the assembler needs it as input.
+    fta_argv = argv_of(env, target, "Action", "fta_events.trlc")
+    env.expect.that_collection(_basenames(_flag_values(fta_argv, "--fta-output-dir"))).contains_exactly([target.label.name])
+    env.expect.that_collection(_basenames([f.path for f in inputs_of(env, target, _ASSEMBLER, "safety_analysis.rst")])).contains("fault_trees.json")
 
     # Defects only warn at build time; the safety_analysis test checks strictly.
     env.expect.that_collection(argv_of(env, target, "Action", "fta_events.trlc")).contains_none_of(["--fta-strict", "--fta-check"])

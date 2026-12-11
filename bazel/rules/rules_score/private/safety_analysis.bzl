@@ -82,7 +82,7 @@ load("//bazel/rules/rules_score/private:docs_layout.bzl", "doc_path")
 load("//bazel/rules/rules_score/private:docs_tree.bzl", "assets_by_path", "docs_tree")
 load("//bazel/rules/rules_score/private:lobster_config.bzl", "LOBSTER_RELOCATE_ATTR", "MERGE_LOBSTER_ITEMS_ATTR", "format_lobster_block", "merge_lobster_files", "relocate_lobster")
 load("//bazel/rules/rules_score/private:lobster_report.bzl", "LOBSTER_CI_ATTR", "build_lobster_report")
-load("//bazel/rules/rules_score/private:maturity.bzl", "is_development", "maturity_attr", "maturity_stamp", "tool_flag")
+load("//bazel/rules/rules_score/private:maturity.bzl", "is_development", "maturity_attr", "maturity_metadata", "tool_flag")
 load("//bazel/rules/rules_score/private:tags.bzl", "rules_score_tags")
 load("//bazel/rules/rules_score/private:verbosity.bzl", "VERBOSITY_ATTR", "get_log_level")
 load("//bazel/rules/rules_score/private:verdict.bzl", "lobster_ci_step", "verdict_test")
@@ -138,7 +138,8 @@ def _process_root_causes(ctx, fta_package, puml_inputs):
     ``puml_cli`` (FTA mode) parses the ``$FailureMode``/``$RootCause``/gate macro
     calls straight from each diagram and emits ``fta_events.trlc`` into ``{label}/``
     (the generated ``RootCause`` records, package *fta_package*; see
-    ``puml_fta::render_trlc_stub``).
+    ``puml_fta::render_trlc_stub``) and ``fault_trees.json`` (what each diagram
+    draws; see ``puml_fta::render_fault_trees_json``).
 
     The diagrams are *not* rewritten; ``safety_analysis`` stages them unmodified.
     Their ``!include fta_metamodel.puml`` is resolved at render time via the docs
@@ -151,13 +152,14 @@ def _process_root_causes(ctx, fta_package, puml_inputs):
         puml_inputs: The authored ``.puml`` diagrams.
 
     Returns:
-        Tuple ``(puml_inputs, fta_events_trlc, sarif)``.
+        Tuple ``(puml_inputs, fta_events_trlc, sarif, fault_trees_json)``.
         ``puml_inputs`` is empty when there are no PlantUML inputs;
-        ``fta_events_trlc`` is always a File (an empty stub package when there
-        are no diagrams); ``sarif`` is the SARIF findings File, or ``None``
-        when there are no diagrams.
+        ``fta_events_trlc`` and ``fault_trees_json`` are always Files (empty
+        when there are no diagrams); ``sarif`` is the SARIF findings File, or
+        ``None`` when there are no diagrams.
     """
     fta_events_trlc = ctx.actions.declare_file("{}/fta_events.trlc".format(ctx.label.name))
+    fault_trees_json = ctx.actions.declare_file("{}/fault_trees.json".format(ctx.label.name))
 
     # Diagrams are staged and located by basename.
     by_basename = {}
@@ -179,7 +181,8 @@ def _process_root_causes(ctx, fta_package, puml_inputs):
             fta_events_trlc,
             "// no root cause diagrams\npackage {}\n".format(fta_package),
         )
-        return [], fta_events_trlc, None
+        ctx.actions.write(fault_trees_json, json.encode({"version": 1, "trees": []}) + "\n")
+        return [], fta_events_trlc, None, fault_trees_json
 
     sarif = ctx.actions.declare_file("{}/fta_events.sarif".format(ctx.label.name))
 
@@ -195,13 +198,13 @@ def _process_root_causes(ctx, fta_package, puml_inputs):
     args.add("--log-level", get_log_level(ctx))
     ctx.actions.run(
         inputs = puml_inputs,
-        outputs = [fta_events_trlc, sarif],
+        outputs = [fta_events_trlc, fault_trees_json, sarif],
         executable = ctx.executable._puml_cli,
         arguments = [args],
         progress_message = "Processing root cause FTA diagrams for %s" % ctx.label.name,
     )
 
-    return puml_inputs, fta_events_trlc, sarif
+    return puml_inputs, fta_events_trlc, sarif, fault_trees_json
 
 def _unseen_files(depsets, known):
     """Files of *depsets* whose path is not in *known*; adds them to *known*."""
@@ -219,7 +222,7 @@ def _unseen_files(depsets, known):
 def _fault_trees_impl(ctx):
     fta_package = ctx.attr.fta_package if ctx.attr.fta_package else _default_fta_package(ctx.label)
 
-    diagrams, fta_events_trlc, sarif = _process_root_causes(ctx, fta_package, ctx.files.srcs)
+    diagrams, fta_events_trlc, sarif, fault_trees_json = _process_root_causes(ctx, fta_package, ctx.files.srcs)
 
     # fta_events.trlc ``import``s every FailureMode package its RootCause
     # records reference, so the failure mode files travel with it in every
@@ -247,6 +250,7 @@ def _fault_trees_impl(ctx):
         FaultTreesInfo(
             fta_package = fta_package,
             fta_events = fta_events_trlc,
+            fault_trees = fault_trees_json,
             diagrams = diagrams,
             lobster_files = lobster_files,
         ),
@@ -307,6 +311,7 @@ def _safety_analysis_impl(ctx):
         fault_trees_trlc = ctx.attr.fault_trees[TrlcProviderInfo]
         fta_package = fault_trees.fta_package
         fta_events_trlc = fault_trees.fta_events
+        fault_trees_json = fault_trees.fault_trees
         diagrams = fault_trees.diagrams
         ft_deps = fault_trees_trlc.deps
         ft_spec = fault_trees_trlc.spec
@@ -315,7 +320,7 @@ def _safety_analysis_impl(ctx):
         sarif = None
     else:
         fta_package = ctx.attr.fta_package if ctx.attr.fta_package else _default_fta_package(ctx.label)
-        diagrams, fta_events_trlc, sarif = _process_root_causes(ctx, fta_package, ctx.files.srcs)
+        diagrams, fta_events_trlc, sarif, fault_trees_json = _process_root_causes(ctx, fta_package, ctx.files.srcs)
         ft_deps = depset()
         ft_spec = depset()
 
@@ -331,14 +336,6 @@ def _safety_analysis_impl(ctx):
         if f not in failuremode_file_set
     ]
     fta_and_fm_files = [fta_events_trlc] + failuremode_files + fm_context_files
-
-    # Stage each authored diagram next to safety_analysis.rst so
-    # ``.. uml:: <basename>`` resolves in the Sphinx tree.
-    diagram_aux_files = []
-    for src in diagrams:
-        staged = ctx.actions.declare_file("{}/{}".format(ctx.label.name, src.basename))
-        ctx.actions.symlink(output = staged, target_file = src)
-        diagram_aux_files.append(staged)
 
     # The records of the measure targets are rendered. The TRLC they resolve
     # against (their deps) is only parsed, so records held there (e.g. a
@@ -362,10 +359,11 @@ def _safety_analysis_impl(ctx):
     args.add("--output", safety_analysis_rst.path)
     args.add("--template", ctx.file._template.path)
     args.add("--title", ctx.label.name)
-    args.add("--subtitle", "\n".join(maturity_stamp(ctx.attr.maturity)))
+    args.add("--metadata", "\n".join(maturity_metadata(ctx.attr.maturity)))
     args.add("--fta-package", fta_package)
     args.add("--fta-events", fta_events_trlc.path)
-    args.add_all("--diagrams", [f.basename for f in diagram_aux_files])
+    args.add("--fault-trees", fault_trees_json.path)
+    args.add_all("--diagrams", diagrams)
     args.add("--log-level", get_log_level(ctx))
     if failuremode_files:
         args.add("--failuremodes")
@@ -381,7 +379,7 @@ def _safety_analysis_impl(ctx):
         args.add("--dep-files")
         args.add_all(dep_files)
     ctx.actions.run(
-        inputs = depset([ctx.file._template], transitive = [all_trlc]),
+        inputs = depset([ctx.file._template, fault_trees_json] + diagrams, transitive = [all_trlc]),
         outputs = [safety_analysis_rst],
         executable = ctx.executable._safety_analysis_assembler,
         arguments = [args],
@@ -467,7 +465,7 @@ def _safety_analysis_impl(ctx):
     test_inputs.append(traceability.report)
     verdict = verdict_test(ctx, steps = steps, inputs = test_inputs)
 
-    # The page embeds the diagrams with ``.. uml:: <basename>``, so they lie beside it.
+    # A diagram without links is embedded with ``.. uml:: <basename>``, so the diagrams lie beside the page.
     docs = docs_tree(
         ctx,
         "safety_analysis",
@@ -484,7 +482,7 @@ def _safety_analysis_impl(ctx):
     return [
         DefaultInfo(
             executable = verdict.executable,
-            files = depset(diagram_aux_files + [safety_analysis_rst, traceability.report, traceability.html_report] + lobster_files.values()),
+            files = depset([docs.outputs[diagram.basename] for diagram in diagrams] + [safety_analysis_rst, traceability.report, traceability.html_report] + lobster_files.values()),
             runfiles = verdict.runfiles,
         ),
         OutputGroupInfo(sarif = depset([sarif] if sarif else [])),

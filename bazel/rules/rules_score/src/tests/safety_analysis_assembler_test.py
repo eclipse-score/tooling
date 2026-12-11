@@ -14,6 +14,7 @@
 
 # ruff: noqa: SLF001  (the tests exercise the assembler's private helpers directly)
 
+import json
 import os
 import sys
 import tempfile
@@ -109,6 +110,11 @@ def _root_cause(name, line=3):
 
 
 _DIAGRAMS = ["fta_a.puml"]
+_DIAGRAM_SOURCES = {"fta_a.puml": "@startuml\n!include fta_metamodel.puml\n$TopEvent(Lib.FM_A)\n@enduml\n"}
+
+
+def _tree(diagram, failure_modes, root_causes=(), transfers=()):
+    return fa._FaultTree(diagram, tuple(failure_modes), tuple(root_causes), tuple(transfers))
 
 
 def _objs_no_fta():
@@ -183,10 +189,10 @@ class BuildBodyTest(unittest.TestCase):
         self.renderer = _renderer(_objs())
         self.diagrams = _DIAGRAMS
 
-    def test_subtitle_follows_the_title(self):
-        body = fa._build_body(self.renderer, "Title", "Lib", self.diagrams, "Maturity: x")
+    def test_metadata_precedes_the_title(self):
+        body = fa._build_body(self.renderer, "Title", "Lib", self.diagrams, ":score-maturity: x")
 
-        self.assertTrue(body.startswith("Title\n=====\n\nMaturity: x\n\n"))
+        self.assertTrue(body.startswith(":score-maturity: x\n\nTitle\n=====\n"))
 
     def test_overview_and_failure_mode_section_rendered(self):
         body = fa._build_body(self.renderer, "Title", "Lib", self.diagrams)
@@ -332,21 +338,19 @@ class BuildBodyTest(unittest.TestCase):
         self.assertIn("**AoU_Orphan**", body)
         self.assertIn(":bdg-info:`Assumption of Use`", body)
 
-    def test_failure_mode_links_to_the_diagram_of_its_root_causes(self):
-        body = fa._build_body(self.renderer, "Title", "Lib", self.diagrams)
+    def test_failure_mode_links_to_the_diagram_of_its_tree(self):
+        body = fa._build_body(self.renderer, "Title", "Lib", self.diagrams, trees=[_tree("fta_a.puml", ["Lib.FM_A"])])
         fm_a = body.split(".. dropdown:: Lib.FM_A\n")[1].split(".. dropdown:: Lib.FM_Orphan")[0]
         self.assertIn(".. grid-item-card:: Fault Tree\n", fm_a)
         self.assertIn(":ref:`fta_a.puml <safety-analysis-lib-diagram-fta-a-puml>`\n", fm_a)
 
     def test_failure_mode_in_several_diagrams_links_each_once(self):
-        objs = _objs()
-        objs["Lib.RC_B"] = _Obj(
-            "RC_B",
-            "RootCause",
-            {"title": "Root cause B", "diagram": "fta_b.puml", "line": 4, "failure_modes": ["Lib.FM_A"]},
-        )
-        objs["Lib.RC_C"] = _root_cause("RC_C")
-        body = fa._build_body(_renderer(objs), "Title", "Lib", [*self.diagrams, "fta_b.puml"])
+        trees = [
+            _tree("fta_b.puml", ["Lib.FM_A"]),
+            _tree("fta_a.puml", ["Lib.FM_A"]),
+            _tree("fta_a.puml", ["Lib.FM_A", "Lib.FM_Orphan"]),
+        ]
+        body = fa._build_body(self.renderer, "Title", "Lib", [*self.diagrams, "fta_b.puml"], trees=trees)
         self.assertIn(".. grid-item-card:: Fault Trees\n", body)
         self.assertIn(
             ":ref:`fta_a.puml <safety-analysis-lib-diagram-fta-a-puml>`, "
@@ -354,10 +358,102 @@ class BuildBodyTest(unittest.TestCase):
             body,
         )
 
-    def test_failure_mode_without_root_cause_has_no_fault_tree_card(self):
-        body = fa._build_body(self.renderer, "Title", "Lib", self.diagrams)
+    def test_failure_mode_without_tree_has_no_fault_tree_card(self):
+        body = fa._build_body(self.renderer, "Title", "Lib", self.diagrams, trees=[_tree("fta_a.puml", ["Lib.FM_A"])])
         orphan = body.split(".. dropdown:: Lib.FM_Orphan\n")[1].split("Fault Trees\n-----------")[0]
         self.assertNotIn("Fault Tree", orphan)
+
+    def _fault_trees_section(self, objs, trees, sources=_DIAGRAM_SOURCES):
+        body = fa._build_body(_renderer(objs), "Title", "Lib", self.diagrams, trees=trees, diagram_sources=sources)
+        return body.split("Fault Trees\n-----------")[1]
+
+    def test_diagram_links_its_failure_mode_and_root_cause_to_the_page(self):
+        section = self._fault_trees_section(_objs(), [_tree("fta_a.puml", ["Lib.FM_A"], ["RC_A"])])
+        self.assertIn("Failure modes: :ref:`FM_A <safety-analysis-lib-fm-a>`", section)
+        self.assertIn(
+            "   @startuml\n   !include fta_metamodel.puml\n   $TopEvent(Lib.FM_A)\n   url of Lib.FM_A", section
+        )
+        self.assertIn("   url of Lib.FM_A is [[#safety-analysis-lib-fm-a{Lib.FM_A}]]\n", section)
+        self.assertIn(
+            "   url of RC_A is [[#safety-analysis-lib-fm-a-root-cause-lib-rc-a{Root cause A}]]\n   @enduml",
+            section,
+        )
+        self.assertNotIn(".. uml:: fta_a.puml", section)
+
+    def test_root_cause_card_carries_the_label_the_diagram_links_to(self):
+        body = fa._build_body(
+            self.renderer, "Title", "Lib", self.diagrams, trees=[_tree("fta_a.puml", ["Lib.FM_A"], ["RC_A"])]
+        )
+        self.assertIn(".. _safety-analysis-lib-fm-a-root-cause-lib-rc-a:\n", body)
+
+    def test_diagram_covering_several_failure_modes_links_each_note(self):
+        objs = _objs()
+        objs["Lib.RC_A"] = _Obj(
+            "RC_A",
+            "RootCause",
+            {
+                "title": "Root cause A",
+                "diagram": "fta_a.puml",
+                "line": 2,
+                "failure_modes": ["Lib.FM_Orphan", "Lib.FM_A"],
+            },
+        )
+        section = self._fault_trees_section(objs, [_tree("fta_a.puml", ["Lib.FM_Orphan", "Lib.FM_A"], ["RC_A"])])
+        self.assertIn("Failure modes: :ref:`FM_Orphan <safety-analysis-lib-fm-orphan>`, :ref:`FM_A", section)
+        self.assertIn("url of fm.Lib.FM_Orphan is [[#safety-analysis-lib-fm-orphan{Lib.FM_Orphan}]]", section)
+        self.assertIn("url of fm.Lib.FM_A is [[#safety-analysis-lib-fm-a{Lib.FM_A}]]", section)
+        self.assertNotIn("url of Lib.FM_A is", section)
+        # The root cause links to its card under the first failure mode of the tree.
+        self.assertIn("url of RC_A is [[#safety-analysis-lib-fm-orphan-root-cause-lib-rc-a{", section)
+
+    def test_diagram_links_transfer_gate_to_the_target_failure_mode(self):
+        section = self._fault_trees_section(_objs(), [_tree("fta_a.puml", ["Lib.FM_Orphan"], [], ["Lib.FM_A"])])
+        self.assertIn("Transfers into: :ref:`FM_A <safety-analysis-lib-fm-a>`", section)
+        self.assertIn("url of Lib.FM_A is [[#safety-analysis-lib-fm-a{Transfer into Lib.FM_A}]]", section)
+
+    def test_diagram_links_only_elements_on_the_page(self):
+        trees = [_tree("fta_a.puml", ["Lib.Unknown"], ["RC_Unknown"], ["Lib.Other"])]
+        section = self._fault_trees_section(_objs(), trees)
+        self.assertIn("Failure modes: ``Lib.Unknown``", section)
+        self.assertNotIn("url of", section)
+        self.assertIn(".. uml:: fta_a.puml", section)
+
+    def test_diagram_without_end_marker_is_embedded_as_is(self):
+        section = self._fault_trees_section(
+            _objs(), [_tree("fta_a.puml", ["Lib.FM_A"])], sources={"fta_a.puml": "@startuml\n"}
+        )
+        self.assertIn(".. uml:: fta_a.puml", section)
+
+    def test_diagram_without_tree_is_embedded_as_is(self):
+        section = self._fault_trees_section(_objs(), [])
+        self.assertIn(".. uml:: fta_a.puml", section)
+        self.assertNotIn("Failure modes:", section)
+
+    def test_tooltip_cannot_end_the_link(self):
+        self.assertEqual(fa._tooltip("a {b}\n[c]]"), "a b c")
+
+    def test_fault_trees_are_read_from_json(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "fault_trees.json")
+            with open(path, "w", encoding="utf-8") as fh:
+                json.dump(
+                    {
+                        "version": 1,
+                        "trees": [
+                            {"diagram": "a.puml", "failure_modes": ["L.A"], "root_causes": ["R"], "transfers": ["L.B"]}
+                        ],
+                    },
+                    fh,
+                )
+            self.assertEqual(fa._load_fault_trees(path), [_tree("a.puml", ["L.A"], ["R"], ["L.B"])])
+
+    def test_fault_trees_of_another_version_are_rejected(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "fault_trees.json")
+            with open(path, "w", encoding="utf-8") as fh:
+                json.dump({"version": 2, "trees": []}, fh)
+            with self.assertRaises(ValueError):
+                fa._load_fault_trees(path)
 
     def test_failure_mode_without_root_cause_has_no_root_causes_rubric(self):
         body = fa._build_body(self.renderer, "Title", "Lib", self.diagrams)
@@ -559,6 +655,9 @@ class MainIntegrationTest(unittest.TestCase):
         finally:
             sys.argv = saved
 
+    def _fault_trees(self, directory, trees=()):
+        return self._write(directory, "fault_trees.json", json.dumps({"version": 1, "trees": list(trees)}))
+
     def test_full_page_assembled_from_real_trlc(self):
         with tempfile.TemporaryDirectory() as tmp:
             rsl = self._write(tmp, "types.rsl", _RSL)
@@ -568,6 +667,18 @@ class MainIntegrationTest(unittest.TestCase):
             cr = self._write(tmp, "cr.trlc", _COMPREQ_TRLC)
             asm = self._write(tmp, "asm.trlc", _ASSESSMENTS_TRLC)
             fta = self._write(tmp, "fta_events.trlc", _FTA_TRLC)
+            diagram = self._write(tmp, "a.puml", "@startuml\n!include fta_metamodel.puml\n@enduml\n")
+            trees = self._fault_trees(
+                tmp,
+                [
+                    {
+                        "diagram": "a.puml",
+                        "failure_modes": ["TestSafetyAnalysis.FmA"],
+                        "root_causes": ["RcA"],
+                        "transfers": [],
+                    }
+                ],
+            )
             template = self._write(tmp, "tmpl.rst", "{body}\n")
             out = os.path.join(tmp, "safety_analysis.rst")
 
@@ -584,8 +695,10 @@ class MainIntegrationTest(unittest.TestCase):
                     "TestSafetyAnalysis",
                     "--fta-events",
                     fta,
+                    "--fault-trees",
+                    trees,
                     "--diagrams",
-                    "a.puml",
+                    diagram,
                     "--failuremodes",
                     fm,
                     "--assessments",
@@ -611,7 +724,10 @@ class MainIntegrationTest(unittest.TestCase):
             self.assertIn(".. grid-item-card:: Description", rst)
             self.assertIn(".. rubric:: Root Causes", rst)
             self.assertIn(".. grid-item-card:: Root cause A", rst)
-            self.assertIn(".. uml:: a.puml", rst)
+            self.assertIn(".. _safety-analysis-testsafetyanalysis-fma-root-cause-testsafetyanalysis-rca:", rst)
+            self.assertIn("   !include fta_metamodel.puml\n   url of ", rst)
+            self.assertIn("url of TestSafetyAnalysis.FmA is [[#safety-analysis-testsafetyanalysis-fma{", rst)
+            self.assertIn("url of RcA is [[#safety-analysis-testsafetyanalysis-fma-root-cause-", rst)
             self.assertIn("Safety Measures", rst)
             # Real rendered record content (proves TRLCRST actually parsed).
             self.assertIn("fm a description", rst)
@@ -648,6 +764,8 @@ class MainIntegrationTest(unittest.TestCase):
             "TestSafetyAnalysis",
             "--fta-events",
             fta,
+            "--fault-trees",
+            self._fault_trees(tmp),
             "--failuremodes",
             *failuremodes,
             "--assessments",
@@ -690,6 +808,8 @@ class MainIntegrationTest(unittest.TestCase):
                         "T",
                         "--fta-events",
                         bad,
+                        "--fault-trees",
+                        self._fault_trees(tmp),
                     ]
                 )
             self.assertEqual(ctx.exception.code, 1)
@@ -716,6 +836,8 @@ class MainIntegrationTest(unittest.TestCase):
                         "T",
                         "--fta-events",
                         fta,
+                        "--fault-trees",
+                        self._fault_trees(tmp),
                     ]
                 )
             self.assertEqual(ctx.exception.code, 1)

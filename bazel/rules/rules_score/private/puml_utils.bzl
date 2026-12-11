@@ -255,29 +255,67 @@ def plan_view_layout(view_files, package, own_repo = None):
 
     return struct(staged = staged, wrappers = wrappers, indexes = indexes, errors = errors)
 
-def render_diagram_page(stem, basename, subtitle = []):
+def render_diagram_page(stem, basename, metadata = []):
     """Returns the page showing the diagram `basename`, titled after its `stem`."""
-    return rst.page(stem.replace("_", " ").title(), [subtitle, rst.uml(basename)])
+    return rst.page(stem.replace("_", " ").title(), [rst.uml(basename)], metadata)
 
-def render_view_index(title, body, entries, subtitle = []):
+def render_view_index(title, body, entries, metadata = [], items = [], intro = []):
     """Returns the index page of one directory of a view.
 
     Args:
         title: Page title, unused with an RST `body`.
         body: Basename of an authored index body, or None. An RST body brings the title.
         entries: Toctree entries, relative to the directory.
-        subtitle: Block below the title, or below the body.
+        metadata: File-wide metadata of the page.
+        items: `rst.item()` per entry; shown as cards, the toctree then only feeds the sidebar.
+        intro: Block below the title, left out with a `body`.
 
     Returns:
         Page content.
     """
+    navigation = [rst.cards(items), rst.toctree(entries, hidden = bool(items))]
     if body and not body.endswith(".md.inc"):
-        return rst.page(None, [rst.include(body), subtitle, rst.toctree(entries)])
+        return rst.page(None, [rst.include(body)] + navigation, metadata)
 
     # A title in a Markdown body would not enclose the toctree, which flattens the sidebar.
-    return rst.page(title, [subtitle, rst.include(body) if body else [], rst.toctree(entries)])
+    return rst.page(title, [rst.include(body) if body else intro] + navigation, metadata)
 
-def view_navigation(plan, root_title, subtitle = []):
+def _entry_items(directory, entries, wrapper_pages, index_entries, root_title, icon):
+    """Returns the `rst.item()` cards of the toctree `entries` of `directory`.
+
+    Args:
+        directory: Directory of the index, relative to the view.
+        entries: Its toctree entries: page stems, or ``<subdirectory>/index``.
+        wrapper_pages: Paths of the generated diagram pages.
+        index_entries: Dict from each directory with a generated index to its entries.
+        root_title: Title of the view.
+        icon: Octicon of a diagram.
+
+    Returns:
+        List of items.
+    """
+    items = []
+    for entry in entries:
+        if entry.endswith("/index"):
+            child = paths.join(directory, entry[:-len("/index")])
+            count = len(index_entries.get(child, []))
+            items.append(rst.item(
+                _directory_title(child, root_title),
+                entry,
+                "file-directory",
+                rst.badge("{} page{}".format(count, "" if count == 1 else "s"), "info"),
+            ))
+        else:
+            is_diagram = paths.join(directory, entry + ".rst") in wrapper_pages
+            items.append(rst.item(
+                entry.replace("_", " ").title(),
+                entry,
+                icon if is_diagram else "book",
+                rst.badge("Diagram" if is_diagram else "Page"),
+            ))
+    return items
+
+def view_navigation(plan, root_title, metadata = [], icon = "file", summary = ""):
     """Returns the generated pages of a `plan_view_layout()` plan.
 
     Args:
@@ -285,8 +323,11 @@ def view_navigation(plan, root_title, subtitle = []):
         root_title: Title for the view's top-level index page (e.g.
                     ``"Static Design"``), used when that page has no
                     authored body of its own.
-        subtitle:   Block shown on the view's root page, if that page is
+        metadata:   File-wide metadata of the view's root page, if that page is
                     generated.
+        icon:       Octicon on the cards of the view's diagrams.
+        summary:    One-line description of the view, shown on its root page
+                    when that page has no authored body.
 
     Returns:
         struct(pages, root_index): `pages` maps paths below the view directory
@@ -316,16 +357,20 @@ def view_navigation(plan, root_title, subtitle = []):
         for page in [root_plan.entries[0] + ".rst", root_plan.entries[0] + ".md"]:
             if page in wrappers:
                 stem, basename = wrappers[page]
-                pages[page] = render_diagram_page(stem, basename, subtitle)
+                pages[page] = render_diagram_page(stem, basename, metadata)
             if page in pages or page in authored:
                 return struct(pages = pages, root_index = page)
 
+    index_entries = {index_plan.directory: index_plan.entries for index_plan in plan.indexes}
     for index_plan in plan.indexes:
         body = index_plan.body_relative_path
-        pages[paths.join(index_plan.directory, "index.rst")] = render_view_index(
-            _directory_title(index_plan.directory, root_title),
+        directory = index_plan.directory
+        pages[paths.join(directory, "index.rst")] = render_view_index(
+            _directory_title(directory, root_title),
             paths.basename(body) if body else None,
             index_plan.entries,
-            [] if index_plan.directory else subtitle,
+            [] if directory else metadata,
+            _entry_items(directory, index_plan.entries, wrappers, index_entries, root_title, icon),
+            [summary] if summary and not directory else [],
         )
     return struct(pages = pages, root_index = "index.rst")

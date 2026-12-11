@@ -59,9 +59,9 @@ SphinxSourcesInfo = provider(
     fields = {
         "entries": "List of doc paths (path in the doc tree without suffix) of the pages a parent lists in its toctree.",
         "files": "Depset of filesets of the whole subtree.",
-        "srcs": "Deprecated, removed in 4.0.0: depset of the files of this rule.",
+        "srcs": "Deprecated, removed in 4.0.0: depset of the files of this rule, except pages without a toctree entry.",
         "deps": "Deprecated, removed in 4.0.0: depset of the files of this rule and of the rules below it.",
-        "aux_srcs": "Deprecated, removed in 4.0.0: depset of files without a toctree entry.",
+        "aux_srcs": "Deprecated, removed in 4.0.0: depset of the pages of this rule and of the rules below it without a toctree entry.",
     },
 )
 
@@ -152,6 +152,7 @@ FaultTreesInfo = provider(
     fields = {
         "fta_package": "TRLC package name of the generated fta_events.trlc.",
         "fta_events": "File: generated fta_events.trlc (RootCause records).",
+        "fault_trees": "File: generated fault_trees.json, the failure modes, root causes and transfers each diagram draws.",
         "diagrams": "List of authored fault-tree .puml Files.",
         "lobster_files": "Dict mapping the canonical lobster file name ('fta_root_causes.lobster') to its File.",
     },

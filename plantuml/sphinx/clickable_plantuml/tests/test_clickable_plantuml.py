@@ -37,6 +37,7 @@ from clickable_plantuml import (
     _hide_window_end_markers,
     _inject_links_into_uml,
     _link_message_label,
+    _link_page_anchors,
     _link_ref_text,
     _link_refs,
     _links_digest,
@@ -589,6 +590,21 @@ def test_hide_window_end_markers_removes_only_the_marker_lines() -> None:
     assert _hide_window_end_markers(uml) == "A ->> B : Get()\nref over B : arch-ref x\nB -> C : Get()"
 
 
+def test_link_page_anchors_points_anchor_links_at_the_page() -> None:
+    uml = 'url of A is [[#fm-a{tip}]]\nurl of B is [[#cause]]\nurl of C is [[other.html#x]]\nnote "[[#]]" as N'
+
+    assert _link_page_anchors(uml, "../page/index.html") == (
+        "url of A is [[../page/index.html#fm-a{tip}]]\n"
+        "url of B is [[../page/index.html#cause]]\n"
+        "url of C is [[other.html#x]]\n"
+        'note "[[#]]" as N'
+    )
+
+
+def test_link_page_anchors_keeps_anchors_of_an_inline_page() -> None:
+    assert _link_page_anchors("url of A is [[#x]]", "") == "url of A is [[#x]]"
+
+
 def test_link_message_label_uses_the_colon_outside_quotes() -> None:
     linked = _link_message_label('"a:b" -> B : Get()', 1, "Get", "d.html", None)
 
@@ -737,3 +753,9 @@ def test_doctree_resolved_links_arch_ref_and_hides_window_end_marker(monkeypatch
     )
 
     assert uml == "@startuml\nref over A, B : [[design/setter.html arch-ref setter]]\n@enduml"
+
+
+def test_doctree_resolved_links_page_anchor_without_diagram_links(monkeypatch: pytest.MonkeyPatch) -> None:
+    uml = _resolve_uml(monkeypatch, "@startuml\nurl of A is [[#cause]]\n@enduml", {}, {}, {})
+
+    assert uml == "@startuml\nurl of A is [[index.html#cause]]\n@enduml"

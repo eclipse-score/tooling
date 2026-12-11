@@ -31,13 +31,13 @@ load("//bazel/rules/rules_score:providers.bzl", "ArchitecturalDesignInfo")
 load("//bazel/rules/rules_score/private:docs_layout.bzl", "doc_path")
 load("//bazel/rules/rules_score/private:docs_tree.bzl", "assets_by_path", "docs_tree", "page_of")
 load("//bazel/rules/rules_score/private:lobster_config.bzl", "LOBSTER_RELOCATE_ATTR", "relocate_lobster")
-load("//bazel/rules/rules_score/private:maturity.bzl", "maturity_attr", "maturity_stamp")
+load("//bazel/rules/rules_score/private:maturity.bzl", "maturity_attr", "maturity_metadata")
 load("//bazel/rules/rules_score/private:puml_parser.bzl", "disambiguated_stems", "run_puml_parser")
 load("//bazel/rules/rules_score/private:puml_utils.bzl", "plan_view_layout", "relative_source_path", "view_navigation")
 load("//bazel/rules/rules_score/private:tags.bzl", "rules_score_tags")
 load("//bazel/rules/rules_score/private:validation.bzl", "PROFILES", "VALIDATION_TEST_ATTRS", "run_validation_test")
 load("//bazel/rules/rules_score/private:verbosity.bzl", "VERBOSITY_ATTR", "get_log_level")
-load("//bazel/rules/rules_score/private:views.bzl", "ARCH_VIEWS")
+load("//bazel/rules/rules_score/private:views.bzl", "ARCH_VIEWS", "ARCH_VIEW_CARDS")
 
 # ============================================================================
 # Private Rule Implementation
@@ -264,7 +264,8 @@ def _architectural_design_impl(ctx):
         # Sources and generated pages share the directory of their view, so
         # `.. uml::`, `.. include::` and toctree references between them resolve.
         docs_assets.extend([("{}/{}".format(view_name, path), source_file) for source_file, path in staged])
-        navigation = view_navigation(plan, root_title, maturity_stamp(ctx.attr.maturity))
+        icon, summary = ARCH_VIEW_CARDS[view_name]
+        navigation = view_navigation(plan, root_title, maturity_metadata(ctx.attr.maturity), icon, summary)
         for path, content in navigation.pages.items():
             docs_pages["{}/{}".format(view_name, path)] = content
         root_index_paths[view_name] = "{}/{}".format(view_name, navigation.root_index) if navigation.root_index else None

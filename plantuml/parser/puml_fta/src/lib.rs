@@ -945,6 +945,41 @@ pub fn render_trlc_stub(package: &str, root_causes: &[RootCauseStub]) -> String 
     render_trlc_file("FTA diagrams", package, &records)
 }
 
+/// Render the fault trees as the JSON index of what each diagram draws
+/// (`fault_trees.json`): per tree its diagram, the failure modes of its top
+/// node, its own root causes and the failure modes its transfer gates lead to.
+/// Pass the trees as produced per diagram, before [`merge_root_causes`] adds
+/// inherited root causes, which a diagram does not draw.
+pub fn render_fault_trees_json(trees: &[FaultTree]) -> String {
+    #[derive(Serialize)]
+    struct TreeJson<'a> {
+        diagram: &'a str,
+        failure_modes: &'a [String],
+        root_causes: Vec<&'a str>,
+        transfers: Vec<&'a str>,
+    }
+    #[derive(Serialize)]
+    struct IndexJson<'a> {
+        version: u32,
+        trees: Vec<TreeJson<'a>>,
+    }
+    let index = IndexJson {
+        version: 1,
+        trees: trees
+            .iter()
+            .map(|tree| TreeJson {
+                diagram: &tree.diagram,
+                failure_modes: &tree.failure_modes,
+                root_causes: tree.root_causes.iter().map(|rc| rc.name.as_str()).collect(),
+                transfers: tree.transfers.iter().map(|t| t.target.as_str()).collect(),
+            })
+            .collect(),
+    };
+    let mut json = serde_json::to_string_pretty(&index).expect("fault trees serialize to JSON");
+    json.push('\n');
+    json
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1770,6 +1805,31 @@ $RootCause("No More Coffee", "NoMoreCoffee", "AG2")
         assert!(out.contains("root \\\"quoted\\\""));
         assert!(out.contains("// d.puml:8"));
         assert!(!out.contains("FtaFailureMode"));
+    }
+
+    #[test]
+    fn render_fault_trees_json_lists_what_each_diagram_draws() {
+        let model = model_from_stmts(vec![
+            mk_call(FAILURE_MODE, &["FM", "Lib.A", "Lib.B"], 1),
+            mk_call(OR_GATE, &["OG", "Lib.A"], 2),
+            mk_call(ROOT_CAUSE, &["Cause", "Own", "OG"], 3),
+            mk_call(TRANSFER_IN_GATE, &["Other.Fm", "OG"], 4),
+        ]);
+        let trees = model.fault_trees("d.puml").expect("fault trees");
+        let json: serde_json::Value =
+            serde_json::from_str(&render_fault_trees_json(&trees)).expect("valid JSON");
+        assert_eq!(
+            json,
+            serde_json::json!({
+                "version": 1,
+                "trees": [{
+                    "diagram": "d.puml",
+                    "failure_modes": ["Lib.A", "Lib.B"],
+                    "root_causes": ["Own"],
+                    "transfers": ["Other.Fm"],
+                }],
+            })
+        );
     }
 
     #[test]

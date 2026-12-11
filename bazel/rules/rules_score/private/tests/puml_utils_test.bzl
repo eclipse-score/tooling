@@ -22,6 +22,7 @@ target_under_test / analysis phase is needed.
 """
 
 load("@bazel_skylib//lib:unittest.bzl", "loadingtest")
+load("//bazel/rules/rules_score/private:docs_rst.bzl", "rst")
 load(
     "//bazel/rules/rules_score/private:puml_utils.bzl",
     "plan_view_layout",
@@ -94,25 +95,25 @@ def puml_utils_test_suite(name):
     authored = view_navigation(plan_view_layout([_fake_file("only.md")], ""), "Static Design")
     loadingtest.equals(env, "navigation_sole_document", ({}, "only.md"), (authored.pages, authored.root_index))
 
-    badge = ["Maturity: x"]
-    sole_with_subtitle = view_navigation(plan_view_layout([_fake_file("only.puml")], ""), "Static Design", badge)
+    badge = [":score-maturity: x"]
+    sole_with_metadata = view_navigation(plan_view_layout([_fake_file("only.puml")], ""), "Static Design", badge)
     loadingtest.equals(
         env,
-        "navigation_sole_diagram_subtitle",
+        "navigation_sole_diagram_metadata",
         render_diagram_page("only", "only.puml", badge),
-        sole_with_subtitle.pages["only.rst"],
+        sole_with_metadata.pages["only.rst"],
     )
 
     two_files = [_fake_file("a.puml"), _fake_file("sub/b.puml"), _fake_file("sub/c.puml")]
-    two_with_subtitle = view_navigation(plan_view_layout(two_files, ""), "Static Design", badge)
+    two_with_metadata = view_navigation(plan_view_layout(two_files, ""), "Static Design", badge)
     loadingtest.equals(
         env,
-        "navigation_subtitle_only_on_root",
+        "navigation_metadata_only_on_root",
         ["index.rst"],
-        [path for path, page in two_with_subtitle.pages.items() if badge[0] in page],
+        [path for path, page in two_with_metadata.pages.items() if badge[0] in page],
     )
 
-    two = view_navigation(plan_view_layout([_fake_file("a.puml"), _fake_file("sub/b.puml"), _fake_file("sub/c.puml")], ""), "Static Design")
+    two = view_navigation(plan_view_layout([_fake_file("a.puml"), _fake_file("sub/b.puml"), _fake_file("sub/c.puml")], ""), "Static Design", icon = "package", summary = "Summary.")
     loadingtest.equals(env, "navigation_indexes_root", "index.rst", two.root_index)
     loadingtest.equals(
         env,
@@ -123,7 +124,36 @@ def puml_utils_test_suite(name):
     loadingtest.equals(
         env,
         "navigation_root_index_content",
-        render_view_index("Static Design", None, ["a", "sub/index"]),
+        render_view_index(
+            "Static Design",
+            None,
+            ["a", "sub/index"],
+            items = [
+                rst.item("A", "a", "package", ":bdg-secondary:`Diagram`"),
+                rst.item("Sub", "sub/index", "file-directory", ":bdg-info:`2 pages`"),
+            ],
+            intro = ["Summary."],
+        ),
+        two.pages["index.rst"],
+    )
+    loadingtest.equals(
+        env,
+        "navigation_sub_index_content",
+        render_view_index(
+            "Sub",
+            None,
+            ["b", "c"],
+            items = [
+                rst.item("B", "b", "package", ":bdg-secondary:`Diagram`"),
+                rst.item("C", "c", "package", ":bdg-secondary:`Diagram`"),
+            ],
+        ),
+        two.pages["sub/index.rst"],
+    )
+    loadingtest.equals(
+        env,
+        "navigation_root_index_cards",
+        "Static Design\n=============\n\nSummary.\n\n.. grid:: 1 2 2 3\n   :gutter: 3\n\n   .. grid-item-card:: :octicon:`package` A\n      :link: a\n      :link-type: doc\n\n      :bdg-secondary:`Diagram`\n\n   .. grid-item-card:: :octicon:`file-directory` Sub\n      :link: sub/index\n      :link-type: doc\n\n      :bdg-info:`2 pages`\n\n.. toctree::\n   :maxdepth: 1\n   :hidden:\n\n   a\n   sub/index\n",
         two.pages["index.rst"],
     )
 

@@ -12,6 +12,7 @@
 # *******************************************************************************
 
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
 load(
     "@score_tooling//bazel/rules/rules_score:rules_score.bzl",
     "dependability_analysis",
@@ -159,6 +160,30 @@ trlc_requirements(
 trlc_requirements_test(
     name = "root_cause_assessment_types_test",
     reqs = [":root_cause_assessment_fixtures"],
+)
+
+# The fault-tree diagram on the safety analysis page links to the failure mode and
+# to the root-cause card; both anchors exist on that page.
+sh_test(
+    name = "fta_failure_mode_link_rendered_test",
+    srcs = ["//artifacts/dependable_element:check_clickable_render.sh"],
+    args = [
+        "$(rootpath //:assessment_release_example_lib_doc)",
+        "dependability_analysis/_main/aou_root_cause_safety_analysis/safety_analysis.html",
+        "#safety-analysis-aourootcausesafetyanalysis-configurationwrong",
+    ],
+    data = ["//:assessment_release_example_lib_doc"],
+)
+
+sh_test(
+    name = "fta_root_cause_link_rendered_test",
+    srcs = ["//artifacts/dependable_element:check_clickable_render.sh"],
+    args = [
+        "$(rootpath //:assessment_release_example_lib_doc)",
+        "dependability_analysis/_main/aou_root_cause_safety_analysis/safety_analysis.html",
+        "#safety-analysis-aourootcausesafetyanalysis-configurationwrong-root-cause-aourootcausefta-userprovidedwrongconfiguration",
+    ],
+    data = ["//:assessment_release_example_lib_doc"],
 )
 
 # The safety_analysis test itself, run on analyses with a finding.
