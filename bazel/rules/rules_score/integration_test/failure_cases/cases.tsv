@@ -26,12 +26,23 @@ unit_design_mismatch	build	//unit_design_mismatch/...	pass	-
 unit_design_mismatch	test	//unit_design_mismatch/...	fail	Method "ghost\(\)" from entity "MyUnit" in the unit design not found
 unit_design_mismatch_dev	build	//unit_design_mismatch_dev/...	pass	-
 unit_design_mismatch_dev	test	//unit_design_mismatch_dev/...	pass	Verification FAILED
-scope_outside_dependency	build	//scope_outside_dependency/...	fail	is not in any certified scope
-scope_outside_dependency_dev	build	//scope_outside_dependency_dev/...	pass	WARNING: Unit .* is not in any certified scope
-scope_outside_dependency_dev	test	//scope_outside_dependency_dev/...	pass	-
-coverage_lock_drift	build	//coverage_lock_drift/...	fail	Coverage lock file is out of date
-coverage_lock_drift_dev	build	//coverage_lock_drift_dev/...	pass	Coverage lock file is out of date
-coverage_lock_drift_dev	test	//coverage_lock_drift_dev/...	pass	-
+scope_outside_dependency	build	//scope_outside_dependency/...	pass	-
+scope_outside_dependency	test	//scope_outside_dependency/...	fail	ERROR: Unit .* is not in any certified scope
+scope_outside_dependency_dev	build	//scope_outside_dependency_dev/...	pass	-
+scope_outside_dependency_dev	test	//scope_outside_dependency_dev/...	pass	WARNING: Unit .* is not in any certified scope
+coverage_lock_drift	build	//coverage_lock_drift/...	pass	-
+coverage_lock_drift	test	//coverage_lock_drift/...	fail	ERROR: Coverage lock file is out of date
+coverage_lock_drift_dev	build	//coverage_lock_drift_dev/...	pass	-
+coverage_lock_drift_dev	test	//coverage_lock_drift_dev/...	pass	WARNING: Coverage lock file is out of date
+nested_lock_drift	build	//nested_lock_drift/...	pass	-
+nested_lock_drift	test	//nested_lock_drift/...	fail	ERROR: Coverage lock file is out of date
+nested_lock_drift_dev	build	//nested_lock_drift_dev/...	pass	-
+nested_lock_drift_dev	test	//nested_lock_drift_dev/...	pass	WARNING: Coverage lock file is out of date
+element_dev_lock_drift	build	//element_dev_lock_drift/...	pass	-
+element_dev_lock_drift	test	//element_dev_lock_drift/...	fail	ERROR: Coverage lock file is out of date
+integrity_violation	build	//integrity_violation/...	pass	-
+integrity_violation	test	//integrity_violation/...	fail	ERROR: Integrity level violation
+aou_forwarding_unknown	build	//aou_forwarding_unknown/...	fail	AoU ID 'Missing\.Constraint@1' listed in forwarding YAML not found in received AoUs
 lobster_uncovered_compreq	build	//lobster_uncovered_compreq/...	pass	-
 lobster_uncovered_compreq	test	//lobster_uncovered_compreq/...	fail	lobster error: missing reference to Test Case Coverage
 lobster_uncovered_compreq_dev	build	//lobster_uncovered_compreq_dev/...	pass	-
@@ -42,8 +53,12 @@ trlc_version_pin_mismatch_dev	build	//trlc_version_pin_mismatch_dev/...	pass	-
 trlc_version_pin_mismatch_dev	test	//trlc_version_pin_mismatch_dev/...	pass	FEAT_001 derived_from references FixtureSEooC\.ASR_001@1, but current version is 2
 requirements_version_pin_mismatch	test	//base:feature_requirements_bumped	fail	FEAT_001 derived_from references FixtureSEooC\.ASR_001@1, but current version is 2
 requirements_version_pin_mismatch_dev	test	//base:feature_requirements_bumped_dev	pass	FEAT_001 derived_from references FixtureSEooC\.ASR_001@1, but current version is 2
-lock_update	build	//workflow_lock_update/...	fail	Coverage lock file is out of date
-lock_update	run	//workflow_lock_update:SampleComponent.update	pass	-
 lock_update	build	//workflow_lock_update/...	pass	-
+lock_update	test	//workflow_lock_update/...	fail	ERROR: Coverage lock file is out of date
+lock_update	run	//workflow_lock_update:SampleComponent.update	pass	-
 lock_update	test	//workflow_lock_update/...	pass	-
+nested_lock_update	build	//workflow_nested_lock_update/...	pass	-
+nested_lock_update	test	//workflow_nested_lock_update/...	fail	ERROR: Coverage lock file is out of date
+nested_lock_update	run	//workflow_nested_lock_update:NestedComponent.update	pass	-
+nested_lock_update	test	//workflow_nested_lock_update/...	pass	-
 arch_design_inconsistent_test_env	test	--test_env=SCORE_VALIDATION_WARN_ON_ERRORS=true //arch_design_inconsistent/...	fail	Component interface\(s\) "my_element.GhostInterface" from the component diagram not found in the internal API diagram

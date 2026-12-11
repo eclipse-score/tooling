@@ -72,7 +72,7 @@ travel via ``SphinxSourcesInfo``.
 ``safety_analysis`` is a **test rule**.  ``bazel test`` runs the strict diagram
 check (``puml_cli --fta-check``) and the TRLC consistency checks of
 ``safety_analysis_check`` on the analysis itself; ``maturity`` governs both.  The
-traceability from the public API is tested by the ``dependability_analysis``.
+traceability from the public API is tested by the ``dependable_element``.
 """
 
 load("@lobster//:lobster.bzl", "subrule_lobster_trlc")
@@ -283,13 +283,14 @@ def _safety_analysis_impl(ctx):
 
     fm_infos = [fm[TrlcProviderInfo] for fm in ctx.attr.failure_modes]
     failuremode_files = depset(transitive = [info.reqs for info in fm_infos]).to_list()
+    failuremode_file_set = {f: True for f in failuremode_files}
 
     # Failure mode files the root causes import. Parsed with the page, but only
     # the records of ``failure_modes`` are rendered and traced.
     fm_context_files = [
         f
         for f in depset(transitive = [ft_deps] + [info.deps for info in fm_infos]).to_list()
-        if f not in failuremode_files
+        if f not in failuremode_file_set
     ]
     fta_and_fm_files = [fta_events_trlc] + failuremode_files + fm_context_files
 
@@ -697,7 +698,7 @@ def safety_analysis(
     check (``puml_cli --fta-check``: duplicate aliases, dangling root causes and
     transfer gates) and the TRLC consistency checks (references, measures, ASIL
     rules, one assessment per root cause).  The traceability from the public API
-    is tested by the ``dependability_analysis`` that wraps this target.
+    is tested by the ``dependable_element`` that includes this target.
 
     The root causes are generated from the FTA diagrams in ``srcs``
     (``fta_events.trlc``, package ``fta_package``); the assessments reference them

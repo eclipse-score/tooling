@@ -12,9 +12,20 @@
 # *******************************************************************************
 """TL2 tests of the dependable_element documentation output (index, sphinx_module, serve, needs)."""
 
+# buildifier: disable=bzl-visibility
+load("@rules_python//sphinxdocs/private:sphinx_docs_library_info.bzl", "SphinxDocsLibraryInfo")
 load("@rules_testing//lib:analysis_test.bzl", "analysis_test", "test_suite")
 load("@rules_testing//lib:util.bzl", "util")
-load("@score_tooling//bazel/rules/rules_score:providers.bzl", "SphinxIndexFileInfo", "SphinxModuleInfo", "SphinxNeedsInfo")
+load(
+    "@score_tooling//bazel/rules/rules_score:providers.bzl",
+    "CertifiedScope",
+    "DependableElementInfo",
+    "DependableElementLobsterInfo",
+    "ForwardedAoUInfo",
+    "SphinxIndexFileInfo",
+    "SphinxModuleInfo",
+    "SphinxNeedsInfo",
+)
 load("@score_tooling//bazel/rules/rules_score:rules_score.bzl", "dependability_analysis", "dependable_element")
 load("@tooling_provenance//:provenance.bzl", "TOOLING_VERSION")
 load("//lib:analysis.bzl", "find_action", "flag_value", "inputs_of", "template_substitutions")
@@ -214,6 +225,29 @@ def _docs_needs_test(name):
     _docs_element(name + "_de", deps = [":" + name + "_dep"])
     analysis_test(name = name, impl = _docs_needs_impl, target = ":" + name + "_de_doc_needs")
 
+def _docs_facade_outputs_impl(env, target):
+    env.expect.that_collection([file.basename for file in target[DefaultInfo].files.to_list()]).contains_exactly([
+        target.label.name + "_verdict_test",
+    ])
+    env.expect.that_collection([file.basename for file in target[DefaultInfo].files.to_list()]).contains_none_of([
+        "index.rst",
+        "html",
+        "de_traceability_config",
+    ])
+    env.expect.that_collection([file.basename for file in target[OutputGroupInfo].rules_score_docs.to_list()]).contains("html")
+    env.expect.that_collection([file.basename for file in target[OutputGroupInfo].rules_score_rst.to_list()]).contains("index.rst")
+    env.expect.that_collection([file.basename for file in target[OutputGroupInfo].score_index.to_list()]).contains("index.rst")
+    env.expect.that_bool(CertifiedScope in target).equals(True)
+    env.expect.that_bool(DependableElementInfo in target).equals(True)
+    env.expect.that_bool(DependableElementLobsterInfo in target).equals(True)
+    env.expect.that_bool(ForwardedAoUInfo in target).equals(True)
+    env.expect.that_bool(SphinxIndexFileInfo in target).equals(True)
+    env.expect.that_bool(SphinxDocsLibraryInfo in target).equals(True)
+
+def _docs_facade_outputs_test(name):
+    _docs_element(name + "_de")
+    analysis_test(name = name, impl = _docs_facade_outputs_impl, target = ":" + name + "_de")
+
 def _no_lobster_input_no_report_impl(env, target):
     env.expect.that_collection([f.basename for f in target[DefaultInfo].files.to_list()]).contains_exactly(["docs_dfa.rst"])
 
@@ -236,5 +270,6 @@ def dependable_element_docs_test_suite(name):
             _docs_sphinx_module_test,
             _docs_serve_alias_test,
             _docs_needs_test,
+            _docs_facade_outputs_test,
         ],
     )

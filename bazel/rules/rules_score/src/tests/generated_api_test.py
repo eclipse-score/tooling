@@ -60,7 +60,7 @@ def test_generated_macro_types_are_declared() -> None:
     api = _runfile("RULES_SCORE_API").read_text(encoding="utf-8")
     for function, argument, expected in (
         ("assumed_system_requirements", "spec", "label | list[label]"),
-        ("dependable_element", "deps", "list[str]"),
+        ("dependable_element", "deps", "list[label]"),
         ("sphinx_module", "renamed_srcs", "dict[label, str]"),
         ("unit", "test_specs", "list[label]"),
     ):

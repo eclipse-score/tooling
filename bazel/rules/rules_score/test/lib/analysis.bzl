@@ -14,11 +14,6 @@
 
 load("@rules_testing//lib:truth.bzl", "matching")
 
-# Action mnemonic -> flag that is passed only for maturity = "development".
-MATURITY_FLAGS = {
-    "ComponentTestCaseCoverageLockCheck": "--allow-check-failures",
-}
-
 # Verdict test tool (basename) -> flag that is passed only for maturity = "development".
 VERDICT_MATURITY_FLAGS = {
     "trlc_check_runner": "--warn-only",
@@ -147,21 +142,17 @@ def flag_value(argv, flag):
     index = argv.index(flag) + 1
     return argv[index] if index < len(argv) else None
 
-def expect_maturity_flags(env, target, maturity):
-    """Asserts each maturity gate action carries its lenient flag iff maturity is development.
+def expect_lock_findings_severity(env, target, maturity):
+    """Asserts the coverage lock findings step of a component verdict is an error iff maturity is release.
 
     Args:
         env: rules_testing analysis-test environment.
-        target: Target whose actions are inspected.
+        target: Component whose generated verdict script is inspected.
         maturity: Maturity value being tested.
     """
-    for mnemonic in sorted(MATURITY_FLAGS.keys()):
-        flag = MATURITY_FLAGS[mnemonic]
-        argv = argv_of(env, target, mnemonic)
-        if maturity == "development":
-            env.expect.that_collection(argv).contains(flag)
-        else:
-            env.expect.that_collection(argv).contains_none_of([flag])
+    env.expect.that_dict(verdict_findings_steps(env, target, "_lobster_ci_test_executable")).contains_exactly({
+        "test_case_coverage.findings.txt": "WARNING" if maturity == "development" else "ERROR",
+    })
 
 def verdict_steps(env, target):
     """Returns {tool basename: argv} of the steps in the `<name>_verdict_test` script of `target`.
@@ -206,6 +197,37 @@ def verdict_argv(env, target, tool):
         env.fail("expected verdict step {}, found {}".format(tool, sorted(steps.keys())))
         return []
     return steps[tool]
+
+def verdict_findings_steps(env, target, script_suffix = "_verdict_test"):
+    """Returns {findings file basename: severity} of the findings steps in the `<name><script_suffix>` script of `target`.
+
+    Args:
+        env: rules_testing analysis-test environment.
+        target: Target whose generated verdict script is inspected.
+        script_suffix: Suffix of the generated verdict script name.
+
+    Returns:
+        Mapping from findings file basename to `ERROR` or `WARNING`.
+    """
+    script = file_content(env, target, target.label.name + script_suffix)
+    steps = {}
+    for line in script.split("\n"):
+        if line.startswith("report_findings ") and not line.startswith("report_findings()"):
+            path, severity = line[len("report_findings "):].rsplit(" ", 1)
+            steps[path.strip("'").split("/")[-1]] = severity
+    return steps
+
+def expect_findings_severity(env, target, maturity):
+    """Asserts the structural findings step is an error iff maturity is release.
+
+    Args:
+        env: rules_testing analysis-test environment.
+        target: Target whose generated verdict script is inspected.
+        maturity: Maturity value being tested.
+    """
+    env.expect.that_dict(verdict_findings_steps(env, target)).contains_exactly({
+        "structural_findings.txt": "WARNING" if maturity == "development" else "ERROR",
+    })
 
 def expect_verdict_maturity_flags(env, target, maturity):
     """Asserts each verdict step carries its lenient flag iff maturity is development.

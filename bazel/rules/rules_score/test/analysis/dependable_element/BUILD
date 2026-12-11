@@ -21,4 +21,5 @@ dependable_element_test_suite(name = "dependable_element_analysis")
 # TL2: documentation output (index, sphinx_module, serve alias, needs).
 dependable_element_docs_test_suite(name = "dependable_element_docs_analysis")
 
+# TL2: generated pages (unit, component, section, software architecture) and the lean verdict facade.
 dependable_element_pages_test_suite(name = "dependable_element_pages_analysis")

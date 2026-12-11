@@ -19,6 +19,9 @@ Architecture map: [docs/development/tooling_architecture.rst](docs/development/t
 ## Layout
 
 - `private/*.bzl`: rule implementations. `providers.bzl`: provider contracts between rules.
+  `private/de_*.bzl` are the parts of the `dependable_element` index rule (hierarchy walk, doc
+  staging and pages, architecture, AoUs, evidence); `dependable_element.bzl` keeps the macro, attrs
+  and verdict wiring.
   `rules_score.bzl` aggregates the public rules and providers; `sphinx_toolchain.bzl` exposes the
   documentation toolchain.
 - `src/`: Python helpers run by actions (tests live in `src/tests/<tool>_test.py`; the

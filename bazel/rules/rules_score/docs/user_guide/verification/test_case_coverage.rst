@@ -38,8 +38,8 @@ coverage claim.
 
    .. grid-item-card:: :octicon:`verified;1em` Result
 
-      Any drift of tests, descriptions or specifications fails the build until
-      the lock is refreshed and committed again.
+      Any drift of tests, descriptions or specifications fails the component
+      test until the lock is refreshed and committed again.
 
 What a test case needs
 ----------------------
@@ -48,7 +48,7 @@ Every test case in the lock needs a Given and a Then, set through properties or
 derived from the test name, or a resolvable ``test-spec``. The When is optional
 and is stored as an empty string when absent. A test case without a Given or a
 Then and without a ``test-spec`` is reported as an error. With
-``maturity = "release"`` on the ``dependable_element`` the error fails the
+``maturity = "release"`` on the ``component`` the error fails the
 build, with ``"development"`` it is downgraded to a warning. See
 :doc:`writing_tests` and :doc:`test_specifications`.
 
@@ -74,10 +74,12 @@ Two complementary workflows keep the lock file in sync:
 
 - ``bazel run …update`` reads the current test results and **rewrites**
   ``test_case_coverage.lock.yaml`` in the source tree.
-- ``bazel test //…`` recomputes the coverage from the same test results in the
-  build action and **compares** it against the committed lock. Any drift (new
-  test, removed test, changed GWT text or test specification, version bump)
-  fails the build until the lock is refreshed and re-committed.
+- ``bazel test //…`` recomputes the coverage from the same test results in a
+  build action and the component test **compares** it against the committed
+  lock. Any drift (new test, removed test, changed GWT text or test
+  specification, version bump) fails the component test until the lock is
+  refreshed and re-committed. ``bazel test`` of a ``dependable_element`` alone
+  does not report it.
 
 .. warning::
 

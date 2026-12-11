@@ -39,7 +39,7 @@ def _received_aou_lobster(ctx):
     """
     received_own = []
     received_chain = []
-    for dep in ctx.attr.processed_deps:
+    for dep in ctx.attr.deps:
         if ForwardedAoUInfo in dep:
             received_own.append(dep[ForwardedAoUInfo].own_aou_lobster)
             received_chain.append(dep[ForwardedAoUInfo].chain_forwarded_lobster)

@@ -68,7 +68,7 @@ What runs where
      - The test executables run as build actions to collect gtest XML for the
        traceability report. This is not a test run.
    * - Test case coverage lock
-     - ``bazel build``
+     - ``bazel build``, ``bazel test //pkg:<dependable_element>``
      - Compares the coverage with the committed lock, see
        :doc:`test_case_coverage`.
    * - Dependable element verdict
@@ -114,11 +114,11 @@ tests.
 Dependable element test
 -----------------------
 
-``bazel test //pkg:<dependable_element>`` combines three checks. It validates
-the static design against the Bazel component and unit tree, runs the TRLC
-version pin and ASIL coverage checks (see
-:doc:`../requirements/checks`), and runs ``lobster-ci-report`` on the report
-that the build assembled. It fails on any finding in ``release`` maturity, see
+``bazel test //pkg:<dependable_element>`` validates the static design against
+the Bazel component and unit tree, runs the TRLC version-pin and ASIL-coverage
+checks (see :doc:`../requirements/checks`), checks safety metadata, and runs
+``lobster-ci-report`` on the report that the build assembled. It fails on
+findings in ``release`` maturity; ``development`` reports them as warnings, see
 :doc:`traceability`.
 
 Checklist

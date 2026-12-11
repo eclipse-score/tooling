@@ -16,7 +16,7 @@ Maturity and Findings
 =====================
 
 ``release`` (default) is strict; ``development`` turns selected findings into
-warnings so work in progress still builds. It is a workflow setting, not a
+warnings so work in progress can still be tested. It is a workflow setting, not a
 blanket "ignore errors" switch. Switch back to ``release`` before
 certification.
 
@@ -57,20 +57,20 @@ certification.
        ``allow_parse_errors`` tolerates them in a ``release`` unit without
        downgrading findings.
    * - ``component``
-     - A test target without an executable (e.g. a filegroup) fails the build;
-       traceability findings fail ``bazel test``.
-     - The test is skipped with a warning; traceability findings are warnings.
+     - Test case coverage lock drift and traceability findings fail
+       ``bazel test``. A test target without an executable (e.g. a filegroup)
+       fails the build.
+     - The test is skipped with a warning; lock drift and traceability
+       findings are warnings.
    * - ``architectural_design``
      - Validation findings fail ``bazel test //pkg:<name>``; ``bazel build``
        does not run them.
      - Findings are warnings; TRLC errors in the generated API records still
        fail.
    * - ``dependable_element``
-     - Build fails on certified-scope and integrity-level violations, on a
-       ``development`` unit or architectural design inside the element, and on
-       test case coverage lock drift. Architecture, ASIL-coverage, version-pin
-       and traceability findings fail ``bazel test``.
-     - All of these are warnings.
+     - Certified-scope, integrity-level, maturity, architecture, ASIL-coverage,
+       version-pin and traceability findings fail ``bazel test``.
+     - These findings are warnings; malformed inputs still fail.
    * - ``safety_analysis``
      - Diagram and TRLC check findings, including a ``FailureMode`` without
        ``interface``, fail ``bazel test``.
@@ -88,3 +88,26 @@ the :doc:`findings index <../reference/findings>`.
 
 For more tool detail, pass ``--//bazel/rules/rules_score:verbosity=debug``.
 Levels are ``warn`` (default), ``info``, ``debug`` and ``trace``.
+
+Where Findings Appear
+---------------------
+
+Findings are reported by the verdict test, not by the build. In ``development``
+they are warnings in the test log; pass ``--test_output=all`` to see them for
+passing tests. A ``dependable_element`` also writes them to
+``structural_findings.txt`` in its ``score_index`` output group.
+
+Upgrading
+---------
+
+Changes that fail builds that passed before:
+
+- ``bazel build //:<name>`` no longer builds the HTML site; build
+  ``//:<name>_doc`` or the ``rules_score_docs`` output group.
+- Findings fail ``bazel test``, not ``bazel build``.
+- Test case coverage lock drift fails ``bazel test //:<component>`` at the
+  component's ``maturity``, no longer the build. ``bazel test //:<name>`` of the
+  ``dependable_element`` does not report it; run ``bazel test //...``.
+- A ``release`` element rejects ``development`` components and
+  ``development`` dependable-element dependencies.
+- ``DependableElementInfo.label`` is the label of the public ``<name>`` target.

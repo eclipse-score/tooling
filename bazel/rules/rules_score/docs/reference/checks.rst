@@ -57,22 +57,26 @@ shows where each check executes; the sections below describe what it verifies.
      - test
      - The ``unit`` target runs the validation CLI (:doc:`../user_guide/verification/running`).
    * - Certified scope
-     - build
-     - Dependable-element index analysis traverses the transitive
-       implementation dependencies against the declared certified scopes.
+     - test
+     - The dependable-element verdict checks transitive implementation
+       dependencies against the declared certified scopes.
    * - Integrity level
-     - build
-     - Dependable-element index analysis.
-   * - Unit and architectural design maturity
-     - build
-     - Dependable-element index analysis: a ``development`` unit or
-       ``architectural_design`` inside a ``release`` element fails the build,
-       and warns in a ``development`` element.
+     - test
+     - The dependable-element verdict checks its direct dependable-element
+       dependencies against the declared integrity level.
+   * - Unit, component and architectural design maturity
+     - test
+     - The dependable-element verdict rejects a ``development`` unit, component,
+       dependable-element dependency or ``architectural_design`` inside a
+       ``release`` element, and warns in a ``development`` element.
    * - Test case coverage lock
-     - build
-     - A per-component action runs when the component sets
+     - build, test
+     - A per-component build action runs when the component sets
        ``test_case_coverage_lock`` and compares the current gtest traceability
-       view with the committed lock.
+       view with the committed lock; it never fails the build. ``bazel test``
+       of the component reports drift as an error, or as a warning at
+       ``development`` maturity. ``bazel test`` of a ``dependable_element``
+       does not report it.
    * - Traceability report generation
      - build
      - LOBSTER config, report and RST artifacts are generated whenever

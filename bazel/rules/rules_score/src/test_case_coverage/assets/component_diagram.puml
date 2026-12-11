@@ -49,7 +49,7 @@ package "Run phase  (bazel run .update)" #LightYellow {
   [update_runner] as update_r
 }
 
-rule_test  ..> test_r   : ctx.actions.run\n(--allow-check-failures)
+rule_test  ..> test_r   : ctx.actions.run\n(--findings-output)
 rule_update ..> update_r : bazel run
 
 lock_committed --> check : committed lock

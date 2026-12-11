@@ -88,6 +88,7 @@ def relocate_lobster(ctx, lobster, generated, output_name, diagrams = []):
         generated: The generated TRLC File carrying ``// <diagram>:<line>`` comments.
         output_name: Path of the relocated file, relative to the package.
         diagrams: Files of the diagrams whose records name them by basename only.
+            Locations are execroot-relative paths, like those of other lobster tools.
 
     Returns:
         The relocated .lobster File.

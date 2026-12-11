@@ -25,7 +25,7 @@ load(
     "unit",
 )
 load("//lib:analysis.bzl", "file_content", "find_action", "flag_value", "output_path")
-load("//lib:fixtures.bzl", "fixture_component", "fixture_dependable_element")
+load("//lib:fixtures.bzl", "fixture_component")
 
 _SPEC_SRC = Label("//analysis/test_specification:spec.rst")
 _SPEC_PATH = _SPEC_SRC.package + "/" + _SPEC_SRC.name
@@ -59,9 +59,9 @@ def _action_test(name):
     analysis_test(name = name, impl = _action_impl, target = ":" + name + "_spec")
 
 def _coverage_check_consumes_specs_impl(env, target):
-    prefix = target.label.name[:-len("_de_index")]
+    prefix = target.label.name[:-len("_component")]
     spec = target.label.same_package_label(prefix + "_spec")
-    component = prefix + "_component"
+    component = "test_case_coverage"
     spec_short_path = "{}/{}.test_spec.json".format(spec.package, spec.name)
 
     action = find_action(env, target, "ComponentTestCaseCoverageLockCheck")
@@ -90,8 +90,7 @@ def _coverage_check_consumes_specs_test(name):
         tests = [],
         test_specs = [":" + name + "_spec"],
     )
-    component = fixture_component(name + "_component", components = [":" + name + "_unit"], with_coverage_lock = True)
-    subject = fixture_dependable_element(name + "_de", components = [component])
+    subject = fixture_component(name + "_component", components = [":" + name + "_unit"], with_coverage_lock = True)
     analysis_test(name = name, impl = _coverage_check_consumes_specs_impl, target = subject)
 
 def test_specification_test_suite(name):

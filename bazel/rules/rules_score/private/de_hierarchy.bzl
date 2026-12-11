@@ -1,5 +1,5 @@
 # *******************************************************************************
-# Copyright (c) 2025 Contributors to the Eclipse Foundation
+# Copyright (c) 2026 Contributors to the Eclipse Foundation
 #
 # See the NOTICE file(s) distributed with this work for additional
 # information regarding copyright ownership.
@@ -10,83 +10,131 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 # *******************************************************************************
-
-"""Component and unit traversal for dependable-element documentation."""
+"""Traversal of the component and unit hierarchy of a dependable element."""
 
 load("//bazel/rules/rules_score:providers.bzl", "ComponentInfo", "UnitInfo")
 load("//bazel/rules/rules_score/private:label_path.bzl", "label_path")
 
-def _add_unit(units, unit_target):
-    """Add `unit_target` to `units` by doc path; fail if another unit owns that path."""
-    unit_path = label_path(unit_target.label)
-    existing = units.get(unit_path)
-    if existing != None and existing.label != unit_target.label:
-        fail("units {} and {} share the doc path '{}'; rename one of them".format(
-            existing.label,
-            unit_target.label,
-            unit_path,
-        ))
-    units[unit_path] = unit_target
+MAX_COMPONENTS = 1000
 
-def collect_units(components, visited_units = None):
-    """Collects the units below `components`; fails when more than 1000 components are queued.
+def walk_graph(roots, kind_of, children_of, limit = MAX_COMPONENTS):
+    """Walks the components below `roots` breadth-first, visiting each component once.
 
     Args:
-        components: List of component targets
-        visited_units: Dict of unit doc paths already visited (for deduplication)
+        roots: Targets to start from; only components are walked.
+        kind_of: Function mapping a target to "component", "unit" or None.
+        children_of: Function mapping a component to its child targets.
+        limit: Maximum number of components that may be visited.
 
     Returns:
-        Dict mapping unit doc paths (see label_path) to unit targets
+        struct(components, units, conflicts, overflow): the visited components in visiting
+        order, the units by documentation path, the messages for distinct units sharing a
+        documentation path, and whether more than `limit` components exist.
     """
-    if visited_units == None:
-        visited_units = {}
+    components = {}
+    units = {}
+    conflicts = []
+    pending = []
 
-    to_process = [] + components
+    def enqueue(candidates):
+        for candidate in candidates:
+            key = str(candidate.label)
+            if kind_of(candidate) == "component" and key not in components:
+                components[key] = candidate
+                pending.append(candidate)
 
-    for _ in range(1000):
-        if not to_process:
+    enqueue(roots)
+    visited = 0
+    for _ in range(limit):
+        if visited == len(pending):
             break
-        comp_target = to_process.pop(0)
+        component = pending[visited]
+        visited += 1
+        children = children_of(component)
+        for child in children:
+            if kind_of(child) != "unit":
+                continue
+            unit_path = label_path(child.label)
+            existing = units.get(unit_path)
+            if existing != None and existing.label != child.label:
+                conflicts.append("units {} and {} share the doc path '{}'; rename one of them".format(
+                    existing.label,
+                    child.label,
+                    unit_path,
+                ))
+            else:
+                units[unit_path] = child
+        enqueue(children)
 
-        if ComponentInfo in comp_target:
-            comp_info = comp_target[ComponentInfo]
+    return struct(
+        components = components.values(),
+        units = units,
+        conflicts = conflicts,
+        overflow = visited < len(pending),
+    )
 
-            nested_components = comp_info.components.to_list()
-            for nested in nested_components:
-                if UnitInfo in nested:
-                    _add_unit(visited_units, nested)
-                elif ComponentInfo in nested:
-                    to_process.append(nested)
+def component_unit_paths(component, kind_of, children_of, limit = MAX_COMPONENTS, nested_paths = None):
+    """Returns the documentation paths of the units below `component`, in declaration order.
 
-    if to_process:
-        fail("component hierarchy has more than 1000 components; split it into several dependable elements")
+    Direct units come where they are declared; the units of a nested component are inserted
+    at its position. A unit reachable twice is listed once. Path clashes and overflow of the
+    whole hierarchy are rejected by `walk_hierarchy`, so the nested walks ignore them.
 
-    return visited_units
+    Args:
+        component: Component target to list the units of.
+        kind_of: Function mapping a target to "component", "unit" or None.
+        children_of: Function mapping a component to its child targets.
+        limit: Maximum number of components that a nested walk may visit.
+        nested_paths: Optional dict shared between calls; caches the unit paths of each
+            nested component so that it is walked once.
+
+    Returns:
+        List of documentation paths.
+    """
+    nested_paths = {} if nested_paths == None else nested_paths
+    ordered = {}
+    for child in children_of(component):
+        kind = kind_of(child)
+        if kind == "unit":
+            ordered[label_path(child.label)] = True
+        elif kind == "component":
+            key = str(child.label)
+            if key not in nested_paths:
+                nested_paths[key] = walk_graph([child], kind_of, children_of, limit).units.keys()
+            for unit_path in nested_paths[key]:
+                ordered[unit_path] = True
+    return ordered.keys()
+
+def _kind_of(target):
+    if UnitInfo in target:
+        return "unit"
+    if ComponentInfo in target:
+        return "component"
+    return None
+
+def _children_of(component):
+    return component[ComponentInfo].components.to_list()
 
 def walk_hierarchy(components):
-    """Returns root components and the units collected below them.
+    """Walks the hierarchy below the `components` targets; fails on unit path clashes or overflow.
 
     Args:
-        components: List of root component targets.
+        components: Component targets at the root of the hierarchy.
 
     Returns:
-        struct(components, units): `components` unchanged and the dict from `collect_units`.
+        struct(components, units): every component (the roots included) once, and the units by
+        documentation path (see label_path).
     """
-    return struct(components = components, units = collect_units(components))
+    walk = walk_graph(components, _kind_of, _children_of)
+    if walk.conflicts:
+        fail("; ".join(walk.conflicts))
+    if walk.overflow:
+        fail("component hierarchy exceeds {} components".format(MAX_COMPONENTS))
+    return struct(components = walk.components, units = walk.units)
 
-def hierarchy_unit_paths(component):
-    """Returns the unit paths below `component` in declaration order, including repeated references.
+def hierarchy_unit_paths(component, nested_paths = None):
+    """Returns the documentation paths of the units below the `component` target.
 
-    Args:
-        component: Component target.
-
-    Returns:
-        List of unit doc paths; a unit reachable along several paths is listed once per path.
+    `nested_paths` is the cache shared between calls (see `component_unit_paths`).
     """
-    paths = []
-    for child in component[ComponentInfo].components.to_list():
-        if UnitInfo in child:
-            paths.append(label_path(child.label))
-        elif ComponentInfo in child:
-            paths.extend(collect_units([child]).keys())
-    return paths
+    return component_unit_paths(component, _kind_of, _children_of, nested_paths = nested_paths)

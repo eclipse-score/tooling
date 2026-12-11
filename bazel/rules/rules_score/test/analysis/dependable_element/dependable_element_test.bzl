@@ -33,14 +33,15 @@ load(
 load(
     "//lib:analysis.bzl",
     "expect_failure_message",
-    "expect_maturity_flags",
+    "expect_findings_severity",
     "expect_verdict_maturity_flags",
+    "file_content",
     "file_write_json",
     "find_action",
     "flag_value",
-    "inputs_of",
     "template_substitutions",
     "verdict_argv",
+    "verdict_steps",
 )
 load(
     "//lib:fixtures.bzl",
@@ -57,6 +58,9 @@ _TEST_SRC = Label("//analysis/unit:fixture_test.cc")
 _VERBOSITY_FLAG = str(Label("@score_tooling//bazel/rules/rules_score:verbosity"))
 _VALIDATION_CLI = "validation_cli"
 _TRLC_CHECK_RUNNER = "trlc_check_runner"
+_LOBSTER_CI_REPORT = "lobster-ci-report"
+_TRACEABILITY_REPORT = "_index_report.json"
+_LOBSTER_CI_WARNING = "WARNING: lobster traceability check failed (maturity=development)"
 _ASR_LEVEL = 'requirements "Assumed System Requirements"'
 _ASR_TRACE = 'trace to: "Assumed System Requirements"'
 _FEAT_TRACE = 'trace to: "Feature Requirements"'
@@ -76,6 +80,7 @@ def _validation_bundle_impl(env, target):
     env.expect.that_dict(bundle).keys().contains_exactly(
         ["architecture", "component_diagrams", "sequence_diagrams", "link_diagrams"],
     )
+    env.expect.that_str(file_content(env, target, "structural_findings.txt")).equals("")
     architecture = find_action(env, target, "FileWrite", "architecture.json")
     if architecture == None:
         return
@@ -182,12 +187,40 @@ def _empty_debug_output_group_test(name):
 
 def _trlc_checks_argv_impl(env, target):
     argv = verdict_argv(env, target, _TRLC_CHECK_RUNNER)
-    env.expect.that_collection(argv).contains_at_least(["--no-lint", "--brief", "--check"])
-    env.expect.that_bool(any([arg.endswith(".trlc") for arg in argv])).equals(True)
+    env.expect.that_collection(argv[:6]).contains_exactly([
+        "--no-lint",
+        "--brief",
+        "--check",
+        "trlc_checks.asil_coverage_check",
+        "--check",
+        "trlc_checks.version_pin_check",
+    ]).in_order()
+    others = [arg for arg in argv[6:] if not arg.endswith(".trlc")]
+    env.expect.that_collection(others).has_size(1)
+    env.expect.that_str(others[0]).contains("trlc/config/score_requirements_model.rsl")
+    env.expect.that_collection(argv[6:]).contains_at_least(["lib/fixtures/asr.trlc"])
 
 def _trlc_checks_argv_test(name):
     _maturity_subject(name, "release")
     analysis_test(name = name, impl = _trlc_checks_argv_impl, target = ":" + name + "_de")
+
+def _de_verdict_argv_impl(env, target):
+    argv = verdict_argv(env, target, _LOBSTER_CI_REPORT)
+    env.expect.that_collection(argv).has_size(1)
+    env.expect.that_str(argv[0]).contains(_TRACEABILITY_REPORT)
+
+def _de_verdict_argv_test(name):
+    _maturity_subject(name, "release")
+    analysis_test(name = name, impl = _de_verdict_argv_impl, target = ":" + name + "_de")
+
+def _non_testonly_deps_impl(env, target):
+    env.expect.that_str(target[DependableElementInfo].maturity).equals("release")
+
+# A non-testonly element can depend on a non-testonly element.
+def _non_testonly_deps_test(name):
+    fixture_dependable_element(name + "_dep", testonly = False)
+    subject = fixture_dependable_element(name + "_de", testonly = False, deps = [":" + name + "_dep"])
+    analysis_test(name = name, impl = _non_testonly_deps_impl, target = subject)
 
 def _maturity_subject(name, maturity):
     return fixture_dependable_element(
@@ -200,43 +233,58 @@ def _maturity_subject(name, maturity):
 def _maturity_targets(name, maturity):
     return {"de": ":" + name + "_de", "index": _maturity_subject(name, maturity)}
 
+def _expect_ci_warning(env, target, maturity):
+    script = file_content(env, target, target.label.name + "_verdict_test")
+    env.expect.that_bool(_TRACEABILITY_REPORT in script).equals(True)
+    env.expect.that_bool(_LOBSTER_CI_WARNING in script).equals(maturity == "development")
+
 def _maturity_release_impl(env, targets):
-    expect_maturity_flags(env, targets.index, "release")
     expect_verdict_maturity_flags(env, targets.de, "release")
+    _expect_ci_warning(env, targets.de, "release")
+    expect_findings_severity(env, targets.de, "release")
     env.expect.that_str(targets.de[DependableElementInfo].maturity).equals("release")
 
 def _maturity_release_test(name):
     analysis_test(name = name, impl = _maturity_release_impl, targets = _maturity_targets(name, "release"))
 
 def _maturity_development_impl(env, targets):
-    expect_maturity_flags(env, targets.index, "development")
     expect_verdict_maturity_flags(env, targets.de, "development")
+    _expect_ci_warning(env, targets.de, "development")
+    expect_findings_severity(env, targets.de, "development")
     env.expect.that_str(targets.de[DependableElementInfo].maturity).equals("development")
 
 def _maturity_development_test(name):
     analysis_test(name = name, impl = _maturity_development_impl, targets = _maturity_targets(name, "development"))
 
-def _coverage_lock_input_impl(env, target):
-    inputs = inputs_of(env, target, "ComponentTestCaseCoverageLockCheck")
-    env.expect.that_collection([f.basename for f in inputs]).contains("test_case_coverage.lock.yaml")
+def _coverage_lock_verdict_runfiles_impl(env, target):
+    paths = [f.short_path for f in target[DefaultInfo].default_runfiles.files.to_list()]
+    env.expect.that_bool(any([path.endswith("test_case_coverage.lobster") or path.endswith("test_case_coverage.findings.txt") for path in paths])).equals(False)
 
-def _coverage_lock_input_test(name):
-    subject = fixture_dependable_element(
+def _coverage_lock_verdict_runfiles_test(name):
+    fixture_dependable_element(
         name + "_de",
         components = [fixture_component(name + "_component", with_coverage_lock = True)],
     )
-    analysis_test(name = name, impl = _coverage_lock_input_impl, target = subject)
+    analysis_test(name = name, impl = _coverage_lock_verdict_runfiles_impl, target = ":" + name + "_de")
 
-def _integrity_violation_impl(env, target):
-    low = _fixture_label(target, "_high_index", "_low_index")
-    expect_failure_message(
-        env,
-        target,
-        "Integrity level violation: '{}' (level B) depends on '{}' (level A). ".format(target.label, low) +
-        "A dependable element must not depend on elements with a lower integrity level.",
-    )
+def _findings(env, target):
+    return [line for line in file_content(env, target, "structural_findings.txt").split("\n") if line]
 
-def _integrity_violation_test(name):
+def _expect_single_finding(env, target, parts):
+    findings = _findings(env, target)
+    env.expect.that_collection(findings).has_size(1)
+    if len(findings) == 1:
+        for part in parts:
+            env.expect.that_str(findings[0]).contains(part)
+
+def _integrity_findings_impl(env, target):
+    _expect_single_finding(env, target, [
+        "Integrity level violation",
+        "(level B)",
+        target.label.name.replace("_high_index", "_low") + "' (level A)",
+    ])
+
+def _integrity_findings_test(name):
     fixture_dependable_element(name + "_low", integrity_level = "A")
     subject = fixture_dependable_element(
         name + "_high",
@@ -245,18 +293,16 @@ def _integrity_violation_test(name):
     )
     analysis_test(
         name = name,
-        impl = _integrity_violation_impl,
+        impl = _integrity_findings_impl,
         target = subject,
-        expect_failure = True,
     )
 
 def _development_unit_release_impl(env, target):
-    unit_label = _fixture_label(target, "_de_index", "_unit")
-    expect_failure_message(
-        env,
-        target,
-        "Unit '{}' has maturity = \"development\" inside release dependable element '{}'.".format(unit_label, target.label),
-    )
+    unit_name = _fixture_label(target, "_de_index", "_unit").name
+    _expect_single_finding(env, target, [
+        "Unit '",
+        unit_name + "' has maturity = \"development\" inside release dependable element",
+    ])
 
 def _development_unit_release_test(name):
     unit_target = fixture_unit(name + "_unit", maturity = "development")
@@ -268,11 +314,10 @@ def _development_unit_release_test(name):
         name = name,
         impl = _development_unit_release_impl,
         target = subject,
-        expect_failure = True,
     )
 
 def _development_unit_development_impl(env, target):
-    env.expect.that_target(target).failures().contains_exactly([])
+    env.expect.that_collection(_findings(env, target)).contains_exactly([])
 
 def _development_unit_development_test(name):
     unit_target = fixture_unit(name + "_unit", maturity = "development")
@@ -283,16 +328,32 @@ def _development_unit_development_test(name):
     )
     analysis_test(name = name, impl = _development_unit_development_impl, target = subject)
 
-def _integrity_violation_development_impl(env, target):
-    env.expect.that_target(target).failures().contains_exactly([])
+def _development_component_release_impl(env, target):
+    component_name = _fixture_label(target, "_de_index", "_component").name
+    _expect_single_finding(env, target, ["Component '", component_name + "' has maturity"])
+
+def _development_component_release_test(name):
+    subject = fixture_dependable_element(
+        name + "_de",
+        components = [fixture_component(name + "_component", maturity = "development")],
+    )
+    analysis_test(name = name, impl = _development_component_release_impl, target = subject)
+
+def _development_dependency_release_impl(env, target):
+    dependency_name = _fixture_label(target, "_de_index", "_dep").name
+    _expect_single_finding(env, target, ["Dependable element '", dependency_name + "' has maturity"])
+
+def _development_dependency_release_test(name):
+    fixture_dependable_element(name + "_dep", maturity = "development")
+    subject = fixture_dependable_element(name + "_de", deps = [":" + name + "_dep"])
+    analysis_test(name = name, impl = _development_dependency_release_impl, target = subject)
+
+def _integrity_findings_development_impl(env, target):
+    _expect_single_finding(env, target, ["Integrity level violation", "(level B)"])
 
 def _development_design_release_impl(env, target):
-    design_label = _fixture_label(target, "_de_index", "_design")
-    expect_failure_message(
-        env,
-        target,
-        "Architectural design '{}' has maturity = \"development\" inside release dependable element '{}'.".format(design_label, target.label),
-    )
+    design_name = _fixture_label(target, "_de_index", "_design").name
+    _expect_single_finding(env, target, ["Architectural design '", design_name + "' has maturity"])
 
 def _development_design_release_test(name):
     subject = fixture_dependable_element(
@@ -303,11 +364,10 @@ def _development_design_release_test(name):
         name = name,
         impl = _development_design_release_impl,
         target = subject,
-        expect_failure = True,
     )
 
 def _development_design_development_impl(env, target):
-    env.expect.that_target(target).failures().contains_exactly([])
+    env.expect.that_collection(_findings(env, target)).contains_exactly([])
 
 def _development_design_development_test(name):
     subject = fixture_dependable_element(
@@ -317,7 +377,7 @@ def _development_design_development_test(name):
     )
     analysis_test(name = name, impl = _development_design_development_impl, target = subject)
 
-def _integrity_violation_development_test(name):
+def _integrity_findings_development_test(name):
     fixture_dependable_element(name + "_low", integrity_level = "A", maturity = "development")
     subject = fixture_dependable_element(
         name + "_high",
@@ -325,7 +385,7 @@ def _integrity_violation_development_test(name):
         maturity = "development",
         deps = [":" + name + "_low"],
     )
-    analysis_test(name = name, impl = _integrity_violation_development_impl, target = subject)
+    analysis_test(name = name, impl = _integrity_findings_development_impl, target = subject)
 
 def _verbosity_impl(env, target):
     env.expect.that_str(flag_value(verdict_argv(env, target, _VALIDATION_CLI), "--log-level")).equals("debug")
@@ -449,21 +509,57 @@ def _integration_test_shared_test(name):
     )
     analysis_test(name = name, impl = _integration_test_shared_impl, target = subject, expect_failure = True)
 
-def _coverage_lock_integration_impl(env, target):
-    action = find_action(env, target, "ComponentTestCaseCoverageLockCheck")
-    if action == None:
-        return
-    lobster = action.env["TEST_CASE_COVERAGE_INTEGRATION_TEST_LOBSTER"]
-    env.expect.that_str(lobster).contains(".integration_tests.lobster")
-    env.expect.that_collection([f.path for f in action.inputs.to_list()]).contains(lobster)
+def _coverage_sources(env, target):
+    block = _traceability_blocks(env, target).get("{COVERAGE_BLOCK}", "")
+    return [
+        line.strip().split('"')[1].split("/")[-2]
+        for line in block.split("\n")
+        if "/test_case_coverage.lobster" in line
+    ]
 
-def _coverage_lock_integration_test(name):
-    # A real googletest: the lock check action consumes its report.
+def _nested_coverage_lock_impl(env, target):
+    nested = _fixture_label(target, "_de_index", "_nested")
+    env.expect.that_collection(_coverage_sources(env, target)).contains_exactly([nested.name])
+    env.expect.that_collection([a.mnemonic for a in target.actions]).contains_none_of(["ComponentTestCaseCoverageLockCheck"])
+
+# The lock check of a nested component reaches the element although its parent declares none.
+def _nested_coverage_lock_test(name):
+    nested = fixture_component(name + "_nested", with_coverage_lock = True)
     subject = fixture_dependable_element(
         name + "_de",
-        components = [fixture_component(name + "_component", with_coverage_lock = True, tests = ["//lib/tl3:test_unit_tests"])],
+        components = [fixture_component(name + "_parent", components = [nested])],
     )
-    analysis_test(name = name, impl = _coverage_lock_integration_impl, target = subject)
+    analysis_test(name = name, impl = _nested_coverage_lock_impl, target = subject)
+
+def _nested_and_parent_coverage_lock_impl(env, target):
+    env.expect.that_collection(_coverage_sources(env, target)).contains_exactly([
+        _fixture_label(target, "_de_index", "_nested").name,
+        _fixture_label(target, "_de_index", "_parent").name,
+    ])
+
+def _nested_and_parent_coverage_lock_test(name):
+    nested = fixture_component(name + "_nested", with_coverage_lock = True)
+    subject = fixture_dependable_element(
+        name + "_de",
+        components = [fixture_component(name + "_parent", components = [nested], with_coverage_lock = True)],
+    )
+    analysis_test(name = name, impl = _nested_and_parent_coverage_lock_impl, target = subject)
+
+def _shared_coverage_lock_impl(env, target):
+    shared = _fixture_label(target, "_de_index", "_shared")
+    env.expect.that_collection(_coverage_sources(env, target)).contains_exactly([shared.name])
+
+# A component reachable from two parents contributes its coverage once.
+def _shared_coverage_lock_test(name):
+    shared = fixture_component(name + "_shared", with_coverage_lock = True)
+    subject = fixture_dependable_element(
+        name + "_de",
+        components = [
+            fixture_component(name + "_a", components = [shared]),
+            fixture_component(name + "_b", components = [shared]),
+        ],
+    )
+    analysis_test(name = name, impl = _shared_coverage_lock_impl, target = subject)
 
 def _asr_only_impl(env, target, expect_checking_level):
     comp = _traceability_blocks(env, target)["{COMP_REQ_BLOCK}"]
@@ -615,6 +711,112 @@ def _aou_merged_test(name):
     fixture_dependable_element(name + "_mid", deps = [lib], aou_forwarding = _AOU_FORWARDING)
     subject = fixture_dependable_element(name + "_top", deps = [lib, ":" + name + "_mid"])
     analysis_test(name = name, impl = _aou_merged_impl, target = subject)
+
+def _aou_forwarding_action_impl(env, target):
+    action = find_action(env, target, "AoUForwarding", "chain_forwarded_aous.lobster")
+    if action == None:
+        return
+    argv = action.argv
+    prefix = "{}/{}/".format(target.label.package, target.label.name)
+    env.expect.that_str(flag_value(argv, "--yaml")).contains("aou_root_cause/forwarding.yaml")
+    env.expect.that_str(flag_value(argv, "--output")).contains(prefix + "chain_forwarded_aous.lobster")
+    env.expect.that_str(flag_value(argv, "--markers-output")).contains(prefix + "forwarded_aou_markers.lobster")
+    received = argv[argv.index("--input-lobster") + 1:]
+    env.expect.that_collection(received).has_size(1)
+    env.expect.that_str(received[0]).contains(_fixture_label(target, "_mid_index", "_lib_aous").name + ".lobster")
+    env.expect.that_collection([f.basename for f in action.outputs.to_list()]).contains_exactly(
+        ["chain_forwarded_aous.lobster", "forwarded_aou_markers.lobster"],
+    )
+    env.expect.that_collection(
+        [f.basename for f in target[ForwardedAoUInfo].chain_forwarded_lobster.to_list()],
+    ).contains_exactly(["chain_forwarded_aous.lobster"])
+    markers = _traceability_blocks(env, target)["{FORWARDED_AOU_BLOCK}"]
+    env.expect.that_str(markers).contains("forwarded_aou_markers.lobster")
+
+# The forwarding tool receives the YAML and the received AoUs, and its markers feed the traceability report.
+def _aou_forwarding_action_test(name):
+    lib = _aou_element(name + "_lib")
+    subject = fixture_dependable_element(name + "_mid", deps = [lib], aou_forwarding = _AOU_FORWARDING)
+    analysis_test(name = name, impl = _aou_forwarding_action_impl, target = subject)
+
+def _no_forwarding_action_impl(env, target):
+    mnemonics = [action.mnemonic for action in target.actions]
+    env.expect.that_collection(mnemonics).contains_none_of(["AoUForwarding"])
+    env.expect.that_collection(target[ForwardedAoUInfo].chain_forwarded_lobster.to_list()).contains_exactly([])
+
+# Without an aou_forwarding file no forwarding action runs.
+def _no_forwarding_action_test(name):
+    lib = _aou_element(name + "_lib")
+    subject = fixture_dependable_element(name + "_mid", deps = [lib])
+    analysis_test(name = name, impl = _no_forwarding_action_impl, target = subject)
+
+def _empty_element_verdict_impl(env, target):
+    steps = verdict_steps(env, target)
+    env.expect.that_collection(steps.keys()).contains_exactly([_VALIDATION_CLI])
+
+# An element without any requirement, component or analysis has no report, TRLC or traceability step.
+def _empty_element_verdict_test(name):
+    fixture_dependable_element(name + "_de")
+    analysis_test(name = name, impl = _empty_element_verdict_impl, target = ":" + name + "_de")
+
+def _diagram_inputs_impl(env, targets):
+    bundle = file_write_json(env, targets.index, "validation_inputs.json")
+    links = file_write_json(env, targets.index, "diagram_links_inputs.json")
+    if bundle == None or links == None:
+        return
+    architecture = find_action(env, targets.index, "FileWrite", "architecture.json").outputs.to_list()[0]
+    env.expect.that_collection(bundle["component_diagrams"]).has_size(1)
+    env.expect.that_collection(bundle["sequence_diagrams"]).has_size(1)
+    env.expect.that_collection(bundle["link_diagrams"]).contains_exactly([])
+    env.expect.that_str(links["architecture"]).equals(architecture.path)
+    env.expect.that_collection(links["component_diagrams"]).has_size(1)
+    env.expect.that_collection(links["sequence_diagrams"]).has_size(1)
+
+    # public_api and internal_api of the design, static and dynamic of the unit design.
+    env.expect.that_collection(links["link_diagrams"]).has_size(4)
+
+    action = find_action(env, targets.index, "DiagramLinks")
+    if action == None:
+        return
+    env.expect.that_collection(action.argv[1:]).contains_at_least([
+        "--profile",
+        "dependable-element",
+        "--links-only",
+    ])
+    env.expect.that_collection([f.path for f in action.inputs.to_list()]).contains_at_least(
+        [architecture.path] + links["component_diagrams"] + links["sequence_diagrams"] + links["link_diagrams"],
+    )
+
+# The bundle lists static and dynamic diagrams; the links run also receives the API and unit design diagrams.
+def _diagram_inputs_test(name):
+    util.helper_target(
+        architectural_design,
+        name = name + "_design",
+        package = "package_pub_api",
+        static = [Label("//lib:fixtures/design.puml")],
+        dynamic = ["includes/main.puml"],
+        public_api = [Label("//:fixtures/clickable_example/public_api_detail.puml")],
+        internal_api = [Label("//:fixtures/clickable_example/public_api_overview.puml")],
+    )
+    util.helper_target(
+        unit_design,
+        name = name + "_unit_design",
+        static = [Label("//lib:fixtures/unit_same_puml/unit_a/class_diagram.puml")],
+        dynamic = ["includes/main.puml"],
+    )
+    util.helper_target(
+        unit,
+        name = name + "_unit",
+        unit_design = [":" + name + "_unit_design"],
+        implementation = [],
+        tests = [],
+    )
+    index = fixture_dependable_element(
+        name + "_de",
+        designs = [":" + name + "_design"],
+        components = [fixture_component(name + "_component", components = [":" + name + "_unit"])],
+    )
+    analysis_test(name = name, impl = _diagram_inputs_impl, targets = {"index": index})
 
 def _assessment_config_own_aou_impl(env, target):
     blocks = _traceability_blocks(env, target)
@@ -835,7 +1037,7 @@ def _toplevel_unit_rejected_test(name):
     analysis_test(name = name, impl = _toplevel_unit_rejected_impl, target = subject, expect_failure = True)
 
 def _hierarchy_cap_impl(env, target):
-    expect_failure_message(env, target, "component hierarchy has more than 1000 components")
+    expect_failure_message(env, target, "component hierarchy exceeds 1000 components")
 
 def _hierarchy_cap_test(name):
     leaves = [fixture_component("{}_leaf_{}".format(name, i)) for i in range(1001)]
@@ -860,29 +1062,24 @@ def _scope_subject(name, maturity):
     )
 
 def _unit_scope_release_impl(env, target):
-    unit_label = _fixture_label(target, "_de_index", "_unit")
-    dep = _fixture_label(target, "_de_index", "_dep")
-    expect_failure_message(
-        env,
-        target,
-        "Unit {} depends on {}, but the dependency is not in any certified scope ".format(unit_label, dep) +
-        "(dependency '{}' is not certified in package '{}'; declared certified targets: {}).".format(
-            dep.name,
-            dep.package,
-            _fixture_label(target, "_de_index", "_impl").name,
-        ),
-    )
+    unit_name = _fixture_label(target, "_de_index", "_unit").name
+    dep_name = _fixture_label(target, "_de_index", "_dep").name
+    _expect_single_finding(env, target, [
+        "Unit ",
+        unit_name + " depends on ",
+        dep_name + ", but the dependency is not in any certified scope",
+    ])
 
 def _unit_scope_release_test(name):
     analysis_test(
         name = name,
         impl = _unit_scope_release_impl,
         target = _scope_subject(name, "release"),
-        expect_failure = True,
     )
 
 def _unit_scope_development_impl(env, target):
-    env.expect.that_target(target).failures().contains_exactly([])
+    unit_name = _fixture_label(target, "_de_index", "_unit").name
+    _expect_single_finding(env, target, [unit_name + " depends on ", "is not in any certified scope"])
 
 def _unit_scope_development_test(name):
     analysis_test(
@@ -1141,26 +1338,36 @@ def dependable_element_test_suite(name):
             _empty_debug_output_group_test,
             _maturity_release_test,
             _maturity_development_test,
-            _coverage_lock_input_test,
-            _integrity_violation_test,
-            _integrity_violation_development_test,
+            _coverage_lock_verdict_runfiles_test,
+            _de_verdict_argv_test,
+            _non_testonly_deps_test,
+            _integrity_findings_test,
+            _integrity_findings_development_test,
             _development_unit_release_test,
             _development_unit_development_test,
             _development_design_release_test,
             _development_design_development_test,
+            _development_component_release_test,
+            _development_dependency_release_test,
             _verbosity_test,
             _asr_level_test,
             _asr_direct_test,
             _integration_tests_test,
             _integration_tests_development_test,
             _integration_test_shared_test,
-            _coverage_lock_integration_test,
+            _nested_coverage_lock_test,
+            _nested_and_parent_coverage_lock_test,
+            _shared_coverage_lock_test,
             _asr_only_release_test,
             _asr_only_development_test,
             _aou_derived_test,
             _aou_deduplicated_test,
             _aou_none_test,
             _aou_merged_test,
+            _aou_forwarding_action_test,
+            _no_forwarding_action_test,
+            _empty_element_verdict_test,
+            _diagram_inputs_test,
             _assessment_config_own_aou_test,
             _assessment_config_no_aou_test,
             _includes_staged_test,

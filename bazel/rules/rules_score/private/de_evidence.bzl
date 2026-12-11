@@ -18,10 +18,13 @@ load(
     "ArchitecturalDesignInfo",
     "CertifiedScope",
     "ComponentInfo",
+    "ComponentTestCaseCoverageInfo",
     "DependabilityAnalysisInfo",
+    "DependableElementInfo",
+    "UnitInfo",
 )
 load("//bazel/rules/rules_score/private:collect.bzl", "merge_file_lists_by_name")
-load("//bazel/rules/rules_score/private:coverage_lock.bzl", "run_lock_check")
+load("//bazel/rules/rules_score/private:de_checks.bzl", "structural_findings")
 load(
     "//bazel/rules/rules_score/private:lobster_config.bzl",
     "check_unique_test_labels",
@@ -48,10 +51,57 @@ def collect_certification(ctx):
             dependent_labels.append(comp_target[ComponentInfo].dependent_labels)
         if CertifiedScope in comp_target:
             scopes.append(comp_target[CertifiedScope].transitive_scopes)
-    for dep in ctx.attr.processed_deps:
+    for dep in ctx.attr.deps:
         if CertifiedScope in dep:
             scopes.append(dep[CertifiedScope].transitive_scopes)
     return struct(scopes = scopes, dependent_labels = dependent_labels)
+
+def write_structural_findings(ctx, hierarchy, certification):
+    """Writes the certified scope, integrity level and maturity findings, one per line.
+
+    The verdict test reports them; the file is empty when there are none.
+
+    Args:
+        ctx: Rule context of the dependable element index.
+        hierarchy: Result of `walk_hierarchy`.
+        certification: Result of `collect_certification`.
+
+    Returns:
+        File containing the findings.
+    """
+    maturity_subjects = [
+        struct(kind = "unit", label = unit.label, maturity = unit[UnitInfo].maturity)
+        for unit in hierarchy.units.values()
+    ]
+    maturity_subjects.extend([
+        struct(kind = "component", label = component.label, maturity = component[ComponentInfo].maturity)
+        for component in hierarchy.components
+    ])
+    maturity_subjects.extend([
+        struct(kind = "architectural design", label = ad.label, maturity = ad[ArchitecturalDesignInfo].maturity)
+        for ad in ctx.attr.architectural_design
+        if ArchitecturalDesignInfo in ad
+    ])
+    dependable_element_deps = [dep[DependableElementInfo] for dep in ctx.attr.deps if DependableElementInfo in dep]
+    maturity_subjects.extend([
+        struct(kind = "dependable element", label = dep.label, maturity = dep.maturity)
+        for dep in dependable_element_deps
+    ])
+    findings = structural_findings(
+        label = ctx.label.same_package_label(ctx.attr.module_name),
+        maturity = ctx.attr.maturity,
+        integrity_level = ctx.attr.integrity_level,
+        certified_scopes = depset(transitive = certification.scopes).to_list(),
+        unit_dependency_closures = depset(transitive = certification.dependent_labels).to_list(),
+        integrity_dependencies = dependable_element_deps,
+        maturity_subjects = maturity_subjects,
+    )
+    findings_file = ctx.actions.declare_file(ctx.label.name + "/structural_findings.txt")
+    ctx.actions.write(
+        output = findings_file,
+        content = "".join([finding + "\n" for finding in findings]),
+    )
+    return findings_file
 
 def collect_all_trlc_files(ctx):
     """Returns the TRLC files of all requirement levels, checked together by the TRLC plugin checks.
@@ -135,17 +185,13 @@ def _manual_analysis_files(ctx):
             files_by_input_path[path] = files_by_path[path]
     return files_by_input_path.values()
 
-def run_coverage_checks(ctx, components):
-    """Runs the test case coverage lock check of each of `components` that declares a lock.
-
-    Returns:
-        List of the coverage `.lobster` files; a drifted lock fails the producing action.
-    """
-    return [
-        lobster
-        for lobster in [run_lock_check(ctx, component) for component in components]
-        if lobster
-    ]
+def collect_coverage_files(ctx):
+    """Returns the coverage `.lobster` files of the lock checks run by the components."""
+    return depset(transitive = [
+        component[ComponentTestCaseCoverageInfo].coverage_lobster_files
+        for component in ctx.attr.components
+        if ComponentTestCaseCoverageInfo in component
+    ]).to_list()
 
 def collect_traceability_sources(ctx, aous, coverage_files):
     """Collects the inputs of the traceability report.
@@ -153,7 +199,7 @@ def collect_traceability_sources(ctx, aous, coverage_files):
     Args:
         ctx: Rule context of the dependable element index.
         aous: Result of `collect_aous`.
-        coverage_files: Result of `run_coverage_checks`.
+        coverage_files: Result of `collect_coverage_files`.
 
     Returns:
         struct(sources, files): the sources for `build_de_traceability_report` and the files
