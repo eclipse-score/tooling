@@ -36,12 +36,11 @@ config_setting(
 exports_files([
     "src/bazel_sphinx_needs.py",
     "templates/conf.template.py",
-    "templates/dependable_element_index.template.rst",
-    "templates/section_page.template.rst",
-    "templates/unit.template.rst",
-    "templates/component.template.rst",
     "templates/safety_analysis.template.rst",
+    # Deprecated, unused since the documentation layout rework; removed in 4.0.0.
+    "templates/dependable_element_index.template.rst",
     "templates/puml_diagram.template.rst",
+    "templates/section_page.template.rst",
 ])
 
 # In order to update the requirements, change the `requirements.txt` file and run:
@@ -559,6 +558,53 @@ lobster_linker(
         "//bazel/rules/rules_score/docs/requirements:__pkg__",
         "//docs/processes:__pkg__",
     ],
+)
+
+# ---------------------------------------------------------------------------
+# Build settings: logo of the HTML documentation (default: the S-CORE logo)
+# ---------------------------------------------------------------------------
+
+filegroup(name = "default_logo")
+
+label_flag(
+    name = "logo",
+    build_setting_default = ":default_logo",
+    visibility = ["//visibility:public"],
+)
+
+label_flag(
+    name = "logo_dark",
+    build_setting_default = ":default_logo",
+    visibility = ["//visibility:public"],
+)
+
+# ---------------------------------------------------------------------------
+# Build settings: repository the HTML documentation was generated from
+# ---------------------------------------------------------------------------
+
+# Web URL of the repository: target of the GitHub icon and base of the commit link.
+string_flag(
+    name = "repository_url",
+    build_setting_default = "",
+    visibility = ["//visibility:public"],
+)
+
+config_setting(
+    name = "stamped",
+    values = {"stamp": "1"},
+)
+
+filegroup(name = "no_repository_commit")
+
+# The commit of the workspace for a stamped build (--stamp); a new commit
+# then rebuilds the HTML. Nothing otherwise, which keeps builds cacheable.
+alias(
+    name = "repository_commit",
+    actual = select({
+        ":stamped": "@repository_commit//:commit.txt",
+        "//conditions:default": ":no_repository_commit",
+    }),
+    visibility = ["//visibility:public"],
 )
 
 # ---------------------------------------------------------------------------

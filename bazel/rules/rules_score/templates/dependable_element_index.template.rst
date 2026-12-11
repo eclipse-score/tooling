@@ -12,6 +12,10 @@
    # SPDX-License-Identifier: Apache-2.0
    # *******************************************************************************
 
+..
+   Deprecated: no rule uses this template since the documentation layout rework.
+   It is kept for external users and will be removed in 4.0.0.
+
 Dependable element: {title}
 ===================={underline}
 

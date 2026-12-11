@@ -24,7 +24,9 @@ load("@lobster//:lobster.bzl", "subrule_gtest_report")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("@rules_rust//rust:defs.bzl", "rust_common")
 load("//bazel/rules/rules_score:providers.bzl", "CcDependencyInfo", "CertifiedScope", "SphinxSourcesInfo", "TestSpecificationInfo", "UnitDesignInfo", "UnitInfo")
+load("//bazel/rules/rules_score/private:docs_tree.bzl", "docs_of")
 load("//bazel/rules/rules_score/private:tags.bzl", "rules_score_tags")
+load("//bazel/rules/rules_score/private:unit_docs.bzl", "unit_docs")
 load("//cpp/libclang:cpp_parser.bzl", "cpp_parser_action_internal_attrs", "cpp_parser_action_toolchains", "cpp_parser_target_aspects", "has_cpp_parser_inputs", "run_cpp_parser_action")
 load(":cc_dependency_aspect.bzl", "cc_dependencies_aspect")
 load(":label_path.bzl", "repo_relative_label")
@@ -87,18 +89,17 @@ def _unit_impl(ctx):
 
     # Collect design files from unit_design targets
     design_files = []
-    sphinx_design_deps = []
     design_static_fbs = []
     design_dynamic_fbs = []
     for design_target in ctx.attr.unit_design:
         if SphinxSourcesInfo in design_target:
-            design_files.append(design_target[SphinxSourcesInfo].srcs)
-            sphinx_design_deps.append(design_target[SphinxSourcesInfo].deps)
+            for fileset in docs_of("unit", design_target).files.to_list():
+                design_files.extend(fileset.files)
         if UnitDesignInfo in design_target:
             design_static_fbs.append(design_target[UnitDesignInfo].static)
             design_dynamic_fbs.append(design_target[UnitDesignInfo].dynamic)
 
-    design_depset = depset(transitive = design_files)
+    design_depset = depset(design_files)
     design_static_fbs_depset = depset(transitive = design_static_fbs)
     design_dynamic_fbs_depset = depset(transitive = design_dynamic_fbs)
 
@@ -139,12 +140,6 @@ def _unit_impl(ctx):
         implementation_class_fbs,
     )
 
-    # These files are evidence for consumers; the unit's own test only needs
-    # the validation CLI inputs.
-    evidence_files = depset(
-        xml_files + implementation_class_fbs,
-        transitive = [design_depset],
-    )
     certified_scopes = [impl.label for impl in ctx.attr.implementation]
     certified_scopes.extend([Label(scope) for scope in ctx.attr.scope])
 
@@ -176,11 +171,12 @@ def _unit_impl(ctx):
             maturity = ctx.attr.maturity,
             validation_log = None,
         ),
-        SphinxSourcesInfo(
-            srcs = evidence_files,
-            deps = depset(transitive = [evidence_files] + sphinx_design_deps),
-            aux_srcs = depset(),
-        ),
+        unit_docs(
+            ctx,
+            design_depset.to_list(),
+            [impl.label for impl in ctx.attr.implementation],
+            [test.label for test in ctx.attr.tests],
+        ).info,
     ]
 
 # ============================================================================

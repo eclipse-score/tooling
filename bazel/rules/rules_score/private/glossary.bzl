@@ -19,7 +19,7 @@ through ``SphinxSourcesInfo`` for the ``dependable_element`` documentation
 assembly pipeline.
 """
 
-load("//bazel/rules/rules_score:providers.bzl", "SphinxSourcesInfo")
+load("//bazel/rules/rules_score/private:docs_tree.bzl", "assets_below_common_directory", "docs_tree", "document_entries")
 load("//bazel/rules/rules_score/private:tags.bzl", "rules_score_tags")
 
 # ============================================================================
@@ -35,18 +35,20 @@ def _glossary_impl(ctx):
     Returns:
         List of providers including:
         - ``DefaultInfo`` with glossary source files
-        - ``SphinxSourcesInfo`` where ``srcs == deps`` (leaf rule)
+        - ``SphinxSourcesInfo`` with one entry per source file
     """
 
-    source_files = depset(ctx.files.srcs)
+    assets = assets_below_common_directory(ctx.label, ctx.files.srcs)
+    docs = docs_tree(
+        ctx,
+        "glossary",
+        assets = assets,
+        entries = document_entries("glossary", ctx.label, assets.keys()),
+    )
 
     return [
-        DefaultInfo(files = source_files),
-        SphinxSourcesInfo(
-            srcs = source_files,
-            deps = source_files,
-            aux_srcs = depset(),
-        ),
+        DefaultInfo(files = depset(ctx.files.srcs)),
+        docs.info,
     ]
 
 # ============================================================================

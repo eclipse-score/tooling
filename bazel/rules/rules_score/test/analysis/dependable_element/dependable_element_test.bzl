@@ -16,7 +16,14 @@ load("@lobster//:lobster.bzl", "LobsterProvider")
 load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
 load("@rules_testing//lib:analysis_test.bzl", "analysis_test", "test_suite")
 load("@rules_testing//lib:util.bzl", "util")
-load("@score_tooling//bazel/rules/rules_score:providers.bzl", "DependableElementInfo", "ForwardedAoUInfo", "SphinxSourcesInfo")
+load(
+    "@score_tooling//bazel/rules/rules_score:providers.bzl",
+    "ComponentRequirementsInfo",
+    "DependableElementInfo",
+    "FeatureRequirementsInfo",
+    "ForwardedAoUInfo",
+    "SphinxSourcesInfo",
+)
 load(
     "@score_tooling//bazel/rules/rules_score:rules_score.bzl",
     "architectural_design",
@@ -665,6 +672,7 @@ def _expect_own_aou(env, target, aou_name):
     ).contains_exactly([aou.name + ".lobster"])
     env.expect.that_collection(_staged(target, "assumptions_of_use")).contains_exactly([
         _label_path(aou) + "/" + aou.name + ".rst",
+        _label_path(aou) + "/" + aou.name + ".rst.inc",
     ])
 
 def _aou_derived_impl(env, target):
@@ -896,38 +904,141 @@ def _includes_staged_test(name):
     subject = fixture_dependable_element(name + "_de", designs = [":" + name + "_design"])
     analysis_test(name = name, impl = _includes_staged_impl, target = subject)
 
-def _same_label_staged_twice_impl(env, target):
-    checklist = _fixture_label(target, "_de_index", "_checklist")
-    expect_failure_message(
-        env,
-        target,
-        "dependable_element {}: 'checklists/{}/content.rst' would be staged twice from {}; ".format(
-            target.label,
-            _label_path(checklist),
-            checklist,
-        ) + "two of its files resolve to the same relative path -- rename one",
-    )
+def _fake_docs_impl(ctx):
+    filesets = []
+    for index, src in enumerate(ctx.files.srcs):
+        output = ctx.actions.declare_file("{}/{}/{}".format(ctx.label.name, index, src.basename))
+        ctx.actions.symlink(output = output, target_file = src)
+        filesets.append(struct(files = (output,), prefix = ctx.attr.dests[index], strip_prefix = output.short_path))
+    providers = [SphinxSourcesInfo(
+        entries = [],
+        files = depset(filesets),
+        srcs = depset(),
+        deps = depset(),
+        aux_srcs = depset(),
+    )]
+    if ctx.attr.requirements_kind == "component":
+        providers.append(ComponentRequirementsInfo(srcs = depset(), name = ctx.label.name))
+    elif ctx.attr.requirements_kind == "feature":
+        providers.append(FeatureRequirementsInfo(srcs = depset(), assumed_system_srcs = depset(), name = ctx.label.name))
+    return providers
 
-def _srcs_and_aux_impl(ctx):
-    files = depset([ctx.file.src])
-    return [DefaultInfo(files = files), SphinxSourcesInfo(srcs = files, deps = files, aux_srcs = files)]
-
-# Lists one file both as doc and aux source.
-_srcs_and_aux = rule(
-    implementation = _srcs_and_aux_impl,
-    attrs = {"src": attr.label(allow_single_file = True)},
+# Places `srcs[i]` at the doc tree path `dests[i]`.
+_fake_docs = rule(
+    implementation = _fake_docs_impl,
+    attrs = {
+        "srcs": attr.label_list(allow_files = True),
+        "dests": attr.string_list(),
+        "requirements_kind": attr.string(),
+    },
 )
 
-def _same_label_staged_twice_test(name):
-    util.helper_target(_srcs_and_aux, name = name + "_checklist", src = "staged_twice/content.rst")
+def _fake(name, dests, requirements_kind = ""):
+    util.helper_target(
+        _fake_docs,
+        name = name,
+        srcs = ["staged_twice/content.rst", "docs_dfa.rst"][:len(dests)],
+        dests = dests,
+        requirements_kind = requirements_kind,
+    )
+    return ":" + name
+
+def _expect_collision(env, target, message):
+    expect_failure_message(env, target, "{}: {}".format(target.label, message))
+
+def _two_labels_one_path_impl(env, target):
+    _expect_collision(env, target, "'shared/a.rst' would be staged by both {} and {}; rename one of the conflicting files".format(
+        _fixture_label(target, "_de_index", "_first"),
+        _fixture_label(target, "_de_index", "_second"),
+    ))
+
+def _two_labels_one_path_test(name):
+    subject = fixture_dependable_element(
+        name + "_de",
+        checklists = [_fake(name + "_first", ["shared/a.rst"]), _fake(name + "_second", ["shared/a.rst"])],
+    )
+    analysis_test(name = name, impl = _two_labels_one_path_impl, target = subject, expect_failure = True)
+
+def _one_label_one_path_impl(env, target):
+    _expect_collision(env, target, "'shared/a.rst' would be staged twice from {}; two of its files resolve to the same relative path -- rename one".format(
+        _fixture_label(target, "_de_index", "_first"),
+    ))
+
+def _one_label_one_path_test(name):
+    subject = fixture_dependable_element(
+        name + "_de",
+        checklists = [_fake(name + "_first", ["shared/a.rst", "shared/a.rst"])],
+    )
+    analysis_test(name = name, impl = _one_label_one_path_impl, target = subject, expect_failure = True)
+
+def _rst_and_md_impl(env, target):
+    _expect_collision(env, target, "'shared/a.rst' ({}) and 'shared/a.md' ({}) are the same page; rename one of the conflicting files".format(
+        _fixture_label(target, "_de_index", "_first"),
+        _fixture_label(target, "_de_index", "_second"),
+    ))
+
+def _rst_and_md_test(name):
+    subject = fixture_dependable_element(
+        name + "_de",
+        checklists = [_fake(name + "_first", ["shared/a.rst"]), _fake(name + "_second", ["shared/a.md"])],
+    )
+    analysis_test(name = name, impl = _rst_and_md_impl, target = subject, expect_failure = True)
+
+def _component_requirements_collision_impl(env, target):
+    _expect_collision(env, target, "'shared/a.rst' would be staged by both {} and {}; rename one of the conflicting files".format(
+        _fixture_label(target, "_de_index", "_comp_req"),
+        _fixture_label(target, "_de_index", "_feat"),
+    ))
+
+def _component_requirements_collision_test(name):
+    component_requirement = _fake(name + "_comp_req", ["shared/a.rst"], requirements_kind = "component")
+    subject = fixture_dependable_element(
+        name + "_de",
+        requirements = [_fake(name + "_feat", ["shared/a.rst"], requirements_kind = "feature")],
+        components = [fixture_component(name + "_component", requirements = [component_requirement])],
+    )
+    analysis_test(name = name, impl = _component_requirements_collision_impl, target = subject, expect_failure = True)
+
+def _legacy_docs_impl(ctx):
+    files = depset([ctx.file.src])
+    return [
+        DefaultInfo(files = files),
+        SphinxSourcesInfo(srcs = files, deps = depset([ctx.file.src, ctx.file.child]), aux_srcs = files),
+    ]
+
+# A SphinxSourcesInfo without `entries` and `files`: one file as doc and aux source, and a
+# child page that is only in `deps`.
+_legacy_docs = rule(
+    implementation = _legacy_docs_impl,
+    attrs = {
+        "child": attr.label(allow_single_file = True),
+        "src": attr.label(allow_single_file = True),
+    },
+)
+
+def _legacy_provider_impl(env, target):
+    checklist = _fixture_label(target, "_de_index", "_checklist")
+    env.expect.that_collection(_staged(target, "checklists")).contains_exactly([
+        _label_path(checklist) + "/child.rst",
+        _label_path(checklist) + "/content.rst",
+    ])
+
+    # Only the pages in `srcs` are listed.
+    index = file_content(env, target, "checklists.rst")
+    env.expect.that_str(index).contains("checklists/{}/content".format(_label_path(checklist)))
+    env.expect.that_bool("/child" in index).equals(False)
+
+def _legacy_provider_test(name):
+    util.helper_target(_legacy_docs, name = name + "_checklist", src = "staged_twice/content.rst", child = "staged_twice/child.rst")
     subject = fixture_dependable_element(name + "_de", checklists = [":" + name + "_checklist"])
-    analysis_test(name = name, impl = _same_label_staged_twice_impl, target = subject, expect_failure = True)
+    analysis_test(name = name, impl = _legacy_provider_impl, target = subject)
 
 _SAME_NAME_A = "//analysis/dependable_element/same_name/pkg_a"
 _SAME_NAME_B = "//analysis/dependable_element/same_name/pkg_b"
 
 def _same_name_labels_impl(env, target):
-    env.expect.that_collection(_staged(target, "checklists")).contains_exactly([
+    # The checklist targets are `glossary` rules, which place their files.
+    env.expect.that_collection(_staged(target, "glossary")).contains_exactly([
         "_main/analysis/dependable_element/same_name/pkg_a/dup/content.rst",
         "_main/analysis/dependable_element/same_name/pkg_b/dup/content.rst",
     ])
@@ -947,8 +1058,9 @@ def _same_name_units_impl(env, target):
 
 def _same_name_components_impl(env, target):
     env.expect.that_collection(_staged(target, "components")).contains_exactly([
-        "_main/analysis/dependable_element/same_name/pkg_a/dup_comp/index.rst",
-        "_main/analysis/dependable_element/same_name/pkg_b/dup_comp/index.rst",
+        "_main/analysis/dependable_element/same_name/{}/dup_comp/{}.rst".format(package, page)
+        for package in ["pkg_a", "pkg_b"]
+        for page in ["index", "units"]
     ])
     _same_name_units_impl(env, target)
 
@@ -991,37 +1103,6 @@ def _same_design_names_test(name):
         components = [fixture_component(name + "_component", components = units)],
     )
     analysis_test(name = name, impl = _same_design_names_impl, target = subject)
-
-def _unit_design_collision_impl(env, target):
-    unit_label = _fixture_label(target, "_de_index", "_unit")
-    expect_failure_message(
-        env,
-        target,
-        "unit {}: 'units/{}/class_diagram.puml' would be staged by both {pkg}/clash/a/class_diagram.puml and {pkg}/clash/b/class_diagram.puml; rename one of the conflicting files".format(
-            unit_label,
-            _label_path(unit_label),
-            pkg = target.label.package,
-        ),
-    )
-
-def _unit_design_collision_test(name):
-    util.helper_target(
-        unit_design,
-        name = name + "_design",
-        static = ["clash/a/class_diagram.puml", "clash/b/class_diagram.puml"],
-    )
-    util.helper_target(
-        unit,
-        name = name + "_unit",
-        unit_design = [":" + name + "_design"],
-        implementation = [],
-        tests = [],
-    )
-    subject = fixture_dependable_element(
-        name + "_de",
-        components = [fixture_component(name + "_component", components = [":" + name + "_unit"])],
-    )
-    analysis_test(name = name, impl = _unit_design_collision_impl, target = subject, expect_failure = True)
 
 def _toplevel_unit_rejected_impl(env, target):
     unit_label = _fixture_label(target, "_de_index", "_unit")
@@ -1371,11 +1452,14 @@ def dependable_element_test_suite(name):
             _assessment_config_own_aou_test,
             _assessment_config_no_aou_test,
             _includes_staged_test,
-            _same_label_staged_twice_test,
+            _two_labels_one_path_test,
+            _one_label_one_path_test,
+            _rst_and_md_test,
+            _component_requirements_collision_test,
+            _legacy_provider_test,
             _same_name_labels_test,
             _same_name_components_test,
             _same_design_names_test,
-            _unit_design_collision_test,
             _toplevel_unit_rejected_test,
             _hierarchy_cap_test,
             _unit_scope_release_test,

@@ -21,17 +21,15 @@ A dependability analysis aggregates sub-analysis rules
   * **security_analysis** – security analysis rule targets (placeholder,
                             optional).
 
-The ``dependability_analysis`` is not a test: it builds the aggregated pages and a
-lobster report over Public API <- Failure Modes <- Root Causes.  The diagram and
-TRLC checks are tests of the ``safety_analysis`` targets; the traceability,
-including the assessments, is tested by the ``dependable_element``.
+The ``dependability_analysis`` is not a test: it builds the aggregated pages.
+The diagram, TRLC and traceability checks are tests of the ``safety_analysis``
+targets; the ``dependable_element`` tests the traceability across them.
 """
 
-load("@lobster//:lobster.bzl", "subrule_lobster_html_report", "subrule_lobster_report")
 load("//bazel/rules/rules_score:providers.bzl", "AnalysisInfo", "ArchitecturalDesignInfo", "DependabilityAnalysisInfo", "SafetyAnalysisInfo", "SafetyAnalysisProviderInfo", "SphinxSourcesInfo")
 load("//bazel/rules/rules_score/private:collect.bzl", "merge_file_lists_by_name", "unique_by_label")
+load("//bazel/rules/rules_score/private:docs_tree.bzl", "assets_below_common_directory", "docs_of", "docs_tree", "document_entries", "filter_doc_files")
 load("//bazel/rules/rules_score/private:lobster_config.bzl", "MERGE_LOBSTER_ITEMS_ATTR", "merge_lobster_files")
-load("//bazel/rules/rules_score/private:lobster_report.bzl", "build_lobster_report")
 load("//bazel/rules/rules_score/private:maturity.bzl", "maturity_attr")
 load("//bazel/rules/rules_score/private:tags.bzl", "rules_score_tags")
 load("//bazel/rules/rules_score/private:verbosity.bzl", "VERBOSITY_ATTR")
@@ -40,33 +38,28 @@ load("//bazel/rules/rules_score/private:verbosity.bzl", "VERBOSITY_ATTR")
 # Private Helpers
 # ============================================================================
 
-def _collect_analysis_providers(sa, rst_srcs_list, rst_deps_list, rst_aux_list, lobster_files):
+def _collect_analysis_providers(sa, docs, lobster_files):
     """Collect analysis providers from a single sub-analysis target.
 
     Updates the provided lists/dicts in-place.
 
     Args:
         sa:            A sub-analysis target (safety_analysis or security).
-        rst_srcs_list: List of depsets to extend with SphinxSourcesInfo.srcs.
-        rst_deps_list: List of depsets to extend with SphinxSourcesInfo.deps.
-        rst_aux_list:  List of depsets to extend with SphinxSourcesInfo.aux_srcs.
+        docs:          List to extend with the SphinxSourcesInfo of the target.
         lobster_files: Dict to extend with AnalysisInfo.lobster_files
                        (canonical name → list of Files, without duplicates).
     """
     if SphinxSourcesInfo in sa:
-        rst_srcs_list.append(sa[SphinxSourcesInfo].srcs)
-        rst_deps_list.append(sa[SphinxSourcesInfo].deps)
-        if sa[SphinxSourcesInfo].aux_srcs:
-            rst_aux_list.append(sa[SphinxSourcesInfo].aux_srcs)
+        docs.append(docs_of("safety_analysis", sa))
     if AnalysisInfo in sa:
         merge_file_lists_by_name(
             lobster_files,
             {name: [lobster_file] for name, lobster_file in sa[AnalysisInfo].lobster_files.items()},
         )
 
-def _collect_safety_analysis(sa, rst_srcs_list, rst_deps_list, rst_aux_list, lobster_files):
+def _collect_safety_analysis(sa, docs, lobster_files):
     """Collect the artefacts of a `safety_analysis` target; see _collect_analysis_providers."""
-    _collect_analysis_providers(sa, rst_srcs_list, rst_deps_list, rst_aux_list, {})
+    _collect_analysis_providers(sa, docs, {})
     info = sa[SafetyAnalysisInfo]
     merge_file_lists_by_name(
         lobster_files,
@@ -88,8 +81,7 @@ def _collect_safety_analysis(sa, rst_srcs_list, rst_deps_list, rst_aux_list, lob
 def _dependability_analysis_impl(ctx):
     """Implementation for dependability_analysis rule.
 
-    Collects artefacts from all sub-analysis targets and generates the
-    combined lobster traceability config and report.
+    Collects the artefacts of all sub-analysis targets.
 
     Args:
         ctx: Rule context.
@@ -104,9 +96,7 @@ def _dependability_analysis_impl(ctx):
     if ctx.attr.arch_design and ArchitecturalDesignInfo in ctx.attr.arch_design:
         arch_design_info = ctx.attr.arch_design[ArchitecturalDesignInfo]
 
-    rst_srcs_transitive = [dfa_rst_files]
-    rst_deps_transitive = [dfa_rst_files]
-    rst_aux_transitive = []
+    analysis_docs = []
     lobster_files = {}  # canonical name → list of Files, merged from all sub-analyses
     aou_targets = []
 
@@ -117,12 +107,12 @@ def _dependability_analysis_impl(ctx):
     for sa in ctx.attr.safety_analysis:
         safety_analysis_output_files.append(sa[DefaultInfo].files)
         if SafetyAnalysisInfo in sa:
-            _collect_safety_analysis(sa, rst_srcs_transitive, rst_deps_transitive, rst_aux_transitive, lobster_files)
+            _collect_safety_analysis(sa, analysis_docs, lobster_files)
             aou_targets.extend(sa[SafetyAnalysisInfo].aou_targets)
         else:
             # buildifier: disable=print
             print("{}: a safety_analysis target providing only AnalysisInfo is deprecated; use the safety_analysis rule. It will be removed in 4.0.0.".format(sa.label))
-            _collect_analysis_providers(sa, rst_srcs_transitive, rst_deps_transitive, rst_aux_transitive, lobster_files)
+            _collect_analysis_providers(sa, analysis_docs, lobster_files)
             if SafetyAnalysisProviderInfo in sa:
                 aou_targets.extend(sa[SafetyAnalysisProviderInfo].aou_targets)
 
@@ -132,7 +122,7 @@ def _dependability_analysis_impl(ctx):
     security_output_files = []
     for sa in ctx.attr.security_analysis:
         security_output_files.append(sa[DefaultInfo].files)
-        _collect_analysis_providers(sa, rst_srcs_transitive, rst_deps_transitive, rst_aux_transitive, lobster_files)
+        _collect_analysis_providers(sa, analysis_docs, lobster_files)
 
     aou_targets = unique_by_label(aou_targets)
 
@@ -148,40 +138,20 @@ def _dependability_analysis_impl(ctx):
             "{}/{}".format(ctx.label.name, name),
         )[0]
 
-    all_rst_srcs = depset(transitive = rst_srcs_transitive)
-    all_rst_deps = depset(transitive = rst_deps_transitive)
-    all_rst_aux = depset(transitive = rst_aux_transitive) if rst_aux_transitive else depset()
-
-    # =========================================================================
-    # Lobster traceability report (Public API, Failure Modes, Root Causes)
-    # =========================================================================
-    report_files = []
-
-    api_lobster_files = arch_design_info.public_api_lobster_files.to_list() if arch_design_info else []
-
-    # Files of levels without a config source of their own are report inputs only.
-    config_lobster_names = ["failuremodes.lobster", "fta_root_causes.lobster"]
-    other_lobster_files = [f for name, files in lobster_files.items() if name not in config_lobster_names for f in files]
-    sources = {
-        "{PUBLIC_API_SOURCES}": api_lobster_files,
-        "{FM_SOURCES}": lobster_files.get("failuremodes.lobster", []),
-        "{RC_SOURCES}": lobster_files.get("fta_root_causes.lobster", []),
-    }
-    if api_lobster_files or any(lobster_files.values()):
-        lobster = build_lobster_report(
-            ctx,
-            config_name = "{}/traceability_config".format(ctx.label.name),
-            template = ctx.file._lobster_sa_template,
-            sources = sources,
-            inputs = other_lobster_files,
-        )
-        report_files = [f for f in [lobster.report, lobster.html_report] if f]
+    dfa_assets = assets_below_common_directory(ctx.label, filter_doc_files(ctx.files.dfa))
+    docs = docs_tree(
+        ctx,
+        "dependability_analysis",
+        assets = dfa_assets,
+        entries = document_entries("dependability_analysis", ctx.label, dfa_assets.keys()) +
+                  [entry for child in analysis_docs for entry in child.entries],
+        children = analysis_docs,
+    )
 
     # =========================================================================
     # Build providers
     # =========================================================================
     all_output_files = depset(
-        report_files,
         transitive = [dfa_rst_files] + safety_analysis_output_files + security_output_files,
     )
 
@@ -197,11 +167,7 @@ def _dependability_analysis_impl(ctx):
             aou_targets = aou_targets,
             maturity = ctx.attr.maturity,
         ),
-        SphinxSourcesInfo(
-            srcs = all_rst_srcs,
-            deps = all_rst_deps,
-            aux_srcs = all_rst_aux,
-        ),
+        docs.info,
     ]
 
 # ============================================================================
@@ -210,8 +176,7 @@ def _dependability_analysis_impl(ctx):
 
 _dependability_analysis = rule(
     implementation = _dependability_analysis_impl,
-    doc = "Aggregates dependability analysis sub-analyses (safety_analysis, security_analysis) " +
-          "and builds the combined traceability report.",
+    doc = "Aggregates dependability analysis sub-analyses (safety_analysis, security_analysis).",
     attrs = dict(
         {
             "safety_analysis": attr.label_list(
@@ -233,20 +198,14 @@ _dependability_analysis = rule(
             "arch_design": attr.label(
                 providers = [ArchitecturalDesignInfo],
                 mandatory = False,
-                doc = "Reference to architectural_design target for interface tracing.",
+                doc = "Reference to the architectural_design target whose public API the dependable_element traces.",
             ),
             "maturity": maturity_attr(
                 doc = "Deprecated, has no effect; removal in 4.0.0.",
             ),
-            "_lobster_sa_template": attr.label(
-                default = Label("//bazel/rules/rules_score/lobster/config:lobster_sa_template"),
-                allow_single_file = True,
-                doc = "Lobster config template for safety analysis traceability.",
-            ),
         },
         **dict(VERBOSITY_ATTR, **MERGE_LOBSTER_ITEMS_ATTR)
     ),
-    subrules = [subrule_lobster_report, subrule_lobster_html_report],
 )
 
 # ============================================================================
@@ -266,12 +225,9 @@ def dependability_analysis(
     Aggregates up to three sub-analysis rules.
 
     The target is not a test.  ``bazel build`` produces the aggregated
-    documentation artefacts and the lobster report over the chain
-    Public API <- Failure Modes <- Root Causes.  The diagram and TRLC
-    consistency checks are tests of the ``safety_analysis`` targets; the
-    ``dependable_element`` tests the traceability, including the assessments
-    and the AoU edge.  The Public API level is only filled when ``arch_design``
-    is set.
+    documentation artefacts.  The diagram, TRLC and traceability checks are
+    tests of the ``safety_analysis`` targets; the ``dependable_element`` tests
+    the traceability across them, including the AoU edge.
 
     Example:
 
@@ -288,7 +244,7 @@ def dependability_analysis(
         dfa: {type}`list[label]` Optional list of ``.rst``/``.md`` DFA documentation files
             (placeholder).
         arch_design: {type}`label | None` Optional ``architectural_design`` target supplying public API
-            items for traceability validation.
+            items for the traceability of the ``dependable_element``.
         maturity: {type}`str | None` Deprecated, has no effect; removal in 4.0.0. The
             ``dependability_analysis`` is no longer a test; set the ``maturity`` of the
             ``safety_analysis`` and the ``dependable_element`` instead.

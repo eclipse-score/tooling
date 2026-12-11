@@ -183,6 +183,11 @@ class BuildBodyTest(unittest.TestCase):
         self.renderer = _renderer(_objs())
         self.diagrams = _DIAGRAMS
 
+    def test_subtitle_follows_the_title(self):
+        body = fa._build_body(self.renderer, "Title", "Lib", self.diagrams, "Maturity: x")
+
+        self.assertTrue(body.startswith("Title\n=====\n\nMaturity: x\n\n"))
+
     def test_overview_and_failure_mode_section_rendered(self):
         body = fa._build_body(self.renderer, "Title", "Lib", self.diagrams)
         self.assertIn("Title\n=====", body)

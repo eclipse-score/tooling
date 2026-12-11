@@ -13,12 +13,10 @@
 
 """Dependable-element traceability report assembly."""
 
+load("//bazel/rules/rules_score/private:docs_layout.bzl", "TRACEABILITY_DIR")
 load("//bazel/rules/rules_score/private:lobster_config.bzl", "format_lobster_block")
 load("//bazel/rules/rules_score/private:lobster_report.bzl", "build_lobster_report")
 load("//bazel/rules/rules_score/private:maturity.bzl", "is_development")
-
-# Sphinx toctree entry `<RST_DIR>/index` of the dependable element index refers to this directory.
-TRACEABILITY_RST_DIR = "traceability_report"
 
 def _cond_names(*conditioned_names):
     """Flatten (condition, level_name) pairs into a name list, dropping false conditions."""
@@ -284,17 +282,16 @@ def build_de_traceability_report(ctx, sources):
 
         # RST pages live under the Sphinx srcdir, referenced by the index toctree.
         lobster_rst_dir = ctx.actions.declare_directory(
-            "{}/{}".format(ctx.label.name, TRACEABILITY_RST_DIR),
+            "{}/{}".format(ctx.label.name, TRACEABILITY_DIR),
         )
-        source_root = ctx.var.get("LOBSTER_SOURCE_ROOT", "")
-        if not source_root:
-            package = ctx.label.package
-            package_depth = len(package.split("/")) if package else 0
-            source_root = "/".join([".." for _ in range(package_depth + 2)]) + "/"
         rst_args = ctx.actions.args()
         rst_args.add(lobster_report_file.path)
         rst_args.add_all(["--out-dir", lobster_rst_dir.path])
-        rst_args.add_all(["--source-root", source_root])
+
+        # Without a source root, source locations render as plain text.
+        source_root = ctx.var.get("LOBSTER_SOURCE_ROOT", "")
+        if source_root:
+            rst_args.add("--source-root", source_root)
         ctx.actions.run(
             executable = ctx.executable._lobster_rst_report,
             inputs = [lobster_report_file],

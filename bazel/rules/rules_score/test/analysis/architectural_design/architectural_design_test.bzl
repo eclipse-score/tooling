@@ -146,7 +146,7 @@ def _authored_override_test(name):
 
 def _diagram_free_impl(env, target):
     env.expect.that_str(file_content(env, target, "static/diagram_free/index.rst")).equals(
-        ".. include:: index.md.inc\n   :parser: myst_parser.sphinx_\n\n.. toctree::\n   :maxdepth: 1\n\n\n",
+        "Diagram Free\n============\n\n.. include:: index.md.inc\n   :parser: myst_parser.sphinx_\n",
     )
     _expect_staged_from(env, target, "static/diagram_free/index.md.inc", "diagram_free/index.md")
 

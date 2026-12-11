@@ -24,6 +24,7 @@ load(
 )
 load(
     "@score_tooling//bazel/rules/rules_score:rules_score.bzl",
+    "architectural_design",
     "assumptions_of_use",
     "component_requirements",
     "dependability_analysis",
@@ -32,10 +33,11 @@ load(
     "safety_analysis",
 )
 load("@trlc//:trlc.bzl", "trlc_specification")
-load("//lib:analysis.bzl", "argv_of", "expect_failure_message", "file_content", "file_write_json", "inputs_of", "verdict_argv", "verdict_steps")
+load("//lib:analysis.bzl", "argv_of", "expect_failure_message", "file_content", "file_write_json", "inputs_of", "template_substitutions", "verdict_argv", "verdict_steps")
 
 _ASSEMBLER = "Action"
 _FM_SRC = Label("//:fixtures/aou_root_cause/failure_modes.trlc")
+_API_DIAGRAM = Label("//lib:fixtures/unit_same_puml/unit_a/class_diagram.puml")
 _FTA_SRC = Label("//:fixtures/aou_root_cause/fta.puml")
 _AOU_SRC = Label("//:fixtures/aou_root_cause/aou.trlc")
 _COMP_REQ_SRC = Label("//:fixtures/comp_req_measure/comp_req.trlc")
@@ -243,7 +245,7 @@ def _srcs_and_fault_trees_test(name):
     analysis_test(name = name, impl = _srcs_and_fault_trees_impl, target = ":" + name + "_sa", expect_failure = True)
 
 def _sa_verdict_impl(env, target):
-    env.expect.that_collection(verdict_steps(env, target).keys()).contains_exactly(["puml_cli", "trlc_check_runner"])
+    env.expect.that_collection(verdict_steps(env, target).keys()).contains_exactly(["puml_cli", "trlc_check_runner", "lobster-ci-report"])
     fta_argv = verdict_argv(env, target, "puml_cli")
     env.expect.that_collection(fta_argv).contains("--fta-check")
     env.expect.that_collection(_basenames(_flag_values(fta_argv, "--file"))).contains_exactly(["fta.puml"])
@@ -274,7 +276,7 @@ def _sa_verdict_development_test(name):
     analysis_test(name = name, impl = _sa_verdict_development_impl, target = ":" + name + "_sa")
 
 def _sa_fault_trees_checked_impl(env, target):
-    env.expect.that_collection(verdict_steps(env, target).keys()).contains_exactly(["puml_cli", "trlc_check_runner"])
+    env.expect.that_collection(verdict_steps(env, target).keys()).contains_exactly(["puml_cli", "trlc_check_runner", "lobster-ci-report"])
     env.expect.that_collection(_basenames(_flag_values(verdict_argv(env, target, "puml_cli"), "--file"))).contains_exactly(["fta.puml"])
 
 def _sa_fault_trees_checked_test(name):
@@ -286,6 +288,41 @@ def _sa_fault_trees_checked_test(name):
         fault_trees = trees.fault_trees,
     )
     analysis_test(name = name, impl = _sa_fault_trees_checked_impl, target = ":" + name + "_sa")
+
+def _sa_report_impl(env, target):
+    config = template_substitutions(env, target, "traceability_config")
+    env.expect.that_str(config["{PUBLIC_API_BLOCK}"]).contains('requirements "Public API"')
+    env.expect.that_str(config["{PUBLIC_API_BLOCK}"]).contains(".lobster")
+    env.expect.that_str(config["{FM_BLOCK}"]).contains('trace to: "Public API"')
+    env.expect.that_str(config["{RC_BLOCK}"]).contains('trace to: "Failure Modes"')
+    env.expect.that_str(config["{ASSESSMENT_BLOCK}"]).contains('trace to: "Root Causes"')
+
+# The report starts at the public API of the designs the failure modes depend on.
+def _sa_report_test(name):
+    util.helper_target(
+        architectural_design,
+        name = name + "_design",
+        public_api = [_API_DIAGRAM],
+        package = "example_api",
+    )
+    util.helper_target(failure_modes, name = name + "_failure_modes", srcs = [_FM_SRC], deps = [":" + name + "_design"])
+    util.helper_target(
+        safety_analysis,
+        name = name + "_sa",
+        srcs = [_FTA_SRC],
+        fta_package = "AouRootCauseFta",
+        failure_modes = [":" + name + "_failure_modes"],
+    )
+    analysis_test(name = name, impl = _sa_report_impl, target = ":" + name + "_sa")
+
+def _sa_report_without_api_impl(env, target):
+    config = template_substitutions(env, target, "traceability_config")
+    env.expect.that_str(config["{PUBLIC_API_BLOCK}"]).equals("")
+    env.expect.that_bool("trace to" in config["{FM_BLOCK}"]).equals(False)
+
+def _sa_report_without_api_test(name):
+    _srcs_helper(name)
+    analysis_test(name = name, impl = _sa_report_without_api_impl, target = ":" + name + "_sa")
 
 def _da_not_a_test_impl(env, target):
     env.expect.that_bool(target[DefaultInfo].files_to_run.executable == None).equals(True)
@@ -339,6 +376,8 @@ def safety_analysis_test_suite(name):
             _sa_verdict_test,
             _sa_verdict_development_test,
             _sa_fault_trees_checked_test,
+            _sa_report_test,
+            _sa_report_without_api_test,
             _da_not_a_test_test,
             _da_deprecated_maturity_test,
             _da_legacy_analysis_test,

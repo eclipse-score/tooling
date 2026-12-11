@@ -397,7 +397,7 @@ def _render_measures(renderer: TRLCRST, obj_map: dict, measure_fqns: list[str], 
     return _heading(_SAFETY_MEASURES_TITLE, "-") + "\n" + body + "\n"
 
 
-def _build_body(renderer: TRLCRST, title: str, fta_package: str, diagram_names: list[str]) -> str:
+def _build_body(renderer: TRLCRST, title: str, fta_package: str, diagram_names: list[str], subtitle: str = "") -> str:
     obj_map = renderer.objects_by_fqn()
     fm_fqns = [fqn for fqn, obj in obj_map.items() if obj.n_typ.name == "FailureMode"]
     diagrams = {name: _diagram_anchor(fta_package, name) for name in sorted(set(diagram_names))}
@@ -418,6 +418,7 @@ def _build_body(renderer: TRLCRST, title: str, fta_package: str, diagram_names: 
 
     sections = [
         _heading(title, "="),
+        f"{subtitle}\n" if subtitle else "",
         _render_overview(obj_map, fm_fqns),
         _render_failure_modes(renderer, obj_map, fm_fqns, diagrams, assessments),
         _render_fault_trees(diagrams),
@@ -432,6 +433,7 @@ def main() -> None:
     parser.add_argument("--output", required=True, help="Output safety_analysis.rst path.")
     parser.add_argument("--template", required=True, help="RST template path (must contain a '{body}' placeholder).")
     parser.add_argument("--title", required=True, help="Page title.")
+    parser.add_argument("--subtitle", default="", help="RST paragraph below the title.")
     parser.add_argument(
         "--fta-package",
         required=True,
@@ -493,7 +495,7 @@ def main() -> None:
         logger.error("TRLC parse error: %s", exc)
         sys.exit(1)
 
-    body = _build_body(renderer, args.title, args.fta_package, args.diagrams)
+    body = _build_body(renderer, args.title, args.fta_package, args.diagrams, args.subtitle)
 
     with open(args.template, encoding="utf-8", newline="") as fh:
         template = fh.read()

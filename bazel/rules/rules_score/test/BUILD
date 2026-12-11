@@ -53,6 +53,7 @@ score_sphinx_toolchain(
         "@score_tooling//bazel/rules/rules_score:score_theme",
         "@score_tooling//bazel/rules/rules_score:sphinx_module_ext",
         "@score_tooling//plantuml/sphinx/clickable_plantuml",
+        "@trlc//tools/sphinx/extensions/trlc",
     ],
 )
 
@@ -181,6 +182,8 @@ safety_analysis(
     name = "public_api_example_safety_analysis",
     failure_modes = [":public_api_example_failure_modes"],
     fault_trees = ":public_api_example_fault_trees",
+    # Incomplete on purpose.
+    maturity = "development",
 )
 
 dependability_analysis(
@@ -411,6 +414,8 @@ safety_analysis(
     name = "unassessed_root_cause_safety_analysis",
     failure_modes = [":aou_root_cause_failure_modes"],
     fault_trees = ":aou_root_cause_fault_trees",
+    # Incomplete on purpose.
+    maturity = "development",
 )
 
 dependability_analysis(
@@ -459,6 +464,8 @@ safety_analysis(
     name = "failure_mode_without_root_cause_safety_analysis",
     failure_modes = [":aou_root_cause_failure_modes"],
     fault_trees = ":samplelibrary_fault_trees",
+    # Incomplete on purpose.
+    maturity = "development",
 )
 
 dependability_analysis(

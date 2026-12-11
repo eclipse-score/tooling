@@ -18,4 +18,4 @@ Embedding Host
 .. toctree::
    :maxdepth: 2
 
-   docs/sphinx/same_puml_example_lib_index/index
+   docs/sphinx/same_puml_example_lib/index

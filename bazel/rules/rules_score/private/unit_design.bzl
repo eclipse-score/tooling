@@ -25,6 +25,7 @@ verification tooling.
 """
 
 load("//bazel/rules/rules_score:providers.bzl", "SphinxSourcesInfo", "UnitDesignInfo")
+load("//bazel/rules/rules_score/private:docs_tree.bzl", "filesets_below_common_directory")
 load("//bazel/rules/rules_score/private:puml_parser.bzl", "disambiguated_stems", "run_puml_parser")
 load("//bazel/rules/rules_score/private:tags.bzl", "rules_score_tags")
 load("//bazel/rules/rules_score/private:verbosity.bzl", "VERBOSITY_ATTR")
@@ -74,7 +75,6 @@ def _unit_design_impl(ctx):
     static_fbs = depset(static.fbs)
     dynamic_fbs = depset(dynamic.fbs)
 
-    sphinx_srcs = all_source_files
     sarif = [r.sarif for r in (static, dynamic) if r.sarif]
 
     return [
@@ -85,9 +85,12 @@ def _unit_design_impl(ctx):
             dynamic = dynamic_fbs,
             name = ctx.label.name,
         ),
+        # No pages of its own: the unit places these files beside its page.
         SphinxSourcesInfo(
-            srcs = sphinx_srcs,
-            deps = sphinx_srcs,
+            entries = [],
+            files = depset(filesets_below_common_directory("unit_design", ctx.label, all_source_files.to_list())),
+            srcs = all_source_files,
+            deps = all_source_files,
             aux_srcs = depset(),
         ),
     ]

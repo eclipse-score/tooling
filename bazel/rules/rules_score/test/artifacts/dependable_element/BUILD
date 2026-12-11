@@ -26,7 +26,9 @@ load(
     "unit_design",
 )
 load("//:lobster_ci_report_test.bzl", "lobster_ci_report_test")
-load("//lib:artifacts.bzl", "golden_test", "output_file", "verdict_output_test")
+load("//lib:artifacts.bzl", "golden_test", "html_link_test", "output_file", "verdict_output_test")
+
+exports_files(["check_clickable_render.sh"])
 
 # TL3: diagram_links.json and dependency links of real dependable_element
 # builds. Elements only produce the artifacts; they stay development since
@@ -620,6 +622,8 @@ safety_analysis(
     name = "dynamic_example_safety_analysis",
     failure_modes = [":dynamic_example_failure_modes"],
     fault_trees = ":dynamic_example_fault_trees",
+    # Incomplete on purpose.
+    maturity = "development",
 )
 
 dependability_analysis(
@@ -842,6 +846,11 @@ sh_test(
         "_main/artifacts/dependable_element/dep_seooc_lib_doc/index.html",
     ],
     data = [":seooc_test_lib_doc"],
+)
+
+html_link_test(
+    name = "seooc_links_test",
+    doc = ":seooc_test_lib_doc",
 )
 
 architectural_design(

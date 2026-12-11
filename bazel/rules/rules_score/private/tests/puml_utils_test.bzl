@@ -11,7 +11,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # *******************************************************************************
 """
-Loading-phase unit tests for plan_view_layout()
+Loading-phase unit tests for plan_view_layout() and the page renderers
 (bazel/rules/rules_score/private/puml_utils.bzl).
 
 `plan_view_layout` is pure Starlark -- it only reads `.short_path` / `.extension`
@@ -25,6 +25,9 @@ load("@bazel_skylib//lib:unittest.bzl", "loadingtest")
 load(
     "//bazel/rules/rules_score/private:puml_utils.bzl",
     "plan_view_layout",
+    "render_diagram_page",
+    "render_view_index",
+    "view_navigation",
 )
 
 def _fake_file(short_path, owner_repo = None):
@@ -37,16 +40,92 @@ def _fake_file(short_path, owner_repo = None):
     basename = short_path.split("/")[-1]
     extension = basename.split(".")[-1] if "." in basename else ""
     owner = struct(workspace_name = owner_repo) if owner_repo != None else None
-    return struct(short_path = short_path, extension = extension, path = short_path, owner = owner)
+    return struct(short_path = short_path, basename = basename, extension = extension, path = short_path, owner = owner)
 
 def puml_utils_test_suite(name):
-    """Defines the loading-phase test suite for plan_view_layout().
+    """Defines the loading-phase test suite of puml_utils.bzl.
 
     Args:
         name: Suite name; individual test targets and the aggregating
             `<name>_tests` test_suite are derived from it.
     """
     env = loadingtest.make(name)
+
+    loadingtest.equals(
+        env,
+        "diagram_page",
+        "Class Diagram\n=============\n\n.. uml:: class_diagram.puml\n",
+        render_diagram_page("class_diagram", "class_diagram.puml"),
+    )
+    loadingtest.equals(
+        env,
+        "view_index",
+        "Static Design\n=============\n\n.. toctree::\n   :maxdepth: 1\n\n   overview\n",
+        render_view_index("Static Design", None, ["overview"]),
+    )
+    loadingtest.equals(
+        env,
+        "view_index_with_body",
+        ".. include:: index.rst.inc\n\n.. toctree::\n   :maxdepth: 1\n\n   overview\n",
+        render_view_index("Static Design", "index.rst.inc", ["overview"]),
+    )
+    loadingtest.equals(
+        env,
+        "view_index_body_only",
+        ".. include:: index.rst.inc\n",
+        render_view_index("Static Design", "index.rst.inc", []),
+    )
+    loadingtest.equals(
+        env,
+        "view_index_with_markdown_body",
+        "Static Design\n=============\n\n.. include:: index.md.inc\n   :parser: myst_parser.sphinx_\n\n.. toctree::\n   :maxdepth: 1\n\n   overview\n",
+        render_view_index("Static Design", "index.md.inc", ["overview"]),
+    )
+
+    # --- navigation pages of a view ----------------------------------------------
+
+    empty = view_navigation(plan_view_layout([], ""), "Static Design")
+    loadingtest.equals(env, "navigation_empty", ({}, None), (empty.pages, empty.root_index))
+
+    sole = view_navigation(plan_view_layout([_fake_file("only.puml")], ""), "Static Design")
+    loadingtest.equals(env, "navigation_sole_diagram_root", "only.rst", sole.root_index)
+    loadingtest.equals(env, "navigation_sole_diagram_pages", ["only.rst"], sole.pages.keys())
+
+    authored = view_navigation(plan_view_layout([_fake_file("only.md")], ""), "Static Design")
+    loadingtest.equals(env, "navigation_sole_document", ({}, "only.md"), (authored.pages, authored.root_index))
+
+    badge = ["Maturity: x"]
+    sole_with_subtitle = view_navigation(plan_view_layout([_fake_file("only.puml")], ""), "Static Design", badge)
+    loadingtest.equals(
+        env,
+        "navigation_sole_diagram_subtitle",
+        render_diagram_page("only", "only.puml", badge),
+        sole_with_subtitle.pages["only.rst"],
+    )
+
+    two_files = [_fake_file("a.puml"), _fake_file("sub/b.puml"), _fake_file("sub/c.puml")]
+    two_with_subtitle = view_navigation(plan_view_layout(two_files, ""), "Static Design", badge)
+    loadingtest.equals(
+        env,
+        "navigation_subtitle_only_on_root",
+        ["index.rst"],
+        [path for path, page in two_with_subtitle.pages.items() if badge[0] in page],
+    )
+
+    two = view_navigation(plan_view_layout([_fake_file("a.puml"), _fake_file("sub/b.puml"), _fake_file("sub/c.puml")], ""), "Static Design")
+    loadingtest.equals(env, "navigation_indexes_root", "index.rst", two.root_index)
+    loadingtest.equals(
+        env,
+        "navigation_indexes_pages",
+        ["a.rst", "index.rst", "sub/b.rst", "sub/c.rst", "sub/index.rst"],
+        sorted(two.pages.keys()),
+    )
+    loadingtest.equals(
+        env,
+        "navigation_root_index_content",
+        render_view_index("Static Design", None, ["a", "sub/index"]),
+        two.pages["index.rst"],
+    )
 
     # --- authored index.rst composes with the generated directory index -------
 

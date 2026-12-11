@@ -11,6 +11,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # *******************************************************************************
 
+load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
 load(
     "@score_tooling//bazel/rules/rules_score:rules_score.bzl",
@@ -21,7 +22,7 @@ load(
     "unit",
     "unit_design",
 )
-load("//lib:artifacts.bzl", "verdict_output_test")
+load("//lib:artifacts.bzl", "html_link_test", "verdict_output_test")
 
 # TL3: rendered unit and component pages of real dependable_element sites.
 
@@ -82,16 +83,31 @@ component(
 )
 
 dependable_element(
-    name = "same_puml_example_lib",
+    name = "same_puml_dep_lib",
     testonly = True,
     architectural_design = [],
-    components = [":same_puml_component"],
-    dependability_analysis = ["//lib/tl3:dependability_analysis_target"],
+    components = [],
+    dependability_analysis = [],
     integrity_level = "B",
     maturity = "development",
     requirements = ["//lib/tl3:feat_req"],
     tags = ["manual"],
     tests = [],
+)
+
+# Built with -W below, so its content must not cause Sphinx warnings.
+dependable_element(
+    name = "same_puml_example_lib",
+    testonly = True,
+    architectural_design = [],
+    components = [":same_puml_component"],
+    dependability_analysis = [],
+    integrity_level = "B",
+    maturity = "development",
+    requirements = ["//lib/tl3:feat_req"],
+    tags = ["manual"],
+    tests = [],
+    deps = [":same_puml_dep_lib"],
 )
 
 # Each unit page shows its own diagram; no design fragment becomes a page.
@@ -106,17 +122,51 @@ sh_test(
     data = [":same_puml_example_lib_doc"],
 )
 
-# A dependable_element embedded into a foreign Sphinx tree through its _rst
-# library, as docs/sphinx in a consuming repo does, must keep every
-# component -> unit link and unit diagram working. Not built with -W: the
-# test toolchain's theme rejects options set by the docs-as-code bundle.
+html_link_test(
+    name = "unit_same_puml_links_test",
+    doc = ":same_puml_example_lib_doc",
+)
+
+# The sources of :same_puml_example_lib_doc, built with warnings as errors.
+sphinx_module(
+    name = "same_puml_example_lib_strict_doc",
+    testonly = True,
+    srcs = [":same_puml_example_lib_index"],
+    extra_opts = [
+        "-W",
+        "--keep-going",
+    ],
+    index = ":same_puml_example_lib_index",
+    sphinx_tags = ["score_standalone"],
+    deps = [":same_puml_dep_lib_doc"],
+)
+
+build_test(
+    name = "same_puml_strict_docs_build",
+    targets = [":same_puml_example_lib_strict_doc"],
+)
+
+# A dependable_element embedded into a foreign Sphinx tree, as docs/sphinx in a
+# consuming repo does, must keep every component -> unit link and unit diagram
+# working.
 sphinx_module(
     name = "embed_host_doc",
     testonly = True,
     srcs = ["embed_host/index.rst"],
-    docs_library_deps = [":same_puml_example_lib_rst"],
+    # The element has `deps`, whose HTML this site does not contain.
+    docs_library_deps = [":same_puml_example_lib"],
+    extra_opts = [
+        "-W",
+        "--keep-going",
+    ],
     index = "embed_host/index.rst",
     strip_prefix = "artifacts/unit/embed_host/",
+)
+
+html_link_test(
+    name = "embed_host_links_test",
+    doc = ":embed_host_doc",
+    forbid = ["*_doc/index.html"],
 )
 
 sh_test(
@@ -124,10 +174,30 @@ sh_test(
     srcs = ["check_unit_design_render.sh"],
     args = [
         "$(rootpath :embed_host_doc)",
-        "docs/sphinx/same_puml_example_lib_index/units/_main/artifacts/unit/same_puml_unit_a:unit_a",
-        "docs/sphinx/same_puml_example_lib_index/units/_main/artifacts/unit/same_puml_unit_b:unit_b",
+        "docs/sphinx/same_puml_example_lib/units/_main/artifacts/unit/same_puml_unit_a:unit_a",
+        "docs/sphinx/same_puml_example_lib/units/_main/artifacts/unit/same_puml_unit_b:unit_b",
     ],
     data = [":embed_host_doc"],
+)
+
+# The deprecated spelling: the _rst library, embedded under <name>_index/.
+sphinx_module(
+    name = "embed_host_legacy_doc",
+    testonly = True,
+    srcs = ["embed_host_legacy/index.rst"],
+    docs_library_deps = [":same_puml_example_lib_rst"],
+    extra_opts = [
+        "-W",
+        "--keep-going",
+    ],
+    index = "embed_host_legacy/index.rst",
+    strip_prefix = "artifacts/unit/embed_host_legacy/",
+)
+
+html_link_test(
+    name = "embed_host_legacy_links_test",
+    doc = ":embed_host_legacy_doc",
+    forbid = ["*_doc/index.html"],
 )
 
 # ============================================================================

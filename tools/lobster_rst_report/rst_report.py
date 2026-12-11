@@ -323,7 +323,8 @@ class RstReportTool(MetaDataToolBase):
             "--source-root",
             default="",
             help="prefix prepended to file reference URLs, e.g. a relative "
-            "path from the RST output location back to the workspace root",
+            "path from the RST output location back to the workspace root; "
+            "without it, file references are plain text",
         )
 
     def _run_impl(self, options: argparse.Namespace) -> int:

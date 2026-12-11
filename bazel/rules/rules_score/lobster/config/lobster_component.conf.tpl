@@ -8,6 +8,7 @@ requirements "Feature Requirements" {
 
 requirements "Component Requirements" {
 {COMP_REQ_SOURCES}
+{COMP_REQ_REQUIRES}
 }
 
 implementation "Architecture" {
@@ -17,8 +18,10 @@ implementation "Architecture" {
 
 activity "Unit Test" {
 {UNIT_TEST_SOURCES}
+{TEST_TRACE_TO}
 }
 
 activity "Integration Test" {
 {INTEGRATION_TEST_SOURCES}
+{TEST_TRACE_TO}
 }

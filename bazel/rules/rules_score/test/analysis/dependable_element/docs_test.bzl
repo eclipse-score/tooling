@@ -27,8 +27,16 @@ load(
     "SphinxNeedsInfo",
 )
 load("@score_tooling//bazel/rules/rules_score:rules_score.bzl", "dependability_analysis", "dependable_element")
-load("@tooling_provenance//:provenance.bzl", "TOOLING_VERSION")
-load("//lib:analysis.bzl", "find_action", "flag_value", "inputs_of", "template_substitutions")
+
+# buildifier: disable=bzl-visibility
+load("@score_tooling//bazel/rules/rules_score/private:de_docs.bzl", "render_index")
+
+# buildifier: disable=bzl-visibility
+load("@score_tooling//bazel/rules/rules_score/private:docs_rst.bzl", "rst")
+
+# buildifier: disable=bzl-visibility
+load("@score_tooling//bazel/rules/rules_score/private:label_path.bzl", "label_display")
+load("//lib:analysis.bzl", "file_content", "find_action", "flag_value", "inputs_of")
 load(
     "//lib:fixtures.bzl",
     "fixture_asr",
@@ -67,26 +75,34 @@ def _short_paths(files):
 
 # --- <name>_index ------------------------------------------------------------
 
+def _index_page(env, target):
+    return file_content(env, target, target.label.name + "/index.rst")
+
 def _docs_index_outputs_impl(env, target):
     pkg = target.label.package
     element = _element_name(target, "_index")
     root = "{}/{}/".format(pkg, target.label.name)
     staged = "/_main/{}/{}_".format(pkg, element)
     env.expect.that_collection(_short_paths(target[DefaultInfo].files.to_list())).contains_exactly([
-        root + "architecture.json",
         root + "components.rst",
         root + "components" + staged + "component/index.rst",
-        root + "de_traceability_config",
+        root + "components" + staged + "component/units.rst",
         root + "dependability_analysis" + staged + "da/docs_dfa.rst",
         root + "diagram_links.json",
         root + "feature_requirements" + staged + "feat/{}_feat.rst".format(element),
+        root + "feature_requirements" + staged + "feat/{}_feat.rst.inc".format(element),
         root + "index.rst",
         root + "software_arch.rst",
-        root + "traceability.rst",
         root + "traceability_report",
         root + "units" + staged + "unit/index.rst",
-        "{}/{}_report.json".format(pkg, target.label.name),
     ])
+    env.expect.that_collection(_short_paths(target[OutputGroupInfo].score_index.to_list())).contains_at_least(
+        _short_paths(target[DefaultInfo].files.to_list()) + [
+            root + "architecture.json",
+            root + "de_traceability_config",
+            "{}/{}_report.json".format(pkg, target.label.name),
+        ],
+    )
 
 def _docs_index_outputs_test(name):
     _docs_element(name + "_de")
@@ -97,21 +113,35 @@ def _docs_index_file_impl(env, target):
     env.expect.that_str(index_file.short_path).equals(
         "{}/{}/index.rst".format(target.label.package, target.label.name),
     )
-    substitutions = template_substitutions(env, target, "index.rst")
     element = _element_name(target, "_index")
     dep = target.label.same_package_label(element.removesuffix("_de") + "_dep")
-    env.expect.that_dict(substitutions).contains_exactly({
-        "{title}": element,
-        "{underline}": "=" * len(element),
-        "{sections}": "software_arch\n   components\n   traceability",
-        "{submodules}": "* `//{0}:{1} <_main/{0}/{1}_doc/index.html>`_".format(dep.package, dep.name),
-        "{tooling_version}": TOOLING_VERSION,
-    })
+    submodule = rst.item(
+        dep.name,
+        "_main/{}/{}_doc/index.html".format(dep.package, dep.name),
+        "package",
+        rst.literal(label_display(dep)),
+        link_type = "url",
+    )
+    env.expect.that_str(_index_page(env, target)).equals(
+        render_index(
+            element,
+            [("software_arch", "software_arch"), ("components", "components"), ("traceability", "traceability_report/index")],
+            [submodule],
+            "release",
+        ),
+    )
 
 def _docs_index_file_test(name):
     _docs_element(name + "_dep")
     _docs_element(name + "_de", deps = [":" + name + "_dep"])
     analysis_test(name = name, impl = _docs_index_file_impl, target = ":" + name + "_de_index")
+
+def _docs_index_without_deps_impl(env, target):
+    env.expect.that_bool("score_standalone" in _index_page(env, target)).equals(False)
+
+def _docs_index_without_deps_test(name):
+    _docs_element(name + "_de")
+    analysis_test(name = name, impl = _docs_index_without_deps_impl, target = ":" + name + "_de_index")
 
 # --- <name>_doc --------------------------------------------------------------
 
@@ -129,6 +159,21 @@ def _docs_sphinx_entry_point_impl(env, target):
 def _docs_sphinx_entry_point_test(name):
     _docs_element(name + "_de")
     analysis_test(name = name, impl = _docs_sphinx_entry_point_impl, target = ":" + name + "_de_doc")
+
+def _docs_standalone_tag_impl(env, targets):
+    for target, mnemonic, output in [(targets.doc, _HTML_BUILD, "_html"), (targets.needs, "SphinxNeedsBuild", "needs.json")]:
+        action = find_action(env, target, mnemonic, output)
+        if action != None:
+            env.expect.that_str(flag_value(action.argv, "-t")).equals("score_standalone")
+
+# Both builds of the element's own site set the tag that keeps the dependency links.
+def _docs_standalone_tag_test(name):
+    _docs_element(name + "_de")
+    analysis_test(
+        name = name,
+        impl = _docs_standalone_tag_impl,
+        targets = {"doc": ":" + name + "_de_doc", "needs": ":" + name + "_de_doc_needs"},
+    )
 
 def _docs_all_sources_relocated_impl(env, targets):
     doc = targets.doc
@@ -248,6 +293,43 @@ def _docs_facade_outputs_test(name):
     _docs_element(name + "_de")
     analysis_test(name = name, impl = _docs_facade_outputs_impl, target = ":" + name + "_de")
 
+_DOC_EXTENSIONS = ["inc", "md", "png", "puml", "iuml", "rst", "svg"]
+
+def _docs_rst_only_impl(env, target):
+    other = [
+        f.basename
+        for f in target[OutputGroupInfo].rules_score_rst.to_list()
+        if f.extension not in _DOC_EXTENSIONS
+    ]
+    env.expect.that_collection(other).contains_exactly(["diagram_links.json", "traceability_report"])
+
+# The RST tree holds documentation only; evidence is in `score_index`.
+def _docs_rst_only_test(name):
+    _docs_element(name + "_de")
+    analysis_test(name = name, impl = _docs_rst_only_impl, target = ":" + name + "_de")
+
+def _docs_library_impl(env, target):
+    # Pins the fields of the private rules_python provider.
+    info = target[SphinxDocsLibraryInfo]
+    prefix = "documentation/{}/".format(target.label.name)
+    strip_prefix = "{}/{}_index/".format(target.label.package, target.label.name)
+    files = _short_paths(target[OutputGroupInfo].rules_score_rst.to_list())
+
+    env.expect.that_str(info.prefix).equals(prefix)
+    env.expect.that_str(info.strip_prefix).equals(strip_prefix)
+    env.expect.that_collection(_short_paths(info.files)).contains_exactly(files)
+
+    entries = info.transitive.to_list()
+    env.expect.that_int(len(entries)).equals(1)
+    env.expect.that_str(entries[0].prefix).equals(prefix)
+    env.expect.that_str(entries[0].strip_prefix).equals(strip_prefix)
+    env.expect.that_collection(_short_paths(entries[0].files)).contains_exactly(files)
+
+# `<name>` embeds its tree under `<docs_prefix><name>/`.
+def _docs_library_test(name):
+    _docs_element(name + "_de", docs_prefix = "documentation/")
+    analysis_test(name = name, impl = _docs_library_impl, target = ":" + name + "_de")
+
 def _no_lobster_input_no_report_impl(env, target):
     env.expect.that_collection([f.basename for f in target[DefaultInfo].files.to_list()]).contains_exactly(["docs_dfa.rst"])
 
@@ -263,6 +345,8 @@ def dependable_element_docs_test_suite(name):
             _no_lobster_input_no_report_test,
             _docs_index_outputs_test,
             _docs_index_file_test,
+            _docs_index_without_deps_test,
+            _docs_standalone_tag_test,
             _docs_sphinx_entry_point_test,
             _docs_all_sources_relocated_test,
             _docs_worker_gating_enabled_test,
@@ -271,5 +355,7 @@ def dependable_element_docs_test_suite(name):
             _docs_serve_alias_test,
             _docs_needs_test,
             _docs_facade_outputs_test,
+            _docs_rst_only_test,
+            _docs_library_test,
         ],
     )

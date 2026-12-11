@@ -311,9 +311,9 @@ class ItemNaming:
     def location_link(location, source_root: str = "") -> str:
         """Convert a LOBSTER location to an RST anonymous hyperlink or plain text.
 
-        Produces a clickable `` `text <url>`__ `` for file, GitHub, and
-        Codebeamer references, and falls back to escaped plain text for any
-        other location type.
+        Produces a clickable `` `text <url>`__ `` for GitHub and Codebeamer
+        references, and for file references when *source_root* is set. Falls
+        back to escaped plain text otherwise.
 
         Args:
             location: A LOBSTER location object.
@@ -331,7 +331,9 @@ class ItemNaming:
         # lobster-trace: UseCases.Item_GitHub_Source
         # lobster-trace: rst_req.RST_Source_Root_Prefix
         if isinstance(location, File_Reference):
-            href = source_root + location.filename if source_root else location.filename
+            if not source_root:
+                return e(location.to_string())
+            href = source_root + location.filename
             if location.line:
                 href += f"#L{location.line}"
             return f"`{e(location.to_string())} <{href}>`__"

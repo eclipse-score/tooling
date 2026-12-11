@@ -16,7 +16,7 @@ from types import SimpleNamespace
 
 from lobster.common.items import Activity, Requirement, Tracing_Tag
 from lobster.common.location import File_Reference
-from lobster_rst_report._helpers import RstUtils
+from lobster_rst_report._helpers import ItemNaming, RstUtils
 from lobster_rst_report._renderers import ItemCardBuilder
 
 _LIST_TABLE = """.. list-table::
@@ -155,6 +155,17 @@ class UnresolvedReferenceTest(unittest.TestCase):
         item = _requirement("TRLC", "x")
         item.ref_down = [Tracing_Tag("req", "A_B")]
         self.assertIn(":literal:`req A\\_B` (unresolved)", _card(item))
+
+
+class SourceLinkTest(unittest.TestCase):
+    def test_file_reference_without_source_root_is_plain_text(self):
+        self.assertEqual(ItemNaming.location_link(File_Reference("pkg/a.cc", 3)), "pkg/a.cc:3")
+
+    def test_file_reference_with_source_root_is_a_link(self):
+        self.assertEqual(
+            ItemNaming.location_link(File_Reference("pkg/a.cc", 3), "https://host/blob/main/"),
+            "`pkg/a.cc:3 <https://host/blob/main/pkg/a.cc#L3>`__",
+        )
 
 
 class HeadingTest(unittest.TestCase):

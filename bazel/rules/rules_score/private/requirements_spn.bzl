@@ -23,18 +23,16 @@ run on them. They do not emit ``TrlcProviderInfo``, so they cannot be ``deps``
 of TRLC requirement targets nor ``safety_measures`` of a ``safety_analysis``.
 """
 
-load("@trlc//:trlc.bzl", "subrule_trlc_image_stage")
 load(
     "//bazel/rules/rules_score:providers.bzl",
     "AssumedSystemRequirementsInfo",
     "ComponentRequirementsInfo",
     "FeatureRequirementsInfo",
     "SphinxNeedsInfo",
-    "SphinxSourcesInfo",
 )
 load("//bazel/rules/rules_score/private:lobster_sphinx_needs.bzl", "subrule_lobster_sphinx_needs")
 load("//bazel/rules/rules_score/private:requirement_sources.bzl", "assumed_system_srcs")
-load("//bazel/rules/rules_score/private:requirements.bzl", "REQ_KIND_TITLES")
+load("//bazel/rules/rules_score/private:requirements.bzl", "REQ_KIND_TITLES", "requirements_docs")
 load("//bazel/rules/rules_score/private:tags.bzl", "rules_score_tags")
 
 _NEED_TYPES = {
@@ -70,16 +68,10 @@ def _requirements_spn_impl(ctx):
     else:  # assumed_system
         req_provider = AssumedSystemRequirementsInfo(srcs = lobster_depset, name = ctx.label.name)
 
-    image_outputs = subrule_trlc_image_stage(ctx.files.image_srcs)
-    sphinx_srcs = depset([rst_file] + image_outputs)
     return [
         DefaultInfo(files = depset([lobster_file, rst_file])),
         req_provider,
-        SphinxSourcesInfo(
-            srcs = sphinx_srcs,
-            deps = sphinx_srcs,
-            aux_srcs = depset(),
-        ),
+        requirements_docs(ctx, rst_file).info,
     ]
 
 # ============================================================================
@@ -120,7 +112,7 @@ _score_requirements_spn_rule = rule(
             doc = "Images and diagrams referenced by converted need descriptions.",
         ),
     },
-    subrules = [subrule_lobster_sphinx_needs, subrule_trlc_image_stage],
+    subrules = [subrule_lobster_sphinx_needs],
 )
 
 # ============================================================================

@@ -11,6 +11,8 @@
 # SPDX-License-Identifier: Apache-2.0
 # *******************************************************************************
 
+load("@rules_python//python:defs.bzl", "py_library")
+
 package(default_visibility = ["//visibility:public"])
 
 exports_files(
@@ -19,8 +21,16 @@ exports_files(
         "fixtures/unit_same_puml/*/*",
     ]) + [
         "check_pages_exist.sh",
+        "html_link_check.py",
         "check_no_args.sh",
         "check_verdict_output.sh",
         "check_verdict_result.sh",
     ],
+)
+
+py_library(
+    name = "html_link_check",
+    testonly = True,
+    srcs = ["html_link_check.py"],
+    imports = ["."],
 )

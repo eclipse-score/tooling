@@ -1,13 +1,7 @@
-requirements "Public API" {
-{PUBLIC_API_SOURCES}
-}
+{PUBLIC_API_BLOCK}
 
-requirements "Failure Modes" {
-{FM_SOURCES}
-  trace to: "Public API";
-}
+{FM_BLOCK}
 
-activity "Root Causes" {
-{RC_SOURCES}
-  trace to: "Failure Modes";
-}
+{RC_BLOCK}
+
+{ASSESSMENT_BLOCK}

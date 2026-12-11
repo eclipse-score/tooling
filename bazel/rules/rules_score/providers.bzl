@@ -143,6 +143,7 @@ FailureModesInfo = provider(
     fields = {
         "srcs": "Depset of .lobster traceability files generated from the FailureMode TRLC sources.",
         "name": "Name of the failure_modes target.",
+        "public_api_lobster_files": "Depset of .lobster files of the public APIs in `deps`.",
     },
 )
 

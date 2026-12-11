@@ -23,7 +23,13 @@ load(
     "SphinxSourcesInfo",
 )
 load("@score_tooling//bazel/rules/rules_score:rules_score.bzl", "component_requirements_spn", "test_specification", "unit")
-load("//lib:analysis.bzl", "expect_failure_message", "expect_lock_findings_severity", "file_content", "find_action", "flag_value", "template_substitutions")
+
+# buildifier: disable=bzl-visibility
+load("@score_tooling//bazel/rules/rules_score/private:component_docs.bzl", "render_component_pages")
+
+# buildifier: disable=bzl-visibility
+load("@score_tooling//bazel/rules/rules_score/private:docs_layout.bzl", "doc_path")
+load("//lib:analysis.bzl", "doc_dests", "expect_failure_message", "expect_lock_findings_severity", "file_content", "find_action", "flag_value", "template_substitutions")
 load(
     "//lib:fixtures.bzl",
     "fixture_asr",
@@ -78,6 +84,39 @@ def _asr_direct_test(name):
     comp_req = fixture_component_requirements(name + "_comp_req", deps = [asr])
     subject = fixture_component(name + "_subject", requirements = [comp_req, asr])
     analysis_test(name = name, impl = _asr_direct_impl, target = subject)
+
+def _subtree_report_impl(env, target):
+    config = _config(env, target)
+    for requirement in ["_comp_req.lobster", "_nested_req.lobster"]:
+        env.expect.that_str(config["{COMP_REQ_SOURCES}"]).contains(_prefix(target) + requirement)
+    env.expect.that_str(config["{FEAT_REQ_SOURCES}"]).contains(_prefix(target) + "_feat.lobster")
+    env.expect.that_str(config["{UNIT_TEST_SOURCES}"]).contains(target.label.name + "_unit_tests.lobster")
+    env.expect.that_str(config["{TEST_TRACE_TO}"]).contains('trace to: "Component Requirements"')
+    env.expect.that_str(config["{COMP_REQ_REQUIRES}"]).contains('requires: "Unit Test" or "Integration Test";')
+
+# The report covers nested components, and requirements and tests trace to each other.
+def _subtree_report_test(name):
+    asr = fixture_asr(name + "_asr")
+    feat = fixture_feature_requirements(name + "_feat", deps = [asr])
+    nested = fixture_component(
+        name + "_nested",
+        requirements = [fixture_component_requirements(name + "_nested_req", deps = [asr]), feat],
+    )
+    subject = fixture_component(
+        name + "_subject",
+        requirements = [fixture_component_requirements(name + "_comp_req", deps = [asr])],
+        components = [nested],
+    )
+    analysis_test(name = name, impl = _subtree_report_impl, target = subject)
+
+def _report_without_requirements_impl(env, target):
+    config = _config(env, target)
+    env.expect.that_str(config["{TEST_TRACE_TO}"]).equals("")
+    env.expect.that_str(config["{COMP_REQ_REQUIRES}"]).equals("")
+
+def _report_without_requirements_test(name):
+    subject = fixture_component(name + "_subject")
+    analysis_test(name = name, impl = _report_without_requirements_impl, target = subject)
 
 def _basenames(files):
     return [f.basename for f in files.to_list()]
@@ -139,14 +178,21 @@ def _provider_test(name):
     )
     analysis_test(name = name, impl = _provider_impl, target = subject)
 
+def _component_dests(label, groups):
+    """Returns the files of the component pages of `label` with these group pages."""
+    return [doc_path("component", label, page) + ".rst" for page in ["index"] + groups]
+
 def _sphinx_sources_impl(env, target):
-    comp_req = _prefix(target) + "_comp_req.rst"
+    comp_req = _fixture(target, "_comp_req")
+    page = doc_path("component", target.label)
     sphinx = target[SphinxSourcesInfo]
 
     # Upstream feature/ASR documents are rendered once by the dependable_element.
-    env.expect.that_collection(_basenames(sphinx.srcs)).contains_exactly([comp_req])
-    env.expect.that_collection(_basenames(sphinx.deps)).contains_exactly([comp_req])
-    env.expect.that_collection(_basenames(sphinx.aux_srcs)).contains_exactly([])
+    env.expect.that_collection(sphinx.entries).contains_exactly([page])
+    env.expect.that_collection(doc_dests(sphinx)).contains_exactly(_component_dests(target.label, ["requirements", "units"]) + [
+        doc_path("component_requirements", comp_req, comp_req.name) + ".rst",
+        doc_path("unit", _fixture(target, "_unit")) + ".rst",
+    ])
 
 def _sphinx_sources_test(name):
     asr = fixture_asr(name + "_asr")
@@ -158,6 +204,43 @@ def _sphinx_sources_test(name):
         requirements = [comp_req, feat, asr],
     )
     analysis_test(name = name, impl = _sphinx_sources_impl, target = subject)
+
+def _page_impl(env, target):
+    comp_req = _fixture(target, "_comp_req")
+    nested_req = _fixture(target, "_nested_req")
+    nested = _fixture(target, "_nested")
+    unit_a = _fixture(target, "_unit_a")
+    env.expect.that_str(file_content(env, target, target.label.name + "_docs/index.rst")).equals(render_component_pages(
+        target.label,
+        [doc_path("component_requirements", comp_req, comp_req.name)],
+        [doc_path("component", nested)],
+        [doc_path("unit", unit_a)],
+        doc_path("component", target.label),
+        "release",
+    )["index.rst"])
+    own = _component_dests(target.label, ["requirements", "subcomponents", "units"])
+    below = _component_dests(nested, ["requirements", "units"])
+    env.expect.that_collection(doc_dests(target[SphinxSourcesInfo])).contains_exactly(own + below + [
+        doc_path("component_requirements", comp_req, comp_req.name) + ".rst",
+        doc_path("component_requirements", nested_req, nested_req.name) + ".rst",
+        doc_path("unit", unit_a) + ".rst",
+        doc_path("unit", _fixture(target, "_unit_b")) + ".rst",
+    ])
+
+# A component page lists its own requirements, nested components and units; its subtree holds everything below.
+def _page_test(name):
+    asr = fixture_asr(name + "_asr")
+    nested = fixture_component(
+        name + "_nested",
+        components = [fixture_unit(name + "_unit_b")],
+        requirements = [fixture_component_requirements(name + "_nested_req", deps = [asr])],
+    )
+    subject = fixture_component(
+        name + "_subject",
+        requirements = [fixture_component_requirements(name + "_comp_req", deps = [asr])],
+        components = [fixture_unit(name + "_unit_a"), nested],
+    )
+    analysis_test(name = name, impl = _page_impl, target = subject)
 
 def _coverage_lock_impl(env, target):
     coverage = target.label.name + "/test_case_coverage.lobster"
@@ -451,8 +534,11 @@ def component_test_suite(name):
             _asr_via_feature_test,
             _asr_via_nested_feature_test,
             _asr_direct_test,
+            _subtree_report_test,
+            _report_without_requirements_test,
             _provider_test,
             _sphinx_sources_test,
+            _page_test,
             _coverage_lock_test,
             _no_coverage_lock_test,
             _coverage_contract_release_test,

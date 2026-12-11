@@ -21,14 +21,17 @@ with associated requirements and tests.
 
 load("@lobster//:lobster.bzl", "subrule_gtest_report", "subrule_lobster_gtest")
 load("//bazel/rules/rules_score:providers.bzl", "AssumedSystemRequirementsInfo", "CertifiedScope", "ComponentInfo", "ComponentRequirementsInfo", "ComponentTestCaseCoverageInfo", "FeatureRequirementsInfo", "SphinxSourcesInfo", "TestSpecificationInfo", "UnitInfo")
+load("//bazel/rules/rules_score/private:component_docs.bzl", "component_docs")
 load("//bazel/rules/rules_score/private:coverage_lock.bzl", "coverage_env", "requirement_manifest", "run_lock_check", "test_spec_manifest")
+load("//bazel/rules/rules_score/private:docs_tree.bzl", "docs_of")
 load("//bazel/rules/rules_score/private:label_path.bzl", "label_path", "lobster_label")
-load("//bazel/rules/rules_score/private:lobster_config.bzl", "check_unique_test_labels", "unique_test_reports")
+load("//bazel/rules/rules_score/private:lobster_config.bzl", "MERGE_LOBSTER_ITEMS_ATTR", "check_unique_test_labels", "merge_lobster_files", "unique_test_reports")
 load("//bazel/rules/rules_score/private:lobster_report.bzl", "LOBSTER_CI_ATTR", "LOBSTER_REPORT_SUBRULES", "build_gtest_lobster", "build_lobster_report")
 load("//bazel/rules/rules_score/private:maturity.bzl", "maturity_attr", "report_violations")
 load("//bazel/rules/rules_score/private:requirement_sources.bzl", "collect_requirement_sources", "collect_trlc_files")
 load("//bazel/rules/rules_score/private:tags.bzl", "rules_score_tags")
 load("//bazel/rules/rules_score/private:unit.bzl", "test_spec_reference")
+load("//bazel/rules/rules_score/private:verbosity.bzl", "VERBOSITY_ATTR")
 load("//bazel/rules/rules_score/private:verdict.bzl", "lobster_ci_test")
 
 _ComponentTestsInfo = provider(
@@ -42,6 +45,11 @@ _ComponentTestsInfo = provider(
 # ============================================================================
 # Private Rule Implementation: Component tests helper target
 # ============================================================================
+
+_ComponentUpstreamInfo = provider(
+    doc = "Upstream requirement .lobster files of a component and its nested components, for their traceability reports.",
+    fields = ["feature", "assumed_system"],
+)
 
 def _component_tests_impl(ctx):
     """Runs the component tests and converts their reports to one gtest.lobster.
@@ -234,10 +242,10 @@ def _component_impl(ctx):
     """
 
     # -------------------------------------------------------------------------
-    # Sphinx Docs: collect RST sources from component_requirements targets
-    # and bubble up SphinxSourcesInfo from sub-components/units.
+    # Sphinx Docs: the component page, above the subtrees of its component
+    # requirements, nested components and units.
     #
-    # Only ComponentRequirementsInfo-providing targets contribute their own
+    # Only ComponentRequirementsInfo-providing targets contribute their
     # rendered RST here. feature_requirements / assumed_system_requirements
     # targets are commonly also listed in `requirements` (see below) purely so
     # their .lobster file can resolve derived_from references from the component
@@ -245,18 +253,24 @@ def _component_impl(ctx):
     # level, so re-rendering them per component would duplicate the upstream
     # requirements page across every component that references the same item.
     # -------------------------------------------------------------------------
-    req_sphinx_files = []
-    for req_target in ctx.attr.requirements:
-        if ComponentRequirementsInfo in req_target and SphinxSourcesInfo in req_target:
-            req_sphinx_files.append(req_target[SphinxSourcesInfo].srcs)
-
-    component_sphinx_files = []
-    for component in ctx.attr.components:
-        if SphinxSourcesInfo in component:
-            component_sphinx_files.append(component[SphinxSourcesInfo].deps)
-
-    req_sphinx_depset = depset(transitive = req_sphinx_files)
-    sphinx_depset = depset(transitive = req_sphinx_files + component_sphinx_files)
+    docs = component_docs(
+        ctx,
+        requirements = [
+            docs_of("component_requirements", target)
+            for target in ctx.attr.requirements
+            if ComponentRequirementsInfo in target and SphinxSourcesInfo in target
+        ],
+        components = [
+            docs_of("component", target)
+            for target in ctx.attr.components
+            if ComponentInfo in target and UnitInfo not in target and SphinxSourcesInfo in target
+        ],
+        units = [
+            docs_of("unit", target)
+            for target in ctx.attr.components
+            if UnitInfo in target and SphinxSourcesInfo in target
+        ],
+    )
 
     # -------------------------------------------------------------------------
     # Lobster Tracing: collect .lobster files from component_requirements targets
@@ -271,6 +285,12 @@ def _component_impl(ctx):
     req_trlc_files = collect_trlc_files(ctx.attr.requirements)
     feat_req_lobster_files = req_sources.feature
     asr_lobster_files = req_sources.assumed_system
+
+    # Requirements of nested components derive from their upstream requirements.
+    for component in ctx.attr.components:
+        if _ComponentUpstreamInfo in component:
+            feat_req_lobster_files.append(component[_ComponentUpstreamInfo].feature)
+            asr_lobster_files.append(component[_ComponentUpstreamInfo].assumed_system)
 
     # Bubble up requirement lobster files from nested components so
     # dependable_element sees the full tree, not just this component's own
@@ -380,6 +400,33 @@ def _component_impl(ctx):
     # Generate Lobster Configuration: expand static template, substituting
     # only the source file lists (the structure is fixed per variant).
     # -------------------------------------------------------------------------
+    # The report covers this component and everything nested in it.
+    requirement_files = req_lobster_transitive_depset.to_list()
+    architecture_files = depset(
+        [arch_lobster_file] if arch_lobster_file else [],
+        transitive = collected_architecture,
+    )
+    unit_test_files = depset([gtest_lobster_file], transitive = collected_tests)
+    integration_test_files = depset(
+        [integration_test_lobster_file] if integration_test_lobster_file else [],
+        transitive = collected_integration_tests,
+    )
+
+    # A unit shared by nested components brings its tests along each path.
+    merged_unit_test_files, _ = merge_lobster_files(
+        ctx,
+        unit_test_files.to_list(),
+        ctx.attr.name + "_unit_tests.lobster",
+        kind = "activity",
+    )
+
+    # Every requirement needs a test and every test a requirement. Without
+    # requirements there is nothing to trace to.
+    test_trace_to = '  trace to: "Component Requirements";' if requirement_files else ""
+    requirement_requires = (
+        '  requires: "Unit Test" or "Integration Test";\n  requires: "Architecture";' if requirement_files else ""
+    )
+
     lobster = build_lobster_report(
         ctx,
         config_name = ctx.attr.name + "_traceability_config",
@@ -387,10 +434,14 @@ def _component_impl(ctx):
         sources = {
             "{ASSUMED_SYSTEM_REQ_SOURCES}": asr_lobster_depset.to_list(),
             "{FEAT_REQ_SOURCES}": feat_req_lobster_depset.to_list(),
-            "{COMP_REQ_SOURCES}": req_lobster_depset.to_list(),
-            "{ARCH_SOURCES}": [arch_lobster_file] if arch_lobster_file else [],
-            "{UNIT_TEST_SOURCES}": [gtest_lobster_file],
-            "{INTEGRATION_TEST_SOURCES}": [integration_test_lobster_file] if integration_test_lobster_file else [],
+            "{COMP_REQ_SOURCES}": requirement_files,
+            "{ARCH_SOURCES}": architecture_files.to_list(),
+            "{UNIT_TEST_SOURCES}": merged_unit_test_files,
+            "{INTEGRATION_TEST_SOURCES}": integration_test_files.to_list(),
+        },
+        substitutions = {
+            "{COMP_REQ_REQUIRES}": requirement_requires,
+            "{TEST_TRACE_TO}": test_trace_to,
         },
     )
 
@@ -435,20 +486,11 @@ def _component_impl(ctx):
             requirements_transitive = req_lobster_transitive_depset,
             requirements_trlc = depset(transitive = req_trlc_files),
             components = components_depset,
-            tests = depset(
-                [gtest_lobster_file],
-                transitive = collected_tests,
-            ),
+            tests = unit_test_files,
             test_results = depset(transitive = collected_unit_test_results + collected_nested_test_results),
-            integration_tests = depset(
-                [integration_test_lobster_file] if integration_test_lobster_file else [],
-                transitive = collected_integration_tests,
-            ),
+            integration_tests = integration_test_files,
             integration_test_results = depset(transitive = [own_integration_test_results] + collected_integration_test_results),
-            architecture = depset(
-                [arch_lobster_file] if arch_lobster_file else [],
-                transitive = collected_architecture,
-            ),
+            architecture = architecture_files,
             dependent_labels = depset(transitive = collected_dependencies),
             maturity = ctx.attr.maturity,
         ),
@@ -459,12 +501,12 @@ def _component_impl(ctx):
             test_case_coverage_lock_file = ctx.file.test_case_coverage_lock,
             test_specs = test_specs_depset,
         ),
-        # SphinxSourcesInfo: RST sources from component requirements + transitive sources from sub-components/units
-        SphinxSourcesInfo(
-            srcs = req_sphinx_depset,
-            deps = sphinx_depset,
-            aux_srcs = depset(),
+        _ComponentUpstreamInfo(
+            feature = feat_req_lobster_depset,
+            assumed_system = asr_lobster_depset,
         ),
+        # SphinxSourcesInfo: the component page and everything below it
+        docs.info,
     ]
 
 # ============================================================================
@@ -474,7 +516,7 @@ def _component_impl(ctx):
 _component_test = rule(
     implementation = _component_impl,
     doc = "Defines a software component composed of multiple units for S-CORE process compliance",
-    attrs = dict(LOBSTER_CI_ATTR, **{
+    attrs = dict(LOBSTER_CI_ATTR | MERGE_LOBSTER_ITEMS_ATTR | VERBOSITY_ATTR, **{
         "design_name": attr.string(
             default = "",
             doc = "Name matched against the PlantUML component-diagram alias; defaults to name.",

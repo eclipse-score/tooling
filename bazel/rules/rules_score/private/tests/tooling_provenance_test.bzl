@@ -16,7 +16,7 @@ load("@bazel_skylib//lib:unittest.bzl", "loadingtest")
 load("//bazel/rules/rules_score/private:tooling_provenance.bzl", "resolved_tooling_version")
 
 def tooling_provenance_test_suite(name):
-    """Check version selection independently of the consumer's identity.
+    """Checks version selection.
 
     Args:
         name: Prefix for generated test names.

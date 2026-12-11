@@ -27,8 +27,16 @@ load(
     "unit",
     "unit_design",
 )
-load("//lib:analysis.bzl", "argv_of", "flag_value", "verdict_argv")
 
+# buildifier: disable=bzl-visibility
+load("@score_tooling//bazel/rules/rules_score/private:docs_layout.bzl", "doc_dir", "doc_path")
+
+# buildifier: disable=bzl-visibility
+load("@score_tooling//bazel/rules/rules_score/private:unit_docs.bzl", "render_unit_page")
+load("//lib:analysis.bzl", "argv_of", "doc_dests", "file_content", "flag_value", "verdict_argv")
+
+_UNIT_DESIGN_RST = Label("//lib:fixtures/unit_same_puml/unit_a/design.rst")
+_UNIT_DESIGN_PUML = Label("//lib:fixtures/unit_same_puml/unit_a/class_diagram.puml")
 _LIB_SRC = Label("//analysis/unit:fixture_lib.cc")
 _TEST_SRC = Label("//analysis/unit:fixture_test.cc")
 _DESIGN_SRC = Label("//lib:fixtures/design.puml")
@@ -139,17 +147,51 @@ def _certified_scope_test(name):
 
 def _sphinx_sources_impl(env, target):
     expected = _expected_outputs(target)
-    outputs = [expected.xml, expected.class_fbs, "design.puml"]
     sphinx = target[SphinxSourcesInfo]
-    env.expect.that_collection(_basenames(sphinx.srcs)).contains_exactly(outputs)
-    env.expect.that_collection(_basenames(sphinx.deps)).contains_exactly(outputs)
-    env.expect.that_collection(_basenames(sphinx.aux_srcs)).contains_exactly([])
+    directory = doc_dir("unit", target.label)
+
+    # The page and the design diagram; evidence stays out of the documentation provider.
+    env.expect.that_collection(sphinx.entries).contains_exactly([doc_path("unit", target.label)])
+    env.expect.that_collection(doc_dests(sphinx)).contains_exactly([
+        directory + "/design.puml",
+        directory + "/index.rst",
+    ])
     env.expect.that_collection(
         _basenames(target[DefaultInfo].files),
     ).contains_exactly([expected.validation_executable])
 
 def _sphinx_sources_test(name):
     analysis_test(name = name, impl = _sphinx_sources_impl, target = _full_unit(name))
+
+def _page_impl(env, target):
+    env.expect.that_str(file_content(env, target, target.label.name + "_docs/index.rst")).equals(render_unit_page(
+        target.label,
+        ["design.rst.inc"],
+        [_fixture(target, "_impl")],
+        [_fixture(target, suffix) for suffix in ["_test_b", "_test_a"]],
+        "release",
+    ))
+    directory = doc_dir("unit", target.label)
+    env.expect.that_collection(doc_dests(target[SphinxSourcesInfo])).contains_exactly([
+        directory + "/class_diagram.puml",
+        directory + "/design.rst.inc",
+        directory + "/index.rst",
+    ])
+
+# A unit page lists the unit design fragments, implementation targets and test labels, in that order.
+def _page_test(name):
+    util.helper_target(cc_library, name = name + "_impl")
+    util.helper_target(cc_test, name = name + "_test_a", srcs = [_TEST_SRC])
+    util.helper_target(cc_test, name = name + "_test_b", srcs = [_TEST_SRC])
+    util.helper_target(unit_design, name = name + "_design", static = [_UNIT_DESIGN_PUML, _UNIT_DESIGN_RST])
+    util.helper_target(
+        unit,
+        name = name + "_unit",
+        unit_design = [":" + name + "_design"],
+        implementation = [":" + name + "_impl"],
+        tests = [":" + name + "_test_b", ":" + name + "_test_a"],
+    )
+    analysis_test(name = name, impl = _page_impl, target = ":" + name + "_unit")
 
 def _test_specs_impl(env, target):
     spec = _fixture(target, "_spec")
@@ -229,6 +271,7 @@ def unit_test_suite(name):
             _design_name_test,
             _certified_scope_test,
             _sphinx_sources_test,
+            _page_test,
             _test_specs_test,
             _unit_design_sarif_test,
             _development_maturity_test,

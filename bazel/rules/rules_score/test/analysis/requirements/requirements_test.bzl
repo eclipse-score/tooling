@@ -36,8 +36,11 @@ load(
     "feature_requirements",
     "rst_to_trlc",
 )
+
+# buildifier: disable=bzl-visibility
+load("@score_tooling//bazel/rules/rules_score/private:docs_layout.bzl", "doc_dir", "doc_path")
 load("@trlc//:trlc.bzl", "TrlcProviderInfo", "trlc_specification")
-load("//lib:analysis.bzl", "argv_of", "flag_value", "output_path", "verdict_argv")
+load("//lib:analysis.bzl", "argv_of", "doc_dests", "flag_value", "output_path", "verdict_argv")
 
 _TRLC = {
     "aou": Label("//:fixtures/aou_root_cause/aou.trlc"),
@@ -67,9 +70,6 @@ def _sibling(target, subject_suffix, fixture_suffix):
     prefix = target.label.name[:-len(subject_suffix)]
     return target.label.same_package_label(prefix + fixture_suffix)
 
-def _rendered(label):
-    return "{}/{}.rst".format(label.package, label.name)
-
 def _trlc_fixture(name, macro, kind, deps = []):
     util.helper_target(macro, name = name, srcs = [_TRLC[kind]], deps = deps)
     return ":" + name
@@ -96,11 +96,32 @@ def _expect_trlc_info(env, target, reqs, deps, maturity = "release"):
     )
     env.expect.that_collection(_short_paths(target[DefaultInfo].default_runfiles.files)).contains_at_least(files)
 
+def _docs_kind(target):
+    for provider, kind in [
+        (AssumedSystemRequirementsInfo, "assumed_system_requirements"),
+        (AssumptionsOfUseInfo, "assumptions_of_use"),
+        (ComponentRequirementsInfo, "component_requirements"),
+        (FeatureRequirementsInfo, "feature_requirements"),
+    ]:
+        if provider in target:
+            return kind
+    return None
+
+def _staged_page(label):
+    """Short path of the rendered page in the doc subtree of `label`."""
+    return "{}/{}_docs/{}.rst".format(label.package, label.name, label.name)
+
 def _expect_sphinx(env, target, deps):
     info = target[SphinxSourcesInfo]
-    own = _rendered(target.label)
-    env.expect.that_collection(_short_paths(info.srcs)).contains_exactly([own])
-    env.expect.that_collection(_short_paths(info.deps)).contains_exactly([own] + [_rendered(d) for d in deps])
+    own = _staged_page(target.label)
+    own_fragment = own + ".inc"
+    page = doc_path(_docs_kind(target), target.label, target.label.name)
+    env.expect.that_collection(info.entries).contains_exactly([page])
+    env.expect.that_collection(doc_dests(info)).contains_exactly([page + ".rst", page + ".rst.inc"])
+    env.expect.that_collection(_short_paths(info.srcs)).contains_exactly([own, own_fragment])
+
+    # The deprecated `deps` also lists the requirements this target depends on.
+    env.expect.that_collection(_short_paths(info.deps)).contains_exactly([own, own_fragment] + [p for d in deps for p in [_staged_page(d), _staged_page(d) + ".inc"]])
     env.expect.that_collection(_short_paths(info.aux_srcs)).contains_exactly([])
 
 def _expect_render(env, target, title, dep_basenames):
@@ -223,6 +244,10 @@ def _aou_test(name):
     analysis_test(name = name, impl = _aou_impl, target = subject)
 
 def _aou_development_impl(env, target):
+    # The page declares the maturity and includes the rendered page.
+    env.expect.that_target(target).action_generating(
+        "{package}/{name}_page/{name}.rst",
+    ).content().contains(":score-maturity: development")
     _expect_trlc_info(
         env,
         target,
@@ -379,11 +404,12 @@ def _rst_to_trlc_test(name):
 # ============================================================================
 
 def _image_srcs_impl(env, target):
-    package = target.label.package
-    env.expect.that_collection(_short_paths(target[SphinxSourcesInfo].srcs)).contains_exactly([
-        _rendered(target.label),
-        package + "/diagrams/arch.png",
-        package + "/diagrams/arch.svg",
+    directory = doc_dir("feature_requirements", target.label)
+    env.expect.that_collection(doc_dests(target[SphinxSourcesInfo])).contains_exactly([
+        directory + "/" + target.label.name + ".rst",
+        directory + "/" + target.label.name + ".rst.inc",
+        directory + "/diagrams/arch.png",
+        directory + "/diagrams/arch.svg",
     ])
 
 def _image_srcs_test(name):

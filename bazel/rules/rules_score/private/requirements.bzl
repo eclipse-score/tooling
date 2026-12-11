@@ -20,9 +20,12 @@ public-facing macros.
 """
 
 load("@lobster//:lobster.bzl", "subrule_lobster_trlc")
-load("@trlc//:trlc.bzl", "TrlcProviderInfo", "subrule_trlc_image_stage")
-load("//bazel/rules/rules_score:providers.bzl", "AssumedSystemRequirementsInfo", "AssumptionsOfUseInfo", "ComponentRequirementsInfo", "FailureModesInfo", "FeatureRequirementsInfo", "SphinxSourcesInfo")
-load("//bazel/rules/rules_score/private:maturity.bzl", "maturity_attr", "tool_flag")
+load("@trlc//:trlc.bzl", "TrlcProviderInfo")
+load("//bazel/rules/rules_score:providers.bzl", "ArchitecturalDesignInfo", "AssumedSystemRequirementsInfo", "AssumptionsOfUseInfo", "ComponentRequirementsInfo", "FailureModesInfo", "FeatureRequirementsInfo", "SphinxSourcesInfo")
+load("//bazel/rules/rules_score/private:docs_layout.bzl", "doc_path")
+load("//bazel/rules/rules_score/private:docs_rst.bzl", "rst")
+load("//bazel/rules/rules_score/private:docs_tree.bzl", "assets_by_path", "docs_tree")
+load("//bazel/rules/rules_score/private:maturity.bzl", "maturity_attr", "maturity_metadata", "tool_flag")
 load("//bazel/rules/rules_score/private:requirement_sources.bzl", "assumed_system_srcs")
 load("//bazel/rules/rules_score/private:verdict.bzl", "verdict_test")
 
@@ -50,6 +53,56 @@ _REQ_KIND_MACROS = {
 _TRLC_CHECKS = [
     "trlc_checks.version_pin_check",
 ]
+
+_DOCS_KINDS = {
+    "aou": "assumptions_of_use",
+    "assumed_system": "assumed_system_requirements",
+    "component": "component_requirements",
+    "failure_mode": "failure_modes",
+    "feature": "feature_requirements",
+}
+
+def _image_path(ctx, image):
+    """Path of an image beside the rendered page: package-relative, else its file name."""
+    short_path = image.short_path
+    if ctx.label.workspace_name:
+        short_path = short_path.removeprefix("../{}/".format(ctx.label.workspace_name))
+    prefix = ctx.label.package + "/"
+    return short_path.removeprefix(prefix) if short_path.startswith(prefix) else image.basename
+
+def _page_with_maturity(ctx, fragment):
+    """Returns the page that declares the maturity and includes the rendered page `fragment`."""
+    page = ctx.actions.declare_file("{0}_page/{0}.rst".format(ctx.label.name))
+    ctx.actions.write(
+        output = page,
+        content = rst.page(None, [rst.include(fragment)], maturity_metadata(ctx.attr.maturity)),
+    )
+    return page
+
+def requirements_docs(ctx, rendered, upstream = []):
+    """Documentation of a requirements target: the rendered page and its images.
+
+    Args:
+        ctx: Rule context with the attributes `req_kind`, `image_srcs` and optionally `maturity`.
+        rendered: The rendered RST File, or None.
+        upstream: `SphinxSourcesInfo` of the requirements this target depends on.
+
+    Returns:
+        Result of `docs_tree()`.
+    """
+    kind = _DOCS_KINDS[ctx.attr.req_kind]
+    assets = [(_image_path(ctx, image), image) for image in ctx.files.image_srcs]
+    entries = []
+    if rendered:
+        if hasattr(ctx.attr, "maturity"):
+            # ".inc" keeps Sphinx from building the rendered page as a page of its own.
+            fragment = ctx.label.name + ".rst.inc"
+            assets.append((fragment, rendered))
+            assets.append((ctx.label.name + ".rst", _page_with_maturity(ctx, fragment)))
+        else:
+            assets.append((ctx.label.name + ".rst", rendered))
+        entries.append(doc_path(kind, ctx.label, ctx.label.name))
+    return docs_tree(ctx, kind, assets = assets_by_path(ctx.label, assets), entries = entries, upstream = upstream)
 
 # ============================================================================
 # Private Rule Implementation
@@ -105,10 +158,9 @@ def _requirements_impl(ctx):
     # --dep-files:    spec .rsl + transitive .trlc deps — parsed but not rendered.
     # -------------------------------------------------------------------------
     # Failure modes are rendered as part of the safety analysis page.
-    rendered_files = []
+    rendered_file = None
     if ctx.attr.req_kind != "failure_mode":
         rendered_file = ctx.actions.declare_file("{}.rst".format(ctx.attr.name))
-        rendered_files.append(rendered_file)
         dep_files_depset = depset(transitive = [spec_depset, deps_depset])
 
         render_args = ctx.actions.args()
@@ -154,6 +206,15 @@ def _requirements_impl(ctx):
         req_provider = FailureModesInfo(
             srcs = depset([lobster_file]),
             name = ctx.label.name,
+            public_api_lobster_files = depset(transitive = [
+                dep[ArchitecturalDesignInfo].public_api_lobster_files
+                for dep in deps
+                if ArchitecturalDesignInfo in dep
+            ] + [
+                getattr(dep[FailureModesInfo], "public_api_lobster_files", depset())
+                for dep in deps
+                if FailureModesInfo in dep
+            ]),
         )
     else:  # assumed_system
         req_provider = AssumedSystemRequirementsInfo(
@@ -161,14 +222,11 @@ def _requirements_impl(ctx):
             name = ctx.label.name,
         )
 
-    image_outputs = subrule_trlc_image_stage(ctx.files.image_srcs)
-
-    sphinx_srcs = depset(rendered_files + image_outputs)
-
-    transitive_sphinx = [sphinx_srcs]
-    for dep in deps:
-        if SphinxSourcesInfo in dep:
-            transitive_sphinx.append(dep[SphinxSourcesInfo].deps)
+    docs = requirements_docs(
+        ctx,
+        rendered_file,
+        upstream = [dep[SphinxSourcesInfo] for dep in deps if SphinxSourcesInfo in dep],
+    )
 
     verdict = verdict_test(
         ctx,
@@ -195,11 +253,7 @@ def _requirements_impl(ctx):
             deps = deps_depset,
         ),
         req_provider,
-        SphinxSourcesInfo(
-            srcs = sphinx_srcs,
-            deps = depset(transitive = transitive_sphinx),
-            aux_srcs = depset(),
-        ),
+        docs.info,
     ]
 
 # ============================================================================
@@ -263,7 +317,7 @@ _score_requirements_test = rule(
             doc = "TRLC verifier with the version-pin check.",
         ),
     },
-    subrules = [subrule_lobster_trlc, subrule_trlc_image_stage],
+    subrules = [subrule_lobster_trlc],
     test = True,
 )
 
