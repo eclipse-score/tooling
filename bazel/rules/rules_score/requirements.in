@@ -1,13 +1,13 @@
-myst-parser>=5,<6
+myst-parser>=5.2.0,<6
 pagefind-bin>=1.6,<1.7
 pydata-sphinx-theme>=0.24,<0.25
-pyyaml>=6,<7
+pyyaml>=6.0.4,<7
 readthedocs-sphinx-ext>=2,<3
 sphinx>=9,<10
-sphinx-needs>=8,<9
+sphinx-needs>=9.4.0,<10
 sphinx-design>=0.8,<0.9
 # Exact pin: sphinx_module_ext post-processes its output format.
-sphinx-llms-txt==0.7.1
+sphinx-llms-txt==0.8.0
 sphinx-rtd-theme>=3,<4
 sphinxcontrib-plantuml>=0.31,<0.32
 sphinxcontrib-umlet>=1,<2
