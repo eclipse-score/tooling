@@ -19,14 +19,12 @@ load("//bazel/rules/rules_score/private:unit_docs.bzl", "render_unit_page")
 def _label(name):
     return struct(repo_name = "", package = "pkg", name = name)
 
-_UNIT_PAGE = """unit\\_a
+_UNIT_PAGE = """:score-maturity: release
+
+unit\\_a
 =======
 
 ``//pkg:unit_a``
-
-.. rst-class:: score-stamp score-stamp-release
-
-Maturity: **release**
 
 Unit Design
 -----------
@@ -39,13 +37,31 @@ Unit Design
 Implementation
 --------------
 
-- ``//pkg:lib``
+.. rubric:: ``//pkg:lib``
+
+:bdg-primary:`C++`
+
+**Sources**
+
+- ``pkg/lib.cc``
+- ``other+/gen.cc``
+
+**Headers**
+
+- ``pkg/lib.h``
+
+.. rubric:: ``//pkg:crate``
+
+:bdg-primary:`Rust`
+
+**Sources**
+
+- ``pkg/lib.rs``
 
 Tests
 -----
 
-- ``//pkg:test_b``
-- ``//pkg:test_a``
+.. include:: tests.rst.inc
 """
 
 def unit_docs_test_suite(name):
@@ -63,14 +79,28 @@ def unit_docs_test_suite(name):
         render_unit_page(
             _label("unit_a"),
             ["design.rst.inc", "notes.md.inc"],
-            [_label("lib")],
-            [_label("test_b"), _label("test_a"), _label("test_b")],
+            [
+                struct(
+                    label = _label("lib"),
+                    kind = "cc",
+                    sources = ["pkg/lib.cc", "other+/gen.cc"],
+                    headers = ["pkg/lib.h"],
+                ),
+                struct(label = _label("crate"), kind = "rust", sources = ["pkg/lib.rs"], headers = []),
+            ],
+            "tests.rst.inc",
             "release",
         ),
     )
     loadingtest.equals(
         env,
         "unit_page_without_content",
-        "unit\\_a\n=======\n\n``//pkg:unit_a``\n\n.. rst-class:: score-stamp score-stamp-development\n\nMaturity: **development**\n",
-        render_unit_page(_label("unit_a"), [], [], [], "development"),
+        ":score-maturity: development\n\nunit\\_a\n=======\n\n``//pkg:unit_a``\n",
+        render_unit_page(_label("unit_a"), [], [], None, "development"),
+    )
+    loadingtest.equals(
+        env,
+        "unit_page_target_without_files",
+        ":score-maturity: development\n\nunit\\_a\n=======\n\n``//pkg:unit_a``\n\nImplementation\n--------------\n\n.. rubric:: ``//pkg:lib``\n\n:bdg-primary:`C++`\n",
+        render_unit_page(_label("unit_a"), [], [struct(label = _label("lib"), kind = "cc", sources = [], headers = [])], None, "development"),
     )

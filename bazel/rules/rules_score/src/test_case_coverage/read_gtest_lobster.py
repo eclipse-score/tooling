@@ -94,15 +94,17 @@ def _parse_item_fields(text: str) -> dict[str, str]:
     return values
 
 
-def read_gtest_lobster(lobster_path: Path) -> list[TestRecord]:
+def read_gtest_lobster(lobster_path: Path, *, traced_only: bool = True) -> list[TestRecord]:
     """Parse a single gtest.lobster JSON file and return test records.
 
-    Only items with at least one ``req`` reference are returned; items that
-    carry no tracing annotation are silently skipped.
+    By default only items with at least one ``req`` reference are returned;
+    items that carry no tracing annotation are silently skipped.
 
     Args:
         lobster_path: Path to a ``lobster-act-trace`` JSON file produced by
                       ``lobster-gtest``.
+        traced_only: Skip items without a ``req`` reference; ``False`` returns
+                     every gtest item.
 
     Raises:
         ValueError: if the file cannot be read or parsed.
@@ -122,7 +124,7 @@ def read_gtest_lobster(lobster_path: Path) -> list[TestRecord]:
             continue
 
         refs = [ref.tag for ref in item.unresolved_references if ref.namespace == "req"]
-        if not refs:
+        if traced_only and not refs:
             continue
 
         fields = _parse_item_fields(item.text or "")

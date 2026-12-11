@@ -88,6 +88,15 @@ def test_item_with_no_req_refs_is_skipped(tmp_path):
     assert records == []
 
 
+def test_untraced_items_are_returned_on_request(tmp_path):
+    p = _write_gtest_lobster(tmp_path, [("S:Untraced", [], ":Given: g"), ("S:Traced", ["Req.A"], "")])
+    records = read_gtest_lobster(p, traced_only=False)
+    assert [(r.uid, r.lobster_traces, r.given) for r in records] == [
+        ("S:Untraced", [], "g"),
+        ("S:Traced", ["Req.A"], ""),
+    ]
+
+
 def test_non_gtest_tags_are_skipped(tmp_path):
     data = {
         "schema": "lobster-act-trace",

@@ -102,6 +102,16 @@ py_binary(
     ],
 )
 
+# Unit page "Tests" section: the test cases of the unit's gtest.lobster as an RST fragment.
+py_binary(
+    name = "unit_tests_page",
+    srcs = ["src/unit_tests_page.py"],
+    imports = ["src"],
+    main = "src/unit_tests_page.py",
+    visibility = ["//visibility:public"],
+    deps = ["//bazel/rules/rules_score/src/test_case_coverage:read_gtest_lobster"],
+)
+
 # TRLC plugin checks: modules defining check(symbols, mh), run by trlc_check_runner when named with --check
 py_library(
     name = "trlc_checks",
@@ -582,28 +592,10 @@ label_flag(
 # Build settings: repository the HTML documentation was generated from
 # ---------------------------------------------------------------------------
 
-# Web URL of the repository: target of the GitHub icon and base of the commit link.
+# Web URL of the repository: target of the GitHub icon.
 string_flag(
     name = "repository_url",
     build_setting_default = "",
-    visibility = ["//visibility:public"],
-)
-
-config_setting(
-    name = "stamped",
-    values = {"stamp": "1"},
-)
-
-filegroup(name = "no_repository_commit")
-
-# The commit of the workspace for a stamped build (--stamp); a new commit
-# then rebuilds the HTML. Nothing otherwise, which keeps builds cacheable.
-alias(
-    name = "repository_commit",
-    actual = select({
-        ":stamped": "@repository_commit//:commit.txt",
-        "//conditions:default": ":no_repository_commit",
-    }),
     visibility = ["//visibility:public"],
 )
 

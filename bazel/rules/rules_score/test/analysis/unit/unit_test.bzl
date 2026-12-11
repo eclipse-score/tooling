@@ -33,11 +33,13 @@ load("@score_tooling//bazel/rules/rules_score/private:docs_layout.bzl", "doc_dir
 
 # buildifier: disable=bzl-visibility
 load("@score_tooling//bazel/rules/rules_score/private:unit_docs.bzl", "render_unit_page")
-load("//lib:analysis.bzl", "argv_of", "doc_dests", "file_content", "flag_value", "verdict_argv")
+load("//lib:analysis.bzl", "argv_of", "doc_dests", "file_content", "find_action", "flag_value", "verdict_argv")
 
 _UNIT_DESIGN_RST = Label("//lib:fixtures/unit_same_puml/unit_a/design.rst")
 _UNIT_DESIGN_PUML = Label("//lib:fixtures/unit_same_puml/unit_a/class_diagram.puml")
 _LIB_SRC = Label("//analysis/unit:fixture_lib.cc")
+_LIB_HDR = Label("//analysis/unit:fixture_lib.h")
+_TEXTUAL_HDR = Label("//analysis/unit:fixture_textual.inc")
 _TEST_SRC = Label("//analysis/unit:fixture_test.cc")
 _DESIGN_SRC = Label("//lib:fixtures/design.puml")
 _SPEC_SRC = Label("//analysis/test_specification:spec.rst")
@@ -150,12 +152,17 @@ def _sphinx_sources_impl(env, target):
     sphinx = target[SphinxSourcesInfo]
     directory = doc_dir("unit", target.label)
 
-    # The page and the design diagram; evidence stays out of the documentation provider.
+    # The page, the design diagram and the test cases; evidence stays out of the documentation provider.
     env.expect.that_collection(sphinx.entries).contains_exactly([doc_path("unit", target.label)])
     env.expect.that_collection(doc_dests(sphinx)).contains_exactly([
         directory + "/design.puml",
         directory + "/index.rst",
+        directory + "/tests.rst.inc",
     ])
+
+    # The deprecated fields still tell pages without a toctree entry from the other files.
+    env.expect.that_collection(_basenames(sphinx.srcs)).contains_exactly(["design.puml", "index.rst", "tests.rst.inc"])
+    env.expect.that_collection(_basenames(sphinx.aux_srcs)).contains_exactly([])
     env.expect.that_collection(
         _basenames(target[DefaultInfo].files),
     ).contains_exactly([expected.validation_executable])
@@ -164,11 +171,21 @@ def _sphinx_sources_test(name):
     analysis_test(name = name, impl = _sphinx_sources_impl, target = _full_unit(name))
 
 def _page_impl(env, target):
+    impl = _fixture(target, "_impl")
+    tests = [_fixture(target, suffix) for suffix in ["_test_b", "_test_a"]]
     env.expect.that_str(file_content(env, target, target.label.name + "_docs/index.rst")).equals(render_unit_page(
         target.label,
         ["design.rst.inc"],
-        [_fixture(target, "_impl")],
-        [_fixture(target, suffix) for suffix in ["_test_b", "_test_a"]],
+        [struct(
+            label = impl,
+            kind = "cc",
+            sources = ["analysis/unit/fixture_lib.cc"],
+            headers = [
+                "analysis/unit/fixture_lib.h",
+                "analysis/unit/{}_generated.h".format(target.label.name[:-len("_unit")]),
+            ],
+        )],
+        "tests.rst.inc",
         "release",
     ))
     directory = doc_dir("unit", target.label)
@@ -176,11 +193,25 @@ def _page_impl(env, target):
         directory + "/class_diagram.puml",
         directory + "/design.rst.inc",
         directory + "/index.rst",
+        directory + "/tests.rst.inc",
     ])
 
-# A unit page lists the unit design fragments, implementation targets and test labels, in that order.
+    # The page lists the test cases of one gtest.lobster, built from the reports of all the unit's tests.
+    lobster = target.label.name + ".lobster"
+    gtest_action = find_action(env, target, "Action", lobster)
+    env.expect.that_collection(
+        [f.basename for f in gtest_action.inputs.to_list() if f.extension == "xml"],
+    ).contains_exactly([_output_prefix(target, test) + "_gtest_report_test.xml" for test in tests])
+    argv = argv_of(env, target, "UnitTestsPage")
+    env.expect.that_str(flag_value(argv, "--lobster")).contains(lobster)
+    env.expect.that_str(flag_value(argv, "--out")).contains("tests.rst.inc")
+    env.expect.that_collection(argv).contains_none_of(["--test"])
+
+# A unit page lists the unit design fragments, implementation targets and the test cases, in that
+# order.
 def _page_test(name):
-    util.helper_target(cc_library, name = name + "_impl")
+    util.helper_target(native.genrule, name = name + "_gen", outs = [name + "_generated.h"], cmd = "touch $@")
+    util.helper_target(cc_library, name = name + "_impl", srcs = [_LIB_SRC], hdrs = [_LIB_HDR, name + "_generated.h"])
     util.helper_target(cc_test, name = name + "_test_a", srcs = [_TEST_SRC])
     util.helper_target(cc_test, name = name + "_test_b", srcs = [_TEST_SRC])
     util.helper_target(unit_design, name = name + "_design", static = [_UNIT_DESIGN_PUML, _UNIT_DESIGN_RST])
@@ -192,6 +223,64 @@ def _page_test(name):
         tests = [":" + name + "_test_b", ":" + name + "_test_a"],
     )
     analysis_test(name = name, impl = _page_impl, target = ":" + name + "_unit")
+
+def _headers_impl(env, target):
+    page = file_content(env, target, target.label.name + "_docs/index.rst")
+    env.expect.that_bool(page.count("analysis/unit/fixture_lib.h")).equals(1)
+    env.expect.that_str(page).contains("analysis/unit/fixture_textual.inc")
+    env.expect.that_bool("_virtual_includes" in page).equals(False)
+
+# A header is listed once, by its path in the repository, also under `include_prefix`; a textual header counts as a header.
+def _headers_test(name):
+    util.helper_target(
+        cc_library,
+        name = name + "_impl",
+        srcs = [_LIB_SRC],
+        hdrs = [_LIB_HDR],
+        textual_hdrs = [_TEXTUAL_HDR],
+        include_prefix = "prefixed",
+    )
+    util.helper_target(unit_design, name = name + "_design", static = [_UNIT_DESIGN_PUML])
+    util.helper_target(
+        unit,
+        name = name + "_unit",
+        unit_design = [":" + name + "_design"],
+        implementation = [":" + name + "_impl"],
+        tests = [],
+    )
+    analysis_test(name = name, impl = _headers_impl, target = ":" + name + "_unit")
+
+def _same_names_impl(env, target):
+    # Same-named files of different directories keep their directory; the names stay unique per file.
+    directory = doc_dir("unit", target.label)
+    env.expect.that_collection(doc_dests(target[SphinxSourcesInfo])).contains_exactly([
+        directory + "/index.rst",
+        directory + "/unit_a/class_diagram.puml",
+        directory + "/unit_a/design.rst.inc",
+        directory + "/unit_b/class_diagram.puml",
+        directory + "/unit_b/design.rst.inc",
+    ])
+
+# Design files of one name in two directories are staged below their directories.
+def _same_names_test(name):
+    util.helper_target(
+        unit_design,
+        name = name + "_design",
+        static = [
+            Label("//lib:fixtures/unit_same_puml/unit_a/class_diagram.puml"),
+            Label("//lib:fixtures/unit_same_puml/unit_a/design.rst"),
+            Label("//lib:fixtures/unit_same_puml/unit_b/class_diagram.puml"),
+            Label("//lib:fixtures/unit_same_puml/unit_b/design.rst"),
+        ],
+    )
+    util.helper_target(
+        unit,
+        name = name + "_unit",
+        unit_design = [":" + name + "_design"],
+        implementation = [],
+        tests = [],
+    )
+    analysis_test(name = name, impl = _same_names_impl, target = ":" + name + "_unit")
 
 def _test_specs_impl(env, target):
     spec = _fixture(target, "_spec")
@@ -272,6 +361,8 @@ def unit_test_suite(name):
             _certified_scope_test,
             _sphinx_sources_test,
             _page_test,
+            _headers_test,
+            _same_names_test,
             _test_specs_test,
             _unit_design_sarif_test,
             _development_maturity_test,

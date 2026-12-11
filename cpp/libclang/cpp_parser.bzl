@@ -32,6 +32,7 @@ SourceFilesInfo = provider(
     doc = "Source files and transitive inputs collected for parser actions.",
     fields = {
         "files": "depset of source files to parse for this target.",
+        "headers": "depset of the target's own `hdrs` and `textual_hdrs`.",
         "inputs": "depset of source and header inputs needed by the parser action.",
     },
 )
@@ -81,6 +82,7 @@ def _cc_sources_aspect_impl(target, ctx):
     return [
         SourceFilesInfo(
             files = depset(files),
+            headers = depset(direct_hdrs + direct_textual_hdrs),
             inputs = depset(direct_inputs, transitive = transitive_inputs),
         ),
     ]
