@@ -47,6 +47,14 @@ build wires layers 2 and 3 automatically.
 Rule → provider map
 -------------------
 
+The ``dependable_element`` implementation delegates hierarchy traversal to
+``de_hierarchy.bzl``, document staging to ``de_doc_staging.bzl``, pages to
+``de_docs.bzl``, architecture to ``de_architecture.bzl``, AoUs to ``de_aou.bzl``,
+evidence collection to ``de_evidence.bzl``, the traceability report to
+``de_traceability.bzl`` and the test case coverage lock check to
+``coverage_lock.bzl`` (``run_lock_check``). Its macro, providers and
+build-time certification checks remain in ``dependable_element.bzl``.
+
 .. list-table::
    :header-rows: 1
    :widths: 35 65

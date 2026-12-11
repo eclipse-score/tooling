@@ -13,9 +13,12 @@
 
 load(":dependable_element_test.bzl", "dependable_element_test_suite")
 load(":docs_test.bzl", "dependable_element_docs_test_suite")
+load(":pages_test.bzl", "dependable_element_pages_test_suite")
 
 # TL2: analysis-contract tests (providers, action arguments, expected analysis failures).
 dependable_element_test_suite(name = "dependable_element_analysis")
 
 # TL2: documentation output (index, sphinx_module, serve alias, needs).
 dependable_element_docs_test_suite(name = "dependable_element_docs_analysis")
+
+dependable_element_pages_test_suite(name = "dependable_element_pages_analysis")
