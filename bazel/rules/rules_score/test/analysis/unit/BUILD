@@ -15,7 +15,9 @@ load(":unit_test.bzl", "unit_test_suite")
 
 exports_files([
     "fixture_lib.cc",
+    "fixture_lib.h",
     "fixture_test.cc",
+    "fixture_textual.inc",
 ])
 
 # TL2: analysis-contract tests (providers, action arguments, expected analysis failures).

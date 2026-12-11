@@ -60,7 +60,7 @@ Options:
 | `--fbs-output-dir <DIR>` | Output directory for `.fbs.bin` FlatBuffers files | none (no output) |
 | `--api-output-file <FILE>` | Output file for the public API TRLC (`ApiMethod` records of class diagrams); all inputs must be class diagrams; requires `--api-package` | none (no output) |
 | `--api-package <NAME>` | TRLC package of the public API file (a TRLC identifier); requires `--api-output-file` | none |
-| `--fta-output-dir <DIR>` | Treat all inputs as fault-tree diagrams and write the `RootCause` stub `fta_events.trlc` to this directory; requires `--fta-package` | none (no output) |
+| `--fta-output-dir <DIR>` | Treat all inputs as fault-tree diagrams and write the `RootCause` stub `fta_events.trlc` and the `fault_trees.json` listing what each diagram draws to this directory; requires `--fta-package` | none (no output) |
 | `--fta-package <NAME>` | TRLC package of the generated FTA stub (a TRLC identifier); requires `--fta-output-dir` | none |
 | `--fta-check` | Treat all inputs as fault-tree diagrams, validate them strictly and write nothing: a duplicate alias, and a `$RootCause` or `$TransferInGate` not connected to any `$FailureMode`, are errors instead of warnings. Not combinable with `--fta-output-dir`, `--fta-package`, `--fbs-output-dir`, `--api-output-file`, `--source-name`, `--output-stem`, `--include-file` or `--include-source-name` | off |
 | `--output-stem <STEM>` | Override the file stem used to name every output file for this run, instead of deriving it from the input file's own basename. Requires exactly one input file. | none (uses the input file's basename) |

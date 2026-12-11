@@ -44,6 +44,19 @@ are hidden. Configure the edit provider and source directory in
 
 Set ``html_theme_options.announcement`` to display an optional site banner.
 
+To replace the S-CORE logo in all sites of a repository, export the image and
+name it in ``.bazelrc``. ``logo_dark`` is optional and needs a different file
+name:
+
+.. code-block:: starlark
+
+   exports_files(["logo.svg", "logo_dark.svg"])
+
+.. code-block:: text
+
+   common --@score_tooling//bazel/rules/rules_score:logo=//:logo.svg
+   common --@score_tooling//bazel/rules/rules_score:logo_dark=//:logo_dark.svg
+
 With ``sphinxcontrib.plantuml`` loaded, diagrams rendered as ``svg_obj`` or
 ``svg`` get a toolbar to zoom, show them fullscreen or open them in a new tab.
 Wide diagrams start shrunk to page width. When served over HTTP, Ctrl+wheel
@@ -73,8 +86,9 @@ LLM index
 links to copied page sources. Keep ``html_copy_source`` enabled. This option is
 off by default.
 
-The GitHub icon links to the S-CORE organization by default.
-``html_theme_options.github_url`` points it to the module's repository:
+The GitHub icon links to the repository named by the ``repository_url`` flag (see
+:doc:`output`), or to the S-CORE organization without it.
+``html_theme_options.github_url`` overrides it:
 
 .. code-block:: starlark
 
@@ -92,3 +106,48 @@ A ``deps`` toolchain using the default template needs
 ``@score_tooling//bazel/rules/rules_score:score_theme`` for the theme and
 ``requirement("sphinx_llms_txt")`` for ``score_llms_txt``; both are part of
 ``sphinx_base_deps``.
+
+Embedding a dependable element
+------------------------------
+
+Another site includes an element ``//app:app`` in one of two ways.
+
+``deps`` merges the HTML of the element and of its dependencies into the site.
+Each is built once, with its own navigation:
+
+.. code-block:: starlark
+
+   sphinx_module(
+       name = "docs",
+       testonly = True,
+       srcs = glob(["**/*.rst"]),
+       index = "index.rst",
+       deps = ["//app:app_doc"],
+   )
+
+Link it as ```App <_main/app/app_doc/index.html>`_``.
+
+``docs_library_deps`` embeds the sources into the site's own navigation and
+renders them again. List every element to embed:
+
+.. code-block:: starlark
+
+   sphinx_module(
+       name = "docs",
+       testonly = True,
+       srcs = glob(["**/*.rst"]),
+       index = "index.rst",
+       docs_library_deps = ["//app:app"],
+   )
+
+.. code-block:: rst
+
+   .. toctree::
+
+      docs/sphinx/app/index
+
+``docs/sphinx/`` is the default of ``dependable_element(docs_prefix = ...)``.
+
+The ``<name>_rst`` target, which embeds the sources under ``<name>_index/``, is
+deprecated and removed in 4.0.0. Replace ``//app:app_rst`` with ``//app:app``
+and ``app_index/index`` with ``app/index``.

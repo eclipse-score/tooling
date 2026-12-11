@@ -184,6 +184,27 @@ failure modes then share one tree instead of duplicating it:
              "MessagePassing.MessagePartiallyDelivered",
              "MessagePassing.MessageCorrupted")
 
+A failure mode can therefore have several trees (a tree reused by transfer, or a
+root cause drawn in several diagrams) and a tree can serve several failure
+modes. The generated page links each failure mode to the diagrams that cover it,
+and shows each diagram once in its *Fault Trees* section, listing the failure
+modes it covers.
+
+In the diagram, a tree with one failure mode draws it as the box. A tree with
+several draws the box with the ``name`` and one note per failure mode beside it,
+each carrying its fully qualified name.
+
+Clickable diagrams
+------------------
+
+On the generated page the diagrams are clickable. The failure mode (box or
+note) jumps to its section, a root cause (oval) to its card, and a transfer
+gate to the failure mode it transfers into. A root cause drawn under several
+failure modes opens the card of the first failure mode of its tree. Each link
+carries a tooltip. The page learns what a diagram draws from
+``fault_trees.json``, which ``puml_cli`` writes next to ``fta_events.trlc``; the
+authored diagram is not changed.
+
 Generated root causes
 ---------------------
 

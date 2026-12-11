@@ -83,6 +83,20 @@ The tracing policy
 An arrow points from the traced item to the item it refers to. The dashed link
 permits direct derivation from an assumed-system requirement.
 
+.. _part-traceability:
+
+Parts of the chain
+~~~~~~~~~~~~~~~~~~
+
+Two tests check their part of the chain before the element is assembled. Their
+``maturity`` decides whether findings fail or warn.
+
+- ``component``, including nested components: every component requirement needs
+  architecture and a unit or integration test, and every such test needs a
+  component requirement.
+- ``safety_analysis``: every public API method needs a failure mode, every
+  failure mode a root cause and every root cause an assessment.
+
 Where each chain is written:
 
 .. list-table::
@@ -117,7 +131,7 @@ The report
 The ``dependable_element`` build renders the report below
 ``<dependable-element>_index/traceability_report/``, with pages such as
 ``unit_test.html`` and ``test_case_coverage.html``. Each entry links to the
-items it traces and to the source. Traceability completeness is not verification success: a passed
+items it traces and names its source. Traceability completeness is not verification success: a passed
 review or test is a separate result, see :doc:`running`.
 
 Source links
@@ -127,15 +141,12 @@ An entry shows its source as ``<path>:<line>``. Records that Bazel generates
 from diagrams, the public API methods and the root causes, point at the
 ``.puml`` line they come from, not at the generated TRLC file.
 
-A link is the workspace-relative path below a prefix. Set the prefix to your
-hosted source tree so that the links open the file at that line:
+The source is plain text. To make it a link that opens the file at that line, set
+the prefix of your hosted source tree; the workspace-relative path is appended:
 
 .. code-block:: text
 
    bazel build //... --define=LOBSTER_SOURCE_ROOT=https://github.com/<org>/<repo>/blob/<commit>/
-
-Without it the prefix is relative to the report page, which only resolves when
-the sources are served next to it.
 
 Checklist
 ---------

@@ -233,6 +233,49 @@ def _serve_test(name):
     _module(name + "_mod")
     analysis_test(name = name, impl = _serve_impl, target = ":" + name + "_mod.serve")
 
+# The logo flag hands the image to Sphinx; without it the theme keeps its own.
+def _logo_impl(env, targets):
+    action = find_action(env, targets.custom, "SphinxHtmlBuild")
+    if action != None:
+        env.expect.that_str(action.env.get("SCORE_LOGO", "")).equals("{}/logo.svg".format(targets.custom.label.package))
+        env.expect.that_collection([f.basename for f in action.inputs.to_list()]).contains("logo.svg")
+    default = find_action(env, targets.default, "SphinxHtmlBuild")
+    if default != None:
+        env.expect.that_bool("SCORE_LOGO" in default.env).equals(False)
+
+def _logo_test(name):
+    _module(name + "_mod")
+    analysis_test(
+        name = name,
+        impl = _logo_impl,
+        targets = {"custom": ":" + name + "_mod", "default": ":" + name + "_mod"},
+        attrs = {
+            "custom": {"@config_settings": {str(Label("@score_tooling//bazel/rules/rules_score:logo")): Label(":logo.svg")}},
+            "default": {},
+        },
+    )
+
+# The repository URL flag reaches the theme; without it the theme gets none.
+def _repository_url_impl(env, targets):
+    action = find_action(env, targets.custom, "SphinxHtmlBuild")
+    if action != None:
+        env.expect.that_str(action.env.get("SCORE_REPOSITORY_URL", "")).equals("https://example.test/o/r")
+    default = find_action(env, targets.default, "SphinxHtmlBuild")
+    if default != None:
+        env.expect.that_bool("SCORE_REPOSITORY_URL" in default.env).equals(False)
+
+def _repository_url_test(name):
+    _module(name + "_mod")
+    analysis_test(
+        name = name,
+        impl = _repository_url_impl,
+        targets = {"custom": ":" + name + "_mod", "default": ":" + name + "_mod"},
+        attrs = {
+            "custom": {"@config_settings": {str(Label("@score_tooling//bazel/rules/rules_score:repository_url")): "https://example.test/o/r"}},
+            "default": {},
+        },
+    )
+
 def sphinx_module_test_suite(name):
     """Registers the sphinx_module analysis tests as test suite `name`."""
     test_suite(
@@ -245,5 +288,7 @@ def sphinx_module_test_suite(name):
             _sphinx_argv_test,
             _worker_gating_test,
             _serve_test,
+            _logo_test,
+            _repository_url_test,
         ],
     )

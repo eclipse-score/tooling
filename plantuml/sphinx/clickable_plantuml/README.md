@@ -139,7 +139,12 @@ Sphinx build lifecycle                   clickable_plantuml hooks
    written when the label already holds a link or when the label on that line
    does not name the call's method (a stale `diagram_links.json`).
 
-5. **Incremental / parallel support** – `env-purge-doc` removes stale entries
+5. **Page-local links** (`doctree-resolved`) – A `[[#anchor ...]]` link in any
+   diagram points at the anchor of the page that holds the diagram, so it works
+   when the diagram is embedded as an image (`svg_obj`), where a bare `#anchor`
+   would resolve against the image. Links of other forms are not changed.
+
+6. **Incremental / parallel support** – `env-purge-doc` removes stale entries
    when a document is re-read; `env-merge-info` merges state from parallel
    worker processes. The `clickable_plantuml_links_digest` config value
    (`config-inited`) holds a digest of all `diagram_links.json` files; Sphinx

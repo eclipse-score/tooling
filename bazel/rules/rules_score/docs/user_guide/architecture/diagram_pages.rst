@@ -55,10 +55,15 @@ put every diagram on, plus a place in the sidebar to reach it from.
   containing a single ``.. uml::`` directive — named after the diagram's own
   file stem (``foo.puml`` → page ``foo``).
 - Every directory that contains at least one diagram or authored page gets a
-  generated ``index.rst`` with a ``toctree`` listing that directory's pages
-  and its subdirectories, mirroring the on-disk layout of the files you passed
-  to ``static``/``dynamic``/``public_api``/``internal_api``. Nesting is
-  unlimited.
+  generated ``index.rst`` listing that directory's pages and its
+  subdirectories, mirroring the on-disk layout of the files you passed to
+  ``static``/``dynamic``/``public_api``/``internal_api``. Nesting is
+  unlimited. The listing is a card per entry, with an icon and a badge:
+  ``Diagram``, ``Page`` for an authored page, or the page count of a
+  subdirectory. The same entries form a hidden ``toctree``, so the sidebar
+  shows the real page titles. The view's root index starts with a one-line
+  summary of the view, unless an authored ``index.rst``/``index.md`` brings
+  its own introduction.
 - Directory levels that hold nothing of their own and lead to a single
   subdirectory are skipped, so a diagram at ``foo/bar/baz.puml`` is reached
   through one ``foo/bar/index.rst`` rather than a chain of navigation pages
@@ -94,9 +99,10 @@ on the file's stem relative to the diagrams already in that directory:
        rendering bare.
    * - ``index.rst``/``index.md``
      - **Compose** — your content is rendered *above* the generated
-       directory-level toctree, which is otherwise left untouched (every
-       diagram in that directory keeps its navigation entry). Your title
-       becomes the index page's title.
+       directory-level cards and toctree, which are otherwise left untouched (every
+       diagram in that directory keeps its navigation entry). An ``index.rst``
+       title becomes the index page's title; an ``index.md`` title is a heading
+       below the generated one.
      - A directory-level introduction that must not hide any diagram from
        the navigation.
 
@@ -174,4 +180,3 @@ Rule reference
 --------------
 
 - :bzl:obj:`architectural_design`
-

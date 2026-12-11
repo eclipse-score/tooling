@@ -13,7 +13,9 @@
 """S-CORE look of the HTML documentation, based on pydata-sphinx-theme.
 
 List ``score_theme`` in ``extensions``. Values set in conf.py or with ``-D``
-take precedence. ``-Dhtml_theme=sphinx_rtd_theme`` selects the Read the Docs
+take precedence. ``sphinx_module`` sets the defaults of ``score_rules_score_revision``
+(footer), ``score_repository_url`` (GitHub icon), ``score_logo`` and
+``score_logo_dark`` in the environment. ``-Dhtml_theme=sphinx_rtd_theme`` selects the Read the Docs
 theme: it keeps Sphinx's search and gets only the navigation defaults and the
 diagram viewer. Any other ``html_theme`` disables the styling.
 
@@ -44,6 +46,7 @@ VERSION_JS = "js/score_version.js"
 PLANTUML_CSS = "css/score_plantuml.css"
 PLANTUML_JS = "js/score_plantuml.js"
 GITHUB_URL = "https://github.com/eclipse-score"
+RULES_SCORE_URL = "https://github.com/eclipse-score/tooling/tree/main/bazel/rules/rules_score"
 
 # sphinx-needs globs these, so their registration order depends on the filesystem:
 # https://github.com/useblocks/sphinx-needs/issues/1913
@@ -92,11 +95,18 @@ def _set_default(config: Config, name: str, value: Any) -> None:
 
 def _apply_pydata(app: Sphinx, config: Config) -> None:
     options = dict(config.html_theme_options)
-    github_url = GITHUB_URL
+    github_url = config.score_repository_url or GITHUB_URL
     if "icon_links" not in options:
         # Consumed here, as pydata would add a second icon for it.
-        github_url = options.pop("github_url", None) or GITHUB_URL
+        github_url = options.pop("github_url", None) or github_url
     defaults = theme_options(github_url)
+    if config.score_rules_score_revision and "footer_center" not in options:
+        defaults["footer_center"] = ["score-generated-with"]
+        config.html_context = {
+            **config.html_context,
+            "score_rules_score_url": RULES_SCORE_URL,
+            "score_rules_score_revision": config.score_rules_score_revision,
+        }
     if config.score_version_switcher and "switcher" not in options:
         defaults["navbar_end"] = ["version-switcher", *defaults["navbar_end"]]
         defaults["switcher"] = {"json_url": "", "version_match": ""}
@@ -104,6 +114,12 @@ def _apply_pydata(app: Sphinx, config: Config) -> None:
         app.add_js_file(VERSION_JS, priority=500, defer="defer")
     if config.score_edit_links:
         defaults["use_edit_page_button"] = True
+    if config.score_logo:
+        defaults["logo"] = {
+            "image_light": os.path.abspath(config.score_logo),
+            "image_dark": os.path.abspath(config.score_logo_dark or config.score_logo),
+            "alt_text": "Documentation - Home",
+        }
     if isinstance(options.get("logo"), dict):
         options["logo"] = {**defaults["logo"], **options["logo"]}
     config.html_theme_options = {**defaults, **options}
@@ -189,6 +205,10 @@ def setup(app: Sphinx) -> dict[str, Any]:
     app.add_config_value("score_search_merge_indexes", [], "html", [list])
     app.add_config_value("score_version_switcher", False, "html", bool)
     app.add_config_value("score_edit_links", False, "html", bool)
+    app.add_config_value("score_rules_score_revision", os.environ.get("SCORE_RULES_SCORE_REVISION", ""), "html", str)
+    app.add_config_value("score_repository_url", os.environ.get("SCORE_REPOSITORY_URL", ""), "html", str)
+    app.add_config_value("score_logo", os.environ.get("SCORE_LOGO", ""), "html", str)
+    app.add_config_value("score_logo_dark", os.environ.get("SCORE_LOGO_DARK", ""), "html", str)
     app.connect("config-inited", apply_defaults)
     app.connect("builder-inited", disable_sphinx_search)
     app.connect("html-page-context", order_needs_css)

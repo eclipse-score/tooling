@@ -34,6 +34,7 @@ from sphinx_conf_helpers import init_hermetic_tools
 from trlc_lexer import TrlcLexer
 
 _PLANTUML_SUFFIXES = (".puml", ".plantuml", ".iuml")
+MATURITY_FIELD = "score-maturity"
 
 
 def init_external_needs(app: Any, config: Any) -> None:
@@ -110,6 +111,21 @@ def highlight_plantuml_includes(app: Any, doctree: Any) -> None:  # noqa: ARG001
             node["language"] = "plantuml"
 
 
+def insert_maturity_stamp(app: Any, doctree: Any) -> None:
+    """Show the maturity a page declares with the file-wide metadata `:score-maturity:` as a stamp.
+
+    The stamp follows the first title; score_theme styles it.
+    """
+    maturity = app.env.metadata[app.env.docname].get(MATURITY_FIELD)
+    section = next(doctree.findall(nodes.section), None)
+    if not maturity or section is None:
+        return
+    stamp = nodes.paragraph(
+        "", "", nodes.Text("Maturity: "), nodes.strong("", maturity), classes=["score-stamp", f"score-stamp-{maturity}"]
+    )
+    section.insert(1, stamp)
+
+
 def setup(app: Any) -> dict[str, Any]:
     """
     Sphinx setup hook to register event listeners.
@@ -126,6 +142,8 @@ def setup(app: Any) -> dict[str, Any]:
     app.add_lexer("plantuml", PlantUmlLexer)
     app.add_lexer("puml", PlantUmlLexer)
     app.connect("doctree-read", highlight_plantuml_includes)
+    # After the metadata collector has read the page.
+    app.connect("doctree-read", insert_maturity_stamp, priority=900)
     app.add_config_value("score_llms_txt", False, "env", bool)
     app.connect("config-inited", enable_llms_txt)
     app.add_config_value("score_bzl_domain", False, "env", bool)

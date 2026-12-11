@@ -24,6 +24,9 @@ only maps diagrams to documents and writes the links into the PlantUML source:
   document gets the link; with more than one, a tooltip names all of them.
 
 A link whose target diagram is not part of any document is skipped.
+
+Independent of ``diagram_links.json``, a ``[[#anchor]]`` link written in a diagram
+points at that anchor on the page that embeds the diagram.
 """
 
 from __future__ import annotations
@@ -398,6 +401,19 @@ def _hide_window_end_markers(uml: str) -> str:
     return _WINDOW_END_RE.sub("", uml)
 
 
+_PAGE_ANCHOR_LINK_RE = re.compile(r"\[\[#(?=[^\s\]{}])")
+
+
+def _link_page_anchors(uml: str, page_url: str) -> str:
+    """Point each ``[[#anchor]]`` link at the anchor on the page embedding the diagram.
+
+    *page_url* is the URL of that page as the rendered diagram resolves it.
+    """
+    if not page_url:
+        return uml
+    return _PAGE_ANCHOR_LINK_RE.sub(lambda _: f"[[{_escape_plantuml_url(page_url)}#", uml)
+
+
 # ---------------------------------------------------------------------------
 # plantuml node class (cached import)
 # ---------------------------------------------------------------------------
@@ -671,6 +687,7 @@ def on_doctree_resolved(app: Sphinx, doctree: nodes.document, docname: str) -> N
         return _build_target_url(app.builder, output_format, imagedir, docname, *target_info)
 
     modified_count = 0
+    page_url = _build_target_url(app.builder, output_format, imagedir, docname, docname, None)
     for node in doctree.findall(PlantumlNode):
         uml = node.get("uml", "")
         linked_uml = uml
@@ -684,6 +701,7 @@ def on_doctree_resolved(app: Sphinx, doctree: nodes.document, docname: str) -> N
             linked_uml = _inject_links_into_uml(uml, resolved_links)
             linked_uml = _link_calls(linked_uml, call_links.get(source_key, []), _url_for)
             linked_uml = _link_refs(linked_uml, ref_links.get(source_key, []), _url_for)
+        linked_uml = _link_page_anchors(linked_uml, page_url)
         linked_uml = _hide_window_end_markers(linked_uml)
         if linked_uml != uml:
             node["uml"] = linked_uml

@@ -41,7 +41,7 @@ build wires layers 2 and 3 automatically.
 #. **Tools** — the executables each action runs. Some are vendored third-party
    tools (TRLC, Lobster, the PlantUML parser, Sphinx); some are local helpers
    under ``src/`` (``lobster_sphinx_needs.py``, ``safety_analysis_assembler.py``,
-   ``sphinx_html_merge.py``). The FMEA fault-tree processing lives in the Rust
+   ``unit_tests_page.py``, ``sphinx_html_merge.py``). The FMEA fault-tree processing lives in the Rust
    ``puml_cli`` (FTA mode, backed by the ``puml_fta`` crate).
 
 Rule → provider map
@@ -87,7 +87,17 @@ Rule → provider map
        ``SphinxIndexFileInfo``, ``SphinxDocsLibraryInfo``, ``SphinxModuleInfo``
        and ``SphinxNeedsInfo`` on ``<name>``
 
-All documentation rules also emit ``SphinxSourcesInfo`` for the Sphinx assembly.
+All documentation rules also emit ``SphinxSourcesInfo`` for the Sphinx assembly:
+``entries``, the pages the parent lists in its toctree, and ``files``, filesets
+that map each file of the subtree to its path in the documentation tree
+(``private/docs_tree.bzl``). The ``dependable_element`` stages all subtrees and
+fails if two files claim one path. ``unit`` and ``component`` render their own
+pages; the ``dependable_element`` renders the section pages and the index.
+``srcs``, ``deps`` and ``aux_srcs`` are deprecated and removed in 4.0.0. Until then
+``aux_srcs`` holds the document files that have no toctree entry, and ``srcs`` the
+other own files. The exported templates ``dependable_element_index``,
+``section_page`` and ``puml_diagram`` (``templates/*.template.rst``) are no longer
+used by the rules; they are kept and removed in 4.0.0, too.
 
 Rule → tool invocation map
 --------------------------
@@ -162,7 +172,8 @@ are rendered under :doc:`../reference/tools/index`.
        generated stub file (the ``fta_package`` of the ``safety_analysis``)
        containing one ``RootCause`` record per reachable ``$RootCause`` alias; each
        record lists the failure modes of the ``$FailureMode`` root it hangs
-       under.  The authored
+       under, and ``fault_trees.json``, which lists per diagram the failure modes,
+       root causes and transfer gates it draws.  The authored
        diagram keeps its ``!include fta_metamodel.puml``; the metamodel ships in
        the docs toolchain runfiles and is put on PlantUML's global include path
        (``-Dplantuml.include.path``) so the include resolves at render even under
@@ -178,8 +189,22 @@ are rendered under :doc:`../reference/tools/index`.
        in-process TRLC parse: an overview table, one section per failure mode
        (detail plus one card per root cause with the measures its assessment
        lists, or a "No assessment" flag), a section drawing every fault-tree
-       diagram once, and a list of all measures.  Links between records
+       diagram once, with its failure modes and with links from each drawn
+       failure mode, root cause and transfer gate to its place on the page
+       (``fault_trees.json`` says which elements a diagram draws), and a list of
+       all measures.  Links between records
        are the typed TRLC references; coverage of them is checked by lobster.
+   * - **unit_tests_page**
+     - ``//bazel/rules/rules_score:unit_tests_page``
+       (``src/unit_tests_page.py``, local)
+     - ``unit``
+     - Renders the *Tests* section of the unit page: one collapsed dropdown per
+       test case (traced requirements, Given/When/Then, test specification),
+       read from the unit's ``gtest.lobster`` with the reader of the test case
+       coverage. The page shows what the tests verify, not whether they pass;
+       that is the result of ``bazel test``. The requirement IDs are plain
+       text, as a test case may trace to a requirement outside the
+       documentation build.
    * - **Lobster**
      - ``@lobster//`` : ``lobster-trlc``, ``lobster-report``,
        ``lobster-ci-report``, ``lobster-html-report``, ``gtest_report``,
@@ -361,8 +386,9 @@ test and to other rules.
 #. **HTML** — optional standalone convenience artefact.
 #. **Multi-page RST** — ``lobster-rst-report --out-dir`` renders one page per
    level plus an ``index.rst`` into a directory artefact.
-#. **Splice** — the parent ``index.rst`` gets a ``Traceability`` toctree entry
-   pointing at that directory, but only if it was actually produced.
+#. **Index** — ``render_index`` writes the ``index.rst`` of the element with a
+   ``Traceability`` entry pointing at that directory, but only if it was
+   actually produced.
 #. **Publish** — ``report.json`` (plus HTML/RST) are exposed via
    ``DependableElementLobsterInfo`` on ``<name>_index``, so the ``<name>`` test
    can gate on it (``lobster-ci-report``) and the ``<name>_doc``
@@ -504,15 +530,16 @@ producer of the root causes and is consumed via
 ``failure_modes`` runs ``lobster-trlc`` over its records into
 ``<name>.lobster``; it provides ``FailureModesInfo`` and ``TrlcProviderInfo``.
 
-The ``safety_analysis`` rule drives three actions and is a **test rule**:
+The ``safety_analysis`` rule drives these actions and is a **test rule**:
 
 #. **puml_cli (FTA mode)** parses each ``fta_*.puml`` directly (no rewriting)
-   and writes ``fta_events.trlc`` (the generated ``RootCause`` stubs); diagram
+   and writes ``fta_events.trlc`` (the generated ``RootCause`` stubs) and
+   ``fault_trees.json`` (what each diagram draws); diagram
    defects only warn here. The
    diagrams keep their ``!include fta_metamodel.puml``; the metamodel is on
    PlantUML's global include path (shipped in the docs toolchain runfiles), so
    it resolves at render time.
-#. **safety_analysis_assembler** consumes ``fta_events.trlc`` and parses the
+#. **safety_analysis_assembler** consumes ``fta_events.trlc`` and ``fault_trees.json``, and parses the
    FailureMode / RootCauseAssessment / AoU / CompReq ``.trlc`` records (with
    the ``.rsl`` spec for import resolution) in a single in-process ``TRLCRST``
    pass, expanding ``safety_analysis.template.rst`` into
@@ -520,6 +547,10 @@ The ``safety_analysis`` rule drives three actions and is a **test rule**:
 #. **lobster-trlc** turns the root causes into ``fta_root_causes.lobster`` and
    the RootCauseAssessment records into ``assessments.lobster``; AoU,
    ``CompReq`` and ``AssumedSystemReq`` measures are traced at their own level.
+#. **lobster report** of the analysis itself: public API ← failure modes ← root
+   causes ← assessments. Its assessment items (``sa_assessments.lobster``) trace
+   only to root causes, so the report needs no measures. The public API comes
+   from ``FailureModesInfo.public_api_lobster_files``.
 
 ``bazel test`` of the ``safety_analysis`` runs, in order:
 
@@ -531,32 +562,25 @@ The ``safety_analysis`` rule drives three actions and is a **test rule**:
    (``trlc_check_runner --check trlc_checks.safety_analysis_check`` with
    ``--check-config``, the scope file of the safety analysis: its failure modes,
    assessments, measures and fault-tree events).
+#. ``lobster-ci-report`` on the report of the analysis.
 
-``maturity`` governs both. The ``dependable_element`` report holds the
+``maturity`` governs all three. The ``dependable_element`` report holds the
 full chain: public API ← failure modes ← root causes ← assessments, which trace
 to the root causes and to the
 own AoUs (union over its ``dependability_analysis`` targets); the AoU-assessed
 check and the measure version pins are lobster's there. The
-``dependability_analysis`` builds its own report of the first three levels but
-is not a test. A ``dependable_element``
+``dependability_analysis`` builds no report. A ``dependable_element``
 with a public API requires a ``dependability_analysis`` with ``arch_design`` to
 cover it.
 
-``SphinxSourcesInfo`` of ``safety_analysis`` carries three depsets:
+A ``component`` is a test rule as well. Its report covers the component and its
+nested components; their unit test items are merged with
+``merge_lobster_items --kind activity``.
 
-- **srcs** — files that become top-level toctree entries in the enclosing
-  document section.  ``safety_analysis`` emits exactly one: ``safety_analysis.rst``.
-- **deps** — all files that must be present in the staging directory; for
-  ``safety_analysis`` this is just ``safety_analysis.rst``, because the page is self-contained
-  (failure modes and control measures are rendered inline, not pulled in via
-  ``.. include::``).
-- **aux_srcs** — files to symlink alongside ``srcs``/``deps`` but **not** added
-  to any toctree.  ``safety_analysis`` uses this for the authored ``fta_*.puml`` diagrams
-  (staged next to ``safety_analysis.rst``), which ``safety_analysis.rst`` references
-  inline via ``.. uml::`` and which must therefore
-  sit beside it in the staging tree without being indexed as documents.  (The
-  metamodel is not staged here — it resolves via PlantUML's global include
-  path.)
+``SphinxSourcesInfo`` of ``safety_analysis`` holds ``safety_analysis.rst``, its
+only toctree entry, and beside it the authored ``fta_*.puml`` diagrams that the
+page embeds with ``.. uml::``. The metamodel resolves via PlantUML's global
+include path.
 
 ``SafetyAnalysisInfo`` carries the typed lobster files (failure modes, root
 causes, assessments), the TRLC files, the check scope file and the AoU targets

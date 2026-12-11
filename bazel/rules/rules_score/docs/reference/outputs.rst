@@ -60,15 +60,20 @@ Generated Targets
    * - ``bazel run //:<name>.serve``
      - Serves the HTML site for local preview.
    * - ``//:<name>_rst``
-     - Generated sources for embedding the element in another Sphinx build.
+     - Deprecated, removed in 4.0.0; see
+       :doc:`../user_guide/documentation/site` to embed the element's sources.
    * - ``//:<name>_doc_needs``
      - Sphinx-Needs JSON for cross-referencing from other builds.
    * - ``bazel test //:<unit>``
      - Unit verdict: design against implementation (see :doc:`../user_guide/unit_design`).
    * - ``bazel test //:<component>``
-     - Component traceability (``lobster-ci-report``) and test case coverage
-       lock drift. Drift fails the test in ``release`` maturity and warns in
-       ``development``; it never fails the build.
+     - Traceability of the component and its nested components
+       (``lobster-ci-report``) and test case coverage lock drift. Drift
+       fails the test in ``release`` maturity and warns in ``development``;
+       it never fails the build.
+   * - ``bazel test //:<safety_analysis>``
+     - Fault tree and TRLC checks, and traceability from the public API to the
+       root cause assessments.
    * - ``bazel run //:<component>.update``
      - Regenerates ``test_case_coverage.lock.yaml``; see
        :doc:`tools/test_case_coverage`.
@@ -90,33 +95,39 @@ extension keep their full canonical repository name:
    architectural_design/<repo>/<package>/<architectural_design target name>/<view>/...
 
 This shape does not depend on how many ``architectural_design`` labels are
-attached, so published HTML URLs stay stable as the element grows. The same
-``<repo>/<package>/<target name>/`` prefix is applied to every other
-artifact-type attribute (``assumptions_of_use``, ``dependability_analysis``,
-``checklists``, ``glossary``, and the requirements attributes).
+attached, so published HTML URLs stay stable as the element grows. Every other
+work product is staged the same way, as ``<kind>/<label path>/``, where the kind
+follows the rule: ``assumed_system_requirements``, ``feature_requirements``,
+``component_requirements``, ``assumptions_of_use``, ``dependability_analysis``
+(also for ``safety_analysis``) or ``glossary``.
 
 Targets from different packages may therefore share a target name. The build
-fails with an error only if two files of one label resolve to the same relative
-path.
+fails if two files claim one path, or are the ``.rst`` and ``.md`` of one page.
 
 Staged Layout of Units and Components
 -------------------------------------
 
-A ``dependable_element`` stages every unit and component into its own directory
-named after the label path. The page title is the full label, for example
-``//pkg:my_unit``:
+Every unit and component renders its page into a directory named after its label
+path. The page title is the target name, with the full label below it. A
+component page shows cards for the component's requirements, subcomponents and
+units, plus a card to the test case coverage of the traceability report when the
+component has a ``test_case_coverage_lock``. It has one page per group for the
+sidebar:
 
 .. code-block:: text
 
    units/<label path>/index.rst              unit page (published as units/<label path>/index.html)
    units/<label path>/<diagram>.puml         design diagrams and images, staged next to the unit page
    units/<label path>/<design>.rst.inc       design fragments, included into the unit page
+   units/<label path>/tests.rst.inc          test cases of the unit's tests, included into the unit page
    components/<label path>/index.rst         component page
-   components/<label path>/requirements/...  component requirements
+   components/<label path>/requirements.rst  group page; likewise subcomponents.rst, units.rst
+   component_requirements/<label path>/...   component requirements
 
 Same-named units, components and design files of different labels therefore
-never collide. The build fails, naming both files, if two design diagrams or
-images of one unit share a basename, and it fails if two unit labels map to the
-same label path. All links between generated pages are relative, so a
-dependable element can be embedded into another Sphinx tree through its
-``<name>_rst`` library.
+never collide. A design file is staged at its path below the common directory
+of the unit's design files, so files that share a basename do not clash unless
+they share that path as well. The build fails if two unit labels map to the same
+label path. All links between generated pages are relative, so a
+dependable element can be
+:doc:`embedded into another Sphinx tree <../user_guide/documentation/site>`.

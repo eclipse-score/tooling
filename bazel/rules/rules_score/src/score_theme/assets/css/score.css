@@ -290,3 +290,58 @@ ul.checklist .sd-octicon {
     margin-right: 0.3em;
     vertical-align: -0.15em;
 }
+
+/* Maturity stamp in the top right corner of its page. */
+.bd-article section:has(> p.score-stamp) {
+    position: relative;
+}
+
+.bd-article section:has(> p.score-stamp) > h1 {
+    padding-right: 11rem;
+}
+
+.bd-article p.score-stamp {
+    position: absolute;
+    top: 0;
+    right: 0.5rem;
+    margin: 0;
+    padding: 0.35rem 0.9rem;
+    border: 4px double currentColor;
+    border-radius: 0.5rem;
+    transform: rotate(8deg);
+    font-size: 0.6rem;
+    line-height: 1.4;
+    letter-spacing: 0.15em;
+    text-align: center;
+    text-transform: uppercase;
+}
+
+.bd-article p.score-stamp strong {
+    display: block;
+    font-size: 0.95rem;
+}
+
+/* The blue and orange of the theme; the strong text inherits them. */
+.bd-article p.score-stamp-release {
+    color: var(--pst-color-link);
+}
+
+.bd-article p.score-stamp-development {
+    color: var(--pst-color-accent);
+}
+
+.bd-article p.score-stamp strong {
+    color: inherit;
+}
+
+@media (max-width: 600px) {
+    .bd-article section:has(> p.score-stamp) > h1 {
+        padding-right: 0;
+    }
+
+    .bd-article p.score-stamp {
+        position: static;
+        width: fit-content;
+        margin-bottom: 1rem;
+    }
+}

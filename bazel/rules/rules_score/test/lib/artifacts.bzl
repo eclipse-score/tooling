@@ -10,10 +10,11 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 # *******************************************************************************
-"""Helpers for TL3 artifact tests: pick a single output of a target and diff it against a golden file."""
+"""Helpers for TL3 artifact tests: single outputs, golden files, verdicts and HTML links."""
 
 load("@aspect_bazel_lib//lib:write_source_files.bzl", "write_source_files")
 load("@bazel_skylib//lib:shell.bzl", "shell")
+load("@rules_python//python:defs.bzl", "py_test")
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
 load("@score_tooling//bazel/rules/rules_score:providers.bzl", "ComponentInfo")
 
@@ -173,6 +174,25 @@ def verdict_result_test(name, src, expect, contains, **kwargs):
         srcs = [Label("//lib:check_verdict_result.sh")],
         args = [expect, shell.quote(contains), "$(rootpath :{}_verdict)".format(name)],
         data = [":" + name + "_verdict"],
+        **kwargs
+    )
+
+def html_link_test(name, doc, forbid = [], **kwargs):
+    """Fails if a page of the HTML output of `doc` has a relative link that does not resolve.
+
+    Args:
+        name: Test name.
+        doc: A `sphinx_module` target.
+        forbid: Glob patterns that no relative link may match.
+        **kwargs: Passed to the `py_test`.
+    """
+    kwargs.setdefault("testonly", True)
+    py_test(
+        name = name,
+        srcs = [Label("//lib:html_link_check.py")],
+        main = Label("//lib:html_link_check.py"),
+        args = ["$(rootpath {})".format(doc)] + ["--forbid=" + shell.quote(pattern) for pattern in forbid],
+        data = [doc],
         **kwargs
     )
 

@@ -105,7 +105,8 @@ When a ``dependable_element`` report is built, this claim is rendered on its
 **Test Case Coverage** page at
 ``<dependable-element>_index/traceability_report/test_case_coverage.html``.
 Each requirement entry shows its coverage status and the GWT text or test
-specification, with links to the individual traced test cases.
+specification, with links to the individual traced test cases. The page of a
+``component`` with ``test_case_coverage_lock`` has a card linking to this page.
 
 For the lock file fields, the update workflow and the test specification lookup,
 see :doc:`../../reference/tools/test_case_coverage`.

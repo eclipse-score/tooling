@@ -40,7 +40,7 @@ LOBSTER_RELOCATE_ATTR = {
     ),
 }
 
-def merge_lobster_files(ctx, files, output_name):
+def merge_lobster_files(ctx, files, output_name, kind = "requirements"):
     """Merge lobster files so an item defined by several of them is kept once.
 
     Lobster rejects an item defined in two input files; this collapses identical
@@ -51,6 +51,7 @@ def merge_lobster_files(ctx, files, output_name):
         ctx: Rule context.
         files: List of File objects; the first file defining a tag wins.
         output_name: Path of the merged file, relative to the package.
+        kind: Kind of the items, "requirements" or "activity".
 
     Returns:
         Tuple ``(files, created)``: the files to use in place of *files* (the
@@ -62,6 +63,7 @@ def merge_lobster_files(ctx, files, output_name):
     merged = ctx.actions.declare_file(output_name)
     args = ctx.actions.args()
     args.add("--output", merged)
+    args.add("--kind", kind)
     args.add("--log-level", get_log_level(ctx))
     args.add("--input-lobster")
     args.add_all(files)

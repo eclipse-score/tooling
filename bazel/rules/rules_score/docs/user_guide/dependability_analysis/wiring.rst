@@ -28,6 +28,7 @@ element. For the concepts see :doc:`../dependability_analysis`.
 
 - ``failure_modes`` holds the ``FailureMode`` records and, via ``deps``, the
   ``ApiMethod`` records of the ``architectural_design`` they reference.
+  ``safety_analysis`` requires a failure mode for each of these methods.
 - ``safety_analysis`` generates the root cause package, named by its
   ``fta_package`` attribute (default: derived from the target name), with the
   ``RootCause`` records from ``srcs``, which need distinct file names. It
@@ -39,8 +40,8 @@ element. For the concepts see :doc:`../dependability_analysis`.
   target and the own AoUs derived from ``safety_measures``.
 
 Raw ``.trlc`` files in ``assessments`` may only hold ``RootCauseAssessment``
-records. ``bazel test`` of ``safety_analysis`` runs the strict diagram and TRLC
-consistency checks, see :doc:`checks`.
+records. ``bazel test`` of ``safety_analysis`` runs the strict diagram, TRLC
+consistency and traceability checks, see :doc:`checks`.
 
 .. note::
 
@@ -61,20 +62,19 @@ analyses:
    :start-at: dependability_analysis(
    :end-at: )
 
-``arch_design`` supplies the ``ApiMethod`` records to the traceability check.
-Without it, the check that every public method has a failure mode does not run.
-The ``dependable_element`` lists the target in ``dependability_analysis``. The
-``dependability_analysis`` is not a test (it is ``testonly``, like
-``safety_analysis``); the ``dependable_element`` tests the traceability.
-Setting its ``maturity`` is deprecated and has no effect.
+``arch_design`` supplies the ``ApiMethod`` records to the traceability check of
+the ``dependable_element``. Without it, the element does not check that every
+public method has a failure mode. The ``dependable_element`` lists the target in
+``dependability_analysis``. The ``dependability_analysis`` is not a test and
+builds no report (it is ``testonly``, like ``safety_analysis``). Setting its
+``maturity`` is deprecated and has no effect.
 
-The dependable element stages the pages of each ``dependability_analysis``
-under its name: ``safety_analysis.rst`` and the diagrams under their own file
-names, e.g. ``sample_fta.puml``. List one
-``safety_analysis`` per ``dependability_analysis``; for several safety
-analyses, use several ``dependability_analysis`` targets in the
-``dependable_element``. Items shared by several safety analyses, such as the
-same AoU, are kept once.
+The dependable element stages the pages of each ``safety_analysis`` below
+``dependability_analysis/<label path>/``: ``safety_analysis.rst`` and the
+diagrams under their own file names, e.g. ``sample_fta.puml``. A
+``dependability_analysis`` may list several ``safety_analysis`` targets; their
+pages do not collide, because each has its own label path. Items shared by several
+safety analyses, such as the same AoU, are kept once.
 
 Rendered page
 -------------

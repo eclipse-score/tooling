@@ -50,11 +50,16 @@ def _content(item: Requirement) -> dict:
     return {key: value for key, value in item.to_json().items() if key not in _NON_DEFINITION_FIELDS}
 
 
-def merge_items(lobster_paths: list[str]) -> list[Requirement]:
+_KINDS = {"activity": Activity, "requirements": Requirement}
+_NOUNS = {Activity: "an activity", Requirement: "a requirement"}
+
+
+def merge_items(lobster_paths: list[str], item_type: type = Requirement) -> list:
     """Merge the items of all files; the first file defining a tag wins.
 
     Args:
         lobster_paths: Paths to the .lobster files, origin files first.
+        item_type: Class of the items the files hold.
 
     Returns:
         Items in order of first appearance, one per tag.
@@ -64,7 +69,7 @@ def merge_items(lobster_paths: list[str]) -> list[Requirement]:
             with a different definition.
     """
     mh = Message_Handler()
-    merged: dict[str, Requirement] = {}
+    merged: dict = {}
     origin: dict[str, str] = {}
     for path in lobster_paths:
         items: dict[str, Activity | Implementation | Requirement] = {}
@@ -73,8 +78,8 @@ def merge_items(lobster_paths: list[str]) -> list[Requirement]:
         except (OSError, LOBSTER_Error) as e:
             raise SystemExit(f"Failed to parse lobster file {path}: {e}") from e
         for key, item in items.items():
-            if not isinstance(item, Requirement):
-                raise SystemExit(f"Item '{key}' in {path} is not a requirement.")
+            if not isinstance(item, item_type):
+                raise SystemExit(f"Item '{key}' in {path} is not {_NOUNS[item_type]}.")
             known = merged.get(key)
             if known is None:
                 merged[key] = item
@@ -102,6 +107,7 @@ def main() -> None:
         help="Lobster files to merge; on a duplicate tag the first file wins.",
     )
     parser.add_argument("--output", required=True, help="Output .lobster file path.")
+    parser.add_argument("--kind", choices=sorted(_KINDS), default="requirements", help="Kind of the items.")
     parser.add_argument(
         "--log-level",
         choices=["error", "warn", "info", "debug"],
@@ -112,12 +118,13 @@ def main() -> None:
     args = parser.parse_args()
     logging.basicConfig(level=_LEVEL_MAP[args.log_level], format="%(levelname)s: %(message)s")
 
-    merged = merge_items(args.input_lobster)
+    item_type = _KINDS[args.kind]
+    merged = merge_items(args.input_lobster, item_type)
 
     output_path = Path(args.output)
     output_path.parent.mkdir(parents=True, exist_ok=True)
     with open(output_path, "w", encoding="utf-8") as f:
-        lobster_write(f, Requirement, GENERATOR, merged)
+        lobster_write(f, item_type, GENERATOR, merged)
     logger.info("Wrote %d item(s) to %s", len(merged), output_path)
 
 

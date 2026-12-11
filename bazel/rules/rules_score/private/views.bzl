@@ -29,3 +29,12 @@ ARCH_VIEWS = [
     ("public_api", "Public API"),
     ("internal_api", "Internal API"),
 ]
+
+# Octicon and one-line summary of each view, for the cards linking to it and
+# the introduction of its index page.
+ARCH_VIEW_CARDS = {
+    "static": ("package", "Components and how they relate."),
+    "dynamic": ("workflow", "How the components interact."),
+    "public_api": ("plug", "Interfaces offered to users of the element."),
+    "internal_api": ("code", "Interfaces between the components."),
+}

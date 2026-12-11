@@ -78,6 +78,7 @@ dependable_element(
 output_file(
     name = "bits_lib_report",
     src = ":bits_lib_index",
+    output_group = "score_index",
     suffix = "bits_lib_index_report.json",
 )
 

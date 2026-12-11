@@ -20,7 +20,7 @@ use std::fs;
 use std::path::PathBuf;
 use std::rc::Rc;
 
-use puml_fta::{merge_root_causes, render_trlc_stub, FaultTree, FtaModel};
+use puml_fta::{merge_root_causes, render_fault_trees_json, render_trlc_stub, FaultTree, FtaModel};
 use puml_parser::{DiagramParser, ProcedureParserService};
 use puml_utils::LogLevel;
 
@@ -34,8 +34,9 @@ use crate::Args;
 /// FTA processing pipeline: parse the fault-tree macro calls straight from
 /// each source diagram (the metamodel's ``!procedure`` definitions carry no
 /// fault-tree topology themselves) and emit the generated ``fta_events.trlc``
-/// stub. Diagrams are analysis-only here; they are staged/rendered as-authored
-/// by the Bazel rule, not rewritten by this pipeline.
+/// stub plus ``fault_trees.json``, the index of what each diagram draws.
+/// Diagrams are analysis-only here; they are staged/rendered as-authored by
+/// the Bazel rule, not rewritten by this pipeline.
 pub fn run_fta(
     args: &Args,
     output_dir: &str,
@@ -51,6 +52,11 @@ pub fn run_fta(
         render_trlc_stub(fta_package, &root_causes),
     )
     .map_err(|e| ToolError::io("Failed to write fta_events.trlc", e))?;
+    fs::write(
+        out.join("fault_trees.json"),
+        render_fault_trees_json(&trees),
+    )
+    .map_err(|e| ToolError::io("Failed to write fault_trees.json", e))?;
     Ok(())
 }
 

@@ -73,38 +73,6 @@ def walk_graph(roots, kind_of, children_of, limit = MAX_COMPONENTS):
         overflow = visited < len(pending),
     )
 
-def component_unit_paths(component, kind_of, children_of, limit = MAX_COMPONENTS, nested_paths = None):
-    """Returns the documentation paths of the units below `component`, in declaration order.
-
-    Direct units come where they are declared; the units of a nested component are inserted
-    at its position. A unit reachable twice is listed once. Path clashes and overflow of the
-    whole hierarchy are rejected by `walk_hierarchy`, so the nested walks ignore them.
-
-    Args:
-        component: Component target to list the units of.
-        kind_of: Function mapping a target to "component", "unit" or None.
-        children_of: Function mapping a component to its child targets.
-        limit: Maximum number of components that a nested walk may visit.
-        nested_paths: Optional dict shared between calls; caches the unit paths of each
-            nested component so that it is walked once.
-
-    Returns:
-        List of documentation paths.
-    """
-    nested_paths = {} if nested_paths == None else nested_paths
-    ordered = {}
-    for child in children_of(component):
-        kind = kind_of(child)
-        if kind == "unit":
-            ordered[label_path(child.label)] = True
-        elif kind == "component":
-            key = str(child.label)
-            if key not in nested_paths:
-                nested_paths[key] = walk_graph([child], kind_of, children_of, limit).units.keys()
-            for unit_path in nested_paths[key]:
-                ordered[unit_path] = True
-    return ordered.keys()
-
 def _kind_of(target):
     if UnitInfo in target:
         return "unit"
@@ -131,10 +99,3 @@ def walk_hierarchy(components):
     if walk.overflow:
         fail("component hierarchy exceeds {} components".format(MAX_COMPONENTS))
     return struct(components = walk.components, units = walk.units)
-
-def hierarchy_unit_paths(component, nested_paths = None):
-    """Returns the documentation paths of the units below the `component` target.
-
-    `nested_paths` is the cache shared between calls (see `component_unit_paths`).
-    """
-    return component_unit_paths(component, _kind_of, _children_of, nested_paths = nested_paths)

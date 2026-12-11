@@ -34,8 +34,31 @@ def _req(tag: str, text: str = "must hold", source: str = "aou.trlc") -> Require
     )
 
 
+def _test_case(name: str) -> Activity:
+    return Activity(
+        tag=Tracing_Tag.from_text("gtest", name),
+        location=File_Reference("test.cc", line=1),
+        framework="GoogleTest",
+        kind="Test",
+        status="ok",
+    )
+
+
 class TestMergeItems(unittest.TestCase):
     """Tests for merge_items."""
+
+    def test_same_test_via_two_files_is_kept_once(self) -> None:
+        paths = []
+        for _ in range(2):
+            fd, path = tempfile.mkstemp(suffix=".lobster")
+            self.addCleanup(os.unlink, path)
+            with os.fdopen(fd, "w") as f:
+                lobster_write(f, Activity, "test", [_test_case("Suite.Case")])
+            paths.append(path)
+
+        merged = merge_items(paths, Activity)
+
+        self.assertEqual([str(i.tag) for i in merged], ["gtest Suite.Case"])
 
     def _write(self, items: list[Requirement]) -> str:
         fd, path = tempfile.mkstemp(suffix=".lobster")

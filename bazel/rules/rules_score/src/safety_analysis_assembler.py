@@ -16,9 +16,12 @@ The page is pivoted around the safety chain: an overview summary table followed
 by one section per failure mode, each containing the failure-mode detail and one
 card per root cause (``RootCause``) of that failure mode, holding the rationale
 and the measures (``AoU``, ``CompReq``, ``AssumedSystemReq``) of its
-``RootCauseAssessment``.  A "Fault Trees" section shows every fault-tree diagram once.  Failure modes
-without a root cause and measures no assessment lists still render, so nothing
-is dropped.
+``RootCauseAssessment``.  A failure mode links to the fault-tree diagrams that cover
+it; a "Fault Trees" section shows every diagram once, listing the failure modes it
+covers.  In a diagram, each failure mode, root cause and transfer gate links to its
+place on this page (``fault_trees.json`` tells which elements a diagram draws).
+Failure modes without a root cause and measures no assessment lists still render,
+so nothing is dropped.
 
 Each root cause is listed by exactly one ``RootCauseAssessment`` (``root_causes``
 field), which names the measures addressing it (``measures`` field: an ``AoU``,
@@ -37,9 +40,11 @@ from __future__ import annotations
 
 import argparse
 import dataclasses
+import json
 import logging
 import re
 import sys
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 from trlc_rst import TRLCRST, TRLCParseError
@@ -92,6 +97,8 @@ _DEFAULT_BADGE = "bdg-secondary"
 _VERSION_BADGE = "bdg-light"
 _GUIDEWORD_BADGE = "bdg-info"
 
+_FAULT_TREES_VERSION = 1
+
 
 def _heading(text: str, char: str) -> str:
     return f"{text}\n{char * len(text)}\n"
@@ -120,6 +127,37 @@ def _ref_text(anchor: str, name: str) -> str:
 def _diagram_anchor(fta_package: str, diagram: str) -> str:
     """Label for a fault-tree diagram; scoped by package so equal basenames never clash."""
     return _anchor(f"{fta_package} diagram {diagram}")
+
+
+def _root_cause_anchor(fm_fqn: str, rc_fqn: str) -> str:
+    """Label of a root-cause card; one per failure mode the root cause is listed under."""
+    return _anchor(f"{fm_fqn} root cause {rc_fqn}")
+
+
+@dataclasses.dataclass(frozen=True)
+class _FaultTree:
+    """What one fault tree of a diagram draws (an entry of ``fault_trees.json``)."""
+
+    diagram: str
+    failure_modes: tuple[str, ...]
+    root_causes: tuple[str, ...]
+    transfers: tuple[str, ...]
+
+
+def _load_fault_trees(path: str) -> list[_FaultTree]:
+    """Read ``fault_trees.json`` written by ``puml_cli`` (FTA mode)."""
+    data = json.loads(Path(path).read_text(encoding="utf-8"))
+    if data.get("version") != _FAULT_TREES_VERSION:
+        raise ValueError(f"{path}: version {data.get('version')!r}, expected {_FAULT_TREES_VERSION}")
+    return [
+        _FaultTree(
+            diagram=tree["diagram"],
+            failure_modes=tuple(tree["failure_modes"]),
+            root_causes=tuple(tree["root_causes"]),
+            transfers=tuple(tree["transfers"]),
+        )
+        for tree in data["trees"]
+    ]
 
 
 def _escape(text: str) -> str:
@@ -222,9 +260,14 @@ def _code_list(values: list[str]) -> str:
     return ", ".join(f"``{value}``" for value in values)
 
 
-def _attr_grid(obj: Record_Object) -> _Directive | None:
+def _diagram_link(diagrams: dict[str, str], diagram: str) -> str:
+    """Reference to the staged *diagram*, or its escaped name when it is not staged."""
+    return _ref_text(diagrams[diagram], diagram) if diagram in diagrams else _escape(diagram)
+
+
+def _attr_grid(obj: Record_Object, fault_trees: list[str] | None = None) -> _Directive | None:
     """FM attributes: guidewords/ASIL as centred chips (no card chrome),
-    interface/failure-effect as titled cards; a gutter separates the rows.
+    interface/failure-effect/fault-tree links as titled cards; a gutter separates the rows.
     """
     fields = obj.to_python_dict()
     items = []
@@ -241,6 +284,9 @@ def _attr_grid(obj: Record_Object) -> _Directive | None:
     failure_effect = fields.get("failureeffect")
     if failure_effect:
         items.append(_card("Failure Effect", failure_effect))
+    if fault_trees:
+        title = "Fault Trees" if len(fault_trees) > 1 else "Fault Tree"
+        items.append(_card(title, ", ".join(fault_trees)))
     return _grid(items, columns=2, gutter=3) if items else None
 
 
@@ -312,13 +358,20 @@ def _assessment_blocks(renderer: TRLCRST, obj_map: dict, assessment_fqn: str | N
 
 
 def _root_cause_card(
-    renderer: TRLCRST, obj_map: dict, rc_fqn: str, diagrams: dict[str, str], assessments: dict[str, str]
+    renderer: TRLCRST,
+    obj_map: dict,
+    rc_fqn: str,
+    diagrams: dict[str, str],
+    assessments: dict[str, str],
+    anchor: str,
 ) -> _Directive:
-    """One root-cause card: title, source diagram/line, and its assessment."""
+    """One root-cause card: title, source diagram/line, and its assessment.
+
+    *anchor* labels the card, so a diagram can link to it.
+    """
     fields = obj_map[rc_fqn].to_python_dict()
     diagram = fields.get("diagram", "")
-    source = _ref_text(diagrams[diagram], diagram) if diagram in diagrams else _escape(diagram)
-    body: list = [f"Source: {source}, line {fields.get('line')}"]
+    body: list = [f".. _{anchor}:", f"Source: {_diagram_link(diagrams, diagram)}, line {fields.get('line')}"]
     body.extend(_assessment_blocks(renderer, obj_map, assessments.get(rc_fqn)))
     return _card(_escape(fields.get("title", "")), body)
 
@@ -332,17 +385,30 @@ def _root_causes_for_failure_mode(obj_map: dict, fm_fqn: str) -> list[str]:
     ]
 
 
+def _fault_trees_for_failure_mode(fm_fqn: str, trees: list[_FaultTree], diagrams: dict[str, str]) -> list[str]:
+    """Links to the diagrams with a fault tree of *fm_fqn*, sorted by name."""
+    names = {tree.diagram for tree in trees if fm_fqn in tree.failure_modes}
+    return [_diagram_link(diagrams, name) for name in sorted(names)]
+
+
 def _fm_dropdown(
-    renderer: TRLCRST, obj_map: dict, fqn: str, diagrams: dict[str, str], assessments: dict[str, str]
+    renderer: TRLCRST,
+    obj_map: dict,
+    fqn: str,
+    diagrams: dict[str, str],
+    assessments: dict[str, str],
+    trees: list[_FaultTree],
 ) -> _Directive:
     """One collapsible failure-mode dropdown.
 
     The Root Causes part is omitted for a failure mode no fault tree covers.
     """
-    body = [_attr_grid(obj_map[fqn]), _description_card(renderer, fqn)]
+    root_causes = _root_causes_for_failure_mode(obj_map, fqn)
+    fault_trees = _fault_trees_for_failure_mode(fqn, trees, diagrams)
+    body = [_attr_grid(obj_map[fqn], fault_trees), _description_card(renderer, fqn)]
     cards = [
-        _root_cause_card(renderer, obj_map, rc, diagrams, assessments)
-        for rc in _root_causes_for_failure_mode(obj_map, fqn)
+        _root_cause_card(renderer, obj_map, rc, diagrams, assessments, _root_cause_anchor(fqn, rc))
+        for rc in root_causes
     ]
     if cards:
         body.append(_Directive("rubric", _ROOT_CAUSES_TITLE))
@@ -372,20 +438,99 @@ def _render_overview(obj_map: dict, fm_fqns: list[str]) -> str:
 
 
 def _render_failure_modes(
-    renderer: TRLCRST, obj_map: dict, fm_fqns: list[str], diagrams: dict[str, str], assessments: dict[str, str]
+    renderer: TRLCRST,
+    obj_map: dict,
+    fm_fqns: list[str],
+    diagrams: dict[str, str],
+    assessments: dict[str, str],
+    trees: list[_FaultTree],
 ) -> str:
-    dropdowns = [_fm_dropdown(renderer, obj_map, fqn, diagrams, assessments) for fqn in fm_fqns]
+    dropdowns = [_fm_dropdown(renderer, obj_map, fqn, diagrams, assessments, trees) for fqn in fm_fqns]
     body = "\n\n".join(d.render() for d in dropdowns)
     return _heading(_FAILURE_MODES_TITLE, "-") + "\n" + body + "\n"
 
 
-def _render_fault_trees(diagrams: dict[str, str]) -> str:
+def _fm_ref(obj_map: dict, fqn: str) -> str:
+    """Reference to the dropdown of failure mode *fqn*, or its name when it has none."""
+    return _ref(fqn, obj_map[fqn].name) if fqn in obj_map else f"``{fqn}``"
+
+
+def _tooltip(text: str) -> str:
+    """*text* as a PlantUML link tooltip, which ends at the first closing brace."""
+    return re.sub(r"[\[\]{}\s]+", " ", text).strip()
+
+
+def _diagram_links(obj_map: dict, fta_package: str, diagram: str, trees: list[_FaultTree]) -> list[str]:
+    """``url of`` lines linking what *diagram* draws to its place on the page.
+
+    Only drawn elements get a line, as PlantUML rejects a link on an unknown alias.
+    A node covering several failure modes shows each as a note aliased ``fm.<fqn>``
+    (see ``fta_metamodel.puml``); a node covering one is linked itself. A root cause
+    links to its card under the first failure mode of its tree.
+    """
+    links: dict[str, tuple[str, str]] = {}
+    for tree in (t for t in trees if t.diagram == diagram):
+        for fm in (fm for fm in tree.failure_modes if fm in obj_map):
+            links.setdefault(fm if len(tree.failure_modes) == 1 else f"fm.{fm}", (_anchor(fm), fm))
+        for name in tree.root_causes:
+            rc_fqn = f"{fta_package}.{name}"
+            if rc_fqn not in obj_map:
+                continue
+            fields = obj_map[rc_fqn].to_python_dict()
+            listed_under = fields.get("failure_modes") or []
+            first = next((fm for fm in tree.failure_modes if fm in obj_map and fm in listed_under), None)
+            if first is not None:
+                links.setdefault(name, (_root_cause_anchor(first, rc_fqn), _tooltip(fields.get("title", ""))))
+        for target in (t for t in tree.transfers if t in obj_map):
+            links.setdefault(target, (_anchor(target), f"Transfer into {target}"))
+    return [f"url of {alias} is [[#{anchor}{{{tip}}}]]" for alias, (anchor, tip) in links.items()]
+
+
+def _with_links(source: str, links: list[str]) -> str | None:
+    """*source* with *links* added before its closing ``@enduml``, or None without one."""
+    end = source.rfind("@enduml")
+    if end < 0:
+        return None
+    return source[:end] + "\n".join(links) + "\n" + source[end:]
+
+
+def _render_diagram(
+    obj_map: dict, fta_package: str, diagram: str, trees: list[_FaultTree], source: str | None = None
+) -> str:
+    """Failure modes and transfers of *diagram* followed by the diagram itself."""
+    own = [tree for tree in trees if tree.diagram == diagram]
+    failure_modes = dict.fromkeys(fm for tree in own for fm in tree.failure_modes)
+    transfers = dict.fromkeys(target for tree in own for target in tree.transfers)
+    parts = []
+    if failure_modes:
+        parts.append("Failure modes: " + ", ".join(_fm_ref(obj_map, fm) for fm in failure_modes))
+    if transfers:
+        parts.append("Transfers into: " + ", ".join(_fm_ref(obj_map, target) for target in transfers))
+    links = _diagram_links(obj_map, fta_package, diagram, trees)
+    # The source is embedded (an ``!include`` of the staged symlink is refused by PlantUML);
+    # Sphinx resolves each ``[[#anchor]]`` to this page.
+    linked = _with_links(source, links) if source is not None and links else None
+    if linked is not None:
+        parts.append(_Directive("uml", body=[linked]).render())
+    else:
+        parts.append(_Directive("uml", diagram).render())
+    return "\n\n".join(parts)
+
+
+def _render_fault_trees(
+    obj_map: dict,
+    fta_package: str,
+    diagrams: dict[str, str],
+    trees: list[_FaultTree],
+    sources: dict[str, str],
+) -> str:
     if not diagrams:
         return ""
     parts = [_heading(_FAULT_TREES_TITLE, "-")]
     for diagram, anchor in diagrams.items():
         label = f".. _{anchor}:"
-        parts.append(f"{label}\n\n{_heading(diagram, '~')}\n{_Directive('uml', diagram).render()}\n")
+        body = _render_diagram(obj_map, fta_package, diagram, trees, sources.get(diagram))
+        parts.append(f"{label}\n\n{_heading(diagram, '~')}\n{body}\n")
     return "\n".join(parts)
 
 
@@ -397,7 +542,17 @@ def _render_measures(renderer: TRLCRST, obj_map: dict, measure_fqns: list[str], 
     return _heading(_SAFETY_MEASURES_TITLE, "-") + "\n" + body + "\n"
 
 
-def _build_body(renderer: TRLCRST, title: str, fta_package: str, diagram_names: list[str]) -> str:
+def _build_body(
+    renderer: TRLCRST,
+    title: str,
+    fta_package: str,
+    diagram_names: list[str],
+    metadata: str = "",
+    trees: list[_FaultTree] | None = None,
+    diagram_sources: dict[str, str] | None = None,
+) -> str:
+    trees = trees or []
+    diagram_sources = diagram_sources or {}
     obj_map = renderer.objects_by_fqn()
     fm_fqns = [fqn for fqn, obj in obj_map.items() if obj.n_typ.name == "FailureMode"]
     diagrams = {name: _diagram_anchor(fta_package, name) for name in sorted(set(diagram_names))}
@@ -417,10 +572,11 @@ def _build_body(renderer: TRLCRST, title: str, fta_package: str, diagram_names: 
     ]
 
     sections = [
+        f"{metadata}\n" if metadata else "",
         _heading(title, "="),
         _render_overview(obj_map, fm_fqns),
-        _render_failure_modes(renderer, obj_map, fm_fqns, diagrams, assessments),
-        _render_fault_trees(diagrams),
+        _render_failure_modes(renderer, obj_map, fm_fqns, diagrams, assessments, trees),
+        _render_fault_trees(obj_map, fta_package, diagrams, trees, diagram_sources),
         _render_measures(renderer, obj_map, measure_fqns, set(measure_fqns) - listed),
     ]
     return "\n".join(s for s in sections if s)
@@ -432,6 +588,7 @@ def main() -> None:
     parser.add_argument("--output", required=True, help="Output safety_analysis.rst path.")
     parser.add_argument("--template", required=True, help="RST template path (must contain a '{body}' placeholder).")
     parser.add_argument("--title", required=True, help="Page title.")
+    parser.add_argument("--metadata", default="", help="RST file-wide metadata (field list) at the start of the page.")
     parser.add_argument(
         "--fta-package",
         required=True,
@@ -445,10 +602,16 @@ def main() -> None:
         help="fta_events.trlc produced by puml_cli FTA mode (the generated RootCause records).",
     )
     parser.add_argument(
+        "--fault-trees",
+        required=True,
+        dest="fault_trees",
+        help="fault_trees.json produced by puml_cli FTA mode (what each diagram draws).",
+    )
+    parser.add_argument(
         "--diagrams",
         nargs="*",
         default=[],
-        help="Basenames of the fault-tree .puml diagrams staged next to the page; each is shown once.",
+        help="The fault-tree .puml diagrams; each is shown once, linked to this page, under its basename.",
     )
     parser.add_argument("--failuremodes", nargs="*", default=[], help="FailureMode .trlc files.")
     parser.add_argument(
@@ -493,7 +656,16 @@ def main() -> None:
         logger.error("TRLC parse error: %s", exc)
         sys.exit(1)
 
-    body = _build_body(renderer, args.title, args.fta_package, args.diagrams)
+    try:
+        trees = _load_fault_trees(args.fault_trees)
+        diagram_sources = {Path(p).name: Path(p).read_text(encoding="utf-8") for p in args.diagrams}
+    except (OSError, ValueError, KeyError) as exc:
+        logger.error("Cannot read fault trees or diagrams: %s", exc)
+        sys.exit(1)
+
+    body = _build_body(
+        renderer, args.title, args.fta_package, list(diagram_sources), args.metadata, trees, diagram_sources
+    )
 
     with open(args.template, encoding="utf-8", newline="") as fh:
         template = fh.read()

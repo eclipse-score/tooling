@@ -517,9 +517,10 @@ every `.puml` gets an auto-generated wrapper page, and every directory gets a ge
   beside it so `.. uml:: <stem>.puml` resolves.
 - **`index.rst`/`index.md` in a directory composes** with that directory's generated
   navigation: the authored body renders first, the generated toctree follows. It never
-  replaces it, because a missing toctree entry means an orphaned page. **Give the authored
-  body a section title** — it becomes the page title, and without one Sphinx warns that a
-  toctree entry has no title.
+  replaces it, because a missing toctree entry means an orphaned page. **Give an
+  `index.rst` body a section title** — it becomes the page title, and without one Sphinx
+  warns that a toctree entry has no title. An `index.md` body sits below the generated
+  title.
 
 Build-time errors (each naming the offending files): a diagram named `index.puml` (that stem
 is reserved for the navigation page); two files in one view resolving to the same staged path;

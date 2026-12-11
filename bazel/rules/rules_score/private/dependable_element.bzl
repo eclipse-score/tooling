@@ -40,6 +40,7 @@ load(
     "SphinxIndexFileInfo",
     "SphinxModuleInfo",
     "SphinxNeedsInfo",
+    "SphinxSourcesInfo",
     "UnitInfo",
 )
 load("//bazel/rules/rules_score/private:architecture_aspect.bzl", "collect_current_architecture_aspect")
@@ -47,7 +48,7 @@ load("//bazel/rules/rules_score/private:de_aou.bzl", "collect_aous", "own_aou_ta
 load("//bazel/rules/rules_score/private:de_architecture.bzl", "architecture_evidence", "collect_architecture_components")
 load("//bazel/rules/rules_score/private:de_checks.bzl", "INTEGRITY_LEVELS")
 load("//bazel/rules/rules_score/private:de_doc_staging.bzl", "stage_dependable_element")
-load("//bazel/rules/rules_score/private:de_docs.bzl", "DOC_TARGET_SUFFIX", "generate_doc_pages", "render_index")
+load("//bazel/rules/rules_score/private:de_docs.bzl", "DOC_TARGET_SUFFIX", "generate_doc_pages", "write_index")
 load(
     "//bazel/rules/rules_score/private:de_evidence.bzl",
     "collect_all_trlc_files",
@@ -57,7 +58,8 @@ load(
     "write_structural_findings",
 )
 load("//bazel/rules/rules_score/private:de_hierarchy.bzl", "walk_hierarchy")
-load("//bazel/rules/rules_score/private:de_traceability.bzl", "TRACEABILITY_RST_DIR", "build_de_traceability_report")
+load("//bazel/rules/rules_score/private:de_traceability.bzl", "build_de_traceability_report")
+load("//bazel/rules/rules_score/private:docs_layout.bzl", "TRACEABILITY_DIR")
 load("//bazel/rules/rules_score/private:lobster_config.bzl", "MERGE_LOBSTER_ITEMS_ATTR")
 load("//bazel/rules/rules_score/private:lobster_report.bzl", "LOBSTER_CI_ATTR", "LOBSTER_REPORT_SUBRULES")
 load("//bazel/rules/rules_score/private:maturity.bzl", "is_development", "maturity_attr", "tool_flag")
@@ -87,16 +89,16 @@ _DependableElementVerdictInputsInfo = provider(
 )
 
 def _dependable_element_index_impl(ctx):
-    """Generate index.rst file with references to all dependable element artifacts.
+    """Composes the documentation tree and collects the evidence of a dependable element.
 
-    This rule creates a Sphinx index.rst file that includes references to all
-    the documentation artifacts for the dependable element.
+    `DefaultInfo` holds the documentation tree below `<name>/`; the output group
+    `score_index` adds the evidence files.
 
     Args:
         ctx: Rule context
 
     Returns:
-        DefaultInfo provider with generated index.rst file
+        List of providers.
     """
 
     for comp_target in ctx.attr.components:
@@ -107,41 +109,55 @@ def _dependable_element_index_impl(ctx):
             ))
 
     index_rst = ctx.actions.declare_file(ctx.label.name + "/index.rst")
-    output_files = [index_rst]
+    docs_files = [index_rst]
+    evidence_files = []
+
+    # Before staging: reports units sharing a doc path by their labels.
+    hierarchy = walk_hierarchy(ctx.attr.components)
 
     aou_targets = own_aou_targets(ctx)
     staged = stage_dependable_element(ctx, aou_targets)
-    output_files.extend(staged.files)
+    docs_files.extend(staged.files)
 
-    hierarchy = walk_hierarchy(ctx.attr.components)
-    pages = generate_doc_pages(ctx, staged, hierarchy)
-    output_files.extend(pages.files)
+    pages = generate_doc_pages(ctx, staged)
+    docs_files.extend(pages.files)
 
     certification = collect_certification(ctx)
     structural_findings_file = write_structural_findings(ctx, hierarchy, certification)
 
     arch = architecture_evidence(ctx, hierarchy.units)
-    output_files.extend(arch.files)
+    docs_files.append(arch.links_json)
+    evidence_files.append(arch.arch_json)
 
     aous = collect_aous(ctx, aou_targets)
-    output_files.extend(aous.files)
+    evidence_files.extend(aous.files)
 
     coverage_files = collect_coverage_files(ctx)
     traceability = collect_traceability_sources(ctx, aous, coverage_files)
-    output_files.extend(traceability.files)
+    evidence_files.extend(traceability.files)
 
     report = build_de_traceability_report(ctx, sources = traceability.sources)
-    output_files.extend(report.output_files)
+    evidence_files.extend([f for f in report.output_files if f != report.rst_dir])
+    if report.rst_dir != None:
+        docs_files.append(report.rst_dir)
 
-    # The toctree lists the traceability page only if the report generated it.
-    traceability_entries = (
-        ["{}/index".format(TRACEABILITY_RST_DIR)] if report.rst_dir != None else []
-    )
-    output_files.extend(render_index(ctx, index_rst, pages, traceability_entries))
+    write_index(ctx, index_rst, pages, "{}/index".format(TRACEABILITY_DIR) if report.rst_dir != None else None)
 
+    docs = depset(docs_files)
     return [
-        DefaultInfo(files = depset(output_files)),
+        DefaultInfo(files = docs),
         SphinxIndexFileInfo(index_file = index_rst),
+        SphinxSourcesInfo(
+            entries = ["index"],
+            files = depset([struct(
+                files = tuple(docs_files),
+                prefix = "",
+                strip_prefix = index_rst.short_path.removesuffix("index.rst"),
+            )]),
+            srcs = docs,
+            deps = docs,
+            aux_srcs = depset(),
+        ),
         CertifiedScope(transitive_scopes = depset(transitive = certification.scopes)),
         DependableElementInfo(
             integrity_level = ctx.attr.integrity_level,
@@ -164,7 +180,7 @@ def _dependable_element_index_impl(ctx):
             trlc_files = collect_all_trlc_files(ctx),
         ),
         OutputGroupInfo(
-            score_index = depset(output_files + [structural_findings_file]),
+            score_index = depset(evidence_files + [structural_findings_file], transitive = [docs]),
             # Deprecated: always empty, removed in 4.0.0.
             debug = depset(),
         ),
@@ -213,16 +229,6 @@ def _dependable_element_index_attrs():
         "glossary": attr.label_list(
             default = [],
             doc = "Glossary targets or files defining terminology and definitions.",
-        ),
-        "template": attr.label(
-            allow_single_file = [".rst"],
-            mandatory = True,
-            doc = "Template file for generating index.rst",
-        ),
-        "section_template": attr.label(
-            allow_single_file = [".rst"],
-            mandatory = True,
-            doc = "Template file for generating section pages (Assumed System, Software Arch, ...).",
         ),
         "deps": attr.label_list(
             default = [],
@@ -308,11 +314,26 @@ def _trlc_checks_step(ctx, trlc_files):
                [f.short_path for f in trlc_files],
     )
 
+def _docs_library(docs, prefix):
+    """Returns the `SphinxDocsLibraryInfo` placing the subtree `docs` below `prefix`."""
+    entries = [
+        struct(files = fileset.files, prefix = prefix + fileset.prefix, strip_prefix = fileset.strip_prefix)
+        for fileset in docs.files.to_list()
+    ]
+
+    # The tree of the composer is a single fileset.
+    own = entries[0]
+    return SphinxDocsLibraryInfo(
+        files = own.files,
+        prefix = own.prefix,
+        strip_prefix = own.strip_prefix,
+        transitive = depset(entries),
+    )
+
 def _dependable_element_impl(ctx):
     """Build the public facade and test-phase dependable-element verdict."""
     sphinx_dep = ctx.attr.sphinx_module_dep
     index_dep = ctx.attr.index_dep
-    rst_dep = ctx.attr.rst_dep
     lobster_info = index_dep[DependableElementLobsterInfo]
     verdict_inputs = index_dep[_DependableElementVerdictInputsInfo]
 
@@ -342,10 +363,10 @@ def _dependable_element_impl(ctx):
         index_dep[DependableElementLobsterInfo],
         index_dep[ForwardedAoUInfo],
         index_dep[SphinxIndexFileInfo],
-        rst_dep[SphinxDocsLibraryInfo],
+        _docs_library(index_dep[SphinxSourcesInfo], ctx.attr.docs_prefix + ctx.label.name + "/"),
         OutputGroupInfo(
             rules_score_docs = sphinx_dep[DefaultInfo].files,
-            rules_score_rst = rst_dep[DefaultInfo].files,
+            rules_score_rst = index_dep[DefaultInfo].files,
             score_index = index_dep[OutputGroupInfo].score_index,
         ),
     ] + ([sphinx_dep[SphinxNeedsInfo]] if SphinxNeedsInfo in sphinx_dep else [])
@@ -368,10 +389,8 @@ _dependable_element_test = rule(
             mandatory = True,
             doc = "The <name>_doc sphinx_module target providing SphinxModuleInfo.",
         ),
-        "rst_dep": attr.label(
-            mandatory = True,
-            providers = [SphinxDocsLibraryInfo],
-            doc = "The <name>_rst Sphinx documentation library.",
+        "docs_prefix": attr.string(
+            doc = "Prefix of the `<name>/` directory of the documentation in an embedding Sphinx build.",
         ),
         "maturity": maturity_attr(
             doc = "Maturity level of the dependable element. 'release' (default) fails ``bazel test`` on findings; 'development' reports them as warnings.",
@@ -434,8 +453,9 @@ def dependable_element(
 
     - `<name>_index`: generated sources and evidence outputs.
     - `<name>`: lean test facade; its output groups select the outputs for consuming rules.
+      An external Sphinx build embeds the sources with `docs_library_deps = [":<name>"]`.
     - `<name>_doc`: HTML documentation.
-    - `<name>_rst`: sources for an external Sphinx build.
+    - `<name>_rst`: deprecated, removed in 4.0.0; embeds the sources under `<name>_index/`.
     - `<name>.serve`: local documentation preview.
     - `<name>_doc_needs`: Sphinx-Needs JSON for cross-referencing.
 
@@ -481,9 +501,9 @@ def dependable_element(
             consumed anywhere (Sphinx renders the multi-page RST report
             instead) and only adds a build action.
         testonly: {type}`bool` If True, only testonly targets can depend on this target.
-        docs_prefix: {type}`str` Prefix under which the generated `<name>_rst` sphinx_docs_library
-            exposes its RST sources, so that an external Sphinx build can embed it via
-            `docs_library_deps`. Defaults to "docs/sphinx/" (the doc root convention used
+        docs_prefix: {type}`str` Prefix under which an external Sphinx build that lists `<name>`
+            in `docs_library_deps` finds the sources: `<docs_prefix><name>/index`.
+            Defaults to "docs/sphinx/" (the doc root convention used
             by the communication repo); override when consuming from a different
             directory layout (e.g. "documentation/sphinx/"). `sphinx_module`'s
             own srcs are staged with the consuming package's name stripped, so
@@ -504,8 +524,6 @@ def dependable_element(
     _dependable_element_index(
         name = name + "_index",
         module_name = name,
-        template = Label("//bazel/rules/rules_score:templates/dependable_element_index.template.rst"),
-        section_template = Label("//bazel/rules/rules_score:templates/section_page.template.rst"),
         requirements = requirements,
         components = components,
         architectural_design = architectural_design,
@@ -531,6 +549,7 @@ def dependable_element(
         srcs = [":" + name + "_index"],
         index = ":" + name + "_index",
         deps = [_label_with_target_suffix(d, DOC_TARGET_SUFFIX) for d in deps],
+        sphinx_tags = ["score_standalone"],
         allow_persistent_workers = allow_persistent_workers,
         testonly = testonly,
         **kwargs
@@ -544,20 +563,24 @@ def dependable_element(
         name = name,
         index_dep = ":" + name + "_index",
         sphinx_module_dep = ":" + name + "_doc",
-        rst_dep = ":" + name + "_rst",
+        docs_prefix = docs_prefix,
         maturity = maturity,
         testonly = testonly,
         **kwargs
     )
 
-    # Step 4: Expose generated RST sources as a sphinx_docs_library so that
-    # external Sphinx builds can include this dependable element's content
-    # directly in their navigation tree (via docs_library_deps).
+    # Step 4: Deprecated library of the sources, embedded under `<name>_index/`.
     sphinx_docs_library(
         name = name + "_rst",
         srcs = [":" + name + "_index"],
         prefix = docs_prefix,
-        tags = kwargs.get("tags"),
+        deprecation = "use //{}:{} in docs_library_deps (embedded under {}/); removed in 4.0.0".format(
+            native.package_name(),
+            name,
+            name,
+        ),
+        # "manual": wildcard builds do not report the deprecation.
+        tags = kwargs["tags"] + ([] if "manual" in kwargs["tags"] else ["manual"]),
         testonly = testonly,
         visibility = ["//visibility:public"],
     )

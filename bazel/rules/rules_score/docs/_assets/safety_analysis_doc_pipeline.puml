@@ -83,14 +83,14 @@ package "Generated files" {
 
 ' ── Providers ────────────────────────────────────────────────────────────────
 rectangle "SafetyAnalysisInfo\n────────────────\nlobster per level, aou_targets, rst" <<prov>> as ftpi
-rectangle "SphinxSourcesInfo\n────────────────\nsrcs:     safety_analysis.rst\ndeps:     safety_analysis.rst\naux_srcs: fta_*.puml" <<prov>> as ssi
+rectangle "SphinxSourcesInfo\n────────────────\nentries: safety_analysis\nfiles:   safety_analysis.rst, fta_*.puml" <<prov>> as ssi
 rectangle "AnalysisInfo.lobster_files\n────────────────\nfailuremodes.lobster\nassessments.lobster\nfta_root_causes.lobster" <<prov>> as ai
 rectangle "SafetyAnalysisProviderInfo\n────────────────\naou_targets (safety_measures)" <<prov>> as sapi
 
 ' ── Downstream rules + staging ───────────────────────────────────────────────
 component "dependability_analysis" <<tool>> as da
 component "dependable_element\n(own AoUs from aou_targets)"     <<tool>> as de
-rectangle "dependability_analysis/\n  dfa.rst    <- toctree\n  safety_analysis.rst   <- toctree\n  fta_*.puml (.. uml::)" <<stage>> as stage
+rectangle "dependability_analysis/<label path>/\n  safety_analysis.rst   <- toctree\n  fta_*.puml (.. uml::)" <<stage>> as stage
 
 ' ── Edges: inputs -> tools ───────────────────────────────────────────────────
 fta_puml --> puml : parse macro calls
@@ -144,6 +144,6 @@ ftpi --> da : typed lobster files
 ai  --> da : merge lobster_files
 sapi --> da : aou_targets
 da  --> de
-de  --> stage : symlink srcs + aux_srcs\n(aux not indexed in toctree)
+de  --> stage : symlink files,\nlist entries in toctree
 
 @enduml

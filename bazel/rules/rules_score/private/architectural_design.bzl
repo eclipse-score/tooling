@@ -27,15 +27,17 @@ and one per free function), which `FailureMode.interface` references.
 
 load("@lobster//:lobster.bzl", "subrule_lobster_trlc")
 load("@trlc//:trlc.bzl", "TrlcProviderInfo")
-load("//bazel/rules/rules_score:providers.bzl", "ArchitecturalDesignInfo", "SphinxSourcesInfo")
+load("//bazel/rules/rules_score:providers.bzl", "ArchitecturalDesignInfo")
+load("//bazel/rules/rules_score/private:docs_layout.bzl", "doc_path")
+load("//bazel/rules/rules_score/private:docs_tree.bzl", "assets_by_path", "docs_tree", "page_of")
 load("//bazel/rules/rules_score/private:lobster_config.bzl", "LOBSTER_RELOCATE_ATTR", "relocate_lobster")
-load("//bazel/rules/rules_score/private:maturity.bzl", "maturity_attr")
+load("//bazel/rules/rules_score/private:maturity.bzl", "maturity_attr", "maturity_metadata")
 load("//bazel/rules/rules_score/private:puml_parser.bzl", "disambiguated_stems", "run_puml_parser")
-load("//bazel/rules/rules_score/private:puml_utils.bzl", "emit_view_navigation", "plan_view_layout", "relative_source_path")
+load("//bazel/rules/rules_score/private:puml_utils.bzl", "plan_view_layout", "relative_source_path", "view_navigation")
 load("//bazel/rules/rules_score/private:tags.bzl", "rules_score_tags")
 load("//bazel/rules/rules_score/private:validation.bzl", "PROFILES", "VALIDATION_TEST_ATTRS", "run_validation_test")
 load("//bazel/rules/rules_score/private:verbosity.bzl", "VERBOSITY_ATTR", "get_log_level")
-load("//bazel/rules/rules_score/private:views.bzl", "ARCH_VIEWS")
+load("//bazel/rules/rules_score/private:views.bzl", "ARCH_VIEWS", "ARCH_VIEW_CARDS")
 
 # ============================================================================
 # Private Rule Implementation
@@ -47,38 +49,6 @@ _VIEW_DIAGRAM_TYPES = {
     "public_api": "class",
     "static": "component",
 }
-
-def _colocate_view_files(ctx, staged_files, view_output_dir):
-    """Symlink each view source at its planned relative path into `view_output_dir`.
-
-    The (source File, staged relative path) pairs come from a view's layout plan.
-
-    emit_view_navigation() declares wrappers and per-directory indexes under
-    this same `view_output_dir`, at the paths plan_view_layout() computed.
-    Any other file participating in that view's navigation -- a diagram's
-    own .puml source, a hand-written .rst/.md page, or an asset such as
-    .svg -- must be staged as a sibling under its identical relative path,
-    or the generated `.. uml::`/toctree/`.. include::` references (resolved
-    as same-directory siblings) will not resolve once dependable_element.bzl
-    stages SphinxSourcesInfo files for the HTML build.
-
-    Args:
-        ctx: Rule context.
-        staged_files: List of (File, relative_path) tuples -- plan.staged
-            from plan_view_layout().
-        view_output_dir: String prefix for declared output files, e.g.
-            "{ctx.label.name}/{view_name}".
-
-    Returns:
-        Dict from relative_path to its symlinked File object, one entry per
-        (File, relative_path) pair in `staged_files`.
-    """
-    colocated = {}
-    for source_file, relative_path in staged_files:
-        copy = ctx.actions.declare_file("{}/{}".format(view_output_dir, relative_path))
-        ctx.actions.symlink(output = copy, target_file = source_file)
-        colocated[relative_path] = copy
-    return colocated
 
 def _validation_test(ctx, component_fbs_files, sequence_fbs_files, public_api_fbs_files, internal_api_fbs_files, api_trlc):
     """Create the architectural-design verdict test.
@@ -246,11 +216,9 @@ def _architectural_design_impl(ctx):
             fail("{}: {}".format(ctx.label, error))
 
     view_fbs = {}
-    view_root_indexes = {}
-    view_source_files = []
-    view_sphinx_srcs = []
-    root_index_files = []
-    view_aux_docs = []
+    root_index_paths = {}
+    docs_pages = {}
+    docs_assets = []
     sarif_files = []
     api_trlc = None
 
@@ -293,42 +261,32 @@ def _architectural_design_impl(ctx):
                     fail("architectural_design {} view '{}': {}".format(ctx.label, view_name, error))
             staged = plan.staged + _plan_include_staging(ctx, include_files)
 
-        # Colocate every source file of this view (diagrams, hand-written
-        # rst/md pages, assets) under its own "{name}/{view}/" tree, mirroring
-        # on-disk directory structure -- see _colocate_view_files for why
-        # this is required for `.. uml::`/toctree sibling references to
-        # resolve once dependable_element.bzl stages these files.
-        view_output_dir = "{}/{}".format(ctx.label.name, view_name)
-        colocated_by_relative_path = _colocate_view_files(ctx, staged, view_output_dir)
-        colocated_files = colocated_by_relative_path.values()
-        view_source_files.append(depset(colocated_files))
+        # Sources and generated pages share the directory of their view, so
+        # `.. uml::`, `.. include::` and toctree references between them resolve.
+        docs_assets.extend([("{}/{}".format(view_name, path), source_file) for source_file, path in staged])
+        icon, summary = ARCH_VIEW_CARDS[view_name]
+        navigation = view_navigation(plan, root_title, maturity_metadata(ctx.attr.maturity), icon, summary)
+        for path, content in navigation.pages.items():
+            docs_pages["{}/{}".format(view_name, path)] = content
+        root_index_paths[view_name] = "{}/{}".format(view_name, navigation.root_index) if navigation.root_index else None
 
-        navigation = emit_view_navigation(
-            ctx,
-            plan,
-            view_output_dir,
-            ctx.file._puml_rst_template,
-            root_title,
-            colocated_by_relative_path,
-        )
-        view_root_indexes[view_name] = navigation.root_index
-        if navigation.root_index:
-            view_sphinx_srcs.append(depset(navigation.wrappers + navigation.indexes + [navigation.root_index]))
-            root_index_files.append(navigation.root_index)
-
-            # Wrapper pages and non-root indexes must be staged (so the root
-            # index's nested toctrees resolve) but are not themselves
-            # top-level toctree entries -- only the view's root index is.
-            view_aux_docs.extend(navigation.wrappers + navigation.indexes)
-
-        # Hand-written .rst/.md pages colocated as-is (not generated
-        # wrappers) are likewise reached only via the directory navigation's
-        # nested toctrees, never as direct top-level entries -- except the
-        # one that emit_view_navigation surfaced as the root index itself
-        # (a single-file view with no generated navigation), which must
-        # stay out of aux_docs or it would be staged as both a top-level
-        # entry and an aux doc.
-        view_aux_docs.extend([f for f in colocated_files if f.extension in ("rst", "md") and f != navigation.root_index])
+    # Only each view's root index is a toctree entry; the other pages are
+    # reached through its nested toctrees.
+    docs = docs_tree(
+        ctx,
+        "architectural_design",
+        pages = docs_pages,
+        assets = assets_by_path(ctx.label, docs_assets),
+        entries = [
+            doc_path("architectural_design", ctx.label, page_of(path))
+            for path in root_index_paths.values()
+            if path
+        ],
+    )
+    view_root_indexes = {
+        view_name: docs.outputs[path] if path else None
+        for view_name, path in root_index_paths.items()
+    }
 
     static_fbs = depset(view_fbs["static"])
     dynamic_fbs = depset(view_fbs["dynamic"])
@@ -346,8 +304,6 @@ def _architectural_design_impl(ctx):
         )
         public_api_lobster = [api_lobster]
 
-    all_source_files = depset(transitive = view_source_files)
-
     validation_test = _validation_test(
         ctx,
         view_fbs["static"],
@@ -356,16 +312,6 @@ def _architectural_design_impl(ctx):
         view_fbs["internal_api"],
         api_trlc,
     )
-
-    # `deps` carries everything needed in the Sphinx tree for this rule
-    # (colocated sources, wrappers, and indexes at every
-    # level). `srcs` is only each view's top-level root index -- the single
-    # toctree entry dependable_element.bzl surfaces per view -- and
-    # `aux_srcs` are the wrapper/sub-index/hand-written pages that must be
-    # staged but reached only via that root index's own nested toctrees.
-    sphinx_deps = depset(transitive = [all_source_files] + view_sphinx_srcs)
-    sphinx_own_srcs = depset(root_index_files)
-    sphinx_aux_srcs = depset(view_aux_docs)
 
     return [
         # The default output is the verdict; documentation and lobster evidence
@@ -392,14 +338,7 @@ def _architectural_design_impl(ctx):
             reqs = depset([api_trlc] if api_trlc else []),
             deps = depset(),
         ),
-        # Each view's root index is the only top-level toctree entry;
-        # everything else (wrappers, sub-indexes, colocated
-        # sources) is staged via aux_srcs/deps for the sphinx documentation build.
-        SphinxSourcesInfo(
-            srcs = sphinx_own_srcs,
-            deps = sphinx_deps,
-            aux_srcs = sphinx_aux_srcs,
-        ),
+        docs.info,
     ]
 
 # ============================================================================
@@ -471,11 +410,6 @@ def _architectural_design_attrs():
             default = Label("//bazel/rules/rules_score/lobster/config:api_methods_config"),
             allow_single_file = True,
             doc = "lobster-trlc YAML config for ApiMethod records.",
-        ),
-        "_puml_rst_template": attr.label(
-            default = Label("//bazel/rules/rules_score:templates/puml_diagram.template.rst"),
-            allow_single_file = True,
-            doc = "RST template for PlantUML diagram wrapper pages.",
         ),
     }
     attrs.update(VALIDATION_TEST_ATTRS)

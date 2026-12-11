@@ -19,11 +19,13 @@
 # Helpers
 # ======================================================================================
 load("@bazel_skylib//lib:paths.bzl", "paths")
+load("@bazel_skylib//rules:common_settings.bzl", "BuildSettingInfo")
 load("@rules_python//python:py_binary.bzl", "py_binary")
 
 # SphinxDocsLibraryInfo is not publicly exported by rules_python.
 # buildifier: disable=bzl-visibility
 load("@rules_python//sphinxdocs/private:sphinx_docs_library_info.bzl", "SphinxDocsLibraryInfo")
+load("@tooling_provenance//:provenance.bzl", "TOOLING_VERSION")
 load("//bazel/rules/rules_score:providers.bzl", "FilteredExecpathInfo", "SphinxIndexFileInfo", "SphinxModuleInfo", "SphinxNeedsInfo")
 load("//bazel/rules/rules_score/private:label_path.bzl", "label_path")
 load("//bazel/rules/rules_score/private:tags.bzl", "rules_score_tags")
@@ -139,6 +141,9 @@ sphinx_rule_attrs = dict(
             mandatory = True,
             doc = "The _score_conf target providing this pass's generated conf.py.",
         ),
+        "sphinx_tags": attr.string_list(
+            doc = "Tags set for the build (`-t`), selecting `.. only::` content.",
+        ),
         "_plantuml": attr.label(
             default = Label("//third_party/plantuml:plantuml"),
             executable = True,
@@ -200,7 +205,7 @@ def _worker_execution_requirements(worker_enabled):
         "requires-worker-protocol": "json",
     }
 
-def _add_sphinx_args(args, *, source_dir, output_dir, config_dir, builder, log_level, worker_enabled):
+def _add_sphinx_args(args, *, source_dir, output_dir, config_dir, builder, log_level, worker_enabled, sphinx_tags):
     """Append the shared sphinx-build positional/flag arguments to `args`.
 
     Positional order matters: `@rules_python//sphinxdocs/private:sphinx_build.py`'s
@@ -217,6 +222,7 @@ def _add_sphinx_args(args, *, source_dir, output_dir, config_dir, builder, log_l
     args.add("-c", config_dir)
     args.add("-b", builder)
     args.add("-T")  # show details in case of errors in extensions
+    args.add_all(sphinx_tags, before_each = "-t")
 
     if not worker_enabled:
         # --jobs auto forks a subprocess pool per invocation. Inside a
@@ -330,6 +336,7 @@ def _score_needs_impl(ctx):
         builder = "needs",
         log_level = get_log_level(ctx),
         worker_enabled = worker_enabled,
+        sphinx_tags = ctx.attr.sphinx_tags,
     )
 
     hermetic_tool_files, action_env = _hermetic_tool_env(ctx)
@@ -512,6 +519,7 @@ def _score_html_impl(ctx):
         builder = "html",
         log_level = get_log_level(ctx),
         worker_enabled = worker_enabled,
+        sphinx_tags = ctx.attr.sphinx_tags,
     )
 
     # Process extra_opts targets: these are rule targets (e.g. filter_execpath)
@@ -532,8 +540,23 @@ def _score_html_impl(ctx):
     # docs_runtime sysroot via exec_in_sysroot.
     hermetic_tool_files, action_env = _hermetic_tool_env(ctx)
 
+    # Read by score_theme.
+    action_env["SCORE_RULES_SCORE_REVISION"] = "version " + TOOLING_VERSION
+    repository_url = ctx.attr._repository_url[BuildSettingInfo].value
+    if repository_url:
+        action_env["SCORE_REPOSITORY_URL"] = repository_url
+
+    theme_files = []
+    for variable, target in [("SCORE_LOGO", ctx.attr._logo), ("SCORE_LOGO_DARK", ctx.attr._logo_dark)]:
+        files = target[DefaultInfo].files.to_list()
+        if len(files) > 1:
+            fail("{} must be a single image, got {} files".format(target.label, len(files)))
+        if files:
+            action_env[variable] = files[0].path
+            theme_files.extend(files)
+
     ctx.actions.run(
-        inputs = html_inputs + hermetic_tool_files,
+        inputs = html_inputs + hermetic_tool_files + theme_files,
         outputs = [sphinx_html_output],
         arguments = [args],
         env = action_env,
@@ -629,6 +652,17 @@ _score_html = rule(
             executable = True,
             cfg = "exec",
         ),
+        _repository_url = attr.label(
+            default = Label("//bazel/rules/rules_score:repository_url"),
+        ),
+        _logo = attr.label(
+            default = Label("//bazel/rules/rules_score:logo"),
+            allow_files = True,
+        ),
+        _logo_dark = attr.label(
+            default = Label("//bazel/rules/rules_score:logo_dark"),
+            allow_files = True,
+        ),
         strip_prefix = attr.string(doc = "Prefix to remove from input file paths."),
         docs_library_deps = attr.label_list(
             doc = "List of sphinx_docs_library targets to include as source files with prefix/strip_prefix handling.",
@@ -683,6 +717,7 @@ def sphinx_module(
         extra_opts_targets = [],
         allow_persistent_workers = False,
         testonly = False,
+        sphinx_tags = [],
         **kwargs):
     """Build a Sphinx module with transitive HTML dependencies.
 
@@ -739,6 +774,8 @@ def sphinx_module(
                     source directory is the real checkout, not a generated tree -- see
                     _score_needs_impl), or on the HTML merge step, which never invokes Sphinx.
         testonly: {type}`bool` If true, only test-only targets may depend on this module.
+        sphinx_tags: {type}`list[str]` Tags set for this module's builds, selecting
+                    `.. only::` content. They do not apply to `deps`.
         **kwargs: {type}`dict` Common Bazel attributes, including `visibility` and `tags`.
     """
     kwargs["tags"] = rules_score_tags(kwargs.get("tags"))
@@ -775,6 +812,7 @@ def sphinx_module(
         index = index,
         deps = [d + "_needs" for d in deps],
         conf = name + "_needs_conf",
+        sphinx_tags = sphinx_tags,
         allow_persistent_workers = allow_persistent_workers,
         testonly = testonly,
         **kwargs
@@ -789,6 +827,7 @@ def sphinx_module(
         strip_prefix = resolved_strip_prefix,
         needs = [d + "_needs" for d in deps],
         conf = name + "_conf",
+        sphinx_tags = sphinx_tags,
         extra_opts = extra_opts,
         extra_opts_targets = extra_opts_targets,
         allow_persistent_workers = allow_persistent_workers,
@@ -803,7 +842,8 @@ def sphinx_module(
         srcs = [_SPHINX_SERVE_MAIN_SRC],
         main = _SPHINX_SERVE_MAIN_SRC,
         data = [name],
-        args = ["$(execpath {})".format(name)],
+        deps = [Label("@rules_python//python/runfiles")],
+        args = ["$(rlocationpath {})".format(name)],
         testonly = testonly,
         **serve_kwargs
     )

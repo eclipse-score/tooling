@@ -24,13 +24,16 @@ from docutils import nodes
 from docutils.utils import new_document
 from plantuml_lexer import PlantUmlLexer
 from pygments.token import Comment, Error, Keyword, Name, Number, Operator
+from sphinx.application import Sphinx
 from sphinx.errors import ExtensionError
+from sphinx.util.docutils import docutils_namespace
 from sphinx_module_ext import (
     enable_bzl_domain,
     enable_llms_txt,
     finish_llms_txt,
     highlight_plantuml_includes,
     init_external_needs,
+    insert_maturity_stamp,
     setup,
 )
 from trlc_lexer import TrlcLexer
@@ -255,3 +258,62 @@ Controller -> Bar : Run(x)
 
         app.add_lexer.assert_any_call("plantuml", PlantUmlLexer)
         app.add_lexer.assert_any_call("puml", PlantUmlLexer)
+
+
+class TestInsertMaturityStamp(unittest.TestCase):
+    """Tests for insert_maturity_stamp's "doctree-read" listener, in a Sphinx build."""
+
+    _LICENSE = "..\n   # License header\n\n"
+
+    def _stamps(self, pages: dict[str, str]) -> dict[str, list[tuple[int, list[str], str]]]:
+        """Returns the stamps of each page: index in its first section, classes and text."""
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        root = Path(tmp.name)
+        for name, content in pages.items():
+            (root / name).write_text(content, encoding="utf-8")
+        (root / "conf.py").write_text("", encoding="utf-8")
+        with docutils_namespace():
+            app = Sphinx(root, root, root / "out", root / "doctrees", "dummy", status=None, warning=None)
+            app.connect("doctree-read", insert_maturity_stamp, priority=900)
+            app.build()
+            stamps = {}
+            for docname in app.env.found_docs:
+                section = next(app.env.get_doctree(docname).findall(nodes.section), None)
+                stamps[docname] = [
+                    (index, node["classes"], node.astext())
+                    for index, node in enumerate(section or [])
+                    if isinstance(node, nodes.paragraph) and "score-stamp" in node["classes"]
+                ]
+        return stamps
+
+    def test_stamp_follows_the_title(self) -> None:
+        stamps = self._stamps(
+            {
+                "index.rst": ":score-maturity: release\n\nTitle\n=====\n\nBody\n",
+                "other.rst": ":score-maturity: development\n\nOther\n=====\n",
+            }
+        )
+
+        self.assertEqual(stamps["index"], [(1, ["score-stamp", "score-stamp-release"], "Maturity: release")])
+        self.assertEqual(stamps["other"], [(1, ["score-stamp", "score-stamp-development"], "Maturity: development")])
+
+    def test_metadata_after_a_comment(self) -> None:
+        stamps = self._stamps({"index.rst": self._LICENSE + ":score-maturity: release\n\nTitle\n=====\n"})
+
+        self.assertEqual([stamp[2] for stamp in stamps["index"]], ["Maturity: release"])
+
+    def test_title_of_an_included_file(self) -> None:
+        stamps = self._stamps(
+            {
+                "index.rst": ":score-maturity: release\n\n.. include:: index.rst.inc\n",
+                "index.rst.inc": self._LICENSE + "Title\n=====\n\nBody\n",
+            }
+        )
+
+        self.assertEqual([stamp[2] for stamp in stamps["index"]], ["Maturity: release"])
+
+    def test_no_stamp_without_metadata(self) -> None:
+        stamps = self._stamps({"index.rst": "Title\n=====\n"})
+
+        self.assertEqual(stamps["index"], [])

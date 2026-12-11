@@ -36,12 +36,11 @@ config_setting(
 exports_files([
     "src/bazel_sphinx_needs.py",
     "templates/conf.template.py",
-    "templates/dependable_element_index.template.rst",
-    "templates/section_page.template.rst",
-    "templates/unit.template.rst",
-    "templates/component.template.rst",
     "templates/safety_analysis.template.rst",
+    # Deprecated, unused since the documentation layout rework; removed in 4.0.0.
+    "templates/dependable_element_index.template.rst",
     "templates/puml_diagram.template.rst",
+    "templates/section_page.template.rst",
 ])
 
 # In order to update the requirements, change the `requirements.txt` file and run:
@@ -101,6 +100,16 @@ py_binary(
     deps = [
         "@trlc//tools/trlc_rst:trlc_rst_lib",
     ],
+)
+
+# Unit page "Tests" section: the test cases of the unit's gtest.lobster as an RST fragment.
+py_binary(
+    name = "unit_tests_page",
+    srcs = ["src/unit_tests_page.py"],
+    imports = ["src"],
+    main = "src/unit_tests_page.py",
+    visibility = ["//visibility:public"],
+    deps = ["//bazel/rules/rules_score/src/test_case_coverage:read_gtest_lobster"],
 )
 
 # TRLC plugin checks: modules defining check(symbols, mh), run by trlc_check_runner when named with --check
@@ -559,6 +568,35 @@ lobster_linker(
         "//bazel/rules/rules_score/docs/requirements:__pkg__",
         "//docs/processes:__pkg__",
     ],
+)
+
+# ---------------------------------------------------------------------------
+# Build settings: logo of the HTML documentation (default: the S-CORE logo)
+# ---------------------------------------------------------------------------
+
+filegroup(name = "default_logo")
+
+label_flag(
+    name = "logo",
+    build_setting_default = ":default_logo",
+    visibility = ["//visibility:public"],
+)
+
+label_flag(
+    name = "logo_dark",
+    build_setting_default = ":default_logo",
+    visibility = ["//visibility:public"],
+)
+
+# ---------------------------------------------------------------------------
+# Build settings: repository the HTML documentation was generated from
+# ---------------------------------------------------------------------------
+
+# Web URL of the repository: target of the GitHub icon.
+string_flag(
+    name = "repository_url",
+    build_setting_default = "",
+    visibility = ["//visibility:public"],
 )
 
 # ---------------------------------------------------------------------------

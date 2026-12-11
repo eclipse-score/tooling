@@ -20,12 +20,15 @@ software element with associated design, implementation, and tests.
 """
 
 load("@bazel_skylib//rules:common_settings.bzl", "BuildSettingInfo")
-load("@lobster//:lobster.bzl", "subrule_gtest_report")
+load("@lobster//:lobster.bzl", "subrule_gtest_report", "subrule_lobster_gtest")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("@rules_rust//rust:defs.bzl", "rust_common")
 load("//bazel/rules/rules_score:providers.bzl", "CcDependencyInfo", "CertifiedScope", "SphinxSourcesInfo", "TestSpecificationInfo", "UnitDesignInfo", "UnitInfo")
+load("//bazel/rules/rules_score/private:docs_tree.bzl", "docs_of")
+load("//bazel/rules/rules_score/private:lobster_report.bzl", "build_gtest_lobster")
 load("//bazel/rules/rules_score/private:tags.bzl", "rules_score_tags")
-load("//cpp/libclang:cpp_parser.bzl", "cpp_parser_action_internal_attrs", "cpp_parser_action_toolchains", "cpp_parser_target_aspects", "has_cpp_parser_inputs", "run_cpp_parser_action")
+load("//bazel/rules/rules_score/private:unit_docs.bzl", "unit_docs")
+load("//cpp/libclang:cpp_parser.bzl", "SourceFilesInfo", "cpp_parser_action_internal_attrs", "cpp_parser_action_toolchains", "cpp_parser_target_aspects", "has_cpp_parser_inputs", "run_cpp_parser_action")
 load(":cc_dependency_aspect.bzl", "cc_dependencies_aspect")
 load(":label_path.bzl", "repo_relative_label")
 load(":maturity.bzl", "is_development", "maturity_attr")
@@ -54,6 +57,32 @@ def _target_output_prefix(ctx, target):
     package_name = target.label.package.replace("/", "_")
     target_name = target.label.name.replace("/", "_")
     return "{}_{}_{}".format(ctx.label.name, package_name, target_name)
+
+def _short_path(file):
+    return file.short_path
+
+def _implementation_docs(impl):
+    """Returns the files of the implementation target `impl` as shown on the unit page."""
+    if rust_common.crate_info in impl:
+        return struct(
+            label = impl.label,
+            kind = "rust",
+            sources = sorted(impl[rust_common.crate_info].srcs.to_list(), key = _short_path),
+            headers = [],
+        )
+
+    if SourceFilesInfo in impl:
+        headers = impl[SourceFilesInfo].headers.to_list()
+        sources = impl[SourceFilesInfo].files.to_list()
+    else:
+        headers = []
+        sources = []
+    return struct(
+        label = impl.label,
+        kind = "cc",
+        sources = sorted([file for file in sources if file not in headers], key = _short_path),
+        headers = sorted(headers, key = _short_path),
+    )
 
 def _validation_test(ctx, design_class_fbs, implementation_class_fbs):
     return run_validation_test(
@@ -87,18 +116,17 @@ def _unit_impl(ctx):
 
     # Collect design files from unit_design targets
     design_files = []
-    sphinx_design_deps = []
     design_static_fbs = []
     design_dynamic_fbs = []
     for design_target in ctx.attr.unit_design:
         if SphinxSourcesInfo in design_target:
-            design_files.append(design_target[SphinxSourcesInfo].srcs)
-            sphinx_design_deps.append(design_target[SphinxSourcesInfo].deps)
+            for fileset in docs_of("unit", design_target).files.to_list():
+                design_files.extend(fileset.files)
         if UnitDesignInfo in design_target:
             design_static_fbs.append(design_target[UnitDesignInfo].static)
             design_dynamic_fbs.append(design_target[UnitDesignInfo].dynamic)
 
-    design_depset = depset(transitive = design_files)
+    design_depset = depset(design_files)
     design_static_fbs_depset = depset(transitive = design_static_fbs)
     design_dynamic_fbs_depset = depset(transitive = design_dynamic_fbs)
 
@@ -139,12 +167,6 @@ def _unit_impl(ctx):
         implementation_class_fbs,
     )
 
-    # These files are evidence for consumers; the unit's own test only needs
-    # the validation CLI inputs.
-    evidence_files = depset(
-        xml_files + implementation_class_fbs,
-        transitive = [design_depset],
-    )
     certified_scopes = [impl.label for impl in ctx.attr.implementation]
     certified_scopes.extend([Label(scope) for scope in ctx.attr.scope])
 
@@ -176,11 +198,12 @@ def _unit_impl(ctx):
             maturity = ctx.attr.maturity,
             validation_log = None,
         ),
-        SphinxSourcesInfo(
-            srcs = evidence_files,
-            deps = depset(transitive = [evidence_files] + sphinx_design_deps),
-            aux_srcs = depset(),
-        ),
+        unit_docs(
+            ctx,
+            design_depset.to_list(),
+            [_implementation_docs(impl) for impl in ctx.attr.implementation],
+            build_gtest_lobster(xml_files) if xml_files else None,
+        ).info,
     ]
 
 # ============================================================================
@@ -229,11 +252,17 @@ _unit_attrs = {
 _unit_attrs.update(cpp_parser_action_internal_attrs())
 _unit_attrs.update(VALIDATION_TEST_ATTRS)
 _unit_attrs.update(VERBOSITY_ATTR)
+_unit_attrs["_unit_tests_page"] = attr.label(
+    default = Label("//bazel/rules/rules_score:unit_tests_page"),
+    executable = True,
+    cfg = "exec",
+    doc = "Lists the test cases of the unit's gtest.lobster on the unit page.",
+)
 
 _unit_test = rule(
     implementation = _unit_impl,
     doc = "Defines a software unit with design, implementation, and tests for S-CORE process compliance",
-    subrules = [subrule_gtest_report],
+    subrules = [subrule_gtest_report, subrule_lobster_gtest],
     attrs = _unit_attrs,
     toolchains = cpp_parser_action_toolchains(),
     fragments = ["cpp"],

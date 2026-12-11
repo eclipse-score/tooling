@@ -13,5 +13,7 @@
 
 load(":sphinx_module_test.bzl", "sphinx_module_test_suite")
 
+exports_files(["logo.svg"])
+
 # TL2: analysis-contract tests (providers, action arguments, expected analysis failures).
 sphinx_module_test_suite(name = "sphinx_module_analysis")

@@ -14,6 +14,13 @@
 
 load("@rules_testing//lib:truth.bzl", "matching")
 
+# buildifier: disable=bzl-visibility
+load("@score_tooling//bazel/rules/rules_score/private:docs_tree.bzl", "fileset_dests")
+
+def doc_dests(info):
+    """Returns the sorted doc tree paths of all files of a `SphinxSourcesInfo`."""
+    return sorted([dest for fileset in info.files.to_list() for dest, _ in fileset_dests(fileset)])
+
 # Verdict test tool (basename) -> flag that is passed only for maturity = "development".
 VERDICT_MATURITY_FLAGS = {
     "trlc_check_runner": "--warn-only",

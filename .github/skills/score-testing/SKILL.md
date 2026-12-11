@@ -65,6 +65,9 @@ and a component test, or under two components, fails the analysis. A target with
 (e.g. a `filegroup`) in `component(tests = ...)` fails the build, or is skipped with a warning at
 `maturity = "development"`. Use `component(test_specs = ...)` for the component tests' specifications.
 
+`bazel test //pkg:<component>` fails when a requirement of the component or its nested components has
+no unit or integration test, or such a test traces to no requirement.
+
 The `unit` target is also a verdict test: `bazel test //pkg:<unit>` checks
 design/implementation consistency. Attached test labels remain separate Bazel
 tests; their build-phase evidence run produces gtest XML for traceability.

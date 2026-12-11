@@ -122,9 +122,8 @@ def architecture_evidence(ctx, units):
         units: Dict of the units of the element (see `walk_hierarchy`).
 
     Returns:
-        struct(files, arch_json, diagram_fbs, validation_inputs): the files that belong into
-        the rule outputs, architecture.json, the collected diagram FlatBuffers and
-        validation_inputs.json.
+        struct(links_json, arch_json, diagram_fbs, validation_inputs): diagram_links.json,
+        architecture.json, the collected diagram FlatBuffers and validation_inputs.json.
     """
     arch_json = ctx.actions.declare_file(ctx.label.name + "/architecture.json")
     ctx.actions.write(
@@ -134,7 +133,7 @@ def architecture_evidence(ctx, units):
     diagram_fbs = _collect_diagram_fbs(ctx, units)
     links_json = _run_diagram_links(ctx, arch_json, diagram_fbs)
     return struct(
-        files = [links_json, arch_json],
+        links_json = links_json,
         arch_json = arch_json,
         diagram_fbs = diagram_fbs,
         validation_inputs = _write_validation_inputs(ctx, arch_json, diagram_fbs),

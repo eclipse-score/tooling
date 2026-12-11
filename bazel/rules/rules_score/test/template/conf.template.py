@@ -38,6 +38,7 @@ extensions = [
     "score_draw_uml_funcs",
     "score_theme",
     "clickable_plantuml",
+    "trlc",
 ]
 
 # ---------------------------------------------------------------------------
@@ -87,7 +88,14 @@ numfig = True
 
 # Load external needs and log configuration
 needs_external_needs = bazel_sphinx_needs.load_external_needs()
+# Without it score_metamodel runs `bazel query`, which fails in the sandbox.
+external_needs_source = "[]"
 bazel_sphinx_needs.log_config_info(project)
+
+
+def _drop_unsupported_theme_options(app, config):
+    # The pydata theme of this toolchain predates an option score_theme sets.
+    config.html_theme_options = {k: v for k, v in config.html_theme_options.items() if k != "disable_search"}
 
 
 def setup(app):
@@ -97,3 +105,5 @@ def setup(app):
     # being `return`ed while the other's registration is discarded.
     bazel_sphinx_needs.setup_sphinx_extension(app, needs_external_needs)
     app.connect("config-inited", sphinx_conf_helpers.init_hermetic_tools)
+    # After score_theme, which fills in the options at the default priority.
+    app.connect("config-inited", _drop_unsupported_theme_options, priority=900)

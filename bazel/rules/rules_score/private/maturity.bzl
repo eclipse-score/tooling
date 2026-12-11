@@ -30,6 +30,13 @@ def is_development(maturity):
     """Returns True if findings only warn at this maturity."""
     return maturity == DEVELOPMENT
 
+def maturity_metadata(maturity):
+    """Returns the RST lines declaring the `maturity` of a page, to start the page with.
+
+    sphinx_module_ext shows it as a stamp.
+    """
+    return [":score-maturity: " + maturity]
+
 def tool_flag(maturity, flag):
     """Returns the tool flag that makes findings non-fatal during development."""
     return [flag] if is_development(maturity) else []

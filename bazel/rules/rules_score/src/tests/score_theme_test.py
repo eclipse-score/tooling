@@ -135,6 +135,48 @@ class TestScoreTheme(unittest.TestCase):
         self.assertIn(f'href="{repository}"', index)
         self.assertNotIn(f'href="{score_theme.GITHUB_URL}"', index)
 
+    def test_github_icon_links_to_repository(self) -> None:
+        repository = "https://github.com/eclipse-score/tooling"
+
+        _, output = self._build(overrides={"score_repository_url": repository})
+
+        self.assertIn(f'href="{repository}"', (output / "index.html").read_text(encoding="utf-8"))
+
+    def test_github_url_overrides_repository(self) -> None:
+        _, output = self._build(
+            overrides={
+                "score_repository_url": "https://example.test/detected",
+                "html_theme_options.github_url": "https://example.test/chosen",
+            }
+        )
+
+        index = (output / "index.html").read_text(encoding="utf-8")
+        self.assertIn('href="https://example.test/chosen"', index)
+        self.assertNotIn("https://example.test/detected", index)
+
+    def test_logo_replaces_score_logo(self) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        logo = Path(tmp.name) / "company.svg"
+        logo.write_text('<svg xmlns="http://www.w3.org/2000/svg"/>', encoding="utf-8")
+
+        _, output = self._build(overrides={"score_logo": str(logo)})
+
+        index = (output / "index.html").read_text(encoding="utf-8")
+        self.assertIn("_static/company.svg", index)
+        self.assertNotIn("Eclipse-S-CORE", index)
+
+    def test_footer_names_generator(self) -> None:
+        _, output = self._build(overrides={"score_rules_score_revision": "version 1.2.3"})
+
+        index = (output / "index.html").read_text(encoding="utf-8")
+        self.assertIn(f'Generated with <a href="{score_theme.RULES_SCORE_URL}">rules_score</a> version 1.2.3.', index)
+
+    def test_no_footer_without_generator(self) -> None:
+        _, output = self._build()
+
+        self.assertNotIn("Generated with", (output / "index.html").read_text(encoding="utf-8"))
+
     def test_pagefind_replaces_sphinx_search(self) -> None:
         _, output = self._build()
 

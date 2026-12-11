@@ -14,7 +14,7 @@
 """TL1 tests of the hierarchy traversal in de_hierarchy.bzl."""
 
 load("@bazel_skylib//lib:unittest.bzl", "loadingtest")
-load("//bazel/rules/rules_score/private:de_hierarchy.bzl", "component_unit_paths", "walk_graph")
+load("//bazel/rules/rules_score/private:de_hierarchy.bzl", "walk_graph")
 
 def _node(kind, name, package = "pkg"):
     return struct(kind = kind, label = struct(repo_name = "", package = package, name = name))
@@ -33,9 +33,6 @@ def _names(nodes):
 
 def _walk(roots, graph, limit = 1000):
     return walk_graph(roots, _kind_of, lambda component: graph[component.label.name], limit)
-
-def _paths(roots, graph):
-    return [component_unit_paths(root, _kind_of, lambda component: graph[component.label.name]) for root in roots]
 
 def de_hierarchy_test_suite(name):
     """Defines loading-phase tests for the hierarchy walk.
@@ -95,30 +92,3 @@ def de_hierarchy_test_suite(name):
     chain = {"c1": [_comp("c2")], "c2": [_comp("c3")], "c3": [_comp("c4")], "c4": []}
     loadingtest.equals(env, "walk_limit_exact_is_accepted", False, _walk([_comp("c1")], chain, limit = 4).overflow)
     loadingtest.equals(env, "walk_limit_exceeded_overflows", True, _walk([_comp("c1")], chain, limit = 3).overflow)
-
-    loadingtest.equals(
-        env,
-        "unit_paths_nested_at_declared_position",
-        [["_main/pkg/ua", "_main/pkg/ub", "_main/pkg/uc"]],
-        _paths([_comp("top")], {"top": [_unit("ua"), _comp("nested"), _unit("uc")], "nested": [_unit("ub")]}),
-    )
-    loadingtest.equals(
-        env,
-        "unit_paths_deduplicated_stably",
-        [["_main/pkg/u1", "_main/pkg/u2"]],
-        _paths([_comp("top")], {"top": [_unit("u1"), _comp("n1"), _comp("n2")], "n1": [_unit("u2"), _unit("u1")], "n2": [_unit("u2")]}),
-    )
-    loadingtest.equals(env, "unit_paths_empty_component", [[]], _paths([_comp("top")], {"top": []}))
-
-    shared_graph = {"top": [_unit("ua"), _comp("n")], "other": [_comp("n"), _unit("uc")], "n": [_unit("ub")]}
-    nested_paths = {}
-    loadingtest.equals(
-        env,
-        "unit_paths_shared_cache_same_result",
-        _paths([_comp("top"), _comp("other")], shared_graph),
-        [
-            component_unit_paths(top, _kind_of, lambda component: shared_graph[component.label.name], nested_paths = nested_paths)
-            for top in [_comp("top"), _comp("other")]
-        ],
-    )
-    loadingtest.equals(env, "unit_paths_shared_cache_walks_nested_once", 1, len(nested_paths))

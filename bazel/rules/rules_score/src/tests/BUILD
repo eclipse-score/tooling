@@ -24,6 +24,16 @@ pytest_test(
 )
 
 pytest_test(
+    name = "unit_tests_page_test",
+    src = "unit_tests_page_test.py",
+    deps = [
+        "//bazel/rules/rules_score:unit_tests_page",
+        "//bazel/rules/rules_score/src/test_case_coverage:compute_lock",
+        "//bazel/rules/rules_score/src/test_case_coverage:read_gtest_lobster",
+    ],
+)
+
+pytest_test(
     name = "aou_forwarding_to_lobster_test",
     src = "aou_forwarding_to_lobster_test.py",
     deps = [

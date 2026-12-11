@@ -15,6 +15,7 @@
 indexes for one architectural design view (static/dynamic/public_api/internal_api)."""
 
 load("@bazel_skylib//lib:paths.bzl", "paths")
+load("//bazel/rules/rules_score/private:docs_rst.bzl", "rst")
 
 def relative_source_path(file, package, own_repo = None):
     """Return `file`'s path relative to `package`, or its workspace-relative short_path.
@@ -77,8 +78,9 @@ def plan_view_layout(view_files, package, own_repo = None):
       ``.. include::``d into that directory's generated ``index.rst``.
       Navigation completeness is a correctness property (a missing entry is
       an orphaned page), so the generated index always owns that path; the
-      author's title becomes the page's title and its own text renders
-      above the generated toctree.
+      author's text renders above the generated toctree. An RST title
+      becomes the page's title, a Markdown title a heading below the
+      generated one.
     * A hand-authored ``<stem>.rst``/``<stem>.md`` alongside a same-stem
       ``<stem>.puml`` suppresses that diagram's generated wrapper. The
       ``.puml`` is still staged as a sibling so the author's own ``.. uml::``
@@ -253,61 +255,96 @@ def plan_view_layout(view_files, package, own_repo = None):
 
     return struct(staged = staged, wrappers = wrappers, indexes = indexes, errors = errors)
 
-def emit_view_navigation(ctx, plan, output_dir, template, root_title, colocated_by_relative_path):
-    """Declare the wrapper and per-directory index files of a `plan_view_layout()` plan.
+def render_diagram_page(stem, basename, metadata = []):
+    """Returns the page showing the diagram `basename`, titled after its `stem`."""
+    return rst.page(stem.replace("_", " ").title(), [rst.uml(basename)], metadata)
+
+def render_view_index(title, body, entries, metadata = [], items = [], intro = []):
+    """Returns the index page of one directory of a view.
 
     Args:
-        ctx:        Rule context.
+        title: Page title, unused with an RST `body`.
+        body: Basename of an authored index body, or None. An RST body brings the title.
+        entries: Toctree entries, relative to the directory.
+        metadata: File-wide metadata of the page.
+        items: `rst.item()` per entry; shown as cards, the toctree then only feeds the sidebar.
+        intro: Block below the title, left out with a `body`.
+
+    Returns:
+        Page content.
+    """
+    navigation = [rst.cards(items), rst.toctree(entries, hidden = bool(items))]
+    if body and not body.endswith(".md.inc"):
+        return rst.page(None, [rst.include(body)] + navigation, metadata)
+
+    # A title in a Markdown body would not enclose the toctree, which flattens the sidebar.
+    return rst.page(title, [rst.include(body) if body else intro] + navigation, metadata)
+
+def _entry_items(directory, entries, wrapper_pages, index_entries, root_title, icon):
+    """Returns the `rst.item()` cards of the toctree `entries` of `directory`.
+
+    Args:
+        directory: Directory of the index, relative to the view.
+        entries: Its toctree entries: page stems, or ``<subdirectory>/index``.
+        wrapper_pages: Paths of the generated diagram pages.
+        index_entries: Dict from each directory with a generated index to its entries.
+        root_title: Title of the view.
+        icon: Octicon of a diagram.
+
+    Returns:
+        List of items.
+    """
+    items = []
+    for entry in entries:
+        if entry.endswith("/index"):
+            child = paths.join(directory, entry[:-len("/index")])
+            count = len(index_entries.get(child, []))
+            items.append(rst.item(
+                _directory_title(child, root_title),
+                entry,
+                "file-directory",
+                rst.badge("{} page{}".format(count, "" if count == 1 else "s"), "info"),
+            ))
+        else:
+            is_diagram = paths.join(directory, entry + ".rst") in wrapper_pages
+            items.append(rst.item(
+                entry.replace("_", " ").title(),
+                entry,
+                icon if is_diagram else "book",
+                rst.badge("Diagram" if is_diagram else "Page"),
+            ))
+    return items
+
+def view_navigation(plan, root_title, metadata = [], icon = "file", summary = ""):
+    """Returns the generated pages of a `plan_view_layout()` plan.
+
+    Args:
         plan:       Struct returned by `plan_view_layout()`.
-        output_dir: String prefix for declared output files
-                    (e.g. ``ctx.label.name``).
-        template:   The ``puml_diagram.template.rst`` File (from
-                    ``ctx.file._puml_rst_template``).
         root_title: Title for the view's top-level index page (e.g.
                     ``"Static Design"``), used when that page has no
                     authored body of its own.
-        colocated_by_relative_path: Dict from `plan.staged` relative path to
-                    its colocated File (see `_colocate_view_files`) -- needed
-                    to resolve a single hand-authored page (not a generated
-                    wrapper) as the root index, since that page's real
-                    on-disk location is the colocated copy, not the
-                    original source File.
+        metadata:   File-wide metadata of the view's root page, if that page is
+                    generated.
+        icon:       Octicon on the cards of the view's diagrams.
+        summary:    One-line description of the view, shown on its root page
+                    when that page has no authored body.
 
     Returns:
-        Struct with:
-          wrappers:   List of declared ``.rst`` wrapper Files, excluding
-                      `root_index` if it turned out to be a wrapper.
-          indexes:    List of declared per-directory ``index.rst`` Files,
-                      excluding the root index.
-          root_index: The view's single top-level toctree entry: the
-                      generated ``index.rst``, or -- when the whole view is
-                      just one file with no authored index body, making that
-                      index a redundant pass-through -- that one page
-                      directly. None if `plan` has no indexes at all.
+        struct(pages, root_index): `pages` maps paths below the view directory
+        to the content of the diagram wrappers and per-directory indexes.
+        `root_index` is the path of the view's single toctree entry: the
+        generated ``index.rst``, or -- when the whole view is just one file
+        with no authored index body -- that page directly. None if `plan` has
+        no indexes.
     """
-    wrappers = []
-    wrapper_by_stem = {}
-    for puml_file, relative_directory, stem in plan.wrappers:
-        title = stem.replace("_", " ").title()
-        wrapper_relative_path = paths.join(relative_directory, stem + ".rst")
-        wrapper = ctx.actions.declare_file(
-            "{}/{}".format(output_dir, wrapper_relative_path),
-        )
-        ctx.actions.expand_template(
-            template = template,
-            output = wrapper,
-            substitutions = {
-                "{title}": title,
-                "{underline}": "=" * len(title),
-                "{basename}": puml_file.basename,
-            },
-        )
-        wrappers.append(wrapper)
-        if relative_directory == "":
-            wrapper_by_stem[stem] = wrapper
+    wrappers = {
+        paths.join(relative_directory, stem + ".rst"): (stem, puml_file.basename)
+        for puml_file, relative_directory, stem in plan.wrappers
+    }
+    pages = {path: render_diagram_page(stem, basename) for path, (stem, basename) in wrappers.items()}
 
     if not plan.indexes:
-        return struct(wrappers = wrappers, indexes = [], root_index = None)
+        return struct(pages = pages, root_index = None)
 
     # A view with exactly one navigable file and no authored index body has
     # nothing to navigate: a generated root index would be a "<root_title>"
@@ -316,45 +353,24 @@ def emit_view_navigation(ctx, plan, output_dir, template, root_title, colocated_
     # this view. Surface that one page as the root index instead.
     root_plan = plan.indexes[0]
     if len(plan.indexes) == 1 and not root_plan.body_relative_path and len(root_plan.entries) == 1:
-        stem = root_plan.entries[0]
-        sole_page = (
-            wrapper_by_stem.get(stem) or
-            colocated_by_relative_path.get(stem + ".rst") or
-            colocated_by_relative_path.get(stem + ".md")
-        )
-        if sole_page != None:
-            return struct(
-                wrappers = [w for w in wrappers if w != sole_page],
-                indexes = [],
-                root_index = sole_page,
-            )
+        authored = {path: True for _, path in plan.staged}
+        for page in [root_plan.entries[0] + ".rst", root_plan.entries[0] + ".md"]:
+            if page in wrappers:
+                stem, basename = wrappers[page]
+                pages[page] = render_diagram_page(stem, basename, metadata)
+            if page in pages or page in authored:
+                return struct(pages = pages, root_index = page)
 
-    root_index = None
-    indexes = []
+    index_entries = {index_plan.directory: index_plan.entries for index_plan in plan.indexes}
     for index_plan in plan.indexes:
-        if index_plan.body_relative_path:
-            # Compose with the authored body instead of emitting a title --
-            # see plan_view_layout's docstring.
-            body_basename = paths.basename(index_plan.body_relative_path)
-            parser_option = "\n   :parser: myst_parser.sphinx_" if body_basename.endswith(".md.inc") else ""
-            preamble = ".. include:: {}{}\n\n".format(body_basename, parser_option)
-        else:
-            title = _directory_title(index_plan.directory, root_title)
-            preamble = "{}\n{}\n\n".format(title, "-" * len(title))
-
-        index = ctx.actions.declare_file(
-            "{}/{}".format(output_dir, paths.join(index_plan.directory, "index.rst")),
+        body = index_plan.body_relative_path
+        directory = index_plan.directory
+        pages[paths.join(directory, "index.rst")] = render_view_index(
+            _directory_title(directory, root_title),
+            paths.basename(body) if body else None,
+            index_plan.entries,
+            [] if directory else metadata,
+            _entry_items(directory, index_plan.entries, wrappers, index_entries, root_title, icon),
+            [summary] if summary and not directory else [],
         )
-        ctx.actions.write(
-            output = index,
-            content = "{}.. toctree::\n   :maxdepth: 1\n\n{}\n".format(
-                preamble,
-                "\n".join(["   " + entry for entry in index_plan.entries]),
-            ),
-        )
-        if index_plan.directory == "":
-            root_index = index
-        else:
-            indexes.append(index)
-
-    return struct(wrappers = wrappers, indexes = indexes, root_index = root_index)
+    return struct(pages = pages, root_index = "index.rst")
