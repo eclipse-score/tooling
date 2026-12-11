@@ -191,6 +191,7 @@ def _sphinx_sources_impl(env, target):
     env.expect.that_collection(sphinx.entries).contains_exactly([page])
     env.expect.that_collection(doc_dests(sphinx)).contains_exactly(_component_dests(target.label, ["requirements", "units"]) + [
         doc_path("component_requirements", comp_req, comp_req.name) + ".rst",
+        doc_path("component_requirements", comp_req, comp_req.name) + ".rst.inc",
         doc_path("unit", _fixture(target, "_unit")) + ".rst",
     ])
 
@@ -215,6 +216,7 @@ def _page_impl(env, target):
         [doc_path("component_requirements", comp_req, comp_req.name)],
         [doc_path("component", nested)],
         [doc_path("unit", unit_a)],
+        False,
         doc_path("component", target.label),
         "release",
     )["index.rst"])
@@ -223,6 +225,8 @@ def _page_impl(env, target):
     env.expect.that_collection(doc_dests(target[SphinxSourcesInfo])).contains_exactly(own + below + [
         doc_path("component_requirements", comp_req, comp_req.name) + ".rst",
         doc_path("component_requirements", nested_req, nested_req.name) + ".rst",
+        doc_path("component_requirements", comp_req, comp_req.name) + ".rst.inc",
+        doc_path("component_requirements", nested_req, nested_req.name) + ".rst.inc",
         doc_path("unit", unit_a) + ".rst",
         doc_path("unit", _fixture(target, "_unit_b")) + ".rst",
     ])
@@ -255,6 +259,17 @@ def _coverage_lock_impl(env, target):
         _COVERAGE_LOCK.package + "/" + _COVERAGE_LOCK.name,
     )
     env.expect.that_str(info.gtest_lobster_file.basename).equals(target.label.name + ".lobster")
+
+    # The page links to the coverage page of the traceability report.
+    env.expect.that_str(file_content(env, target, target.label.name + "_docs/index.rst")).equals(render_component_pages(
+        target.label,
+        [],
+        [],
+        [],
+        True,
+        doc_path("component", target.label),
+        "release",
+    )["index.rst"])
 
 def _coverage_lock_test(name):
     subject = fixture_component(name + "_subject", with_coverage_lock = True)

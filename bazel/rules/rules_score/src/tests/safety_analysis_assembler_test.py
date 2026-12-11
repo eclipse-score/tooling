@@ -332,6 +332,33 @@ class BuildBodyTest(unittest.TestCase):
         self.assertIn("**AoU_Orphan**", body)
         self.assertIn(":bdg-info:`Assumption of Use`", body)
 
+    def test_failure_mode_links_to_the_diagram_of_its_root_causes(self):
+        body = fa._build_body(self.renderer, "Title", "Lib", self.diagrams)
+        fm_a = body.split(".. dropdown:: Lib.FM_A\n")[1].split(".. dropdown:: Lib.FM_Orphan")[0]
+        self.assertIn(".. grid-item-card:: Fault Tree\n", fm_a)
+        self.assertIn(":ref:`fta_a.puml <safety-analysis-lib-diagram-fta-a-puml>`\n", fm_a)
+
+    def test_failure_mode_in_several_diagrams_links_each_once(self):
+        objs = _objs()
+        objs["Lib.RC_B"] = _Obj(
+            "RC_B",
+            "RootCause",
+            {"title": "Root cause B", "diagram": "fta_b.puml", "line": 4, "failure_modes": ["Lib.FM_A"]},
+        )
+        objs["Lib.RC_C"] = _root_cause("RC_C")
+        body = fa._build_body(_renderer(objs), "Title", "Lib", [*self.diagrams, "fta_b.puml"])
+        self.assertIn(".. grid-item-card:: Fault Trees\n", body)
+        self.assertIn(
+            ":ref:`fta_a.puml <safety-analysis-lib-diagram-fta-a-puml>`, "
+            ":ref:`fta_b.puml <safety-analysis-lib-diagram-fta-b-puml>`\n",
+            body,
+        )
+
+    def test_failure_mode_without_root_cause_has_no_fault_tree_card(self):
+        body = fa._build_body(self.renderer, "Title", "Lib", self.diagrams)
+        orphan = body.split(".. dropdown:: Lib.FM_Orphan\n")[1].split("Fault Trees\n-----------")[0]
+        self.assertNotIn("Fault Tree", orphan)
+
     def test_failure_mode_without_root_cause_has_no_root_causes_rubric(self):
         body = fa._build_body(self.renderer, "Title", "Lib", self.diagrams)
         self.assertIn(".. dropdown:: Lib.FM_Orphan\n", body)

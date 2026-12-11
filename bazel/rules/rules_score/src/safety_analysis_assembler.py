@@ -16,7 +16,8 @@ The page is pivoted around the safety chain: an overview summary table followed
 by one section per failure mode, each containing the failure-mode detail and one
 card per root cause (``RootCause``) of that failure mode, holding the rationale
 and the measures (``AoU``, ``CompReq``, ``AssumedSystemReq``) of its
-``RootCauseAssessment``.  A "Fault Trees" section shows every fault-tree diagram once.  Failure modes
+``RootCauseAssessment``.  A failure mode links to the fault-tree diagrams its root
+causes are drawn in; a "Fault Trees" section shows every diagram once.  Failure modes
 without a root cause and measures no assessment lists still render, so nothing
 is dropped.
 
@@ -222,9 +223,14 @@ def _code_list(values: list[str]) -> str:
     return ", ".join(f"``{value}``" for value in values)
 
 
-def _attr_grid(obj: Record_Object) -> _Directive | None:
+def _diagram_link(diagrams: dict[str, str], diagram: str) -> str:
+    """Reference to the staged *diagram*, or its escaped name when it is not staged."""
+    return _ref_text(diagrams[diagram], diagram) if diagram in diagrams else _escape(diagram)
+
+
+def _attr_grid(obj: Record_Object, fault_trees: list[str] | None = None) -> _Directive | None:
     """FM attributes: guidewords/ASIL as centred chips (no card chrome),
-    interface/failure-effect as titled cards; a gutter separates the rows.
+    interface/failure-effect/fault-tree links as titled cards; a gutter separates the rows.
     """
     fields = obj.to_python_dict()
     items = []
@@ -241,6 +247,9 @@ def _attr_grid(obj: Record_Object) -> _Directive | None:
     failure_effect = fields.get("failureeffect")
     if failure_effect:
         items.append(_card("Failure Effect", failure_effect))
+    if fault_trees:
+        title = "Fault Trees" if len(fault_trees) > 1 else "Fault Tree"
+        items.append(_card(title, ", ".join(fault_trees)))
     return _grid(items, columns=2, gutter=3) if items else None
 
 
@@ -317,8 +326,7 @@ def _root_cause_card(
     """One root-cause card: title, source diagram/line, and its assessment."""
     fields = obj_map[rc_fqn].to_python_dict()
     diagram = fields.get("diagram", "")
-    source = _ref_text(diagrams[diagram], diagram) if diagram in diagrams else _escape(diagram)
-    body: list = [f"Source: {source}, line {fields.get('line')}"]
+    body: list = [f"Source: {_diagram_link(diagrams, diagram)}, line {fields.get('line')}"]
     body.extend(_assessment_blocks(renderer, obj_map, assessments.get(rc_fqn)))
     return _card(_escape(fields.get("title", "")), body)
 
@@ -332,6 +340,12 @@ def _root_causes_for_failure_mode(obj_map: dict, fm_fqn: str) -> list[str]:
     ]
 
 
+def _fault_trees_for_failure_mode(obj_map: dict, root_causes: list[str], diagrams: dict[str, str]) -> list[str]:
+    """Links to the diagrams the *root_causes* of a failure mode are drawn in, sorted by name."""
+    names = {obj_map[rc].to_python_dict().get("diagram", "") for rc in root_causes}
+    return [_diagram_link(diagrams, name) for name in sorted(names) if name]
+
+
 def _fm_dropdown(
     renderer: TRLCRST, obj_map: dict, fqn: str, diagrams: dict[str, str], assessments: dict[str, str]
 ) -> _Directive:
@@ -339,11 +353,10 @@ def _fm_dropdown(
 
     The Root Causes part is omitted for a failure mode no fault tree covers.
     """
-    body = [_attr_grid(obj_map[fqn]), _description_card(renderer, fqn)]
-    cards = [
-        _root_cause_card(renderer, obj_map, rc, diagrams, assessments)
-        for rc in _root_causes_for_failure_mode(obj_map, fqn)
-    ]
+    root_causes = _root_causes_for_failure_mode(obj_map, fqn)
+    fault_trees = _fault_trees_for_failure_mode(obj_map, root_causes, diagrams)
+    body = [_attr_grid(obj_map[fqn], fault_trees), _description_card(renderer, fqn)]
+    cards = [_root_cause_card(renderer, obj_map, rc, diagrams, assessments) for rc in root_causes]
     if cards:
         body.append(_Directive("rubric", _ROOT_CAUSES_TITLE))
         body.append(_grid(cards, columns=1))

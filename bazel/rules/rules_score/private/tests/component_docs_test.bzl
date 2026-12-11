@@ -21,14 +21,12 @@ def _label(name):
 
 _PAGE = "components/_main/pkg/comp/index"
 
-_COMPONENT_PAGE = """comp
+_COMPONENT_PAGE = """:score-maturity: release
+
+comp
 ====
 
 ``//pkg:comp``
-
-.. rst-class:: score-stamp score-stamp-release
-
-Maturity: **release**
 
 .. toctree::
    :hidden:
@@ -43,11 +41,11 @@ Requirements
 .. grid:: 1 2 2 3
    :gutter: 3
 
-   .. grid-item-card:: req
+   .. grid-item-card:: :octicon:`list-unordered` req
       :link: ../../../../component_requirements/_main/pkg/req/req
       :link-type: doc
 
-   .. grid-item-card:: req\\_extra
+   .. grid-item-card:: :octicon:`list-unordered` req\\_extra
       :link: ../../../../component_requirements/_main/pkg/req_extra/req_extra
       :link-type: doc
 
@@ -57,7 +55,7 @@ Subcomponents
 .. grid:: 1 2 2 3
    :gutter: 3
 
-   .. grid-item-card:: nested
+   .. grid-item-card:: :octicon:`package` nested
       :link: ../nested/index
       :link-type: doc
 
@@ -67,7 +65,7 @@ Units
 .. grid:: 1 2 2 3
    :gutter: 3
 
-   .. grid-item-card:: unit\\_a
+   .. grid-item-card:: :octicon:`file-code` unit\\_a
       :link: ../../../../units/_main/pkg/unit_a/index
       :link-type: doc
 """
@@ -78,11 +76,11 @@ _REQUIREMENTS_PAGE = """Requirements
 .. grid:: 1 2 2 3
    :gutter: 3
 
-   .. grid-item-card:: req
+   .. grid-item-card:: :octicon:`list-unordered` req
       :link: ../../../../component_requirements/_main/pkg/req/req
       :link-type: doc
 
-   .. grid-item-card:: req\\_extra
+   .. grid-item-card:: :octicon:`list-unordered` req\\_extra
       :link: ../../../../component_requirements/_main/pkg/req_extra/req_extra
       :link-type: doc
 
@@ -106,6 +104,7 @@ def component_docs_test_suite(name):
         ["component_requirements/_main/pkg/req/req", "component_requirements/_main/pkg/req_extra/req_extra"],
         ["components/_main/pkg/nested/index"],
         ["units/_main/pkg/unit_a/index"],
+        False,
         _PAGE,
         "release",
     )
@@ -115,6 +114,12 @@ def component_docs_test_suite(name):
     loadingtest.equals(
         env,
         "component_page_without_content",
-        {"index.rst": "comp\n====\n\n``//pkg:comp``\n\n.. rst-class:: score-stamp score-stamp-development\n\nMaturity: **development**\n"},
-        render_component_pages(_label("comp"), [], [], [], _PAGE, "development"),
+        {"index.rst": ":score-maturity: development\n\ncomp\n====\n\n``//pkg:comp``\n"},
+        render_component_pages(_label("comp"), [], [], [], False, _PAGE, "development"),
+    )
+    loadingtest.equals(
+        env,
+        "component_page_with_coverage",
+        ":score-maturity: development\n\ncomp\n====\n\n``//pkg:comp``\n\nTest Case Coverage\n------------------\n\n.. grid:: 1 2 2 3\n   :gutter: 3\n\n   .. grid-item-card:: :octicon:`checklist` Traceability report\n      :link: ../../../../traceability_report/test_case_coverage\n      :link-type: doc\n\n      Which test cases cover which component requirements.\n",
+        render_component_pages(_label("comp"), [], [], [], True, _PAGE, "development")["index.rst"],
     )

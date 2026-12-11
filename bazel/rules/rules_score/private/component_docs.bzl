@@ -12,12 +12,12 @@
 # *******************************************************************************
 """Documentation subtree of a component: its page, above its requirements, subcomponents and units."""
 
-load("//bazel/rules/rules_score/private:docs_layout.bzl", "doc_path", "page_name", "relpath")
+load("//bazel/rules/rules_score/private:docs_layout.bzl", "TEST_CASE_COVERAGE_DOC", "doc_path", "page_name", "relpath")
 load("//bazel/rules/rules_score/private:docs_rst.bzl", "rst")
 load("//bazel/rules/rules_score/private:docs_tree.bzl", "docs_tree")
-load("//bazel/rules/rules_score/private:maturity.bzl", "maturity_stamp")
+load("//bazel/rules/rules_score/private:maturity.bzl", "maturity_metadata")
 
-def render_component_pages(label, requirement_entries, component_entries, unit_entries, from_doc, maturity):
+def render_component_pages(label, requirement_entries, component_entries, unit_entries, has_coverage, from_doc, maturity):
     """Returns the pages of a component: its own, and one per group of what it contains.
 
     Args:
@@ -25,6 +25,8 @@ def render_component_pages(label, requirement_entries, component_entries, unit_e
         requirement_entries: Doc paths of its requirement pages.
         component_entries: Doc paths of the pages of its nested components.
         unit_entries: Doc paths of the pages of its units.
+        has_coverage: Whether the component has a test case coverage lock, and so a page in the
+            traceability report to link to.
         from_doc: Doc path of the component page.
         maturity: Maturity of the component.
 
@@ -34,28 +36,34 @@ def render_component_pages(label, requirement_entries, component_entries, unit_e
     pages = {}
     groups = []
     sections = []
-    for name, title, entries in [
-        ("requirements", "Requirements", requirement_entries),
-        ("subcomponents", "Subcomponents", component_entries),
-        ("units", "Units", unit_entries),
+    for name, title, icon, entries in [
+        ("requirements", "Requirements", "list-unordered", requirement_entries),
+        ("subcomponents", "Subcomponents", "package", component_entries),
+        ("units", "Units", "file-code", unit_entries),
     ]:
         if not entries:
             continue
 
         # Relative: an absolute "/..." would resolve against the root of
         # whatever Sphinx tree embeds this page.
-        items = [rst.item(page_name(entry), relpath(from_doc, entry)) for entry in entries]
+        items = [rst.item(page_name(entry), relpath(from_doc, entry), icon) for entry in entries]
 
         # A page of its own, because the sidebar does not nest by headings.
         pages[name + ".rst"] = rst.page(title, [rst.overview(items)])
         groups.append(name)
         sections.append(rst.section(title, [rst.cards(items)]))
-
+    if has_coverage:
+        coverage = rst.item(
+            "Traceability report",
+            relpath(from_doc, TEST_CASE_COVERAGE_DOC),
+            "checklist",
+            "Which test cases cover which component requirements.",
+        )
+        sections.append(rst.section("Test Case Coverage", [rst.cards([coverage])]))
     pages["index.rst"] = rst.page(label.name, [
         [rst.label(label)],
-        maturity_stamp(maturity),
         rst.toctree(groups, maxdepth = None, hidden = True),
-    ] + sections)
+    ] + sections, maturity_metadata(maturity))
     return pages
 
 def component_docs(ctx, requirements, components, units):
@@ -79,6 +87,7 @@ def component_docs(ctx, requirements, components, units):
         entries(requirements),
         entries(components),
         entries(units),
+        ctx.file.test_case_coverage_lock != None,
         doc_path("component", ctx.label),
         ctx.attr.maturity,
     )
