@@ -65,12 +65,12 @@ class Example<class T> {
 `pointer` aliases `T*`; `T` belongs to the class and `U` to the method template
 list after `()`. The parser does not check whether `ns::Value` exists.
 
-| UML operation | Method name in JSON | Conversion target in JSON | Return type in JSON |
-|---|---|---|---|
-| `operator bool() const noexcept` | `"operator bool"` | `"bool"` | `"bool"` |
-| `operator pointer() const` | `"operator pointer"` | `"pointer"` | `"pointer"` |
-| `operator ns::Value&()` | `"operator ns::Value&"` | `"ns::Value&"` | `"ns::Value&"` |
-| `operator U*()<class U> const` | `"operator U*"` | `"U*"` | `"U*"` |
+| UML operation | Method name in JSON | Return type in JSON |
+|---|---|---|
+| `operator bool() const noexcept` | `"operator bool"` | `"bool"` |
+| `operator pointer() const` | `"operator pointer"` | `"pointer"` |
+| `operator ns::Value&()` | `"operator ns::Value&"` | `"ns::Value&"` |
+| `operator U*()<class U> const` | `"operator U*"` | `"U*"` |
 
 **Generated API signatures** preserve the UML target spelling without a separate
 leading return type:
@@ -85,17 +85,22 @@ Example<T>::operator U*<U>() const
 **Parsing and storage:** These are PlantUML declarations, not C++ source.
 Conversions must have no operation parameters and cannot be static or friend.
 Pointer layers may end in one `&` or `&&`; malformed ordering is rejected.
-An omitted return type is inferred from the target; an explicit `: type` is
-preserved and checked by validation. `conversion_target` retains the target
-spelling with surrounding whitespace trimmed and identifies conversions without
-name-prefix guessing. Ordinary JSON omits it; missing JSON/FlatBuffers fields
-read as `None`. C++ extraction uses libclang cursor kinds (`ConversionFunction`).
+The return type always comes from the conversion target. An explicit `: type`
+or `: type[multiplicity]` is rejected, even when the type matches the target.
+Write `operator bool()`, not `operator bool() : bool`.
+The method name stores `operator <target>`;
+the parser sets `is_conversion` from the conversion-operator grammar rule.
+Consumers use this flag instead of inferring the method kind from its name.
+JSON omits a false flag; absent JSON/FlatBuffers flags default to false.
+C++ extraction uses libclang cursor kinds (`ConversionFunction`) and keeps the
+target's source spelling rather than adding owner qualification.
 Existing symbolic operators and ordinary methods are unchanged.
 
 **Validation:** Design and implementation are expected to use the same type names,
 including aliases such as `pointer`. Types are normalized without expanding aliases;
 owning-class qualification added by libclang is aligned with the local alias name.
-Each conversion target must match its return type. Type-alias declarations are checked separately.
+Conversion types are compared through `return_type`.
+Type-alias declarations are checked separately.
 
 **API names:** Records use `operator_conversion_<target>`, e.g.
 `operator_conversion_bool` or `operator_conversion_T_ptr`. Namespace separators
@@ -204,7 +209,7 @@ verified.
 
 ##### Operation return multiplicity
 
-Methods and free functions accept return annotations `: T[0..1]`, `: T[0..*]`,
+Ordinary methods and free functions accept return annotations `: T[0..1]`, `: T[0..*]`,
 `: T[1..*]`, and `: T[*]`. General nonnegative integer ranges follow the same
 bound checks and raw-spelling policy as parameter multiplicity above.
 
@@ -215,7 +220,6 @@ class Example {
     +all() : Value[0..*]
     +required() : Value[1..*]
     +extras() : Value[*]
-    +operator pointer() const noexcept : pointer[0..1]
 }
 @enduml
 ```
@@ -235,14 +239,11 @@ Value[0..*] Example::all()
 Value[1..*] Example::required()
 Value[*] Example::extras()
 Value[0..1] ns::find()
-Example::operator pointer() const noexcept : pointer[0..1]
 ```
 
 The namespaced free-function example uses the same display policy. Conversion
-operators normally omit the separate return type, as described above; when
-return multiplicity is present, a trailing ` : Type[multiplicity]` preserves
-the annotation **after** `const` and `noexcept`. Unannotated conversions retain
-their existing display, e.g. `Example::operator pointer() const noexcept`.
+operators do not accept explicit return annotations and omit the separate return
+type, e.g. `Example::operator pointer() const noexcept`.
 Other unannotated return signatures are also unchanged. Return annotations
 affect display only, not API record names or identity.
 

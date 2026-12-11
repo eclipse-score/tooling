@@ -165,10 +165,29 @@ with `name` and `arguments` for template segments. For `demo::Owner<double>::Nes
 {"NamedType": {"segments": ["demo", {"name": "Owner", "arguments": [{"Builtin": "double"}]}, "Nested"]}}
 ```
 
+Aliases remain named types at every level of a compound type.
+For example, `std::vector<std::uint64_t>` keeps `uint64_t` as a
+`NamedType` template argument instead of exposing its platform-specific
+underlying builtin.
+Project aliases also retain their declared names in `expression`; their targets
+are used separately for relationship inference.
+Alias names preserve Clang-resolved owner template arguments, including defaults,
+also for aliases from excluded sources. Non-template alias segments do not inherit
+their targets' template arguments. `raw_text` retains Clang's declaration spelling,
+while `expression` may include default owner arguments.
+Alias targets use the declared underlying type when available, preserving
+template parameter names such as `PointedType` in `PointedType*`.
+
 Each template segment retains its own arguments. Declaration IDs used for
 relationships remain separate from instantiated type names. Existing ordinary
 name segments and simple `Template` expressions retain their JSON format.
 Unresolvable types remain raw-only.
+
+Conversion operators use `operator <target>` with the target's source spelling,
+for example `operator pointer`. Their return type carries the structured type
+identity; no separate conversion-target field is emitted.
+`is_conversion` is set from libclang's cursor kind and carried through serialization;
+consumers do not infer it from the method name.
 
 ## Configure debug logging
 

@@ -121,7 +121,7 @@
           "name": "engine6",
           "data_type": {
             "raw_text": "MyEngine",
-            "expression": { "NamedType": { "segments": ["MyNamespace", "Engine"] } }
+            "expression": { "NamedType": { "segments": ["Car", "MyEngine"] } }
           },
           "is_static": false,
           "visibility": "public",

@@ -275,9 +275,9 @@ impl MethodModifier {
 pub struct Method {
     /// Method name
     pub name: String,
-    /// Explicit conversion-operator target; absent for ordinary methods.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub conversion_target: Option<String>,
+    /// Set by the parser for conversion operators, not symbolic operators.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub is_conversion: bool,
     /// Return type
     pub return_type: Option<TypeDescription>,
     /// UML return multiplicity bracket interior; independent of the return type.
@@ -470,7 +470,7 @@ mod tests {
             }],
             methods: vec![Method {
                 name: "getName".to_string(),
-                conversion_target: None,
+                is_conversion: false,
                 return_type: Some(TypeDescription::from("string")),
                 return_multiplicity: None,
                 visibility: Visibility::Public,
@@ -550,7 +550,7 @@ mod tests {
             entity_type: EntityType::Class,
             methods: vec![Method {
                 name: "getUser".to_string(),
-                conversion_target: None,
+                is_conversion: false,
                 return_type: None,
                 return_multiplicity: None,
                 visibility: Visibility::Public,

@@ -53,6 +53,11 @@ impl ResolvedNameSegment {
 pub enum ResolvedType {
     Builtin(String),
     UserDefined(EntityId),
+    /// Declared alias identity with a target for semantic analysis.
+    Alias {
+        name: Vec<ResolvedNameSegment>,
+        target: Box<ResolvedType>,
+    },
     TemplateTypeParameter(String),
     Template {
         base: EntityId,
@@ -104,7 +109,9 @@ impl ResolvedType {
             | Self::RValueReference(_)
             | Self::FunctionPointer(_)
             | Self::FunctionReference(_) => true,
-            Self::Const(inner) | Self::Volatile(inner) => inner.is_non_owning(),
+            Self::Alias { target: inner, .. } | Self::Const(inner) | Self::Volatile(inner) => {
+                inner.is_non_owning()
+            }
             Self::Function {
                 return_type,
                 parameter_types,
@@ -185,7 +192,8 @@ impl ResolvedType {
                     .iter()
                     .find_map(ResolvedType::relationship_target_entity_id)
             }),
-            Self::FunctionPointer(inner)
+            Self::Alias { target: inner, .. }
+            | Self::FunctionPointer(inner)
             | Self::FunctionReference(inner)
             | Self::Pointer(inner)
             | Self::Reference(inner)
@@ -216,7 +224,8 @@ impl ResolvedType {
     /// wrappers do not affect base-type lookup.
     fn referenced_entity_root(&self) -> &ResolvedType {
         match self {
-            Self::FunctionPointer(inner)
+            Self::Alias { target: inner, .. }
+            | Self::FunctionPointer(inner)
             | Self::FunctionReference(inner)
             | Self::Pointer(inner)
             | Self::Reference(inner)
@@ -234,6 +243,8 @@ impl ResolvedType {
 
     fn render(&self) -> String {
         match self {
+            // Semantic rendering uses targets; declared type expressions use alias names.
+            Self::Alias { target, .. } => target.render(),
             Self::Builtin(name)
             | Self::UserDefined(name)
             | Self::TemplateTypeParameter(name)
@@ -264,20 +275,57 @@ impl ResolvedType {
             }
             Self::FunctionPointer(inner) => render_function_wrapper(inner, "*"),
             Self::FunctionReference(inner) => render_function_wrapper(inner, "&"),
-            Self::Pointer(inner) => format!("{}*", inner.render()),
-            Self::Reference(inner) => format!("{}&", inner.render()),
-            Self::RValueReference(inner) => format!("{}&&", inner.render()),
-            Self::Const(inner) => match inner.as_ref() {
-                Self::Pointer(pointee) => format!("{}*const", pointee.render()),
-                _ => format!("const {}", inner.render()),
-            },
-            Self::Volatile(inner) => format!("volatile {}", inner.render()),
-            Self::Array { element, size } => match size {
-                Some(size) => format!("{}[{size}]", element.render()),
-                None => format!("{}[]", element.render()),
-            },
+            Self::Pointer(inner) => render_function_wrapper(inner, "*"),
+            Self::Reference(inner) => render_function_wrapper(inner, "&"),
+            Self::RValueReference(inner) => render_function_wrapper(inner, "&&"),
+            Self::Const(inner) => render_qualified_type(inner, true, false),
+            Self::Volatile(inner) => render_qualified_type(inner, false, true),
+            Self::Array { .. } => render_qualified_type(self, false, false),
         }
     }
+}
+
+fn render_qualified_type(
+    mut inner: &ResolvedType,
+    mut is_const: bool,
+    mut is_volatile: bool,
+) -> String {
+    let mut dimensions = String::new();
+    loop {
+        match inner {
+            ResolvedType::Alias { target, .. } => inner = target,
+            ResolvedType::Const(target) => {
+                is_const = true;
+                inner = target;
+            }
+            ResolvedType::Volatile(target) => {
+                is_volatile = true;
+                inner = target;
+            }
+            ResolvedType::Array { element, size } => {
+                match size {
+                    Some(size) => dimensions.push_str(&format!("[{size}]")),
+                    None => dimensions.push_str("[]"),
+                }
+                inner = element;
+            }
+            _ => break,
+        }
+    }
+
+    let qualifiers = match (is_const, is_volatile) {
+        (true, true) => "const volatile",
+        (true, false) => "const",
+        (false, true) => "volatile",
+        (false, false) => return format!("{}{dimensions}", inner.render()),
+    };
+    let rendered = match inner {
+        ResolvedType::Pointer(pointee) | ResolvedType::FunctionPointer(pointee) => {
+            render_function_wrapper(pointee, &format!("*{qualifiers}"))
+        }
+        _ => format!("{qualifiers} {}", inner.render()),
+    };
+    format!("{rendered}{dimensions}")
 }
 
 fn render_template(name: &str, args: &[ResolvedTemplateArgument]) -> String {
@@ -294,6 +342,10 @@ fn render_template(name: &str, args: &[ResolvedTemplateArgument]) -> String {
 }
 
 fn render_function_wrapper(inner: &ResolvedType, marker: &str) -> String {
+    if let ResolvedType::Alias { target, .. } = inner {
+        return render_function_wrapper(target, marker);
+    }
+
     if let ResolvedType::Function {
         return_type,
         parameter_types,
@@ -412,6 +464,32 @@ mod tests {
     }
 
     #[test]
+    fn aliases_preserve_target_relationships() {
+        for target in [
+            ResolvedType::UserDefined("a::Payload".into()),
+            ResolvedType::Pointer(Box::new(ResolvedType::UserDefined("a::Payload".into()))),
+            ResolvedType::Template {
+                base: "std::vector".into(),
+                args: vec![ResolvedTemplateArgument::Type(ResolvedType::UserDefined(
+                    "a::Payload".into(),
+                ))],
+            },
+        ] {
+            let alias = ResolvedType::Alias {
+                name: vec![
+                    ResolvedNameSegment::Identifier("a".into()),
+                    ResolvedNameSegment::Identifier("Alias".into()),
+                ],
+                target: Box::new(target.clone()),
+            };
+            assert_eq!(alias.relationship_target_entity_id(), Some("a::Payload"));
+            assert_eq!(alias.referenced_entity_id(), target.referenced_entity_id());
+            assert_eq!(alias.is_non_owning(), target.is_non_owning());
+            assert_eq!(alias.render_for_display(), target.render_for_display());
+        }
+    }
+
+    #[test]
     fn resolves_referenced_entities_through_wrappers() {
         let wrapped = ResolvedType::Const(Box::new(ResolvedType::Pointer(Box::new(
             ResolvedType::UserDefined("Vehicle::Engine".to_string()),
@@ -465,6 +543,12 @@ mod tests {
         };
         assert_eq!(array.render_for_display(), "int[8]");
 
+        let multidimensional_array = ResolvedType::Array {
+            element: Box::new(array),
+            size: Some(2),
+        };
+        assert_eq!(multidimensional_array.render_for_display(), "int[2][8]");
+
         let mixed = ResolvedType::Template {
             base: "Mixed".into(),
             args: vec![
@@ -474,6 +558,70 @@ mod tests {
             ],
         };
         assert_eq!(mixed.render_for_display(), "Mixed<int, 3, float>");
+    }
+
+    #[test]
+    fn renders_alias_qualifiers_on_the_expanded_target_once() {
+        let pointer = ResolvedType::Pointer(Box::new(ResolvedType::Builtin("int".into())));
+        for (target, expected) in [
+            (pointer.clone(), "int *const"),
+            (ResolvedType::Const(Box::new(pointer.clone())), "int *const"),
+            (
+                ResolvedType::Volatile(Box::new(pointer)),
+                "int *const volatile",
+            ),
+            (
+                ResolvedType::Pointer(Box::new(ResolvedType::Const(Box::new(
+                    ResolvedType::Builtin("int".into()),
+                )))),
+                "const int *const",
+            ),
+        ] {
+            let alias = ResolvedType::Alias {
+                name: vec![ResolvedNameSegment::Identifier("Ptr".into())],
+                target: Box::new(target),
+            };
+            assert_eq!(
+                ResolvedType::Const(Box::new(alias)).render_for_display(),
+                expected
+            );
+        }
+    }
+
+    #[test]
+    fn renders_function_alias_declarators() {
+        let callback = ResolvedType::Alias {
+            name: vec![ResolvedNameSegment::Identifier("Callback".into())],
+            target: Box::new(ResolvedType::Alias {
+                name: vec![ResolvedNameSegment::Identifier("Signature".into())],
+                target: Box::new(ResolvedType::Function {
+                    return_type: Box::new(ResolvedType::Builtin("void".into())),
+                    parameter_types: vec![ResolvedType::Builtin("int".into())],
+                    is_variadic: true,
+                    is_noexcept: true,
+                }),
+            }),
+        };
+        for (ty, expected) in [
+            (
+                ResolvedType::Pointer(Box::new(callback.clone())),
+                "void (*)(int, ...) noexcept",
+            ),
+            (
+                ResolvedType::Reference(Box::new(callback.clone())),
+                "void (&)(int, ...) noexcept",
+            ),
+            (
+                ResolvedType::RValueReference(Box::new(callback.clone())),
+                "void (&&)(int, ...) noexcept",
+            ),
+            (
+                ResolvedType::Const(Box::new(ResolvedType::Pointer(Box::new(callback)))),
+                "void (*const)(int, ...) noexcept",
+            ),
+        ] {
+            assert_eq!(ty.render_for_display(), expected);
+        }
     }
 
     #[test]

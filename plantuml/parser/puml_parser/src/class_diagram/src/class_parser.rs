@@ -938,7 +938,6 @@ impl ClassParseSession<'_> {
     }
 
     fn parse_method(&self, pair: pest::iterators::Pair<Rule>) -> Result<Method, ClassError> {
-        self.validate_parameter_multiplicities(pair.clone())?;
         fn ensure_abstract_modifier(method: &mut Method) {
             if !method
                 .modifiers
@@ -981,6 +980,7 @@ impl ClassParseSession<'_> {
                         .map(|target| target.as_str().trim().to_string());
                 }
                 Rule::param_list => {
+                    self.validate_parameter_multiplicities(p.clone())?;
                     for param_pair in p.into_inner() {
                         match param_pair.as_rule() {
                             Rule::param | Rule::typed_param_pack => {
@@ -999,6 +999,13 @@ impl ClassParseSession<'_> {
                     }
                 }
                 Rule::return_type => {
+                    if conversion_target.is_some() {
+                        return Err(ClassError::UnexpectedClassMember(format!(
+                            "conversion operators cannot declare an explicit return type; remove `{}`",
+                            p.as_str()
+                        )));
+                    }
+                    self.validate_parameter_multiplicities(p.clone())?;
                     for return_type_inner in p.into_inner() {
                         match return_type_inner.as_rule() {
                             Rule::static_modifier => {
@@ -1039,12 +1046,21 @@ impl ClassParseSession<'_> {
                     "conversion operators must be non-static members with no parameters".into(),
                 ));
             }
-            // Preserve explicit return spelling; validation checks type consistency.
-            if method.r#type.is_none() {
-                method.r#type = Some(target.clone().into());
-            }
+            let target_type = PlantUmlCommonParser::parse(Rule::type_name, &target)
+                .map_err(|error| {
+                    ClassError::UnexpectedClassMember(format!(
+                        "invalid conversion target `{target}`: {error}"
+                    ))
+                })?
+                .next()
+                .ok_or_else(|| {
+                    ClassError::UnexpectedClassMember(format!(
+                        "missing conversion target type for `{target}`"
+                    ))
+                })?;
+            method.r#type = Some(parse_type(target_type));
             method.name = format!("operator {target}");
-            method.conversion_target = Some(target);
+            method.is_conversion = true;
         }
 
         Ok(method)
@@ -3076,7 +3092,7 @@ mod tests {
             };
             let method = &def.members.methods[0];
             assert_eq!(method.name, name, "{member}");
-            assert_eq!(method.conversion_target, None, "{member}");
+            assert!(!method.is_conversion, "{member}");
             assert_eq!(
                 method.r#type.as_ref().map(|ty| ty.raw_text.as_str()),
                 Some(return_type),
@@ -3106,7 +3122,7 @@ mod tests {
     }
 
     #[test]
-    fn conversion_target_declarators_store_explicit_metadata() {
+    fn conversion_declarators_preserve_target_in_name_and_return_type() {
         for target in [
             "bool",
             "ns::Value<T>",
@@ -3123,16 +3139,22 @@ mod tests {
             else {
                 panic!("expected class element");
             };
-            assert_eq!(
-                def.members.methods[0].conversion_target.as_deref(),
-                Some(target)
-            );
+            assert_eq!(def.members.methods[0].name, format!("operator {target}"));
+            assert!(def.members.methods[0].is_conversion, "{member}");
             assert_eq!(
                 def.members.methods[0]
                     .r#type
                     .as_ref()
                     .map(|ty| ty.raw_text.as_str()),
                 Some(target)
+            );
+            assert_eq!(
+                def.members.methods[0]
+                    .r#type
+                    .as_ref()
+                    .and_then(|ty| ty.expression.clone()),
+                structured_type(target),
+                "{target}"
             );
         }
         for target in [
@@ -3154,7 +3176,40 @@ mod tests {
             else {
                 panic!("expected class element");
             };
-            assert_eq!(def.members.methods[0].conversion_target, None);
+            assert!(!def.members.methods[0].is_conversion, "{member}");
+        }
+    }
+
+    #[test]
+    fn conversion_operators_reject_explicit_return_declarations() {
+        for declaration in [
+            "bool",
+            "int",
+            "bool[0..1]",
+            "int[2..1]",
+            "int[18446744073709551616..*]",
+            "static bool",
+            "{static} bool",
+            "<<static>> bool",
+        ] {
+            let member = format!("+operator bool() const : {declaration}");
+            let error = parse_single_class_member_file(&member).unwrap_err();
+            assert!(
+                matches!(&error, ClassError::UnexpectedClassMember(_)),
+                "{member}"
+            );
+            assert!(
+                error
+                    .to_string()
+                    .contains("cannot declare an explicit return type"),
+                "{error}"
+            );
+            assert!(
+                error
+                    .to_string()
+                    .contains(&format!("remove `: {declaration}`")),
+                "{error}"
+            );
         }
     }
 

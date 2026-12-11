@@ -50,7 +50,7 @@
       "variables": [
         {
           "name": "m_doors",
-          "data_type": { "raw_text": "std::uint64_t", "expression": { "Builtin": "unsigned long" } },
+          "data_type": { "raw_text": "std::uint64_t", "expression": { "NamedType": { "segments": ["std", "uint64_t"] } } },
           "is_static": false,
           "visibility": "public",
           "source_location": {
@@ -77,6 +77,24 @@
           }
         },
         {
+          "name": "m_fixed_width_values",
+          "data_type": {
+            "raw_text": "std::vector<std::uint64_t>",
+            "expression": {
+              "Template": {
+                "name": { "segments": ["std", "vector"] },
+                "arguments": [{ "NamedType": { "segments": ["std", "uint64_t"] } }]
+              }
+            }
+          },
+          "is_static": false,
+          "visibility": "public",
+          "source_location": {
+            "file": "",
+            "line": 27
+          }
+        },
+        {
           "name": "m_builder",
           "data_type": {
             "raw_text": "flatbuffers::FlatBufferBuilder",
@@ -86,7 +104,7 @@
           "visibility": "public",
           "source_location": {
             "file": "",
-            "line": 27
+            "line": 28
           }
         },
         {
@@ -111,7 +129,7 @@
           "visibility": "protected",
           "source_location": {
             "file": "",
-            "line": 30
+            "line": 31
           }
         },
         {
@@ -129,7 +147,7 @@
           "visibility": "private",
           "source_location": {
             "file": "",
-            "line": 33
+            "line": 34
           }
         }
       ],

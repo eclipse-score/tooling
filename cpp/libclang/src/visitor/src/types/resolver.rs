@@ -33,6 +33,12 @@ fn template_type_parameter_names(entity: &Entity) -> Vec<String> {
     let mut names = Vec::new();
     let mut scope = Some(*entity);
     while let Some(entity) = scope {
+        if matches!(
+            entity.get_kind(),
+            EntityKind::Namespace | EntityKind::TranslationUnit
+        ) {
+            break;
+        }
         names.extend(
             entity
                 .get_children()
@@ -280,6 +286,10 @@ fn resolve_unqualified_type(
     canonical: &Type,
     template_type_parameters: &[String],
 ) -> ResolvedType {
+    if let Some(alias) = resolve_alias_type(original, canonical, template_type_parameters) {
+        return alias;
+    }
+
     // Single source of truth for builtin mapping; extend here when adding builtin support.
     if let Some(name) = builtin_name(original.get_kind()) {
         return ResolvedType::Builtin(name.to_string());
@@ -402,21 +412,6 @@ fn resolve_named_type(
     let display_name = original.get_display_name();
     let canonical_name = canonical.get_display_name();
 
-    // For typedef/type-alias, canonical declaration usually yields stable target id.
-    // Exception: well-known system/STL aliases (e.g. `std::string`) canonicalize into
-    // deep, unreadable implementation-detail templates (`basic_string<char, ...>`) that
-    // no one writes in a design diagram -- keep just the alias's own name instead,
-    // ignoring any (possibly partially-defaulted) template arguments of its target.
-    if is_alias_type(original) {
-        if source_filter::is_declared_in_external_or_system_header(original) {
-            if let Some(declaration) = original.get_declaration() {
-                return ResolvedType::UserDefined(entity_id_from_decl(&declaration));
-            }
-        } else if let Some(resolved) = resolve_decl_based(canonical, template_type_parameters) {
-            return resolved;
-        }
-    }
-
     // Heuristic: an unqualified non-alias source name with a qualified canonical name
     // is likely an imported type; prefer the canonical declaration when possible.
     // This runs after alias handling so an external alias cannot be replaced by an
@@ -501,12 +496,83 @@ fn resolve_unknown_name(original: &Type, canonical: &Type) -> String {
     }
 }
 
-fn is_alias_type(ty: &Type) -> bool {
-    matches!(
-        ty.get_declaration()
-            .map(|declaration| declaration.get_kind()),
-        Some(EntityKind::TypedefDecl | EntityKind::TypeAliasDecl)
-    )
+// Preserve alias names; resolve project alias targets for semantic analysis,
+// but keep excluded-source targets opaque (e.g. `std::string`).
+fn resolve_alias_type(
+    original: &Type,
+    canonical: &Type,
+    template_type_parameters: &[String],
+) -> Option<ResolvedType> {
+    let name = alias_type_name(original)?;
+    let specialized_declaration = original.get_declaration().filter(has_specialized_owner);
+    let segments = if let Some(declaration) = specialized_declaration {
+        match resolve_qualified_type(&declaration, template_type_parameters) {
+            Some(ResolvedType::Qualified { segments, .. }) => segments,
+            _ => return Some(unknown(original)),
+        }
+    } else {
+        name.trim_start_matches("::")
+            .split("::")
+            .map(|segment| ResolvedNameSegment::Identifier(segment.to_string()))
+            .collect()
+    };
+
+    if let Some(alias) = external_alias_type(original, &name) {
+        return Some(match specialized_declaration {
+            Some(declaration) => ResolvedType::Qualified {
+                declaration_id: entity_id_from_decl(&declaration),
+                segments,
+            },
+            None => alias,
+        });
+    }
+
+    let underlying = original
+        .get_declaration()
+        .and_then(|declaration| declaration.get_typedef_underlying_type())
+        .unwrap_or(*canonical);
+
+    Some(ResolvedType::Alias {
+        name: segments,
+        target: Box::new(resolve_type_with_parameters(
+            &underlying,
+            template_type_parameters,
+        )),
+    })
+}
+
+// Alias IDs omit owner arguments; specialized owners are resolved separately.
+fn alias_type_name(ty: &Type) -> Option<String> {
+    if let Some(declaration) = ty.get_declaration().filter(|declaration| {
+        matches!(
+            declaration.get_kind(),
+            EntityKind::TypedefDecl | EntityKind::TypeAliasDecl
+        )
+    }) {
+        return Some(entity_id_from_decl(&declaration));
+    }
+
+    ty.get_typedef_name()?;
+    Some(unqualified_named_spelling(
+        &ty.get_display_name(),
+        ty.is_const_qualified(),
+        ty.is_volatile_qualified(),
+    ))
+}
+
+// Preserve aliases from excluded sources, such as `std::string`, instead of
+// exposing implementation-detail targets such as `std::basic_string<char, ...>`.
+fn external_alias_type(ty: &Type, name: &str) -> Option<ResolvedType> {
+    if let Some(declaration) = ty.get_declaration() {
+        return source_filter::is_excluded_entity(&declaration)
+            .then(|| ResolvedType::UserDefined(name.to_string()));
+    }
+
+    let alias = ty.get_typedef_name()?;
+    let qualified_name = name.strip_prefix("::").unwrap_or(name);
+    let (namespace, identifier) = qualified_name.rsplit_once("::")?;
+    (identifier == alias && source_filter::is_excluded_namespace(Some(namespace)))
+        .then(|| ResolvedType::UserDefined(name.to_string()))
 }
 
 fn resolve_decl_based(ty: &Type, template_type_parameters: &[String]) -> Option<ResolvedType> {
@@ -657,14 +723,24 @@ fn resolve_qualified_type(
             | EntityKind::TypeAliasDecl => {
                 let name = entity.get_name()?;
                 let ty = entity.get_type()?;
-                segments.push(if ty.get_template_argument_types().is_some() {
-                    ResolvedNameSegment::Template {
-                        name,
-                        args: resolve_template_arguments(&ty, &entity, template_type_parameters)?,
-                    }
-                } else {
-                    ResolvedNameSegment::Identifier(name)
-                });
+                segments.push(
+                    if !matches!(
+                        entity.get_kind(),
+                        EntityKind::TypedefDecl | EntityKind::TypeAliasDecl
+                    ) && ty.get_template_argument_types().is_some()
+                    {
+                        ResolvedNameSegment::Template {
+                            name,
+                            args: resolve_template_arguments(
+                                &ty,
+                                &entity,
+                                template_type_parameters,
+                            )?,
+                        }
+                    } else {
+                        ResolvedNameSegment::Identifier(name)
+                    },
+                );
             }
             _ => {}
         }

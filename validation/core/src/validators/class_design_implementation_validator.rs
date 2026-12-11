@@ -1745,10 +1745,6 @@ fn method_map(entity: &SimpleEntity) -> BTreeMap<String, &Method> {
         .collect()
 }
 
-fn conversion_target(method: &Method) -> Option<&str> {
-    method.conversion_target.as_deref()
-}
-
 /// Align libclang's owner-qualified alias spelling with the local alias name.
 /// Compare whole names only; never expand aliases or interpret type declarators.
 fn normalize_conversion_type_name(entity: &SimpleEntity, ty: &str) -> String {
@@ -1769,19 +1765,19 @@ fn normalize_conversion_type_name(entity: &SimpleEntity, ty: &str) -> String {
 }
 
 fn method_name_for_matching(entity: &SimpleEntity, method: &Method) -> String {
-    conversion_target(method).map_or_else(
-        || method.name.clone(),
-        |target| {
-            format!(
+    if method.is_conversion {
+        if let Some(return_type) = &method.return_type {
+            return format!(
                 "operator {}",
-                normalize_conversion_type_name(entity, target)
-            )
-        },
-    )
+                normalize_conversion_type_name(entity, &return_type.raw_text)
+            );
+        }
+    }
+    method.name.clone()
 }
 
 fn method_key_for_matching(entity: &SimpleEntity, method: &Method) -> String {
-    if conversion_target(method).is_none() {
+    if !method.is_conversion {
         return method_key(method);
     }
     let mut canonical = method.clone();
@@ -1789,50 +1785,36 @@ fn method_key_for_matching(entity: &SimpleEntity, method: &Method) -> String {
     method_key(&canonical)
 }
 
-/// Compare return types and, for conversions, require each target to match its return type.
 fn method_return_types_match(
     design_entity: &SimpleEntity,
     implementation_entity: &SimpleEntity,
     design_method: &Method,
     implementation_method: &Method,
 ) -> bool {
-    let design_is_conversion = conversion_target(design_method).is_some();
-    let implementation_is_conversion = conversion_target(implementation_method).is_some();
-    if !design_is_conversion && !implementation_is_conversion {
-        return optional_types_match(
-            &design_method.return_type,
-            &implementation_method.return_type,
-        );
-    }
-
-    if design_is_conversion != implementation_is_conversion {
+    if design_method.is_conversion != implementation_method.is_conversion {
         return false;
     }
 
-    let design_return = design_method
-        .return_type
-        .as_ref()
-        .map(|ty| normalize_conversion_type_name(design_entity, &ty.raw_text));
-    let implementation_return = implementation_method
-        .return_type
-        .as_ref()
-        .map(|ty| normalize_conversion_type_name(implementation_entity, &ty.raw_text));
-    if !optional_types_match(
+    let types_match = optional_types_match(
         &design_method.return_type,
         &implementation_method.return_type,
-    ) && design_return != implementation_return
-    {
-        return false;
+    );
+    if !design_method.is_conversion {
+        return types_match;
     }
+    let (Some(design_return), Some(implementation_return)) = (
+        &design_method.return_type,
+        &implementation_method.return_type,
+    ) else {
+        return false;
+    };
 
-    design_return.is_some()
-        && implementation_return.is_some()
-        && conversion_target(design_method)
-            .map(|target| normalize_conversion_type_name(design_entity, target))
-            == design_return
-        && conversion_target(implementation_method)
-            .map(|target| normalize_conversion_type_name(implementation_entity, target))
-            == implementation_return
+    types_match
+        || normalize_conversion_type_name(design_entity, &design_return.raw_text)
+            == normalize_conversion_type_name(
+                implementation_entity,
+                &implementation_return.raw_text,
+            )
 }
 
 fn methods_match(

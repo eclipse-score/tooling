@@ -487,6 +487,8 @@ matching; each fallback row's selected implementation must be unique across
 field-consistent group assignments. Return,
 variable and alias target types also support suffix matching, preserving type
 structure. No declaration lookup or alias expansion is performed.
+An implementation declared with `Alias` does not match a design using its
+target type, even when both refer to the same C++ type.
 Root-qualified design type names (`.T` or `::T`) must match the complete
 implementation name, not a suffix. Diagnostics preserve their root markers,
 including inside template arguments.

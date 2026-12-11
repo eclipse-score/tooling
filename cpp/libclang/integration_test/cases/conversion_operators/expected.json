@@ -2,7 +2,7 @@
   "namespace_type_aliases": [
     {
       "alias": "difference_type",
-      "original_type": {"raw_text": "std::ptrdiff_t", "expression": {"Builtin": "long"}},
+      "original_type": {"raw_text": "std::ptrdiff_t", "expression": {"NamedType": {"segments": ["std", "ptrdiff_t"]}}},
       "source_location": {"file": "", "line": 22},
       "enclosing_namespace_id": "score::memory::shared::detail_offset_ptr"
     },
@@ -100,8 +100,8 @@
       ],
       "methods": [
         {
-          "name": "operator score::memory::shared::OffsetPtr::pointer",
-          "conversion_target": "score::memory::shared::OffsetPtr::pointer",
+          "name": "operator pointer",
+          "is_conversion": true,
           "return_type": {
             "raw_text": "pointer",
             "expression": { "NamedType": { "segments": ["score", "memory", "shared", "OffsetPtr", "pointer"] } }
@@ -145,7 +145,7 @@
         },
         {
           "name": "operator bool",
-          "conversion_target": "bool",
+          "is_conversion": true,
           "return_type": { "raw_text": "bool", "expression": { "Builtin": "bool" } },
           "visibility": "public",
           "parameters": [],
@@ -203,7 +203,7 @@
               "name": "pointed_type_size",
               "param_type": {
                 "raw_text": "const std::size_t",
-                "expression": { "Const": { "Builtin": "unsigned long" } }
+                "expression": { "Const": { "NamedType": { "segments": ["std", "size_t"] } } }
               },
               "is_variadic": false
             }
@@ -272,11 +272,14 @@
             ]
           }
         },
-        "name": "operator score::memory::shared::OffsetPtr::pointer"
+        "name": "operator pointer"
       },
       "kind": "ConversionFunction",
       "return_type": {
-        "UserDefined": "score::memory::shared::OffsetPtr::pointer"
+        "Alias": {
+          "name": ["score", "memory", "shared", "OffsetPtr", "pointer"],
+          "target": { "Pointer": { "TemplateTypeParameter": "PointedType" } }
+        }
       },
       "body": []
     },
@@ -320,7 +323,10 @@
       },
       "kind": "StaticMethod",
       "return_type": {
-        "UserDefined": "score::memory::shared::OffsetPtr::pointer"
+        "Alias": {
+          "name": ["score", "memory", "shared", "OffsetPtr", "pointer"],
+          "target": { "Pointer": { "TemplateTypeParameter": "PointedType" } }
+        }
       },
       "body": []
     }

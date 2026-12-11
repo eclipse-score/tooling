@@ -66,18 +66,13 @@ impl ApiCollector {
             .filter(|m| m.visibility == Visibility::Public)
         {
             let origin = format!("{scope}::{}", method.name);
-            let member = method_part(
-                &method.name,
-                method.conversion_target.as_deref(),
-                &method.modifiers,
-                &origin,
-            )?;
+            let member = method_part(method, &origin)?;
             let record = record_name(Some(&entity.id), &member, &origin)?;
             let signature = render_signature(&SignatureParts {
                 qualified_name: &format!("{qualified_scope}::{}", method.name),
                 return_type: method.return_type.as_ref().map(|ty| ty.raw_text.as_str()),
                 return_multiplicity: method.return_multiplicity.as_deref(),
-                conversion_target: method.conversion_target.as_deref(),
+                is_conversion: method.is_conversion,
                 parameters: &method.parameters,
                 template_parameters: method.template_parameters.as_deref(),
                 modifiers: &method.modifiers,
@@ -111,7 +106,7 @@ impl ApiCollector {
             qualified_name: &qualified,
             return_type: function.return_type.as_ref().map(|ty| ty.raw_text.as_str()),
             return_multiplicity: function.return_multiplicity.as_deref(),
-            conversion_target: None,
+            is_conversion: false,
             parameters: &function.parameters,
             template_parameters: function.template_parameters.as_deref(),
             modifiers: &[],
@@ -248,6 +243,31 @@ mod tests {
                 diagram: "pkg/d.puml".to_string(),
                 line: 14,
             }]
+        );
+    }
+
+    #[test]
+    fn conversion_operator_signatures_omit_leading_return_types() {
+        let mut conversion = method("operator pointer", 3);
+        conversion.is_conversion = true;
+        conversion.return_type = Some("pointer".into());
+        conversion.modifiers = vec![MethodModifier::Const, MethodModifier::Noexcept];
+        let mut qualified = method("operator ns::Value", 4);
+        qualified.is_conversion = true;
+        qualified.return_type = Some("ns::Value".into());
+        let items = collect(&diagram(
+            vec![entity("ns.A", vec![conversion, qualified])],
+            vec![],
+        ))
+        .unwrap();
+
+        assert_eq!(items.len(), 2);
+        assert_eq!(items[0].name, "ns_A_operator_conversion_ns_Value");
+        assert_eq!(items[0].signatures, vec!["ns::A::operator ns::Value()"]);
+        assert_eq!(items[1].name, "ns_A_operator_conversion_pointer");
+        assert_eq!(
+            items[1].signatures,
+            vec!["ns::A::operator pointer() const noexcept"]
         );
     }
 

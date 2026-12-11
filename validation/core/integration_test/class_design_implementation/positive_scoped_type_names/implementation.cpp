@@ -33,6 +33,11 @@ struct HiddenPayload
 
 namespace lola
 {
+template <typename T>
+struct Owner {
+    using pointer = T*;
+    using Values = std::vector<T>;
+};
 enum class QualityType
 {
     QM = 0,
@@ -43,6 +48,7 @@ class SkeletonMemoryManager
 {
   public:
     using Count = std::uint8_t;
+    using EventAlias = storage::EventDataStorage;
 
     storage::EventDataStorage& CreateEventDataInCreatedSharedMemory();
     QualityType SelectQuality();
@@ -55,6 +61,13 @@ class SkeletonMemoryManager
     void StoreRootColon(::RootPayload& data);
     ::RootPayload& GetRootPayload();
     void StoreRootVector(const std::vector<::RootPayload*>& data);
+    EventAlias alias_data;
+    EventAlias GetAlias();
+    void StoreAlias(EventAlias& data);
+    std::vector<EventAlias> GetAliasVector();
+    Owner<int>::pointer specialized_int;
+    Owner<double>::pointer specialized_double;
+    Owner<int>::Values values_int;
 };
 }
 }

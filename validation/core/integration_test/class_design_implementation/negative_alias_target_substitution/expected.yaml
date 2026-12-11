@@ -1,0 +1,68 @@
+# *******************************************************************************
+# Copyright (c) 2026 Contributors to the Eclipse Foundation
+#
+# See the NOTICE file(s) distributed with this work for additional
+# information regarding copyright ownership.
+#
+# This program and the accompanying materials are made available under the
+# terms of the Apache License Version 2.0 which is available at
+# https://www.apache.org/licenses/LICENSE-2.0
+#
+# SPDX-License-Identifier: Apache-2.0
+# *******************************************************************************
+should_pass: false
+error_contains:
+  - |
+    [Implementation] Field variable "ValuesVar" data type on entity "a.Manager" differs between the unit design and the C++ class implementation.
+      Entity                     : "a.Manager"
+      Field                      : variable "ValuesVar" data type
+      Design value               : Manager::Owner<int>::Values
+      Design source line         : 19
+      Implementation value       : Owner<double>::Values
+      Implementation source file : "validation/core/integration_test/class_design_implementation/negative_alias_target_substitution/implementation.cpp"
+      Implementation source line : 21
+      Fix                        : Make variable "ValuesVar" data type in entity "a.Manager" consistent between the unit design and the C++ class implementation.
+  - |
+    [Implementation] Field variable "SpecializedVar" data type on entity "a.Manager" differs between the unit design and the C++ class implementation.
+      Entity                     : "a.Manager"
+      Field                      : variable "SpecializedVar" data type
+      Design value               : Manager::Owner<int>::pointer
+      Design source file         : "validation/core/integration_test/class_design_implementation/negative_alias_target_substitution/class_diagram.puml"
+      Design source line         : 19
+      Implementation value       : Owner<double>::pointer
+      Implementation source file : "validation/core/integration_test/class_design_implementation/negative_alias_target_substitution/implementation.cpp"
+      Implementation source line : 21
+      Fix                        : Make variable "SpecializedVar" data type in entity "a.Manager" consistent between the unit design and the C++ class implementation.
+  - |
+    [Implementation] Field variable "AliasVar" data type on entity "a.Manager" differs between the unit design and the C++ class implementation.
+      Entity                     : "a.Manager"
+      Field                      : variable "AliasVar" data type
+      Design value               : Payload
+      Design source file         : "validation/core/integration_test/class_design_implementation/negative_alias_target_substitution/class_diagram.puml"
+      Design source line         : 19
+      Implementation value       : Alias
+      Implementation source file : "validation/core/integration_test/class_design_implementation/negative_alias_target_substitution/implementation.cpp"
+      Implementation source line : 21
+      Fix                        : Make variable "AliasVar" data type in entity "a.Manager" consistent between the unit design and the C++ class implementation.
+  - |
+    [Implementation] Field method "AliasParam" parameter type on entity "a.Manager" differs between the unit design and the C++ class implementation.
+      Entity                     : "a.Manager"
+      Field                      : method "AliasParam" parameter type
+      Design value               : data: Payload&
+      Design source file         : "validation/core/integration_test/class_design_implementation/negative_alias_target_substitution/class_diagram.puml"
+      Design source line         : 19
+      Implementation value       : data: Alias&
+      Implementation source file : "validation/core/integration_test/class_design_implementation/negative_alias_target_substitution/implementation.cpp"
+      Implementation source line : 21
+      Fix                        : Make method "AliasParam" parameter type in entity "a.Manager" consistent between the unit design and the C++ class implementation.
+  - |
+    [Implementation] Field method "AliasRet" return type on entity "a.Manager" differs between the unit design and the C++ class implementation.
+      Entity                     : "a.Manager"
+      Field                      : method "AliasRet" return type
+      Design value               : Payload
+      Design source file         : "validation/core/integration_test/class_design_implementation/negative_alias_target_substitution/class_diagram.puml"
+      Design source line         : 19
+      Implementation value       : Alias
+      Implementation source file : "validation/core/integration_test/class_design_implementation/negative_alias_target_substitution/implementation.cpp"
+      Implementation source line : 21
+      Fix                        : Make method "AliasRet" return type in entity "a.Manager" consistent between the unit design and the C++ class implementation.

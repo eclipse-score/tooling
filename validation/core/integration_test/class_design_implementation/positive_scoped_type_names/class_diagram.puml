@@ -42,6 +42,13 @@ namespace score::mw::com::impl {
             + StoreRootColon(data : ::RootPayload&) : void
             + GetRootPayload() : ::RootPayload&
             + StoreRootVector(data : const vector<.RootPayload*>&) : void
+            + alias_data : ::score::mw::com::impl::lola::SkeletonMemoryManager::EventAlias
+            + GetAlias() : SkeletonMemoryManager::EventAlias
+            + StoreAlias(data : SkeletonMemoryManager::EventAlias&) : void
+            + GetAliasVector() : vector<SkeletonMemoryManager::EventAlias>
+            + specialized_int : Owner<int>::pointer
+            + specialized_double : Owner<double>::pointer
+            + values_int : Owner<int>::Values
         }
     }
 }

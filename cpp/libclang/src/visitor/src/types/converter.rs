@@ -246,24 +246,26 @@ fn to_type_expr(resolved: &ResolvedType) -> Option<TypeExpr> {
             name: qualified_name(base)?,
             arguments: type_arguments(args)?,
         },
-        ResolvedType::Qualified { segments, .. } => TypeExpr::NamedType(QualifiedTypeName {
-            segments: segments
-                .iter()
-                .map(|segment| match segment {
-                    ResolvedNameSegment::Identifier(name) if is_identifier(name) => {
-                        Some(TypeNameSegment::Identifier(name.clone()))
-                    }
-                    ResolvedNameSegment::Template { name, args } if is_identifier(name) => {
-                        Some(TypeNameSegment::Template {
-                            name: name.clone(),
-                            arguments: type_arguments(args)?,
-                        })
-                    }
-                    _ => None,
-                })
-                .collect::<Option<_>>()?,
-            is_global: false,
-        }),
+        ResolvedType::Qualified { segments, .. } | ResolvedType::Alias { name: segments, .. } => {
+            TypeExpr::NamedType(QualifiedTypeName {
+                segments: segments
+                    .iter()
+                    .map(|segment| match segment {
+                        ResolvedNameSegment::Identifier(name) if is_identifier(name) => {
+                            Some(TypeNameSegment::Identifier(name.clone()))
+                        }
+                        ResolvedNameSegment::Template { name, args } if is_identifier(name) => {
+                            Some(TypeNameSegment::Template {
+                                name: name.clone(),
+                                arguments: type_arguments(args)?,
+                            })
+                        }
+                        _ => None,
+                    })
+                    .collect::<Option<_>>()?,
+                is_global: false,
+            })
+        }
         ResolvedType::Function {
             return_type,
             parameter_types,
@@ -374,6 +376,49 @@ mod tests {
                 ))],
             })
         );
+    }
+
+    #[test]
+    fn describes_alias_names_without_expanding_their_targets() {
+        let alias = ResolvedType::Alias {
+            name: vec![
+                ResolvedNameSegment::Identifier("a".into()),
+                ResolvedNameSegment::Identifier("Alias".into()),
+            ],
+            target: Box::new(ResolvedType::Pointer(Box::new(ResolvedType::Builtin(
+                "int".into(),
+            )))),
+        };
+        let alias_expr = TypeExpr::NamedType(QualifiedTypeName {
+            segments: vec!["a".into(), "Alias".into()],
+            is_global: false,
+        });
+        for (raw, resolved, expected) in [
+            ("Alias", alias.clone(), alias_expr.clone()),
+            (
+                "Alias &",
+                ResolvedType::Reference(Box::new(alias.clone())),
+                TypeExpr::Reference(Box::new(alias_expr.clone())),
+            ),
+            (
+                "Box<Alias>",
+                ResolvedType::Template {
+                    base: "Box".into(),
+                    args: vec![ResolvedTemplateArgument::Type(alias)],
+                },
+                TypeExpr::Template {
+                    name: QualifiedTypeName {
+                        segments: vec!["Box".into()],
+                        is_global: false,
+                    },
+                    arguments: vec![TypeArgument::Type(alias_expr)],
+                },
+            ),
+        ] {
+            let description = describe_type(raw.into(), &resolved);
+            assert_eq!(description.raw_text, raw);
+            assert_eq!(description.expression, Some(expected));
+        }
     }
 
     #[test]

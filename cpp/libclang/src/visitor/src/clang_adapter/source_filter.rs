@@ -11,7 +11,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // *******************************************************************************
 
-use clang::{Entity, Type};
+use clang::Entity;
 
 use crate::clang_adapter::scope::namespace_id;
 
@@ -51,17 +51,6 @@ pub(crate) fn is_excluded_entity(entity: &Entity) -> bool {
 
     let (file, ..) = location.get_presumed_location();
     is_external_or_system_path(&file) || is_excluded_namespace(namespace_id(entity).as_deref())
-}
-
-/// Returns whether a type's declaration belongs to an external or system header.
-pub(crate) fn is_declared_in_external_or_system_header(ty: &Type) -> bool {
-    ty.get_declaration()
-        .and_then(|declaration| declaration.get_location())
-        .map(|location| {
-            let (path, ..) = location.get_presumed_location();
-            is_external_or_system_path(&path)
-        })
-        .unwrap_or(false)
 }
 
 /// Returns whether an entity namespace should be excluded from the parsed model

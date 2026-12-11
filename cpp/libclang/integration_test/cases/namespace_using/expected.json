@@ -246,49 +246,7 @@
           "Template": {
             "name": {"segments": ["std", "variant"]},
             "arguments": [
-              {"Template": {
-                "name": {"segments": ["std", "unordered_map"]},
-                "arguments": [
-                  {"NamedType": {"segments": ["score", "os", "Acl", "Permission"]}},
-                  {"Template": {
-                    "name": {"segments": ["std", "vector"]},
-                    "arguments": [
-                      {"Builtin": "unsigned int"},
-                      {"Template": {
-                        "name": {"segments": ["std", "allocator"]},
-                        "arguments": [{"Builtin": "unsigned int"}]
-                      }}
-                    ]
-                  }},
-                  {"Template": {
-                    "name": {"segments": ["std", "hash"]},
-                    "arguments": [{"NamedType": {"segments": ["score", "os", "Acl", "Permission"]}}]
-                  }},
-                  {"Template": {
-                    "name": {"segments": ["std", "equal_to"]},
-                    "arguments": [{"NamedType": {"segments": ["score", "os", "Acl", "Permission"]}}]
-                  }},
-                  {"Template": {
-                    "name": {"segments": ["std", "allocator"]},
-                    "arguments": [{"Template": {
-                      "name": {"segments": ["std", "pair"]},
-                      "arguments": [
-                        {"Const": {"NamedType": {"segments": ["score", "os", "Acl", "Permission"]}}},
-                        {"Template": {
-                          "name": {"segments": ["std", "vector"]},
-                          "arguments": [
-                            {"Builtin": "unsigned int"},
-                            {"Template": {
-                              "name": {"segments": ["std", "allocator"]},
-                              "arguments": [{"Builtin": "unsigned int"}]
-                            }}
-                          ]
-                        }}
-                      ]
-                    }}]
-                  }}
-                ]
-              }},
+              {"NamedType": {"segments": ["score", "memory", "shared", "permission", "UserPermissionsMap"]}},
               {"NamedType": {"segments": ["score", "memory", "shared", "permission", "WorldReadable"]}},
               {"NamedType": {"segments": ["score", "memory", "shared", "permission", "WorldWritable"]}}
             ]

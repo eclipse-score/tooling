@@ -12,10 +12,10 @@
 ' *******************************************************************************
 @startuml conversion_operators
 class Converter {
-  +operator bool() const noexcept : bool
+  +operator bool() const noexcept
   +operator pointer()
   +operator T*()<U> const
-  +operator ns::Value&() : ns::Value&
+  +operator ns::Value&()
   +operator const T*()
   +operator()() : int
   +operator[] (index : int) : int
