@@ -15,7 +15,9 @@ load(":architecture_labels_test.bzl", "architecture_labels_test_suite")
 load(":certified_scope_test.bzl", "certified_scope_index_test_suite", "certified_scope_matching_test_suite")
 load(":collect_test.bzl", "collect_test_suite")
 load(":coverage_lock_test.bzl", "coverage_lock_test_suite")
+load(":de_checks_test.bzl", "de_checks_test_suite")
 load(":de_doc_staging_test.bzl", "de_doc_staging_test_suite")
+load(":de_hierarchy_test.bzl", "de_hierarchy_test_suite")
 load(":label_path_test.bzl", "label_path_test_suite")
 load(":lobster_config_test.bzl", "lobster_config_test_suite")
 load(":maturity_test.bzl", "maturity_test_suite")
@@ -36,7 +38,11 @@ collect_test_suite(name = "collect_test")
 
 coverage_lock_test_suite(name = "coverage_lock_test")
 
+de_checks_test_suite(name = "de_checks_test")
+
 de_doc_staging_test_suite(name = "de_doc_staging_test")
+
+de_hierarchy_test_suite(name = "de_hierarchy_test")
 
 label_path_test_suite(name = "label_path_test")
 

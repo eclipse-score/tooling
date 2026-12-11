@@ -164,6 +164,36 @@ def test_allow_check_failures_suppresses_exit(tmp_path, monkeypatch):
     runner_main(["--allow-check-failures"])  # must not raise
 
 
+def test_findings_output_lists_drift_and_exits_zero(tmp_path, monkeypatch, capsys):
+    lm, gtest, lock, lobster_out = _setup(tmp_path, ["P.R"])
+    write_gtest_lobster(gtest, _UID, "P.R", spec=":Given: CHANGED\n:When: w\n:Then: t")
+    _set_env(monkeypatch, lm, gtest, lock, lobster_out)
+    findings = tmp_path / "findings.txt"
+    runner_main(["--findings-output", str(findings)])  # must not raise
+    lines = findings.read_text().splitlines()
+    assert lines[0] == "Coverage lock file is out of date."
+    assert lines[-1] == f"Run `bazel run {_LABEL}.update` to refresh the lock file."
+    assert all(lines)
+    assert lobster_out.exists()
+    assert capsys.readouterr().err == ""
+
+
+def test_findings_output_empty_when_clean(tmp_path, monkeypatch):
+    lm, gtest, lock, lobster_out = _setup(tmp_path, ["P.R"])
+    _set_env(monkeypatch, lm, gtest, lock, lobster_out)
+    findings = tmp_path / "findings.txt"
+    runner_main(["--findings-output", str(findings)])
+    assert findings.read_text() == ""
+
+
+def test_findings_output_lists_missing_specification(tmp_path, monkeypatch):
+    lm, gtest, lock, lobster_out = _setup(tmp_path, ["P.R"], spec=":Given: g\n:When: w", committed=("g", "w", ""))
+    _set_env(monkeypatch, lm, gtest, lock, lobster_out)
+    findings = tmp_path / "findings.txt"
+    runner_main(["--findings-output", str(findings)])
+    assert "(then)" in findings.read_text()
+
+
 def _set_env(monkeypatch, lm, gtest, lock, lobster_out):
     monkeypatch.setenv("TEST_CASE_COVERAGE_LOBSTER_MANIFEST", str(lm))
     monkeypatch.setenv("TEST_CASE_COVERAGE_GTEST_LOBSTER", str(gtest))

@@ -79,7 +79,7 @@ same AoU, are kept once.
 Rendered page
 -------------
 
-``bazel build`` of the target produces the documentation and the traceability
+``bazel build`` of the ``<name>_doc`` target produces the documentation and the traceability
 report. The ``safety_analysis.rst`` page is organized by failure mode:
 
 - an overview table with guidewords, ASIL and interface of every failure mode,

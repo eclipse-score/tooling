@@ -23,7 +23,7 @@ load(
     "SphinxSourcesInfo",
 )
 load("@score_tooling//bazel/rules/rules_score:rules_score.bzl", "component_requirements_spn", "test_specification", "unit")
-load("//lib:analysis.bzl", "expect_failure_message", "file_content", "find_action", "flag_value", "template_substitutions")
+load("//lib:analysis.bzl", "expect_failure_message", "expect_lock_findings_severity", "file_content", "find_action", "flag_value", "template_substitutions")
 load(
     "//lib:fixtures.bzl",
     "fixture_asr",
@@ -160,11 +160,14 @@ def _sphinx_sources_test(name):
     analysis_test(name = name, impl = _sphinx_sources_impl, target = subject)
 
 def _coverage_lock_impl(env, target):
+    coverage = target.label.name + "/test_case_coverage.lobster"
     env.expect.that_collection(_basenames(target[DefaultInfo].files)).contains_exactly([
         target.label.name + "_report.json",
         target.label.name + "_report.html",
     ])
+    env.expect.that_collection(_basenames(target[DefaultInfo].default_runfiles.files)).contains("test_case_coverage.findings.txt")
     info = target[ComponentTestCaseCoverageInfo]
+    env.expect.that_collection([f.short_path.removeprefix(target.label.package + "/") for f in info.coverage_lobster_files.to_list()]).contains_exactly([coverage])
     env.expect.that_str(info.test_case_coverage_lock_file.short_path).equals(
         _COVERAGE_LOCK.package + "/" + _COVERAGE_LOCK.name,
     )
@@ -175,7 +178,10 @@ def _coverage_lock_test(name):
     analysis_test(name = name, impl = _coverage_lock_impl, target = subject)
 
 def _no_coverage_lock_impl(env, target):
-    env.expect.that_bool(target[ComponentTestCaseCoverageInfo].test_case_coverage_lock_file == None).equals(True)
+    info = target[ComponentTestCaseCoverageInfo]
+    env.expect.that_bool(info.test_case_coverage_lock_file == None).equals(True)
+    env.expect.that_collection(info.coverage_lobster_files.to_list()).contains_exactly([])
+    env.expect.that_collection([a.mnemonic for a in target.actions]).contains_none_of(["ComponentTestCaseCoverageLockCheck"])
 
 def _no_coverage_lock_test(name):
     analysis_test(name = name, impl = _no_coverage_lock_impl, target = fixture_component(name + "_subject"))
@@ -372,6 +378,71 @@ def _test_specs_test(name):
     subject = fixture_component(name + "_subject", test_specs = [":" + name + "_spec"])
     analysis_test(name = name, impl = _test_specs_impl, target = subject)
 
+def _coverage_contract_impl(env, target, maturity):
+    expect_lock_findings_severity(env, target, maturity)
+    action = find_action(env, target, "ComponentTestCaseCoverageLockCheck")
+    if action == None:
+        return
+    prefix = "{}/{}/test_case_coverage".format(target.label.package, target.label.name)
+    env.expect.that_collection(action.argv).contains("--findings-output")
+    env.expect.that_collection(action.argv).contains_none_of(["--allow-check-failures"])
+    env.expect.that_str(action.env["TEST_CASE_COVERAGE_LABEL"]).equals(str(target.label))
+    env.expect.that_str(action.env["TEST_CASE_COVERAGE_PACKAGE"]).equals("//" + target.label.package)
+    env.expect.that_str(action.env["TEST_CASE_COVERAGE_LOBSTER_MANIFEST"]).contains(prefix + ".manifest.txt")
+    env.expect.that_str(action.env["TEST_CASE_COVERAGE_SPEC_MANIFEST"]).contains(prefix + ".spec_manifest.txt")
+    env.expect.that_str(action.env["TEST_CASE_COVERAGE_LOBSTER_OUTPUT"]).contains(prefix + ".lobster")
+    env.expect.that_str(action.env["TEST_CASE_COVERAGE_LOCK_FILE"]).contains("test_case_coverage.lock.yaml")
+    env.expect.that_collection([f.basename for f in action.inputs.to_list()]).contains("test_case_coverage.lock.yaml")
+    env.expect.that_collection([f.short_path for f in action.outputs.to_list()]).contains_exactly([
+        prefix + ".lobster",
+        prefix + ".findings.txt",
+    ])
+    env.expect.that_str(file_content(env, target, "test_case_coverage.manifest.txt")).equals(
+        "bazel-out/k8-fastbuild/bin/{}/{}.lobster\n".format(target.label.package, _fixture(target, "_comp_req").name),
+    )
+
+def _coverage_contract_subject(name, maturity):
+    asr = fixture_asr(name + "_asr")
+    comp_req = fixture_component_requirements(name + "_comp_req", deps = [asr])
+    return fixture_component(name + "_subject", requirements = [comp_req], with_coverage_lock = True, maturity = maturity)
+
+def _coverage_contract_release_impl(env, target):
+    _coverage_contract_impl(env, target, "release")
+
+def _coverage_contract_release_test(name):
+    analysis_test(name = name, impl = _coverage_contract_release_impl, target = _coverage_contract_subject(name, "release"))
+
+def _coverage_contract_development_impl(env, target):
+    _coverage_contract_impl(env, target, "development")
+
+def _coverage_contract_development_test(name):
+    analysis_test(name = name, impl = _coverage_contract_development_impl, target = _coverage_contract_subject(name, "development"))
+
+def _coverage_lock_integration_impl(env, target):
+    action = find_action(env, target, "ComponentTestCaseCoverageLockCheck")
+    if action == None:
+        return
+    lobster = action.env["TEST_CASE_COVERAGE_INTEGRATION_TEST_LOBSTER"]
+    env.expect.that_str(lobster).contains(".integration_tests.lobster")
+    env.expect.that_collection([f.path for f in action.inputs.to_list()]).contains(lobster)
+
+def _coverage_lock_integration_test(name):
+    # A real googletest: the lock check action consumes its report.
+    subject = fixture_component(name + "_subject", with_coverage_lock = True, tests = ["//lib/tl3:test_unit_tests"])
+    analysis_test(name = name, impl = _coverage_lock_integration_impl, target = subject)
+
+def _nested_coverage_impl(env, target):
+    env.expect.that_collection([f.short_path.removeprefix(target.label.package + "/") for f in target[ComponentTestCaseCoverageInfo].coverage_lobster_files.to_list()]).contains_exactly([
+        _fixture(target, "_nested").name + "/test_case_coverage.lobster",
+    ])
+    env.expect.that_collection([a.mnemonic for a in target.actions]).contains_none_of(["ComponentTestCaseCoverageLockCheck"])
+
+# A parent without a lock forwards the coverage of its nested component.
+def _nested_coverage_test(name):
+    nested = fixture_component(name + "_nested", with_coverage_lock = True, maturity = "development")
+    subject = fixture_component(name + "_subject", components = [nested])
+    analysis_test(name = name, impl = _nested_coverage_impl, target = subject)
+
 def component_test_suite(name):
     """Registers the component analysis tests as test suite `name`."""
     test_suite(
@@ -384,6 +455,10 @@ def component_test_suite(name):
             _sphinx_sources_test,
             _coverage_lock_test,
             _no_coverage_lock_test,
+            _coverage_contract_release_test,
+            _coverage_contract_development_test,
+            _coverage_lock_integration_test,
+            _nested_coverage_test,
             _gtest_lobster_test,
             _requirements_transitive_test,
             _spn_requirements_transitive_test,

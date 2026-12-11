@@ -18,8 +18,8 @@ Verification
 Verification shows that the implementation, the tests and the analyses back the
 design and the requirements. The evidence is a set of tests and analyses that
 you attach to the ``unit``, ``component`` and ``dependable_element`` targets.
-The build checks that the evidence exists and that every requirement and design
-element is traced to it.
+The build collects evidence and generates reports; verdict tests check that
+requirements and design elements are traced to it.
 
 .. grid:: 1 1 3 3
    :gutter: 3

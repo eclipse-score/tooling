@@ -170,7 +170,7 @@ Checks
 ~~~~~~
 
 The design is checked when the ``unit`` target is tested (``bazel test``). The
-certified scope is checked when the ``dependable_element`` is built. Each
+certified scope is checked when the ``dependable_element`` is tested. Each
 subpage ends with the checks of its topic; the complete list is in
 :doc:`../reference/checks`, the details in the
 :doc:`validator specs <../development/validator_specs>`.

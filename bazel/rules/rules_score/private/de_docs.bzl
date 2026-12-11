@@ -312,14 +312,14 @@ def generate_doc_pages(ctx, staged, hierarchy):
         files.append(unit_rst)
         files.extend(unit_files)
 
-    # Component pages go straight into the outer toctree; an intermediate
-    # components/index.rst would repeat "Components" in the sidebar navigation.
+    # Component pages appear directly in the outer toctree.
     component_entries = []
+    nested_unit_paths = {}
     for comp_target in hierarchy.components:
         if ComponentInfo not in comp_target:
             continue
         comp_path = label_path(comp_target.label)
-        unit_paths = hierarchy_unit_paths(comp_target)
+        unit_paths = hierarchy_unit_paths(comp_target, nested_unit_paths)
         comp_rst, comp_files = _generate_component_doc(ctx, comp_target, comp_path, unit_paths)
         files.append(comp_rst)
         files.extend(comp_files)

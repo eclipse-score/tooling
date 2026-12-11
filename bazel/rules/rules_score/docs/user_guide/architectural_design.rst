@@ -181,7 +181,8 @@ Checks
 ~~~~~~
 
 ``bazel test //pkg:<architectural_design>`` runs the checks of the design
-views; the ``dependable_element`` test checks the static view against the
+views; ``bazel build`` of an ``architectural_design`` builds only its verdict
+executable. The ``dependable_element`` test checks the static view against the
 Bazel tree. Each subpage ends with the checks of its topic;
 the complete list is in :doc:`../reference/checks`, the details in the
 :doc:`validator specs <../development/validator_specs>`.

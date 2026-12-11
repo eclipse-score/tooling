@@ -21,7 +21,7 @@ with associated requirements and tests.
 
 load("@lobster//:lobster.bzl", "subrule_gtest_report", "subrule_lobster_gtest")
 load("//bazel/rules/rules_score:providers.bzl", "AssumedSystemRequirementsInfo", "CertifiedScope", "ComponentInfo", "ComponentRequirementsInfo", "ComponentTestCaseCoverageInfo", "FeatureRequirementsInfo", "SphinxSourcesInfo", "TestSpecificationInfo", "UnitInfo")
-load("//bazel/rules/rules_score/private:coverage_lock.bzl", "coverage_env", "requirement_manifest", "test_spec_manifest")
+load("//bazel/rules/rules_score/private:coverage_lock.bzl", "coverage_env", "requirement_manifest", "run_lock_check", "test_spec_manifest")
 load("//bazel/rules/rules_score/private:label_path.bzl", "label_path", "lobster_label")
 load("//bazel/rules/rules_score/private:lobster_config.bzl", "check_unique_test_labels", "unique_test_reports")
 load("//bazel/rules/rules_score/private:lobster_report.bzl", "LOBSTER_CI_ATTR", "LOBSTER_REPORT_SUBRULES", "build_gtest_lobster", "build_lobster_report")
@@ -319,12 +319,14 @@ def _component_impl(ctx):
     collected_integration_tests = []
     collected_integration_test_results = []
     collected_architecture = []
+    collected_coverage = []
     for component in ctx.attr.components:
         if UnitInfo in component:
             collected_unit_test_results.append(getattr(component[UnitInfo], "test_results", depset()))
             collected_test_specs.append(component[UnitInfo].test_specs)
         if ComponentTestCaseCoverageInfo in component:
             collected_test_specs.append(component[ComponentTestCaseCoverageInfo].test_specs)
+            collected_coverage.append(component[ComponentTestCaseCoverageInfo].coverage_lobster_files)
         if ComponentInfo in component:
             if component[ComponentInfo].tests:
                 collected_tests.append(component[ComponentInfo].tests)
@@ -392,11 +394,27 @@ def _component_impl(ctx):
         },
     )
 
+    test_specs_depset = depset(transitive = collected_test_specs)
+    own_coverage = []
+    lock_findings = None
+    if ctx.file.test_case_coverage_lock:
+        lock_check = run_lock_check(
+            ctx,
+            ctx.file.test_case_coverage_lock,
+            req_lobster_depset.to_list(),
+            gtest_lobster_file,
+            integration_test_lobster_file,
+            test_specs_depset.to_list(),
+        )
+        own_coverage.append(lock_check.lobster)
+        lock_findings = lock_check.findings
+
     ci_test = lobster_ci_test(
         ctx,
         lobster.report,
         ctx.attr.maturity,
         "{}_lobster_ci_test_executable".format(ctx.attr.name),
+        findings = lock_findings,
     )
 
     return [
@@ -434,13 +452,12 @@ def _component_impl(ctx):
             dependent_labels = depset(transitive = collected_dependencies),
             maturity = ctx.attr.maturity,
         ),
-        # ComponentTestCaseCoverageInfo: test-case-coverage-lock data consumed by dependable_element
-        # (the DE runs the lock check only when test_case_coverage_lock_file is set).
         ComponentTestCaseCoverageInfo(
+            coverage_lobster_files = depset(own_coverage, transitive = collected_coverage),
             gtest_lobster_file = gtest_lobster_file,
             integration_test_lobster_file = integration_test_lobster_file,
             test_case_coverage_lock_file = ctx.file.test_case_coverage_lock,
-            test_specs = depset(transitive = collected_test_specs),
+            test_specs = test_specs_depset,
         ),
         # SphinxSourcesInfo: RST sources from component requirements + transitive sources from sub-components/units
         SphinxSourcesInfo(
@@ -486,7 +503,13 @@ _component_test = rule(
             doc = "test_specification targets of the component tests, each mapped to the label as written in the component macro's test_specs.",
         ),
         "maturity": maturity_attr(
-            doc = "release: traceability findings fail the test. development: they are reported as a warning.",
+            doc = "release: traceability findings and test case coverage lock drift fail the test. development: they are reported as warnings.",
+        ),
+        "_test_runner": attr.label(
+            default = Label("//bazel/rules/rules_score/src/test_case_coverage:test_runner"),
+            executable = True,
+            cfg = "exec",
+            doc = "Compares test_case_coverage.lock.yaml with the computed coverage and writes the findings the test reports.",
         ),
         "_arch_to_reqs_from_lobster": attr.label(
             default = Label("//bazel/rules/rules_score:arch_to_reqs_from_lobster"),
@@ -565,14 +588,15 @@ def component(
             spelled as written here (a package-relative `":name"` is spelled
             `"//<package>:name"`). Specs of units are available as well.
         test_case_coverage_lock: {type}`label | None` Optional label to committed test_case_coverage.lock.yaml file.
-            If provided, the component rule generates test_case_coverage.lobster by comparing
-            computed test coverage against the committed lock. Enables `.update`
-            target for refreshing coverage.
+            If provided, a build action of the component compares the computed test coverage
+            against the committed lock and `bazel test` of the component reports drift as an
+            error, or as a warning at `maturity = "development"`. Enables the `.update` target
+            for refreshing the lock.
         design_name: {type}`str | None` Optional name matched against the PlantUML component-diagram
             alias, decoupled from the Bazel target name (analogous to py_binary's
             `main`). Defaults to name.
-        maturity: {type}`str` "release" (default): traceability findings fail
-            `bazel test`. "development": they are reported as a warning.
+        maturity: {type}`str` "release" (default): traceability findings and coverage lock
+            drift fail `bazel test`. "development": both are reported as warnings.
         testonly: {type}`bool` If true, only testonly targets can depend on this component.
         **kwargs: {type}`dict` Common Bazel attributes, including `visibility` and `tags`.
     """

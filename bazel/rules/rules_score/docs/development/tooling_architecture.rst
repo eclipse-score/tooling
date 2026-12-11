@@ -47,14 +47,6 @@ build wires layers 2 and 3 automatically.
 Rule → provider map
 -------------------
 
-The ``dependable_element`` implementation delegates hierarchy traversal to
-``de_hierarchy.bzl``, document staging to ``de_doc_staging.bzl``, pages to
-``de_docs.bzl``, architecture to ``de_architecture.bzl``, AoUs to ``de_aou.bzl``,
-evidence collection to ``de_evidence.bzl``, the traceability report to
-``de_traceability.bzl`` and the test case coverage lock check to
-``coverage_lock.bzl`` (``run_lock_check``). Its macro, providers and
-build-time certification checks remain in ``dependable_element.bzl``.
-
 .. list-table::
    :header-rows: 1
    :widths: 35 65
@@ -90,9 +82,10 @@ build-time certification checks remain in ``dependable_element.bzl``.
    * - ``dependability_analysis``
      - ``DependabilityAnalysisInfo``
    * - ``dependable_element``
-     - ``DependableElementInfo``, ``CertifiedScope``, ``SphinxModuleInfo`` and
-       ``SphinxNeedsInfo`` on ``<name>``; ``DependableElementLobsterInfo`` on
-       ``<name>_index``
+     - ``DependableElementInfo``, ``CertifiedScope``,
+       ``DependableElementLobsterInfo``, ``ForwardedAoUInfo``,
+       ``SphinxIndexFileInfo``, ``SphinxDocsLibraryInfo``, ``SphinxModuleInfo``
+       and ``SphinxNeedsInfo`` on ``<name>``
 
 All documentation rules also emit ``SphinxSourcesInfo`` for the Sphinx assembly.
 
@@ -128,8 +121,8 @@ are rendered under :doc:`../reference/tools/index`.
      - build system
      - all rules
      - Orchestrates the action graph, propagates providers, enforces hermetic
-       builds, and runs the analysis-time **certified-scope** and
-       **integrity-level** safety checks in ``dependable_element``.
+       builds, and wires certified-scope, integrity-level and maturity checks
+       into the ``dependable_element`` verdict test.
    * - **TRLC**
      - ``@trlc//tools/trlc_rst:trlc_rst`` + TRLC parser;
        ``@trlc//:trlc_binary``; ``trlc_check_runner`` for the verdicts of the
@@ -200,16 +193,22 @@ are rendered under :doc:`../reference/tools/index`.
        variants render the report into the documentation.
    * - **Architecture Verifier**
      - ``//validation/core:validation_cli``
-     - ``dependable_element`` (``_index`` rule)
+     - ``dependable_element`` test target
      - Compares the *current* architecture (components/units collected from the
        implementation tree via an aspect, serialised to ``architecture.json``)
        against the *expected* architecture (static/dynamic ``.fbs.bin`` from
-       ``architectural_design``). Fails the build on a mismatch. Also
+       ``architectural_design``). Fails the test on a mismatch. Also
        validates sequence refinement across the designs of the dependable
        element. A second run with ``--links-output --links-only`` writes
        ``diagram_links.json`` without validating, the cross-diagram links
        (element, call and ``arch-ref`` links) the ``clickable_plantuml`` Sphinx
        extension injects. See :ref:`diagram-links-data-flow`.
+   * - **Dependable-element structural checks**
+     - ``private/de_checks.bzl`` (Starlark)
+     - ``dependable_element`` test target
+     - Certified scope, integrity level and maturity checks. Analysis writes
+       the findings to ``structural_findings.txt`` and the verdict test
+       script reports them.
    * - **Sphinx (Docs)**
      - Sphinx build binary (``src/sphinx_wrapper.py``, resolved via the
        registered ``sphinx_toolchain``), HTML merge tool
@@ -365,10 +364,9 @@ test and to other rules.
 #. **Splice** — the parent ``index.rst`` gets a ``Traceability`` toctree entry
    pointing at that directory, but only if it was actually produced.
 #. **Publish** — ``report.json`` (plus HTML/RST) are exposed via
-   ``DependableElementLobsterInfo`` and an output group on ``<name>_index``, so
-   the sibling ``<name>`` test can gate on it (``lobster-ci-report``) and the
-   sibling
-   ``<name>_doc`` ``sphinx_module`` can render it into the final HTML.
+   ``DependableElementLobsterInfo`` on ``<name>_index``, so the ``<name>`` test
+   can gate on it (``lobster-ci-report``) and the ``<name>_doc``
+   ``sphinx_module`` can render it into the final HTML.
 
 Validation and coverage propagation
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -376,11 +374,17 @@ Validation and coverage propagation
 - ``ArchitecturalDesignInfo.validation_logs``: deprecated and always empty;
   removed in 4.0.0.
 - ``ComponentTestCaseCoverageInfo``: a component that sets
-  ``test_case_coverage_lock`` carries it; its presence enables the
-  dependable-element-level coverage-lock build action.
-- Validation and TRLC check findings are printed by
-  ``bazel test //pkg:<dependable_element>``; the ``debug`` output group of
-  ``<name>_index`` is deprecated, always empty, and removed in 4.0.0.
+  ``test_case_coverage_lock`` runs its coverage-lock build action, which
+  never fails; the component verdict test reports the findings file. The
+  provider carries the resulting ``.lobster`` files of the component and its
+  nested components to the dependable element.
+- Validation, safety and traceability findings are reported by
+  ``bazel test //pkg:<dependable_element>``. The facade's ``DefaultInfo`` only
+  contains the verdict executable; rules select the ``rules_score_docs``,
+  ``rules_score_rst`` or ``score_index`` output group to consume those outputs, and
+  users build ``<name>_doc`` for the HTML site. The legacy
+  ``debug`` output group remains deprecated, empty and scheduled for removal
+  in 4.0.0.
 
 .. _two-phase-sphinx-build:
 

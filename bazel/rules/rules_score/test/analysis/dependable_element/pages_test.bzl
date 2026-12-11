@@ -141,6 +141,7 @@ def _shared_component_impl(env, target):
         label_path(unit_v) + "/index.rst",
     ])
     env.expect.that_collection(_staged(target, "components")).contains_exactly([
+        label_path(_sibling(target, "_de_index", "_n")) + "/index.rst",
         label_path(_sibling(target, "_de_index", "_p1")) + "/index.rst",
         label_path(_sibling(target, "_de_index", "_p2")) + "/index.rst",
     ])
@@ -286,6 +287,33 @@ def _section_pages_test(name):
     )
     analysis_test(name = name, impl = _section_pages_impl, target = subject)
 
+# --- verdict facade ---------------------------------------------------------
+
+def _verdict_runfiles_impl(env, target):
+    runfiles = [f.short_path for f in target[DefaultInfo].default_runfiles.files.to_list()]
+    package_local = sorted([path for path in runfiles if not path.startswith("../")])
+    index = "{}/{}_index/".format(target.label.package, target.label.name)
+    env.expect.that_collection(package_local).contains_exactly([
+        index + "architecture.json",
+        index.rstrip("/") + "_report.json",
+        index + "structural_findings.txt",
+        index + "validation_inputs.json",
+        "{}/{}_verdict_test".format(target.label.package, target.label.name),
+        "lib/fixtures/asr.trlc",
+        "lib/fixtures/comp_req_direct_asr.trlc",
+    ])
+
+# The verdict test depends on its evidence only, not on the generated documentation.
+def _verdict_runfiles_test(name):
+    asr = fixture_asr(name + "_asr")
+    comp_req = fixture_component_requirements(name + "_comp_req", deps = [asr])
+    fixture_dependable_element(
+        name + "_de",
+        requirements = [asr],
+        components = [fixture_component(name + "_component", requirements = [comp_req], with_coverage_lock = True)],
+    )
+    analysis_test(name = name, impl = _verdict_runfiles_impl, target = ":" + name + "_de")
+
 def dependable_element_pages_test_suite(name):
     """Registers the dependable_element generated-page analysis tests as test suite `name`."""
     test_suite(
@@ -298,5 +326,6 @@ def dependable_element_pages_test_suite(name):
             _software_arch_dependability_only_test,
             _software_arch_absent_test,
             _section_pages_test,
+            _verdict_runfiles_test,
         ],
     )

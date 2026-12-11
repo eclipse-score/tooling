@@ -29,6 +29,9 @@ TEST_CASE_COVERAGE_LABEL
     Bazel label of the test_case_coverage target.
 TEST_CASE_COVERAGE_LOBSTER_OUTPUT
     Path where the .lobster artifact should be written.
+
+With ``--findings-output`` the findings go to that file, one per line and empty
+when the checks pass, and the exit code stays 0; the test of the component reports them.
 """
 
 from __future__ import annotations
@@ -58,6 +61,11 @@ def main(argv: list[str] | None = None) -> None:
         action="store_true",
         help="Return success even when lock checks fail (used for LOBSTER build action).",
     )
+    parser.add_argument(
+        "--findings-output",
+        type=Path,
+        help="Write the check findings to this file instead of failing; the exit code stays 0.",
+    )
     args = parser.parse_args(argv)
 
     inputs = ScanInputs.from_env()
@@ -70,11 +78,11 @@ def main(argv: list[str] | None = None) -> None:
     _req_metadata, computed = scan_and_compute(inputs, package=package, label=label)
 
     # Step 3b: validate GWT / test-spec (collect, don't exit yet — artifact must be written first)
+    findings: list[str] = []
     spec_ok, spec_issues = validate_specs(computed)
     if not spec_ok:
-        logger.error("One or more test cases are missing a specification (Given/Then or test-spec).")
-        for line in spec_issues:
-            logger.error(line)
+        findings.append("One or more test cases are missing a specification (Given/Then or test-spec).")
+        findings.extend(spec_issues)
 
     # Step 4: load committed lock once (may not exist / may fail to parse) —
     # reused for both the LOBSTER artifact (Step 5) and the drift check
@@ -102,13 +110,17 @@ def main(argv: list[str] | None = None) -> None:
     else:
         lock_ok, diff_lines = compare_lock_files(committed, computed)
     if not lock_ok:
-        logger.error("Coverage lock file is out of date.")
-        for line in diff_lines:
-            logger.error(line)
-        logger.error("Run `bazel run %s.update` to refresh the lock file.", label)
+        findings.append("Coverage lock file is out of date.")
+        findings.extend(diff_lines)
+        findings.append(f"Run `bazel run {label}.update` to refresh the lock file.")
 
-    # Step 7: exit if any check failed (after artifact is written)
-    if not args.allow_check_failures and (not spec_ok or not lock_ok):
+    # Step 7: report; exit if any check failed (after artifact is written)
+    if args.findings_output:
+        args.findings_output.write_text("".join(f"{line}\n" for finding in findings for line in finding.splitlines()))
+        return
+    for finding in findings:
+        logger.error(finding)
+    if not args.allow_check_failures and findings:
         sys.exit(1)
 
 

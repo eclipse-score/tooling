@@ -65,8 +65,8 @@ build_test(
     targets = ["//:comp_req_measure_safety_analysis"],
 )
 
-# Lobster CI checks for root-cause assessment coverage; the elements under test are
-# the root-package fixtures `//:{assessment_release,unassessed_root_cause,unused_aou,stale_measure_version}_example_lib`.
+# Full documentation report of the root-package fixtures
+# `//:{assessment_release,unassessed_root_cause,asr_measure}_example_lib`.
 lobster_ci_report_test(
     name = "assessed_root_cause_ci_report_test",
     index = "//:assessment_release_example_lib_index",
@@ -89,39 +89,65 @@ lobster_ci_report_test(
 )
 
 lobster_ci_report_test(
-    name = "unused_aou_ci_report_test",
-    contains = [
-        "aou.trlc",
-        "missing reference to Root Cause Assessments",
-    ],
-    expect_ci_failure = True,
-    index = "//:unused_aou_example_lib_index",
-)
-
-lobster_ci_report_test(
     name = "asr_measure_ci_report_test",
     index = "//:asr_measure_example_lib_index",
     lacks = ["missing reference to Root Cause Assessments"],
 )
 
-lobster_ci_report_test(
-    name = "stale_asr_measure_ci_report_test",
-    contains = [
-        "assessments_asr_stale_version.trlc",
-        "has version 1 (expected 2)",
-    ],
-    expect_ci_failure = True,
-    index = "//:stale_asr_measure_example_lib_index",
+# The dependable-element verdict judges root-cause assessment coverage; the fixtures
+# are architecture-inconsistent, so only the assessment findings are checked.
+verdict_result_test(
+    name = "unassessed_root_cause_verdict_test",
+    src = "//:unassessed_root_cause_example_lib",
+    contains = "fixtures/aou_root_cause/fta\\.puml:20: lobster error: missing reference to Root Cause Assessments",
+    expect = "fail",
 )
 
-lobster_ci_report_test(
-    name = "stale_measure_version_ci_report_test",
-    contains = [
-        "assessments_stale_version.trlc",
-        "has version 1 (expected 2)",
-    ],
-    expect_ci_failure = True,
-    index = "//:stale_measure_version_example_lib_index",
+# The verdict judges the public API -> failure mode -> root cause chain.
+verdict_result_test(
+    name = "uncovered_public_api_verdict_test",
+    src = "//:uncovered_public_api_example_lib",
+    contains = "fixtures/clickable_example/public_api_detail\\.puml:18: lobster error: missing reference to Failure Modes",
+    expect = "fail",
+)
+
+verdict_result_test(
+    name = "failure_mode_without_root_cause_verdict_test",
+    src = "//:failure_mode_without_root_cause_example_lib",
+    contains = "fixtures/aou_root_cause/failure_modes\\.trlc:18:22: lobster error: missing reference to Root Causes",
+    expect = "fail",
+)
+
+# The verdict requires the test case coverage of every component requirement; the
+# fixture component sets no `test_case_coverage_lock`.
+verdict_result_test(
+    name = "missing_test_case_coverage_verdict_test",
+    src = "//:assessment_release_example_lib",
+    contains = "fixtures/seooc_test/component_requirements\\.trlc:18:18: lobster error: missing reference to Test Case Coverage",
+    expect = "fail",
+)
+
+verdict_result_test(
+    name = "unused_aou_verdict_test",
+    src = "//:unused_aou_example_lib",
+    contains = "fixtures/aou_root_cause/aou\\.trlc:20:14: lobster error: missing reference to Root Cause Assessments",
+    expect = "fail",
+)
+
+verdict_result_test(
+    name = "stale_asr_measure_verdict_test",
+    src = "//:stale_asr_measure_example_lib",
+    contains = "fixtures/aou_root_cause/assessments_asr_stale_version\\.trlc:22:30: lobster error: " +
+               "tracing destination req TestSEooC.ASR_TEST_001 has version 1 \\(expected 2\\)",
+    expect = "fail",
+)
+
+verdict_result_test(
+    name = "stale_measure_version_verdict_test",
+    src = "//:stale_measure_version_example_lib",
+    contains = "fixtures/aou_root_cause/assessments_stale_version\\.trlc:22:30: lobster error: " +
+               "tracing destination req AouRootCauseAous.ConfigurationIsCorrect has version 1 \\(expected 2\\)",
+    expect = "fail",
 )
 
 trlc_requirements(

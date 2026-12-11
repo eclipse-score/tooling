@@ -13,8 +13,8 @@
 
 @startuml lobster_report_assembly
 
-' How the dependable_element _index rule assembles the lobster traceability
-' report and splices it into the Sphinx documentation tree (stages A-G).
+' How the dependable_element _index rule assembles the documentation report
+' and publishes verdict inputs (stages A-G).
 
 skinparam linetype ortho
 skinparam ArrowFontSize 10
@@ -50,9 +50,9 @@ rectangle "traceability_report/\n(index.rst + one page/level)" <<rep>> as rst
 rectangle "F: _section_page +\nexpand_template(index.rst)\n(toctree entry added iff E ran)" <<own>> as F
 rectangle "<name>_index/index.rst" <<rep>> as index
 
-rectangle "G: DefaultInfo +\nDependableElementLobsterInfo +\nOutputGroupInfo(lobster_ci_report)" <<own>> as G
+rectangle "G: DefaultInfo +\nDependableElementLobsterInfo +\nVerdictInputsInfo + OutputGroupInfo(score_index)" <<own>> as G
 
-rectangle "<name> test\nlobster-ci-report (pass/fail gate)" <<out>> as gate
+rectangle "<name> test\nsafety + traceability checks" <<out>> as gate
 rectangle "<name>_doc sphinx_module\n(HTML documentation)" <<out>> as docs
 
 A --> B

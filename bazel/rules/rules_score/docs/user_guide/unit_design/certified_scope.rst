@@ -19,7 +19,8 @@ Certified Scope
 
 The certified scope is the set of code that a ``dependable_element`` **covers
 with its safety documentation**: the requirements, design, tests and safety
-analysis that the element delivers claim to cover exactly this code. The build
+analysis that the element delivers claim to cover exactly this code. The
+dependable-element verdict
 compares it with the code that the implementation of every unit actually
 reaches through ``deps``, directly and transitively, and reports everything
 that nobody declared.
@@ -41,7 +42,7 @@ that nobody declared.
    .. grid-item-card:: :octicon:`verified;1em` Result
 
       A dependency outside every certified scope, whether the implementation
-      names it directly or pulls it in transitively, fails the element build,
+      names it directly or pulls it in transitively, fails the element test,
       or only warns in ``development`` maturity. No code enters the element
       unnoticed.
 
@@ -126,8 +127,8 @@ or cover it by a wider entry such as ``//third_party:__subpackages__``.
       Every collected label must match an exact label, a ``__pkg__`` entry or a
       ``__subpackages__`` entry of an ancestor package.
 
-The check runs when the ``dependable_element`` is built, not when a single unit
-is tested.
+The check runs in the ``dependable_element`` verdict test, not when a single
+unit is tested.
 
 Fixing a violation
 ------------------
@@ -153,7 +154,7 @@ reason:
       If the code belongs to the unit, add the narrowest matching entry to
       ``scope``. If not, remove the dependency from the implementation.
 
-   .. step:: Build again
+   .. step:: Test again
 
       The message disappears once the dependency is covered.
 
@@ -161,7 +162,7 @@ Maturity
 --------
 
 The ``maturity`` of the ``dependable_element`` decides the severity. In
-``release`` (default) an uncovered dependency fails the build. In
+``release`` (default) an uncovered dependency fails ``bazel test``. In
 ``development`` it is a warning, so you can work on the design before the scope
 is complete, see :doc:`../maturity_and_findings`.
 
@@ -177,7 +178,7 @@ Checklist
   possible: a target before a package before a package tree.
 - :octicon:`check-circle-fill;1em;sd-text-success` Code with its own
   responsibility is a ``unit``, not a ``scope`` entry.
-- :octicon:`check-circle-fill;1em;sd-text-success` The element builds without
+- :octicon:`check-circle-fill;1em;sd-text-success` The element tests without
   scope warnings before release.
 
 Checks

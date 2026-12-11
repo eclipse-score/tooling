@@ -14,10 +14,8 @@
 @startuml traceability_dataflow
 
 ' End-to-end traceability data flow: every artefact is normalised into a
-' .lobster file, aggregated against a generated lobster config, and gated by
-' lobster-ci-report at the dependable_element level (requirements, tests,
-' architecture, failure modes, root causes, assessments) and the
-' dependability_analysis level (public API, failure modes, root causes).
+' .lobster file and aggregated against a generated lobster config. The
+' dependable_element verdict gates on the report with lobster-ci-report.
 
 skinparam linetype ortho
 skinparam ArrowFontSize 10

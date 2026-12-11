@@ -208,14 +208,16 @@ ComponentInfo = provider(
 ComponentTestCaseCoverageInfo = provider(
     doc = """Internal provider carrying test-case-coverage-lock data for a component.
 
-    Returned alongside ComponentInfo by every ``component()`` target; the lock
-    check runs only when ``test_case_coverage_lock_file`` is set.  Consumed by ``dependable_element`` to run the
-    per-component ``ComponentTestCaseCoverageLockCheck`` build action.  This is an
+    Returned alongside ComponentInfo by every ``component()`` target, which runs its own
+    ``ComponentTestCaseCoverageLockCheck`` build action when ``test_case_coverage_lock_file`` is set.
+    ``dependable_element`` consumes ``coverage_lobster_files``; a drifted lock is reported by the
+    component verdict test, not by the build. This is an
     implementation detail of the ``component`` / ``dependable_element``
     interaction; do not depend on it from external rules.
     """,
     fields = {
-        "gtest_lobster_file": "The component's own gtest.lobster File produced by lobster-gtest. Used by the dependable_element to run the coverage lock check.",
+        "coverage_lobster_files": "Depset of the coverage .lobster Files of the lock checks of this component and all nested components.",
+        "gtest_lobster_file": "The component's own gtest.lobster File produced by lobster-gtest, checked against the coverage lock.",
         "integration_test_lobster_file": "The gtest.lobster File of the component's own tests (`tests` attribute), or None without component tests. Counts towards the coverage lock like gtest_lobster_file.",
         "test_case_coverage_lock_file": "The committed test_case_coverage.lock.yaml File, or None if no test_case_coverage_lock is declared on the component.",
         "test_specs": "Depset of struct(reference, spec_json) of the test_specification targets that the component's test cases may reference via RecordProperty('test-spec', ...); see UnitInfo.test_specs.",
@@ -245,7 +247,7 @@ DependableElementInfo = provider(
     """,
     fields = {
         "integrity_level": "String – one of 'A', 'B', 'C', 'D'.",
-        "label": "Label of the dependable element that produced this provider.",
+        "label": "Label of the public dependable_element target (not its `_index` helper).",
         "maturity": "String – 'release' or 'development'; the dependable element verdict maturity.",
     },
 )

@@ -262,21 +262,23 @@ requirements:
 
 - **`bazel run //<pkg>:<component>.update`** — reads current test results and **rewrites**
   `test_case_coverage.lock.yaml` in the source tree. Review `git diff`, then commit to approve.
-- **`bazel test //...`** — a build action recomputes coverage from the same test results and
-  **compares** it against the committed lock. Any drift (new/removed test, changed GWT text or
-  test specification, version bump) fails the build until the lock is refreshed and re-committed.
+- **`bazel test //...`** — a build action recomputes coverage from the same test results and the
+  component test **compares** it against the committed lock. Any drift (new/removed test, changed
+  GWT text or test specification, version bump) fails the component test until the lock is
+  refreshed and re-committed. `bazel test` of a `dependable_element` alone does not report it.
 
 The `.update` target is only generated when `test_case_coverage_lock` is set on the component.
 
-### Enforcement stringency follows `dependable_element.maturity`
+### Enforcement stringency follows `component.maturity`
 
-The coverage check runs inside the enclosing `dependable_element`, and its `maturity` attribute
-controls how strict it is:
+The coverage check is a build action of each component that sets `test_case_coverage_lock`; it never
+fails the build. `bazel test` of the component reports the findings, and `maturity` controls how
+strict it is:
 
 | `maturity` | Behavior |
 |------------|----------|
-| `"development"` | `--allow-check-failures`: lock-drift **and** missing-Given/Then errors are downgraded to warnings; the `.lobster` artifact is always produced. |
-| `"release"` | A drift or a missing Given/Then fails the Bazel build action directly. |
+| `"development"` | Lock drift and missing Given/Then are reported as warnings. |
+| `"release"` | Lock drift or a missing Given/Then fails the component test. |
 
 Switch back to `"release"` before certification.
 

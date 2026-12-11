@@ -78,8 +78,8 @@ section "Use Cases" {
         description = '''
             As a software architect I want the implemented component and unit
             structure to be checked against the static architecture diagrams
-            during the build so that the delivered code does not drift away
-            from the documented architecture.
+            during the dependable-element test so the delivered code does not
+            drift away from the documented architecture.
         '''
         affected_tools = [Tools.Verifier, Tools.PlantumlParser, Tools.Bazel]
     }
@@ -114,8 +114,8 @@ section "Use Cases" {
 
     ToolQualification.UseCase Enforce_Certified_Scope_And_Integrity {
         description = '''
-            As a project lead I want the build to fail when a dependable element
-            pulls in implementation targets outside its certified scope or
+            As a project lead I want the dependable-element test to fail when
+            an element pulls in implementation targets outside its certified scope or
             depends on an element of lower integrity level so that certification
             boundaries are enforced automatically.
         '''
@@ -164,20 +164,20 @@ section "Use Cases" {
 
     ToolQualification.UseCase Validate_Architecture_Specification_Documents {
         description = '''
-            As a software architect I want the build to verify that architectural
+            As a software architect I want the dependable-element test to verify that architectural
             specification documents (component and sequence diagrams) are consistent
             with the implemented Bazel structure so that specification drift is
-            detected automatically during the build.
+            detected automatically during verification.
         '''
         affected_tools = [Tools.Verifier, Tools.PlantumlParser, Tools.Bazel]
     }
 
     ToolQualification.UseCase Validate_Unit_Specification_Documents {
         description = '''
-            As a software developer I want the build to verify that unit design
-            class and sequence diagrams are consistent with the corresponding
-            implementation artefacts so that unit-level design drift is
-            detected automatically during the build.
+            As a software developer I want the unit test to verify that unit
+            design class and sequence diagrams are consistent with the
+            corresponding implementation artefacts so that unit-level design
+            drift is detected automatically during testing.
         '''
         affected_tools = [Tools.Verifier, Tools.PlantumlParser, Tools.LibClang, Tools.Bazel]
     }

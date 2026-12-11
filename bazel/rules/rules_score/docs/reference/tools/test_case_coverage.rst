@@ -43,19 +43,22 @@ Two phases
 
 **Test phase** — ``bazel build //...`` / ``bazel test //...``
 
-  ``test_runner`` is invoked as a **build action** inside the
-  ``dependable_element`` rule for each component that has ``test_case_coverage_lock``
-  set.  The effective enforcement stringency is controlled by the enclosing
-  ``dependable_element``'s ``maturity`` attribute:
+  ``test_runner`` is invoked as a **build action** of each ``component``
+  that has ``test_case_coverage_lock`` set. It always succeeds: it writes the
+  ``.lobster`` artifact and a findings file (one finding per line, empty when
+  clean) with ``--findings-output``. The ``bazel test`` of the component reports
+  the findings; the ``component``'s ``maturity`` controls the stringency:
 
-  * ``maturity = "development"`` — ``--allow-check-failures`` is passed so
-    the ``.lobster`` artifact is always produced even when coverage drifts.
-    Both lock-drift failures **and** missing Given/Then errors are
-    downgraded to warnings;
-  * ``maturity = "release"`` — no ``--allow-check-failures``; a drift or
-    a missing Given or Then fails the Bazel build action directly.  The
-    ``.lobster`` artifact is physically written before the action exits, but
-    Bazel marks the action as failed.
+  * ``maturity = "release"`` — lock drift and a missing Given or Then fail
+    the component test;
+  * ``maturity = "development"`` — they are reported as warnings.
+
+  The ``dependable_element`` consumes the ``.lobster`` files of all its
+  components, nested ones included, but does not report the findings. Run
+  ``bazel test //...`` to check every component.
+
+  Without ``--findings-output``, ``test_runner`` logs the findings as errors and
+  exits non-zero unless ``--allow-check-failures`` is set.
 
 **Run phase** — ``bazel run //<pkg>:<name>.update``
 

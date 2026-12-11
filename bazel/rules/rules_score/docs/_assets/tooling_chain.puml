@@ -13,7 +13,7 @@
 
 @startuml tooling_chain
 
-' Which external tool each Bazel rule/macro invokes during the build.
+' Which external tool each Bazel rule/macro invokes during build or test.
 ' Left column: rules_score rules (Starlark).  Right column: the tools they drive.
 
 skinparam linetype ortho
@@ -66,7 +66,7 @@ unit --> lob  : gtest_report
 
 da  --> lob   : lobster-report (FM+RC)
 de  --> verifier : conformance check
-de  --> lob   : lobster-ci-report (gate)
+de  --> lob   : lobster-ci-report (test gate)
 de  --> sphinx : assemble docs
 sphinx --> docs
 
