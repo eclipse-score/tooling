@@ -40,11 +40,19 @@ checks do not depend on it.
 The unit page
 -------------
 
-The build generates one page per ``unit``. It is titled with the label of the
-unit and has the sections *Unit Design*, *Implementation* and *Tests*. The
+Every ``unit`` has one page. It is titled with the target name, shows the label
+below it and has the sections *Unit Design*, *Implementation* and *Tests*. The
 ``.rst`` and ``.md`` files of ``unit_design`` are included into the *Unit
 Design* section; the other files are staged next to the page so that the
 wrappers can refer to them.
+
+*Implementation* shows each implementation target with its language, its source
+files and its headers, the ``hdrs`` and ``textual_hdrs`` of a ``cc_library``,
+as a list of paths. *Tests* lists the test cases of the unit, each as a collapsed dropdown: the requirements
+the test case traces to, and its Given/When/Then and test specification. The
+list is generated from the same ``gtest.lobster`` as the traceability report. It shows
+no results, because the page is built from a run of the test executables
+during the build; ``bazel test`` on the test targets tells whether they pass.
 
 .. important::
 
@@ -61,7 +69,8 @@ and not a page of its own, two rules apply:
   The page uses ``=`` for the title and ``-`` for its sections, so use ``^``.
   Another character would clash with the unit page.
 - Refer to diagrams and images by file name; they are staged beside the unit
-  page.
+  page. When two files share a name, use the path below the directory that
+  all design files have in common.
 
 .. code-block:: rst
 

@@ -18,10 +18,10 @@ Checks
 ======
 
 The rules verify that the chain from the public API to the root cause
-assessments is complete. ``safety_analysis`` tests the diagrams and TRLC
-consistency; ``dependable_element`` tests the traceability from the
-public API down to the root cause assessments and own AoUs. The
-complete list of checks is in :doc:`../../reference/checks`.
+assessments is complete. ``safety_analysis`` tests its diagrams, TRLC
+consistency and its own chain from the public API to the assessments;
+``dependable_element`` tests that chain across all analyses, plus own AoUs and
+measures. The complete list of checks is in :doc:`../../reference/checks`.
 
 .. code-block:: text
 
@@ -39,8 +39,8 @@ Safety analysis test
 --------------------
 
 ``bazel test //safety_analysis:sample_safety_analysis`` in the SEooC example
-runs the strict diagram check (``puml_cli --fta-check``) and TRLC consistency
-checks. It fails if:
+runs the strict diagram check (``puml_cli --fta-check``), the TRLC consistency
+checks and the traceability check. It fails if:
 
 - a ``$FailureMode`` names no ``FailureMode`` record,
 - a ``FailureMode`` of ``failure_modes`` has no ``interface``,
@@ -50,8 +50,15 @@ checks. It fails if:
 - an assessment references an unknown root cause or a measure outside
   the ``AoU``, ``CompReq`` and ``AssumedSystemReq`` records of
   ``safety_measures``,
-- several assessments list the same root cause, or
-- an assessment's ASIL is below its failure modes' or above its measures'.
+- several assessments list the same root cause,
+- an assessment's ASIL is below its failure modes' or above its measures',
+- a public API method has no failure mode,
+- a failure mode has no root cause, or
+- a root cause has no assessment.
+
+The public API is that of the ``architectural_design`` targets in the ``deps`` of
+``failure_modes``. Each analysis must cover all of it, also when several
+analyses share a design. The report of this test leaves out the measures.
 
 ``maturity = "development"`` reports findings as warnings.
 

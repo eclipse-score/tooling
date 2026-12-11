@@ -85,6 +85,11 @@ shows where each check executes; the sections below describe what it verifies.
      - test
      - ``bazel test`` of the ``dependable_element`` runs ``lobster-ci-report``
        on the pre-built report.
+   * - Component and safety analysis traceability
+     - test
+     - ``bazel test`` of a ``component`` or ``safety_analysis`` runs
+       ``lobster-ci-report`` on its own part of the chain, see
+       :ref:`part-traceability`.
    * - Unit and component test execution
      - build
      - The test executables run during the build to collect gtest XML that is
@@ -187,4 +192,14 @@ Traceability
 ``bazel test`` runs ``lobster-ci-report`` over the merged requirement,
 architecture, test and safety-analysis graph and fails if an item lacks full
 up/down traceability. The levels and links are shown in
-:doc:`../user_guide/verification/traceability`.
+:doc:`../user_guide/verification/traceability`. Before the element is
+assembled, two tests check their part of the chain with the ``maturity`` of the
+target (``release`` fails, ``development`` warns):
+
+- ``component``: every component requirement needs architecture and a unit or
+  integration test, and every such test needs a component requirement.
+- ``safety_analysis``: every public API method needs a failure mode, every
+  failure mode a root cause and every root cause an assessment.
+
+The ``dependability_analysis`` outputs no safety-analysis traceability report;
+the ``safety_analysis`` test and the ``dependable_element`` test check it.

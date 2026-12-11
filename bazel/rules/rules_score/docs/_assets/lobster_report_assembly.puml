@@ -47,7 +47,7 @@ rectangle "report.html" <<rep>> as html
 rectangle "E: lobster-rst-report\n(out-dir, source-root flags)" <<tool>> as E
 rectangle "traceability_report/\n(index.rst + one page/level)" <<rep>> as rst
 
-rectangle "F: _section_page +\nexpand_template(index.rst)\n(toctree entry added iff E ran)" <<own>> as F
+rectangle "F: render_index\n(index.rst; direct traceability_report/index\nentry iff E ran)" <<own>> as F
 rectangle "<name>_index/index.rst" <<rep>> as index
 
 rectangle "G: DefaultInfo +\nDependableElementLobsterInfo +\nVerdictInputsInfo + OutputGroupInfo(score_index)" <<own>> as G

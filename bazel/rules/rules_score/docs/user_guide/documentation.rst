@@ -15,8 +15,8 @@
 Sphinx Integration
 ==================
 
-The documentation of a dependable element is built with Sphinx from the
-generated ``<name>_rst`` sources. ``rules_score`` supplies a working Sphinx
+The documentation of a dependable element is built with Sphinx from generated
+sources. ``rules_score`` supplies a working Sphinx
 toolchain and merges documentation from dependencies into the resulting site.
 Most projects can use the defaults; customize the toolchain or site only when
 needed.
@@ -45,8 +45,8 @@ Concepts
 Sphinx build
 ~~~~~~~~~~~~
 
-The ``dependable_element`` target builds the generated ``<name>_rst`` sources
-with the Sphinx toolchain. ``score_tooling`` registers a default toolchain that
+The ``dependable_element`` target builds its generated sources with the Sphinx
+toolchain. ``score_tooling`` registers a default toolchain that
 supports sphinx-needs, TRLC and PlantUML, so a project can build its
 documentation without registering a toolchain of its own.
 

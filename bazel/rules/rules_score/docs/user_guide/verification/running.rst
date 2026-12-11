@@ -16,8 +16,8 @@ Running the Verification
 ========================
 
 Not every ``bazel build`` or ``bazel test`` runs every check. This page shows
-what runs where: the architectural design and unit verdicts, the unit and
-component tests, and the traceability test of the dependable element.
+what runs where: the verdicts of the parts, the unit and component tests, and
+the traceability test of the dependable element.
 
 .. grid:: 1 1 3 3
    :gutter: 3
@@ -56,6 +56,14 @@ What runs where
      - ``bazel test //pkg:<unit>``
      - Checks the unit design against the implementation, see
        :ref:`unit-design-modeled-implemented`.
+   * - Component verdict
+     - ``bazel test //pkg:<component>``
+     - Enforces the traceability of the component and its nested components, see
+       :ref:`part-traceability`.
+   * - Safety analysis verdict
+     - ``bazel test //pkg:<safety_analysis>``
+     - Checks the fault trees and records and traces the public API down to the
+       assessments, see :doc:`../dependability_analysis/checks`.
    * - Requirements checks
      - ``bazel test //pkg:<requirements>``
      - Runs TRLC and the version-pin check per requirements target, see

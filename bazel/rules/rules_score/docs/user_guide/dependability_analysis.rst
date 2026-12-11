@@ -167,12 +167,11 @@ Arrows point from the referencing record to the referenced one:
 Checks
 ~~~~~~
 
-``bazel test`` of the ``safety_analysis`` checks the diagrams and TRLC
-consistency. The ``dependability_analysis`` checks the chain from the
-public API down to the root causes; the traceability report of the enclosing
-``dependable_element`` checks the assessments. Both are described in
-:doc:`dependability_analysis/checks`; the complete list is in
-:doc:`../reference/checks`.
+``bazel test`` of the ``safety_analysis`` checks the diagrams, TRLC consistency
+and the chain from the public API down to the root cause assessments. The
+traceability report of the enclosing ``dependable_element`` adds the own AoUs
+and measures. Both are described in :doc:`dependability_analysis/checks`; the
+complete list is in :doc:`../reference/checks`.
 
 .. _dependability-workflow:
 

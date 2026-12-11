@@ -15,24 +15,48 @@
 Documentation Output
 ====================
 
-Tooling version in reports
---------------------------
+Provenance in reports
+---------------------
 
-The generated ``dependable_element`` landing page identifies the resolved
-``score_tooling`` module version automatically. For the normal integration:
+The pages of elements, components, units, requirements, safety analyses and
+architectural views show their ``maturity`` as a stamp. Each such page starts
+with the metadata field ``:score-maturity: <maturity>``, which the Sphinx
+extension of the module turns into the stamp below the title. An authored page
+can declare the field the same way. A view whose start page is an authored file
+shows none, and ``dependability_analysis`` has no page of its own.
 
-.. code-block:: starlark
+Every page footer states ``Generated with rules_score version <version>``, the
+``score_tooling`` module version Bazel resolves. An unversioned module (local
+override) has no version and is shown as ``unavailable (unversioned module)``.
+Sites that do not use the ``score_theme`` footer show no such line.
 
-   bazel_dep(name = "score_tooling", version = "<version>")
+Setting ``--@score_tooling//bazel/rules/rules_score:repository_url=<web url>``
+points the GitHub icon to the repository. Without it the icon points to the
+S-CORE organisation.
 
-The report displays ``Generated with score_tooling version <version>``, unless
-Bazel dependency resolution selects a newer version. The same information is
-retained when embedding the generated ``<name>_rst`` sources in another Sphinx
-build.
+Page structure
+--------------
 
-This identifies the Bazel module version, not a Git revision. Unversioned
-modules display ``unavailable (unversioned module)``. Modules from Git, archive
-or local overrides are not identified.
+The site of a ``dependable_element`` follows its architecture. Sections without
+content are omitted:
+
+.. code-block:: text
+
+   Dependable element
+   ├── Assumed System                   assumed system requirements, assumptions of use
+   ├── Software Architectural Level
+   │   ├── Feature Requirements
+   │   ├── Static Design, Dynamic Design, Public API, Internal API
+   │   └── Dependability Analysis
+   ├── Components
+   │   └── component
+   │       ├── Requirements
+   │       ├── Subcomponents
+   │       └── Units
+   │           └── unit                 design, implementation, tests
+   ├── Traceability
+   ├── Checklists
+   └── Glossary
 
 Cross-module dependencies
 -------------------------
@@ -47,6 +71,12 @@ Cross-module dependencies
    ├── _static/
    ├── dependency1/     ← merged from first dep
    └── dependency2/     ← merged from second dep
+
+The landing page of a ``dependable_element`` links the documentation of each of
+its ``deps``. Only the element's own HTML build shows these links: a Sphinx
+build that :doc:`embeds the element's sources <site>` omits them. They are wrapped in
+``.. only:: score_standalone``; ``sphinx_module(sphinx_tags = [...])`` sets such
+tags.
 
 The HTML-merge tool used to combine dependency trees is a fixed private
 implementation detail of ``sphinx_module``. It is not part of ``SphinxInfo``
