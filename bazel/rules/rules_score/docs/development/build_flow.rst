@@ -147,5 +147,6 @@ command:
 The ``-graphvizdot`` flag makes PlantUML use the hermetic ``dot`` binary for
 diagram layout instead of its bundled Java port (Smetana).  This ensures the
 graphviz version is identical for both ``sphinx.ext.graphviz`` directives and
-PlantUML diagrams.  There is no Smetana fallback: the hermetic dot is the
-single rendering path.
+PlantUML diagrams.  PlantUML falls back to Smetana without reporting it when
+``dot`` does not run, so Sphinx fails the build instead
+(``check_graphviz_dot``).

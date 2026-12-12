@@ -37,6 +37,7 @@ theme, etc.):
 import importlib
 import logging
 import os
+import subprocess
 import tempfile
 from typing import Any
 
@@ -131,6 +132,15 @@ def resolve_graphviz_dot(required: bool = True) -> str | None:
         os.environ.get("GRAPHVIZ_DOT_RLOC", "n/a"),
     )
     return resolved
+
+
+def check_graphviz_dot(dot: str) -> None:
+    """Fail if *dot* cannot lay out a graph: PlantUML then uses its own layout and reports nothing."""
+    try:
+        subprocess.run([dot, "-Tsvg"], input=b"digraph { a -> b }", capture_output=True, check=True, timeout=60)
+    except (OSError, subprocess.SubprocessError) as error:
+        detail = (getattr(error, "stderr", None) or b"").decode(errors="replace").strip()
+        raise RuntimeError(f"Graphviz dot does not run: {dot}: {error} {detail}".rstrip()) from error
 
 
 def resolve_fta_metamodel_dir() -> str:
@@ -291,6 +301,7 @@ def init_hermetic_tools(app: Any, config: Any) -> None:  # noqa: ARG001  Sphinx 
         config: Sphinx configuration object.
     """
     graphviz_dot = resolve_graphviz_dot()
+    check_graphviz_dot(graphviz_dot)
     config.graphviz_dot = graphviz_dot
     config.plantuml = resolve_plantuml_command(graphviz_dot_path=graphviz_dot)
 

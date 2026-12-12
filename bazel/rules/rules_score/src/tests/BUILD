@@ -64,6 +64,12 @@ pytest_test(
     ],
 )
 
+pytest_test(
+    name = "sphinx_conf_helpers_test",
+    src = "sphinx_conf_helpers_test.py",
+    deps = ["//bazel/rules/rules_score:sphinx_conf_helpers"],
+)
+
 # Reads the module roots Bazel ignores from the source tree.
 pytest_test(
     name = "module_pins_test",

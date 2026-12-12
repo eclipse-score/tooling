@@ -18,7 +18,7 @@ java_binary(
     main_class = "net.sourceforge.plantuml.Run",
     visibility = ["//visibility:public"],
     runtime_deps = [
-        "@blueprint_maven_dependencies//:net_sourceforge_plantuml_plantuml",
+        "@blueprint_maven_dependencies//:net_sourceforge_plantuml_plantuml_asl",
     ],
 )
 
