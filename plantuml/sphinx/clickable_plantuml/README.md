@@ -13,97 +13,60 @@
 
 # clickable_plantuml
 
-Sphinx extension that makes PlantUML diagrams clickable by injecting hyperlinks into rendered SVG/PNG diagrams.
+Sphinx extension that makes PlantUML diagrams clickable.
 
-## Concept: From `.puml` Source to Clickable Diagram
+## Concept: draw first, link later
 
-This extension is only the last of three stages in a pipeline that turns plain
-`.puml` text files into cross-linked, clickable architecture diagrams. It does
-**not** parse PlantUML and does **not** decide which diagram links where: it
-reads the `diagram_links.json` files computed upstream and injects their links
-before `sphinxcontrib-plantuml` renders the image.
+A diagram is drawn where its sources are, and linked where its URLs are known.
 
-A PlantUML diagram of the pipeline (steps plus their input/output artifacts)
-shows the three stages summarized below. Its source is stored in
-`docs/assets/clickable_plantuml_pipeline.puml`:
+| Stage | Knows | Produces |
+|---|---|---|
+| `architectural_design`, `unit_design` | the `.puml` and its includes | `x.puml.score.svg`, no links |
+| `dependable_element` | which diagram refines which | `diagram_links.json` |
+| `clickable_plantuml` | the page of each diagram | the linked SVG |
 
 ```{uml} docs/assets/clickable_plantuml_pipeline.puml
 :align: center
 :alt: clickable_plantuml pipeline overview
 ```
 
-1. **Parse & resolve** — `puml_cli` (in `plantuml/parser/`) parses the `.puml`
-   files of an `architectural_design()` or `unit_design()` view and writes one
-   `<stem>.fbs.bin` FlatBuffer per diagram. The FlatBuffer carries the
-   resolved model, the workspace-relative `source` path and, for component,
-   class and sequence diagrams, the `@startuml` name.
-2. **Diagram links** — the `dependable_element()` rule runs
-   `validation_cli --profile dependable-element --links-output --links-only`
-   over the FlatBuffers of all its architectural and unit designs and stages
-   the result as `<name>_index/diagram_links.json`. The link rules live in
-   `validation/core/src/links/` (see *Link Rules* below).
-3. **Sphinx consumption** — `clickable_plantuml.py` (this directory) loads
-   every `diagram_links.json` of the source tree at `builder-inited` and, at
-   `doctree-resolved`, rewrites each diagram's `uml` text with
-   `url of <alias> is [[<link>]]` directives, linked call labels and `arch-ref`
-   texts *before* handing it off to `sphinxcontrib-plantuml`'s own renderer.
+So changing a link or a page draws nothing again.
 
-## Sphinx Integration
+The extension neither parses PlantUML nor decides which diagram links where: it reads the
+`diagram_links.json` files the Architecture Verifier writes (see *Link Rules*).
 
-The extension hooks into the native Sphinx build lifecycle.  URL computation
-depends on the configured `plantuml_output_format`: in `svg_obj` mode the
-rendered SVG lives in `_images/`, so links are made relative to that directory
-(`os.path.relpath(target_uri, imagedir)`); for inline `svg`/`png` the link is
-relative to the containing HTML page via
-`app.builder.get_relative_uri(from_docname, to_docname)`.
+### How a link finds its place
 
+PlantUML tags what it draws with its origin. A call `App -> sl : Get()` on the sixth line below
+`@startuml` becomes
+
+```xml
+<g class="message" data-source-line="6"> ... <text>Get()</text> </g>
 ```
-Sphinx build lifecycle                   clickable_plantuml hooks
-═══════════════════════════════════      ═══════════════════════════════════════
 
-  builder-inited                   ───► on_builder_inited()
-  │  (one-time setup)                     Load all diagram_links.json files
-  │                                       from srcdir (recursive, sorted).
-  │                                       Index element links by source and
-  │                                       call and ref links by (source, line).
-  │
-  ├─ READ PHASE ──────────────────────────────────────────────────────────────
-  │  for each document:
-  │    env-purge-doc               ───► on_env_purge_doc()
-  │    │  (incremental rebuild)          Remove stale puml→docname entries
-  │    │                                 for the document being re-read.
-  │    │
-  │    parse RST → doctree
-  │    │
-  │    doctree-read                ───► on_doctree_read()
-  │       (per document)                 Traverse the parsed doctree.
-  │                                      For every plantuml node, record
-  │                                      {normalized_source_path → docname}
-  │                                      in app.env (path identity, not basename).
-  │
-  │  env-merge-info                ───► on_env_merge_info()
-  │  (parallel builds only)              Merge puml→docname maps gathered
-  │                                      by worker sub-processes into the
-  │                                      main environment.
-  │
-  ├─ WRITE PHASE ─────────────────────────────────────────────────────────────
-  │  for each document:
-  │    post-transform / resolve
-  │    │
-  │    doctree-resolved            ───► on_doctree_resolved()
-  │       (per document)                 For each plantuml node, look up the
-  │                                      links of its source. Build the URL of
-  │                                      each target document (relative to
-  │                                      _images/ in svg_obj mode, else
-  │                                      page-relative), append
-  │                                      url of <alias> is [[url]] directives
-  │                                      and link the labels of refined calls
-  │                                      and the text of arch-ref boxes, then
-  │                                      hide score-window-end markers, in
-  │                                      node['uml'] before rendering.
-  │
-  build-finished
-```
+and the entry `{"line": 7, "method": "Get", "targets": ["get_detail.puml"]}` of a diagram
+starting with `@startuml` puts an `<a>` around that text. Elements are found by
+`data-qualified-name`, `arch-ref` fragments by a marker drawn into them.
+
+These attributes are no documented interface of PlantUML:
+`rules_score/src/tests/plantuml_svg_contract_test.py` gates every upgrade.
+
+### A link is missing
+
+| Warning | Cause | Fix |
+|---|---|---|
+| `no link for element x` | no element, or several, named `x` | give the element a unique alias |
+| `no link for call m on line n` | no message, or two, on that line name `m`, or it holds a link | check `!include`d messages on the same line |
+| `no link for arch-ref on line n` | no `arch-ref` box starts on that line | rebuild the links |
+| none | the target diagram is on no page | add it to the docs |
+
+The warnings are of type `clickable_plantuml.link`.
+
+### Diagrams Sphinx draws itself
+
+Inline `.. uml::`, fault trees, requirement images, diagrams using `<img>`, `%date` or remote
+includes, output formats other than `svg_obj` and a replaced `plantuml` command use no
+prerendered SVG. `sphinxcontrib-plantuml` draws them, and the links go into their source.
 
 ## How It Works
 
@@ -126,25 +89,34 @@ Sphinx build lifecycle                   clickable_plantuml hooks
   remain distinct.
 
 3. **Element links** (`doctree-resolved`) – Each element link of the diagram
-   whose target diagram is part of the docs becomes
-   `url of <alias> is [[url]]`. URLs are percent-encoded before injection.
-   An alias that is not a plain identifier is written quoted
-   (`url of "a::b" is [[url]]`); one that contains a double quote or a line
-   break cannot be written and is reported with a warning.
+   whose target diagram is part of the docs links the element its alias names.
+   URLs are percent-encoded. In `svg_obj` mode they are relative to `_images/`,
+   else to the page.
+
+   * **Drawn SVG:** the one element whose qualified name is the alias, or ends
+     in `.<alias>`.
+   * **Source:** `url of <alias> is [[url]]`. An alias that is not a plain
+     identifier is written quoted (`url of "a::b" is [[url]]`); one that
+     contains a double quote or a line break cannot be written and is reported
+     with a warning.
 
 4. **Call links** (`doctree-resolved`) – The label of a refined call
-   (`A -> B : Get()`) on the linked line becomes `[[url Get()]]`; the arrow
-   and the lifeline stay unlinked. The link goes to the first target that is
-   part of the docs; with several targets the tooltip names all. No link is
-   written when the label already holds a link or when the label on that line
-   does not name the call's method (a stale `diagram_links.json`).
+   (`A -> B : Get()`) on the linked line is linked; the arrow and the lifeline
+   stay unlinked. The link goes to the first target that is part of the docs;
+   with several targets the tooltip names all. No link is written when the
+   label already holds a link or when the label on that line does not name the
+   call's method (a stale `diagram_links.json`).
 
 5. **Page-local links** (`doctree-resolved`) – A `[[#anchor ...]]` link in any
    diagram points at the anchor of the page that holds the diagram, so it works
    when the diagram is embedded as an image (`svg_obj`), where a bare `#anchor`
    would resolve against the image. Links of other forms are not changed.
 
-6. **Incremental / parallel support** – `env-purge-doc` removes stale entries
+6. **Drawn diagrams** – Where `x.puml.score.svg` stands beside `x.puml`, the
+   `plantuml` node is replaced by one holding the linked SVG, written to
+   `_images/score-<hash of its content>.svg`. A changed SVG re-reads its pages.
+
+7. **Incremental / parallel support** – `env-purge-doc` removes stale entries
    when a document is re-read; `env-merge-info` merges state from parallel
    worker processes. The `clickable_plantuml_links_digest` config value
    (`config-inited`) holds a digest of all `diagram_links.json` files; Sphinx
@@ -185,8 +157,8 @@ the call links follow the sequence refinement rule of
   gets no link. Calls written in an `!include` fragment get no link.
 - **Reference links** – A `ref over ... : arch-ref <name>` box links to the
   diagram named `<name>` if it passes the refinement check (`ref_links`).
-  The box text becomes `[[url arch-ref <name>]]`; a text that stands on its own
-  line below `ref over ...` is wrapped there. Boxes written in an
+  The box text is linked, also where it stands on its own
+  line below `ref over ...`. Boxes written in an
   `!include` fragment get no link.
 - **Window-end markers** – A one-line `ref over ... : score-window-end` box is
   removed from every PlantUML diagram of the HTML build, with or without links.

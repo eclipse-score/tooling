@@ -26,6 +26,16 @@ produce the final outputs.
    :alt: SEooC build flow
    :width: 90%
 
+Diagram Actions
+---------------
+
+``DiagramRender``
+   One per view of ``architectural_design`` and ``unit_design``. Draws each ``.puml`` with the
+   hermetic PlantUML and Graphviz. Its inputs are the diagrams and includes of the view (of the
+   whole design for ``unit_design``, whose views share one layout), so only a changed diagram,
+   include or tool redraws it. It resolves ``!include`` in a tree laid out as the docs tree.
+   ``clickable_plantuml`` links the SVG in the Sphinx action.
+
 Design Rationale
 ----------------
 
@@ -148,5 +158,5 @@ The ``-graphvizdot`` flag makes PlantUML use the hermetic ``dot`` binary for
 diagram layout instead of its bundled Java port (Smetana).  This ensures the
 graphviz version is identical for both ``sphinx.ext.graphviz`` directives and
 PlantUML diagrams.  PlantUML falls back to Smetana without reporting it when
-``dot`` does not run, so Sphinx fails the build instead
+``dot`` does not run, so Sphinx and ``DiagramRender`` fail the build instead
 (``check_graphviz_dot``).

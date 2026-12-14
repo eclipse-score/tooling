@@ -94,6 +94,39 @@ pytest_test(
     ],
 )
 
+_PARITY_DIAGRAMS = [
+    "//plantuml/parser/integration_test/class_diagram:class_diagram_files",
+    "//plantuml/parser/integration_test/component_diagram:component_diagram_files",
+    "//plantuml/parser/integration_test/cross_diagram:cross_diagram_files",
+    "//plantuml/parser/integration_test/deployment_diagram:deployment_diagram_files",
+    "//plantuml/parser/integration_test/sequence_diagram:sequence_diagram_files",
+    "//validation/core/integration_test/dependable_element_zoom/arch_ref:diagrams",
+]
+
+# Links put into a drawn SVG land where those put into the source do.
+pytest_test(
+    name = "svg_link_parity_test",
+    size = "medium",
+    src = "svg_link_parity_test.py",
+    data = _PARITY_DIAGRAMS + [
+        "//third_party/docs_runtime:dot",
+        "//third_party/plantuml",
+        "//third_party/plantuml:fontconfig_fallback",
+    ],
+    env = {
+        "GRAPHVIZ_DOT_RLOCATION": "$(rlocationpath //third_party/docs_runtime:dot)",
+        "PARITY_DIAGRAMS": " ".join(["$(rlocationpaths %s)" % label for label in _PARITY_DIAGRAMS]),
+        "PLANTUML_RLOCATIONS": "$(rlocationpaths //third_party/plantuml)",
+    },
+    deps = [
+        "//bazel/rules/rules_score:diagram_render",
+        "//plantuml/sphinx/clickable_plantuml",
+        "@rules_python//python/runfiles",
+        requirement("docutils"),
+        requirement("sphinx"),
+    ],
+)
+
 pytest_test(
     name = "sphinx_conf_helpers_test",
     src = "sphinx_conf_helpers_test.py",

@@ -36,6 +36,7 @@ py_library(
     name = "clickable_plantuml",
     srcs = [
         "clickable_plantuml.py",
+        "puml_svg_links.py",
     ],
     imports = ["."],
     visibility = ["//visibility:public"],

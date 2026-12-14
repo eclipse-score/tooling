@@ -304,6 +304,8 @@ def init_hermetic_tools(app: Any, config: Any) -> None:  # noqa: ARG001  Sphinx 
     check_graphviz_dot(graphviz_dot)
     config.graphviz_dot = graphviz_dot
     config.plantuml = resolve_plantuml_command(graphviz_dot_path=graphviz_dot)
+    # Lets clickable_plantuml see whether the command is replaced afterwards.
+    config.score_plantuml_command = config.plantuml
 
 
 # ---------------------------------------------------------------------------

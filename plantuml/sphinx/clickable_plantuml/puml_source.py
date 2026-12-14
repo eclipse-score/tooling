@@ -40,7 +40,8 @@ def names_method(label: str, method: str) -> bool:
 
 def start_line(uml: str) -> int:
     """Return the 1-based line of the ``@start…`` PlantUML counts its lines from, or 0 without one."""
-    match = _START_RE.search(uml.removeprefix("\ufeff"))
+    uml = uml.removeprefix("\ufeff")
+    match = _START_RE.search(uml)
     return uml.count("\n", 0, match.start()) + 1 if match else 0
 
 

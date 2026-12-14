@@ -46,7 +46,7 @@ for spec in "$@"; do
     [[ -z "${standalone}" ]] ||
         fail "design fragments were rendered as standalone pages: ${standalone}"
 
-    svg_ref="$(grep -o '_images/plantuml-[0-9a-f]*\.svg' "${page}" | head -1 || true)"
+    svg_ref="$(grep -o '_images/score-[0-9a-f]*\.svg' "${page}" | head -1 || true)"
     [[ -n "${svg_ref}" ]] || fail "${page} references no rendered diagram"
     grep -q "${marker}" "${html_dir}/${svg_ref}" ||
         fail "diagram on ${page} does not contain '${marker}'"
