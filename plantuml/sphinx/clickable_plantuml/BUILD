@@ -26,8 +26,18 @@ filegroup(
 )
 
 py_library(
-    name = "clickable_plantuml",
-    srcs = ["clickable_plantuml.py"],
+    name = "puml_source",
+    srcs = ["puml_source.py"],
     imports = ["."],
     visibility = ["//visibility:public"],
+)
+
+py_library(
+    name = "clickable_plantuml",
+    srcs = [
+        "clickable_plantuml.py",
+    ],
+    imports = ["."],
+    visibility = ["//visibility:public"],
+    deps = [":puml_source"],
 )

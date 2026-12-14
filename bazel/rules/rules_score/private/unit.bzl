@@ -24,7 +24,8 @@ load("@lobster//:lobster.bzl", "subrule_gtest_report", "subrule_lobster_gtest")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("@rules_rust//rust:defs.bzl", "rust_common")
 load("//bazel/rules/rules_score:providers.bzl", "CcDependencyInfo", "CertifiedScope", "SphinxSourcesInfo", "TestSpecificationInfo", "UnitDesignInfo", "UnitInfo")
-load("//bazel/rules/rules_score/private:docs_tree.bzl", "docs_of")
+load("//bazel/rules/rules_score/private:diagram_svgs.bzl", "SCORE_SVG_SUFFIX")
+load("//bazel/rules/rules_score/private:docs_tree.bzl", "docs_of", "fileset_dests")
 load("//bazel/rules/rules_score/private:lobster_report.bzl", "build_gtest_lobster")
 load("//bazel/rules/rules_score/private:tags.bzl", "rules_score_tags")
 load("//bazel/rules/rules_score/private:unit_docs.bzl", "unit_docs")
@@ -116,12 +117,23 @@ def _unit_impl(ctx):
 
     # Collect design files from unit_design targets
     design_files = []
+    design_svgs = {}  # by the diagram they show
     design_static_fbs = []
     design_dynamic_fbs = []
     for design_target in ctx.attr.unit_design:
         if SphinxSourcesInfo in design_target:
-            for fileset in docs_of("unit", design_target).files.to_list():
-                design_files.extend(fileset.files)
+            dests = dict([
+                pair
+                for fileset in docs_of("unit", design_target).files.to_list()
+                for pair in fileset_dests(fileset)
+            ])
+            for dest, file in dests.items():
+                # A drawn SVG is no design file of its own.
+                if dest.endswith(".puml" + SCORE_SVG_SUFFIX):
+                    continue
+                design_files.append(file)
+                if dest + SCORE_SVG_SUFFIX in dests:
+                    design_svgs[file] = dests[dest + SCORE_SVG_SUFFIX]
         if UnitDesignInfo in design_target:
             design_static_fbs.append(design_target[UnitDesignInfo].static)
             design_dynamic_fbs.append(design_target[UnitDesignInfo].dynamic)
@@ -201,6 +213,7 @@ def _unit_impl(ctx):
         unit_docs(
             ctx,
             design_depset.to_list(),
+            design_svgs,
             [_implementation_docs(impl) for impl in ctx.attr.implementation],
             build_gtest_lobster(xml_files) if xml_files else None,
         ).info,

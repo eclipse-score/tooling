@@ -132,7 +132,7 @@ needs_id_regex = _needs_schema["needs_id_regex"]
 # Hermetic PlantUML / Graphviz / FTA metamodel tool resolution
 # ---------------------------------------------------------------------------
 # PLANTUML_BIN, GRAPHVIZ_DOT and FTA_METAMODEL_DIR are injected by the
-# sphinx_module Bazel rule via the action env (see _hermetic_tool_env() in
+# sphinx_module Bazel rule via the action env (see hermetic_tool_env() in
 # sphinx_module.bzl). The actual `graphviz_dot`/`plantuml` config values are
 # NOT set here: this module-level scope runs inside Sphinx's chdir(confdir)
 # (see sphinx.config.eval_config_file), so os.path.abspath() calls against

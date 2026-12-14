@@ -33,7 +33,7 @@ load("@score_tooling//bazel/rules/rules_score/private:docs_layout.bzl", "doc_dir
 
 # buildifier: disable=bzl-visibility
 load("@score_tooling//bazel/rules/rules_score/private:unit_docs.bzl", "render_unit_page")
-load("//lib:analysis.bzl", "argv_of", "doc_dests", "file_content", "find_action", "flag_value", "verdict_argv")
+load("//lib:analysis.bzl", "argv_of", "doc_dests", "file_content", "find_action", "flag_value", "inputs_of", "outputs_of", "verdict_argv")
 
 _UNIT_DESIGN_RST = Label("//lib:fixtures/unit_same_puml/unit_a/design.rst")
 _UNIT_DESIGN_PUML = Label("//lib:fixtures/unit_same_puml/unit_a/class_diagram.puml")
@@ -156,12 +156,13 @@ def _sphinx_sources_impl(env, target):
     env.expect.that_collection(sphinx.entries).contains_exactly([doc_path("unit", target.label)])
     env.expect.that_collection(doc_dests(sphinx)).contains_exactly([
         directory + "/design.puml",
+        directory + "/design.puml.score.svg",
         directory + "/index.rst",
         directory + "/tests.rst.inc",
     ])
 
     # The deprecated fields still tell pages without a toctree entry from the other files.
-    env.expect.that_collection(_basenames(sphinx.srcs)).contains_exactly(["design.puml", "index.rst", "tests.rst.inc"])
+    env.expect.that_collection(_basenames(sphinx.srcs)).contains_exactly(["design.puml", "design.puml.score.svg", "index.rst", "tests.rst.inc"])
     env.expect.that_collection(_basenames(sphinx.aux_srcs)).contains_exactly([])
     env.expect.that_collection(
         _basenames(target[DefaultInfo].files),
@@ -191,6 +192,7 @@ def _page_impl(env, target):
     directory = doc_dir("unit", target.label)
     env.expect.that_collection(doc_dests(target[SphinxSourcesInfo])).contains_exactly([
         directory + "/class_diagram.puml",
+        directory + "/class_diagram.puml.score.svg",
         directory + "/design.rst.inc",
         directory + "/index.rst",
         directory + "/tests.rst.inc",
@@ -256,8 +258,10 @@ def _same_names_impl(env, target):
     env.expect.that_collection(doc_dests(target[SphinxSourcesInfo])).contains_exactly([
         directory + "/index.rst",
         directory + "/unit_a/class_diagram.puml",
+        directory + "/unit_a/class_diagram.puml.score.svg",
         directory + "/unit_a/design.rst.inc",
         directory + "/unit_b/class_diagram.puml",
+        directory + "/unit_b/class_diagram.puml.score.svg",
         directory + "/unit_b/design.rst.inc",
     ])
 
@@ -351,6 +355,36 @@ def _unit_design_sarif_test(name):
     )
     analysis_test(name = name, impl = _unit_design_sarif_impl, target = ":" + name + "_design")
 
+def _unit_design_drawn_impl(env, target):
+    svgs = ["design.puml.score.svg", "class_diagram.puml.score.svg"]
+    env.expect.that_collection(
+        [f.basename for f in target[OutputGroupInfo].score_svg.to_list()],
+    ).contains_exactly(svgs)
+    env.expect.that_collection(
+        [dest for dest in doc_dests(target[SphinxSourcesInfo]) if dest.endswith(".svg")],
+    ).contains_exactly([
+        dest + ".score.svg"
+        for dest in doc_dests(target[SphinxSourcesInfo])
+        if dest.endswith(".puml")
+    ])
+
+    # One action per view, drawing the diagrams of that view; the views share the layout, so
+    # the inputs hold the diagrams of both.
+    inputs = [f.basename for f in inputs_of(env, target, "DiagramRender", "design.puml.score.svg")]
+    env.expect.that_collection([n for n in inputs if n.endswith((".puml", ".rst")) and n != "fta_metamodel.puml"]).contains_exactly(["design.puml", "class_diagram.puml"])
+    env.expect.that_collection(
+        [f.basename for f in outputs_of(env, target, "DiagramRender", "class_diagram.puml.score.svg")],
+    ).contains_exactly(["class_diagram.puml.score.svg"])
+
+def _unit_design_drawn_test(name):
+    util.helper_target(
+        unit_design,
+        name = name + "_design",
+        static = [_DESIGN_SRC, _UNIT_DESIGN_RST],
+        dynamic = [Label("//lib:fixtures/unit_same_puml/unit_a/class_diagram.puml")],
+    )
+    analysis_test(name = name, impl = _unit_design_drawn_impl, target = ":" + name + "_design")
+
 def unit_test_suite(name):
     """Registers the unit analysis tests as test suite `name`."""
     test_suite(
@@ -365,6 +399,7 @@ def unit_test_suite(name):
             _same_names_test,
             _test_specs_test,
             _unit_design_sarif_test,
+            _unit_design_drawn_test,
             _development_maturity_test,
             _allow_parse_errors_test,
             _deprecated_testonly_test,

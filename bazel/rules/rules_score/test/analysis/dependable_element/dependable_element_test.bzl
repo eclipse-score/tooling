@@ -873,6 +873,7 @@ def _includes_staged_impl(env, target):
         design + "includes/frags/b.iuml",
         design + "includes/index.rst",
         design + "includes/main.puml",
+        design + "includes/main.puml.score.svg",
         design + "includes/main.rst",
         design + "index.rst",
     ])
@@ -1058,7 +1059,7 @@ def _same_design_names_impl(env, target):
     env.expect.that_collection(_staged(target, "units")).contains_exactly([
         unit + "/" + f
         for unit in units
-        for f in ["class_diagram.puml", "design.rst.inc", "index.rst"]
+        for f in ["class_diagram.puml", "class_diagram.puml.score.svg", "design.rst.inc", "index.rst"]
     ])
 
 def _same_design_names_test(name):

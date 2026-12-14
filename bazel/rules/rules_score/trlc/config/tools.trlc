@@ -65,6 +65,11 @@ section "Tools" {
         classification = ToolQualification.Classification.None
     }
 
+    ToolQualification.Tool DiagramRender {
+        description = "Draws the PlantUML diagrams of designs to SVG for the documentation build"
+        classification = ToolQualification.Classification.None
+    }
+
     ToolQualification.Tool AIChecker {
         description = "AI-based Analysis Tool"
         classification = ToolQualification.Classification.None

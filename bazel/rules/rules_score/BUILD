@@ -100,6 +100,20 @@ py_binary(
     deps = ["@lobster//lobster/common"],
 )
 
+# `DiagramRender` action of architectural_design and unit_design (private/diagram_svgs.bzl)
+py_binary(
+    name = "diagram_render",
+    srcs = ["src/diagram_render.py"],
+    imports = ["src"],
+    main = "src/diagram_render.py",
+    visibility = ["//visibility:public"],
+    deps = [
+        ":plantuml_process",
+        ":sphinx_conf_helpers",
+        "//plantuml/sphinx/clickable_plantuml:puml_source",
+    ],
+)
+
 # Safety-analysis page assembler: builds the failure-mode-centric safety_analysis.rst body
 # in-process via the extended TRLCRST library and the FTA chains JSON from puml_cli.
 py_binary(
@@ -244,6 +258,12 @@ py_library(
         requirement("pygments"),
         requirement("sphinx"),
     ],
+)
+
+py_library(
+    name = "plantuml_process",
+    srcs = ["src/plantuml_process.py"],
+    imports = ["src"],
 )
 
 py_library(

@@ -42,6 +42,7 @@ from pathlib import Path, PurePosixPath
 from typing import Any
 
 from docutils import nodes
+from puml_source import link_ref_text, linked_label, names_method, split_message_label
 from sphinx.application import Sphinx
 from sphinx.util import logging
 
@@ -284,29 +285,6 @@ def _inject_links_into_uml(uml_content: str, links: dict[str, str]) -> str:
 # ---------------------------------------------------------------------------
 
 
-def _split_message_label(line: str) -> tuple[str, str] | None:
-    """Split a sequence message line into ``(prefix, label)`` at the first colon outside quotes."""
-    in_quotes = False
-    for position, char in enumerate(line):
-        if char == '"':
-            in_quotes = not in_quotes
-        elif char == ":" and not in_quotes:
-            return line[: position + 1], line[position + 1 :].strip()
-    return None
-
-
-def _names_method(label: str, method: str) -> bool:
-    """Return whether *label* is a call of *method*, with or without arguments."""
-    rest = label.removeprefix(method)
-    return rest != label and (not rest or rest.lstrip().startswith("("))
-
-
-def _linked_label(url: str, label: str, tooltip: str | None = None) -> str:
-    """Return *label* as PlantUML link text."""
-    tooltip_text = f"{{{tooltip}}}" if tooltip else ""
-    return f"[[{url}{tooltip_text} {label}]]"
-
-
 def _link_message_label(uml: str, line: int, method: str, url: str, tooltip: str | None) -> str:
     """Return *uml* with the label of the message on 1-based *line* wrapped in ``[[url label]]``.
 
@@ -316,13 +294,13 @@ def _link_message_label(uml: str, line: int, method: str, url: str, tooltip: str
     lines = uml.split("\n")
     if not 1 <= line <= len(lines):
         return uml
-    split = _split_message_label(lines[line - 1])
+    split = split_message_label(lines[line - 1])
     if split is None:
         return uml
     prefix, label = split
-    if "[[" in label or "]]" in label or not _names_method(label, method):
+    if "[[" in label or "]]" in label or not names_method(label, method):
         return uml
-    lines[line - 1] = f"{prefix} {_linked_label(url, label, tooltip)}"
+    lines[line - 1] = f"{prefix} {linked_label(url, label, tooltip)}"
     return "\n".join(lines)
 
 
@@ -346,50 +324,17 @@ def _link_calls(
     return uml
 
 
-_ARCH_REF_TEXT_RE = re.compile(r"arch-ref\s")
 # A single-line ``ref over <participants> : score-window-end`` marker.
 _WINDOW_END_RE = re.compile(
     r"^[ \t]*ref[ \t]+over[ \t]+[^:\n]+:[ \t]*score-window-end[ \t]*$\n?", re.MULTILINE | re.IGNORECASE
 )
 
 
-def _is_arch_ref_text(text: str) -> bool:
-    return _ARCH_REF_TEXT_RE.match(text) is not None and "[[" not in text and "]]" not in text
-
-
-def _link_ref_text(uml: str, line: int, url: str) -> str:
-    """Return *uml* with the ``arch-ref`` text of the ``ref over`` fragment starting on 1-based *line* linked.
-
-    The text follows the colon (``ref over A : arch-ref x``) or, in the multi-line form,
-    is the next non-empty line.  The line stays unchanged unless it starts a ``ref over``
-    fragment whose text is an ``arch-ref`` without a link yet (guard against a stale links file).
-    """
-    lines = uml.split("\n")
-    if not 1 <= line <= len(lines) or not lines[line - 1].lstrip().lower().startswith("ref over"):
-        return uml
-    split = _split_message_label(lines[line - 1])
-    if split is not None:
-        prefix, label = split
-        if not _is_arch_ref_text(label):
-            return uml
-        lines[line - 1] = f"{prefix} {_linked_label(url, label)}"
-        return "\n".join(lines)
-    following = line
-    while following < len(lines) and not lines[following].strip():
-        following += 1
-    if following >= len(lines) or not _is_arch_ref_text(lines[following].strip()):
-        return uml
-    text = lines[following]
-    indent = text[: len(text) - len(text.lstrip())]
-    lines[following] = f"{indent}{_linked_label(url, text.strip())}"
-    return "\n".join(lines)
-
-
 def _link_refs(uml: str, links: list[_RefLink], url_for: Callable[[str], str | None]) -> str:
     """Link each ``arch-ref`` fragment of a sequence diagram to the diagram it names."""
     for line, target in links:
         if (url := url_for(target)) is not None:
-            uml = _link_ref_text(uml, line, _escape_plantuml_url(url))
+            uml = link_ref_text(uml, line, _escape_plantuml_url(url))
     return uml
 
 

@@ -64,6 +64,17 @@ pytest_test(
     ],
 )
 
+pytest_test(
+    name = "diagram_render_test",
+    src = "diagram_render_test.py",
+    data = ["//third_party/plantuml"],
+    env = {"PLANTUML_RLOCATIONS": "$(rlocationpaths //third_party/plantuml)"},
+    deps = [
+        "//bazel/rules/rules_score:diagram_render",
+        "@rules_python//python/runfiles",
+    ],
+)
+
 # Gates every PlantUML upgrade: the diagram links rely on these parts of its SVG.
 pytest_test(
     name = "plantuml_svg_contract_test",

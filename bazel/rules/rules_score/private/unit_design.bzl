@@ -18,14 +18,20 @@ This module provides macros and rules for defining unit design documentation
 following S-CORE process guidelines. Unit design documents describe the internal
 design of a software unit including static and dynamic views.
 
-PlantUML files (.puml) are passed through to Sphinx for rendering via
-the sphinxcontrib-plantuml extension. The rule also invokes the PlantUML
-parser pipeline to produce FlatBuffers outputs that can be consumed by
-verification tooling.
+PlantUML files (.puml) are drawn to SVG, which Sphinx links and embeds where a
+page shows the diagram. The rule also invokes the PlantUML parser pipeline to
+produce FlatBuffers outputs that can be consumed by verification tooling.
 """
 
 load("//bazel/rules/rules_score:providers.bzl", "SphinxSourcesInfo", "UnitDesignInfo")
-load("//bazel/rules/rules_score/private:docs_tree.bzl", "filesets_below_common_directory")
+load("//bazel/rules/rules_score/private:diagram_svgs.bzl", "DIAGRAM_RENDER_ATTRS", "draw_diagrams")
+load(
+    "//bazel/rules/rules_score/private:docs_tree.bzl",
+    "compute_relative_path",
+    "filesets_at",
+    "filesets_below_common_directory",
+    "find_common_directory",
+)
 load("//bazel/rules/rules_score/private:puml_parser.bzl", "disambiguated_stems", "run_puml_parser")
 load("//bazel/rules/rules_score/private:tags.bzl", "rules_score_tags")
 load("//bazel/rules/rules_score/private:verbosity.bzl", "VERBOSITY_ATTR")
@@ -39,9 +45,9 @@ def _unit_design_impl(ctx):
 
     Collects unit design artifacts (RST documents and PlantUML diagrams) and
     provides them through the UnitDesignInfo and SphinxSourcesInfo providers.
-    PlantUML files are passed through for Sphinx rendering and parsed into
-    FlatBuffers binaries. The `sarif` output group holds the SARIF findings
-    of each view's parser action.
+    PlantUML files are parsed into FlatBuffers binaries and drawn to SVG.
+    The `sarif` output group holds the SARIF findings of each view's parser
+    action, `score_svg` the diagrams drawn without links.
 
     Args:
         ctx: Rule context
@@ -77,9 +83,20 @@ def _unit_design_impl(ctx):
 
     sarif = [r.sarif for r in (static, dynamic) if r.sarif]
 
+    # One `DiagramRender` action per view.
+    sources = all_source_files.to_list()
+    common_dir = find_common_directory(sources)
+
+    # Both views share one docs layout, so a diagram may include files of the other.
+    context = [(f, compute_relative_path(f, common_dir)) for f in sources]
+    drawn = []
+    for view, files in [("static", ctx.files.static), ("dynamic", ctx.files.dynamic)]:
+        staged = [(f, compute_relative_path(f, common_dir)) for f in files]
+        drawn.extend(draw_diagrams(ctx, view, staged, context))
+
     return [
         DefaultInfo(files = all_source_files),
-        OutputGroupInfo(sarif = depset(sarif)),
+        OutputGroupInfo(sarif = depset(sarif), score_svg = depset([svg for _, svg in drawn])),
         UnitDesignInfo(
             static = static_fbs,
             dynamic = dynamic_fbs,
@@ -88,7 +105,10 @@ def _unit_design_impl(ctx):
         # No pages of its own: the unit places these files beside its page.
         SphinxSourcesInfo(
             entries = [],
-            files = depset(filesets_below_common_directory("unit_design", ctx.label, all_source_files.to_list())),
+            files = depset(
+                filesets_below_common_directory("unit_design", ctx.label, sources) +
+                filesets_at("unit_design", ctx.label, drawn),
+            ),
             srcs = all_source_files,
             deps = all_source_files,
             aux_srcs = depset(),
@@ -102,31 +122,30 @@ def _unit_design_impl(ctx):
 _unit_design = rule(
     implementation = _unit_design_impl,
     doc = "Collects unit design documents and diagrams for S-CORE process compliance. " +
-          "PlantUML files are passed through to Sphinx and parsed to FlatBuffers.",
+          "PlantUML files are drawn to SVG and parsed to FlatBuffers.",
     attrs = dict(
-        {
-            "static": attr.label_list(
-                allow_files = [".puml", ".svg", ".rst", ".md"],
-                mandatory = False,
-                doc = "Static unit design diagrams (class diagrams, etc.). " +
-                      "All diagrams of this view resolve as one group: an overview " +
-                      "and its detail files merge by element id.",
-            ),
-            "dynamic": attr.label_list(
-                allow_files = [".puml", ".svg", ".rst", ".md"],
-                mandatory = False,
-                doc = "Dynamic unit design diagrams (sequence diagrams, etc.). " +
-                      "All diagrams of this view resolve as one group: a participant " +
-                      "a scenario references but does not declare resolves to the " +
-                      "declaration in a shared cast file of the view.",
-            ),
-            "_puml_parser": attr.label(
-                default = Label("//plantuml/parser:parser"),
-                executable = True,
-                cfg = "exec",
-                doc = "PlantUML parser tool that generates FlatBuffers from .puml files",
-            ),
-        },
+        DIAGRAM_RENDER_ATTRS,
+        static = attr.label_list(
+            allow_files = [".puml", ".svg", ".rst", ".md"],
+            mandatory = False,
+            doc = "Static unit design diagrams (class diagrams, etc.). " +
+                  "All diagrams of this view resolve as one group: an overview " +
+                  "and its detail files merge by element id.",
+        ),
+        dynamic = attr.label_list(
+            allow_files = [".puml", ".svg", ".rst", ".md"],
+            mandatory = False,
+            doc = "Dynamic unit design diagrams (sequence diagrams, etc.). " +
+                  "All diagrams of this view resolve as one group: a participant " +
+                  "a scenario references but does not declare resolves to the " +
+                  "declaration in a shared cast file of the view.",
+        ),
+        _puml_parser = attr.label(
+            default = Label("//plantuml/parser:parser"),
+            executable = True,
+            cfg = "exec",
+            doc = "PlantUML parser tool that generates FlatBuffers from .puml files",
+        ),
         **VERBOSITY_ATTR
     ),
 )

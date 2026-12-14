@@ -22,6 +22,7 @@ from types import SimpleNamespace
 
 import pytest
 from docutils import nodes
+from puml_source import link_ref_text
 
 import clickable_plantuml as clickable_plantuml_module
 from clickable_plantuml import (
@@ -38,7 +39,6 @@ from clickable_plantuml import (
     _inject_links_into_uml,
     _link_message_label,
     _link_page_anchors,
-    _link_ref_text,
     _link_refs,
     _links_digest,
     _load_diagram_links,
@@ -546,16 +546,14 @@ def test_link_message_label_accepts_call_operator_and_spaced_arguments() -> None
 
 
 def test_link_ref_text_wraps_text_after_the_colon() -> None:
-    assert (
-        _link_ref_text("ref over A, B : arch-ref setter", 1, "d.html") == "ref over A, B : [[d.html arch-ref setter]]"
-    )
-    assert _link_ref_text('ref over "a:b" : arch-ref x', 1, "d.html") == 'ref over "a:b" : [[d.html arch-ref x]]'
+    assert link_ref_text("ref over A, B : arch-ref setter", 1, "d.html") == "ref over A, B : [[d.html arch-ref setter]]"
+    assert link_ref_text('ref over "a:b" : arch-ref x', 1, "d.html") == 'ref over "a:b" : [[d.html arch-ref x]]'
 
 
 def test_link_ref_text_wraps_text_of_multiline_ref() -> None:
     uml = "A -> B : Get()\nref over A, B\n\n  arch-ref setter\nend ref"
 
-    assert _link_ref_text(uml, 2, "d.html") == "A -> B : Get()\nref over A, B\n\n  [[d.html arch-ref setter]]\nend ref"
+    assert link_ref_text(uml, 2, "d.html") == "A -> B : Get()\nref over A, B\n\n  [[d.html arch-ref setter]]\nend ref"
 
 
 @pytest.mark.parametrize(
@@ -573,7 +571,7 @@ def test_link_ref_text_wraps_text_of_multiline_ref() -> None:
     ],
 )
 def test_link_ref_text_leaves_other_lines_unchanged(uml: str, line: int) -> None:
-    assert _link_ref_text(uml, line, "d.html") == uml
+    assert link_ref_text(uml, line, "d.html") == uml
 
 
 def test_link_refs_skips_targets_outside_the_documents() -> None:
