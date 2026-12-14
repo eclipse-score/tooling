@@ -64,6 +64,25 @@ pytest_test(
     ],
 )
 
+# Gates every PlantUML upgrade: the diagram links rely on these parts of its SVG.
+pytest_test(
+    name = "plantuml_svg_contract_test",
+    src = "plantuml_svg_contract_test.py",
+    data = [
+        "//third_party/docs_runtime:dot",
+        "//third_party/plantuml",
+        "//third_party/plantuml:fontconfig_fallback",
+    ],
+    env = {
+        "GRAPHVIZ_DOT_RLOCATION": "$(rlocationpath //third_party/docs_runtime:dot)",
+        "PLANTUML_RLOCATIONS": "$(rlocationpaths //third_party/plantuml)",
+    },
+    deps = [
+        "//bazel/rules/rules_score:sphinx_conf_helpers",
+        "@rules_python//python/runfiles",
+    ],
+)
+
 pytest_test(
     name = "sphinx_conf_helpers_test",
     src = "sphinx_conf_helpers_test.py",
