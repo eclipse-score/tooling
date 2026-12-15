@@ -32,10 +32,56 @@ def split_message_label(line: str) -> tuple[str, str] | None:
     return None
 
 
+def _after_template_arguments(text: str) -> str | None:
+    """Strip one balanced leading template argument list, if present."""
+    if not text.startswith("<"):
+        return text
+    delimiters: list[str] = []
+    closing = {"<": ">", "(": ")", "[": "]", "{": "}"}
+    quote: str | None = None
+    escaped = False
+    for position, char in enumerate(text):
+        if quote is not None:
+            if escaped:
+                escaped = False
+            elif char == "\\":
+                escaped = True
+            elif char == quote:
+                quote = None
+            continue
+        if char in "\"'":
+            quote = char
+        elif char in "<>" and delimiters and delimiters[-1] != ">":
+            continue
+        elif char in closing:
+            delimiters.append(closing[char])
+        elif char in ">)]}":
+            if not delimiters or char != delimiters.pop():
+                return None
+            if not delimiters:
+                return text[position + 1 :].lstrip()
+    return None
+
+
 def names_method(label: str, method: str) -> bool:
-    """Return whether *label* is a call of *method*, with or without arguments."""
-    rest = label.removeprefix(method)
-    return rest != label and (not rest or rest.lstrip().startswith("("))
+    """Match the terminal callable name, ignoring qualification and template arguments."""
+    if not method:
+        return False
+    remaining = label.removeprefix("::").lstrip()
+    while remaining:
+        # Match operators before scanning qualifiers in their conversion type.
+        if remaining.startswith(method):
+            rest = _after_template_arguments(remaining[len(method) :].lstrip())
+            if rest is not None and (not rest or rest.startswith("(")):
+                return True
+        qualifier = re.match(r"[A-Za-z_]\w*", remaining)
+        if qualifier is None:
+            return False
+        rest = _after_template_arguments(remaining[qualifier.end() :].lstrip())
+        if rest is None or not rest.startswith("::"):
+            return False
+        remaining = rest[2:].lstrip()
+    return False
 
 
 def start_line(uml: str) -> int:

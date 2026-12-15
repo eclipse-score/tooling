@@ -112,6 +112,8 @@ formats other than `svg_obj` and a replaced `plantuml` command use no prerendere
    with several targets the tooltip names all. No link is written when the
    label already holds a link or when the label on that line does not name the
    call's method (a stale `diagram_links.json`).
+  Qualified and template calls such as `Box<T>::Get<U>(x)` match the bare
+  method `Get`; the complete original label is retained as link text.
 
 5. **Page-local links** (`doctree-resolved`) – A `[[#anchor ...]]` link in any
    diagram points at the anchor of the page that holds the diagram, so it works
