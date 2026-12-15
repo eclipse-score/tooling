@@ -11,7 +11,11 @@
 # SPDX-License-Identifier: Apache-2.0
 # *******************************************************************************
 
-"""Rule for generating multi-page RST traceability report from lobster inputs."""
+"""Rule for generating multi-page RST traceability report from lobster inputs.
+
+The links in the tracing-policy diagram are raw HTML that only the Sphinx ``html``
+builder with the default ``html_file_suffix`` resolves.
+"""
 
 load("@lobster//:lobster.bzl", "LobsterProvider")
 

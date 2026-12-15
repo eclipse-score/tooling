@@ -266,7 +266,7 @@ def build_de_traceability_report(ctx, sources):
         rst_args.add(lobster_report_file.path)
         rst_args.add_all(["--out-dir", lobster_rst_dir.path])
 
-        # Without a source root, source locations render as plain text.
+        # Without a source root, source locations render as inline literals.
         source_root = ctx.var.get("LOBSTER_SOURCE_ROOT", "")
         if source_root:
             rst_args.add("--source-root", source_root)

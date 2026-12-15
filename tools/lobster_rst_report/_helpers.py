@@ -22,7 +22,7 @@ Organised into four static-method classes with focused concerns:
 * :class:`PolicyDiagramBuilder`-- inline SVG of the tracing policy
 """
 
-from typing import Callable, Dict
+from typing import Callable, Dict, Optional
 
 import re
 
@@ -34,7 +34,7 @@ from lobster.common.location import (
     Github_Reference,
     Codebeamer_Reference,
 )
-from lobster.common.items import Item, Requirement, Implementation, Activity
+from lobster.common.items import Item, Requirement, Implementation, Activity, Tracing_Status
 from lobster.common.policy_graph import PolicyEdge, PolicyNode, render_svg
 
 # Framework and field names written by rules_score test_case_coverage (lobster_generator.py).
@@ -107,7 +107,7 @@ class RstUtils:
         return preamble, fields
 
     @staticmethod
-    def _field(name: str, lines: list[str]) -> list[str]:
+    def field(name: str, lines: list[str]) -> list[str]:
         """Return an RST field; a multi-line value becomes a line block."""
         while len(lines) > 1 and not lines[-1]:
             lines = lines[:-1]
@@ -127,7 +127,7 @@ class RstUtils:
         if out and fields:
             out.append("")
         for name, lines in fields:
-            out += RstUtils._field(name, lines)
+            out += RstUtils.field(name, lines)
         return out
 
     @staticmethod
@@ -187,7 +187,7 @@ class RstUtils:
                 continue
             if not in_field_list:
                 gap()
-            out.extend(RstUtils._field(name, lines))
+            out.extend(RstUtils.field(name, lines))
             in_field_list = True
         flush_steps()
         return out
@@ -297,7 +297,8 @@ class ItemNaming:
         """Return a human-readable kind label for a LOBSTER item.
 
         Combines the item's framework or language with its kind, e.g.
-        ``"TRLC Requirement"`` or ``"Python Function"``.
+        ``"TRLC Requirement"`` or ``"Python Function"``. Test cases from
+        test_case_coverage are plain ``"Test case"``.
 
         Args:
             item: Any LOBSTER :class:`~lobster.common.items.Item`.
@@ -310,6 +311,8 @@ class ItemNaming:
         if isinstance(item, Implementation):
             return f"{item.language} {item.kind.capitalize()}"
         assert isinstance(item, Activity)
+        if item.framework == _TEST_CASE_COVERAGE:
+            return "Test case"
         return f"{item.framework} {item.kind.capitalize()}"
 
     @staticmethod
@@ -317,8 +320,8 @@ class ItemNaming:
         """Convert a LOBSTER location to an RST anonymous hyperlink or plain text.
 
         Produces a clickable `` `text <url>`__ `` for GitHub and Codebeamer
-        references, and for file references when *source_root* is set. Falls
-        back to escaped plain text otherwise.
+        references, and for file references when *source_root* is set. Without
+        one, a file reference is an inline literal.
 
         Args:
             location: A LOBSTER location object.
@@ -326,7 +329,7 @@ class ItemNaming:
                 :class:`~lobster.common.location.File_Reference` paths.
 
         Returns:
-            An RST inline hyperlink string or plain escaped text.
+            An RST inline hyperlink, literal or escaped text.
         """
         e = RstUtils.escape
 
@@ -337,7 +340,8 @@ class ItemNaming:
         # lobster-trace: rst_req.RST_Source_Root_Prefix
         if isinstance(location, File_Reference):
             if not source_root:
-                return e(location.to_string())
+                text = location.to_string()
+                return e(text) if "`" in text else f"``{text}``"
             href = source_root + location.filename
             if location.line:
                 href += f"#L{location.line}"
@@ -374,6 +378,53 @@ class TracingClassifier:
         "MISSING": "danger",
         "ERROR": "danger",
     }
+
+    #: sphinx-design badge colour per status: outline for the quiet OK states, and
+    #: outline against solid red tells a gap (MISSING) from a broken trace (ERROR).
+    STATUS_BADGES: Dict[str, str] = {
+        "OK": "success-line",
+        "JUSTIFIED": "success-line",
+        "PARTIAL": "warning",
+        "MISSING": "danger-line",
+        "ERROR": "danger",
+    }
+
+    @staticmethod
+    def is_ok(item: Item) -> bool:
+        """Return whether *item* counts as covered (``OK`` or ``JUSTIFIED``)."""
+        return item.tracing_status in (Tracing_Status.OK, Tracing_Status.JUSTIFIED)
+
+    @classmethod
+    def status_badge(cls, status_name: str) -> str:
+        """Return the sphinx-design badge role showing a tracing status."""
+        return f":bdg-{cls.STATUS_BADGES.get(status_name, 'muted-line')}:`{status_name}`"
+
+    @staticmethod
+    def coverage_color(ok: int, items: int) -> Optional[str]:
+        """Return the sphinx-design colour of a coverage figure, ``None`` when nothing is missing.
+
+        Args:
+            ok: Number of items that are ``OK`` or ``JUSTIFIED``.
+            items: Number of items.
+        """
+        if items == 0 or ok >= items:
+            return None
+        return "danger" if ok == 0 else "warning"
+
+    @classmethod
+    def coverage_badge(cls, text: str, ok: int, items: int, quiet: bool = False) -> str:
+        """Return a badge role showing *text*, coloured by how much of the level is covered.
+
+        Args:
+            text: The badge text.
+            ok: Number of items that are ``OK`` or ``JUSTIFIED``.
+            items: Number of items.
+            quiet: Return plain *text* when nothing is missing.
+        """
+        color = cls.coverage_color(ok, items)
+        if color:
+            return f":bdg-{color}:`{text}`"
+        return text if quiet else f":bdg-success-line:`{text}`"
 
     @staticmethod
     def categorize(messages: list) -> tuple:
@@ -466,6 +517,18 @@ class TracingClassifier:
         """
         color = cls.STATUS_COLORS.get(status_name, "secondary")
         return f"sd-bg-{color} sd-bg-text-{color}"
+
+    @staticmethod
+    def issue_card_class(status_name: str) -> str:
+        """Return the classes of the card listing an item's issues.
+
+        Args:
+            status_name: The ``name`` attribute of a tracing status.
+
+        Returns:
+            ``"lobster-issue-card lobster-issue-<status>"`` with the status in lower case.
+        """
+        return f"lobster-issue-card lobster-issue-{status_name.lower()}"
 
     @staticmethod
     def card_container_class(status_name: str) -> str:

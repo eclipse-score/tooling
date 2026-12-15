@@ -19,9 +19,16 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from lobster.common.items import Activity, Requirement, Tracing_Status, Tracing_Tag
-from lobster.common.location import File_Reference
+from lobster.common.location import File_Reference, Void_Reference
 from lobster_rst_report._helpers import ItemNaming, PolicyDiagramBuilder, RstUtils, TracingClassifier
-from lobster_rst_report._renderers import ItemCardBuilder
+from lobster_rst_report._renderers import (
+    CoverageGridBuilder,
+    IssuesListBuilder,
+    ItemCardBuilder,
+    LevelSectionBuilder,
+    LevelSummaryBuilder,
+    SummaryGridBuilder,
+)
 from lobster_rst_report.rst_report import write_rst, write_rst_pages
 
 _LIST_TABLE = """.. list-table::
@@ -54,8 +61,46 @@ def _activity(framework: str, text: str) -> Activity:
     )
 
 
-def _card(item) -> str:
-    return "\n".join(ItemCardBuilder(item, SimpleNamespace(items={})).build())
+def _card(item, report=None) -> str:
+    return "\n".join(ItemCardBuilder(item, report or SimpleNamespace(items={}, config={})).build())
+
+
+def _item(level, name, status=Tracing_Status.OK, messages=(), line=1, framework="TRLC", kind="Requirement"):
+    item = Requirement(
+        tag=Tracing_Tag("req", name),
+        location=File_Reference("a.trlc", line),
+        framework=framework,
+        kind=kind,
+        name=name,
+        text="text",
+    )
+    item.set_level(level)
+    item.tracing_status = status
+    item.messages = list(messages)
+    return item
+
+
+def _report(*items, levels=("System Requirements", "Unit Test")):
+    """Build a report whose levels are *levels* (in order) and whose items are *items*."""
+    coverage = {
+        name: SimpleNamespace(
+            items=sum(1 for it in items if it.level == name),
+            ok=sum(1 for it in items if it.level == name and TracingClassifier.is_ok(it)),
+            coverage=0.0,
+        )
+        for name in levels
+    }
+    for data in coverage.values():
+        data.coverage = 100.0 * data.ok / data.items if data.items else 0.0
+    return SimpleNamespace(
+        config={n: SimpleNamespace(name=n, kind="requirements", traces=[]) for n in levels},
+        coverage=coverage,
+        items={it.tag.key(): it for it in items},
+    )
+
+
+def _level_ref(name):
+    return f":doc:`{name}`"
 
 
 class DescriptionTest(unittest.TestCase):
@@ -185,18 +230,279 @@ class UnresolvedReferenceTest(unittest.TestCase):
     def test_unresolved_key_uses_literal_role(self):
         item = _requirement("TRLC", "x")
         item.ref_down = [Tracing_Tag("req", "A_B")]
-        self.assertIn(":literal:`req A\\_B` (unresolved)", _card(item))
+        self.assertIn("* :bdg-warning-line:`Unresolved` :literal:`req A\\_B`", _card(item))
 
 
 class SourceLinkTest(unittest.TestCase):
-    def test_file_reference_without_source_root_is_plain_text(self):
-        self.assertEqual(ItemNaming.location_link(File_Reference("pkg/a.cc", 3)), "pkg/a.cc:3")
+    def test_file_reference_without_source_root_is_a_literal(self):
+        self.assertEqual(ItemNaming.location_link(File_Reference("pkg/a.cc", 3)), "``pkg/a.cc:3``")
 
     def test_file_reference_with_source_root_is_a_link(self):
         self.assertEqual(
             ItemNaming.location_link(File_Reference("pkg/a.cc", 3), "https://host/blob/main/"),
             "`pkg/a.cc:3 <https://host/blob/main/pkg/a.cc#L3>`__",
         )
+
+
+class ItemTitleTest(unittest.TestCase):
+    def test_title_is_status_badge_name_and_kind_badge(self):
+        item = _item("System Requirements", "pkg.A_b", Tracing_Status.MISSING)
+        self.assertIn(
+            ".. dropdown:: :bdg-danger-line:`MISSING` pkg.A\\_b :bdg-muted-line:`TRLC Requirement`", _card(item)
+        )
+
+    def test_every_status_has_a_badge_and_only_quiet_ones_are_outlined_green(self):
+        for status in Tracing_Status:
+            self.assertIn(status.name, TracingClassifier.STATUS_BADGES)
+        self.assertEqual(TracingClassifier.status_badge("OK"), ":bdg-success-line:`OK`")
+        self.assertEqual(TracingClassifier.status_badge("PARTIAL"), ":bdg-warning:`PARTIAL`")
+        self.assertNotEqual(TracingClassifier.status_badge("MISSING"), TracingClassifier.status_badge("ERROR"))
+
+    def test_test_case_coverage_kind_is_not_the_framework_name(self):
+        item = _activity("test_case_coverage", "")
+        self.assertEqual(ItemNaming.item_kind_str(item), "Test case")
+
+    def test_only_items_with_issues_start_open(self):
+        self.assertNotIn(":open:", _card(_item("System Requirements", "A")))
+        self.assertNotIn(":open:", _card(_item("System Requirements", "A", Tracing_Status.JUSTIFIED)))
+        self.assertIn(":open:", _card(_item("System Requirements", "A", Tracing_Status.PARTIAL)))
+
+
+class ItemBodyTest(unittest.TestCase):
+    def test_traces_are_bullets_led_by_their_level_in_policy_order_and_sorted(self):
+        target_b = _item("Unit Test", "B")
+        target_a = _item("Unit Test", "A")
+        same_name = _item("System Requirements", "A")
+        same_name.tag = Tracing_Tag("req", "A_sys")
+        item = _item("System Requirements", "X")
+        item.ref_down = [target_b.tag, target_a.tag, same_name.tag]
+        report = _report(item, target_b, target_a, same_name, levels=("System Requirements", "Unit Test"))
+        card = _card(item, report)
+        lines = [line.strip() for line in card.splitlines() if line.strip().startswith("* ")]
+        self.assertEqual(len(lines), 3)
+        self.assertTrue(lines[0].startswith("* :bdg-muted-line:`System Requirements` :ref:`A <"), lines[0])
+        self.assertTrue(lines[1].startswith("* :bdg-muted-line:`Unit Test` :ref:`A <"), lines[1])
+        self.assertTrue(lines[2].startswith("* :bdg-muted-line:`Unit Test` :ref:`B <"), lines[2])
+
+    def test_traces_and_source_are_fields_without_separators(self):
+        target = _item("Unit Test", "T")
+        item = _item("System Requirements", "X")
+        item.ref_down = [target.tag]
+        item.ref_up = [target.tag]
+        card = _card(item, _report(item, target))
+        for field in (":Traces to:", ":Derived from:", ":Source: ``a.trlc:1``"):
+            self.assertIn(f"   {field}", card)
+        self.assertNotIn("<hr>", card)
+        self.assertNotIn("**Traces to:**", card)
+
+    def test_requirement_status_is_a_field(self):
+        item = _item("System Requirements", "X")
+        item.status = "valid"
+        self.assertIn("   :Status: \\ valid", _card(item))
+
+    def test_unknown_location_gives_no_source_field(self):
+        item = _item("System Requirements", "X")
+        item.location = Void_Reference()
+        self.assertNotIn(":Source:", _card(item))
+
+    def test_justification_is_a_field(self):
+        item = _item("System Requirements", "X", Tracing_Status.JUSTIFIED)
+        item.just_down = ["a_b", "c"]
+        self.assertIn("   :Justifications: \\ a\\_b; c", _card(item))
+
+    def test_issue_card_takes_the_status_of_the_item(self):
+        for status in ("PARTIAL", "MISSING", "ERROR"):
+            item = _item("System Requirements", "X", Tracing_Status[status], ["missing reference to Unit Test"])
+            card = _card(item)
+            self.assertIn(f":class-card: lobster-issue-card lobster-issue-{status.lower()}", card)
+            self.assertIn("* missing reference to Unit Test", card)
+
+    def test_issues_sit_in_the_field_of_their_direction(self):
+        item = _item(
+            "System Requirements",
+            "X",
+            Tracing_Status.ERROR,
+            ["missing reference to Unit Test", "missing up reference", "something else"],
+        )
+        lines = _card(item).splitlines()
+        positions = {name: lines.index(f"   :{name}:") for name in ("Traces to", "Derived from", "Issues")}
+        card_at = [i for i, line in enumerate(lines) if line.strip() == ".. card::"]
+        self.assertEqual(len(card_at), 3)
+        self.assertEqual([positions["Traces to"] < c for c in card_at], [True, True, True])
+        self.assertLess(positions["Traces to"], positions["Derived from"])
+        self.assertLess(positions["Derived from"], positions["Issues"])
+
+    def test_item_without_traces_has_no_empty_fields(self):
+        card = _card(_item("System Requirements", "X"))
+        self.assertNotIn(":Traces to:", card)
+        self.assertNotIn(":Derived from:", card)
+        self.assertNotIn(":Issues:", card)
+
+
+class LevelPageTest(unittest.TestCase):
+    def test_summary_badges_show_coverage_ok_and_issues(self):
+        items = [_item("L", "A"), _item("L", "B", Tracing_Status.MISSING), _item("L", "C", Tracing_Status.ERROR)]
+        data = SimpleNamespace(coverage=100 / 3, ok=1, items=3)
+        text = "\n".join(LevelSummaryBuilder.build(data, items))
+        self.assertIn(".. rst-class:: lobster-level-summary", text)
+        self.assertIn(":bdg-warning:`33.3% covered`", text)
+        self.assertIn(":bdg-muted-line:`1 of 3 OK`", text)
+        self.assertIn(":bdg-danger:`2 issues`", text)
+
+    def test_summary_without_issues_has_no_issue_badge(self):
+        data = SimpleNamespace(coverage=100.0, ok=1, items=1)
+        text = "\n".join(LevelSummaryBuilder.build(data, [_item("L", "A")]))
+        self.assertIn(":bdg-success-line:`100.0% covered`", text)
+        self.assertNotIn("issue", text)
+
+    def test_one_issue_is_singular(self):
+        data = SimpleNamespace(coverage=0.0, ok=0, items=1)
+        text = "\n".join(LevelSummaryBuilder.build(data, [_item("L", "A", Tracing_Status.MISSING)]))
+        self.assertIn(":bdg-danger:`0.0% covered`", text)
+        self.assertIn(":bdg-danger:`1 issue`", text)
+
+    def test_issues_and_ok_items_get_counted_sub_headings(self):
+        items = [_item("L", "B"), _item("L", "A", Tracing_Status.PARTIAL), _item("L", "C")]
+        lines = LevelSectionBuilder(items, _report(*items), "", "~").build()
+        self.assertIn("Issues (1)", lines)
+        self.assertIn("OK (2)", lines)
+        self.assertLess(lines.index("Issues (1)"), lines.index("OK (2)"))
+        self.assertEqual(lines[lines.index("Issues (1)") + 1], "~" * len("Issues (1)"))
+        self.assertEqual(lines[lines.index("Issues (1)") - 2], ".. rst-class:: lobster-group")
+
+    def test_level_without_issues_has_no_sub_headings(self):
+        items = [_item("L", "A"), _item("L", "B")]
+        text = "\n".join(LevelSectionBuilder(items, _report(*items), "", "-").build())
+        self.assertNotIn("OK (", text)
+        self.assertNotIn("Issues (", text)
+
+    def test_items_without_a_location_are_sorted_by_name(self):
+        items = [_item("L", n) for n in ("C", "A", "B")]
+        for it in items:
+            it.location = Void_Reference()
+        text = "\n".join(LevelSectionBuilder(items, _report(*items), "", "-").build())
+        self.assertLess(text.index(" A "), text.index(" B "))
+        self.assertLess(text.index(" B "), text.index(" C "))
+
+    def test_pages_put_the_summary_before_the_items(self):
+        item = _item("System Requirements", "A", Tracing_Status.MISSING)
+        page = write_rst_pages(_report(item))["system_requirements.rst"]
+        self.assertLess(page.index("lobster-level-summary"), page.index(".. dropdown::"))
+        self.assertNotIn("**Coverage:**", page)
+
+
+class OverviewTest(unittest.TestCase):
+    def _report(self):
+        return _report(
+            _item("System Requirements", "A"),
+            _item("System Requirements", "B", Tracing_Status.PARTIAL, ["missing reference to Unit Test"]),
+            _item("Unit Test", "C", Tracing_Status.ERROR, ["x_y", "missing up reference"]),
+            _item("Unit Test", "D", Tracing_Status.MISSING),
+        )
+
+    def test_cards_show_coverage_issues_items_and_levels(self):
+        text = "\n".join(SummaryGridBuilder(self._report()).build(("doc", "issues")))
+        self.assertIn(".. grid-item-card:: Coverage", text)
+        self.assertIn("25.0%", text)
+        self.assertIn("1 of 4 items OK", text)
+        self.assertIn("      3\n", text)
+        self.assertIn("1 error · 1 missing · 1 partial", text)
+        self.assertIn("lobster-stat-missing", text)
+        self.assertIn("      0 / 2\n", text)
+
+    def test_cards_of_a_clean_report_are_quiet(self):
+        report = _report(_item("System Requirements", "A"), levels=("System Requirements",))
+        text = "\n".join(SummaryGridBuilder(report).build(("doc", "issues")))
+        self.assertIn("No issues", text)
+        self.assertIn("100.0%", text)
+        self.assertIn("1 / 1", text)
+        self.assertNotIn("lobster-stat-missing", text)
+        self.assertNotIn("lobster-stat-partial", text)
+
+    def test_issues_table_has_one_row_per_item_in_policy_order(self):
+        text = "\n".join(IssuesListBuilder(self._report()).build(_level_ref))
+        self.assertIn(":class: lobster-issues", text)
+        self.assertEqual(text.count("   * - :bdg-"), 3)
+        self.assertLess(text.index(":bdg-warning:`PARTIAL`"), text.index(":bdg-danger:`ERROR`"))
+        self.assertIn("     - :doc:`Unit Test`", text)
+
+    def test_issues_table_lists_several_problems_as_bullets_and_none_as_a_hint(self):
+        lines = IssuesListBuilder(self._report()).build(_level_ref)
+        error_row = lines.index("   * - :bdg-danger:`ERROR`")
+        self.assertEqual(lines[error_row + 3], "     - * x\\_y")
+        self.assertEqual(lines[error_row + 4], "       * no upward trace")
+        self.assertIn("     - see item", lines)
+
+    def test_no_issues_says_so(self):
+        report = _report(_item("System Requirements", "A"))
+        self.assertEqual(IssuesListBuilder(report).build(_level_ref), ["No traceability issues found."])
+
+    def test_coverage_table_marks_only_levels_with_gaps(self):
+        text = "\n".join(CoverageGridBuilder(self._report()).build(_level_ref))
+        self.assertIn(":class: lobster-coverage", text)
+        self.assertIn("     - :bdg-warning:`50.0%`", text)
+        self.assertIn("     - :bdg-danger:`0.0%`", text)
+        self.assertIn("     - 1 / 2", text)
+        clean = "\n".join(CoverageGridBuilder(_report(_item("System Requirements", "A"))).build(_level_ref))
+        self.assertIn("     - 100.0%", clean)
+        self.assertNotIn("bdg-success", clean)
+
+    def test_overview_is_summary_and_coverage_only(self):
+        index = write_rst_pages(self._report())["index.rst"]
+        self.assertLess(index.index(".. grid::"), index.index(".. rubric:: Coverage Summary"))
+        for moved in ("Tracing Policy", "lobster-issues", "<svg"):
+            self.assertNotIn(moved, index)
+        self.assertTrue(index.startswith("#" * len("Traceability Report")))
+        self.assertIn("LOBSTER version", index)
+
+    def test_policy_has_its_own_page_between_overview_and_issues(self):
+        pages = write_rst_pages(self._report())
+        self.assertTrue(pages["tracing_policy.rst"].startswith("Tracing Policy\n=============="))
+        self.assertIn("<svg", pages["tracing_policy.rst"])
+        index = pages["index.rst"]
+        self.assertLess(index.index("Overview <self>"), index.index("   tracing_policy\n"))
+        self.assertLess(index.index("   tracing_policy\n"), index.index("   issues\n"))
+
+    def test_issues_card_links_to_the_issues_page_or_section(self):
+        multi = write_rst_pages(self._report())["index.rst"]
+        self.assertIn("      :link: issues\n      :link-type: doc", multi)
+        self.assertEqual(multi.count(":link:"), 1)
+        single = write_rst(self._report())
+        self.assertIn("      :link: lobster-issues\n      :link-type: ref", single)
+
+    def test_issues_have_their_own_page(self):
+        pages = write_rst_pages(self._report())
+        self.assertTrue(pages["issues.rst"].startswith("Issues\n======"))
+        self.assertIn(":class: lobster-issues", pages["issues.rst"])
+        self.assertIn("   issues\n", pages["index.rst"])
+
+    def test_a_level_named_issues_does_not_take_the_issues_page(self):
+        report = _report(_item("Issues", "A", Tracing_Status.MISSING), levels=("Issues",))
+        pages = write_rst_pages(report)
+        self.assertEqual(sorted(pages), ["index.rst", "issues.rst", "issues_1.rst", "tracing_policy.rst"])
+        self.assertIn(":class: lobster-issues", pages["issues.rst"])
+
+    def test_level_pages_never_share_a_name(self):
+        levels = ("Index", "Issues", "Issues 1")
+        pages = write_rst_pages(_report(_item("Index", "A"), levels=levels))
+        self.assertEqual(
+            sorted(pages),
+            ["index.rst", "index_1.rst", "issues.rst", "issues_1.rst", "issues_1_1.rst", "tracing_policy.rst"],
+        )
+
+    def test_overview_has_its_own_uncaptioned_toctree(self):
+        index = write_rst_pages(self._report())["index.rst"]
+        first = index.index(".. toctree::")
+        self.assertIn("Overview <self>", index[first : first + 60])
+        self.assertNotIn(":caption:", index[first : index.index("Overview <self>")])
+        self.assertEqual(index.count("Overview <self>"), 1)
+
+    def test_single_page_has_policy_and_issues_after_the_overview_and_sub_headings_below_the_levels(self):
+        rst = write_rst(self._report())
+        self.assertLess(rst.index(".. rubric:: Coverage Summary"), rst.index("Tracing Policy\n=============="))
+        self.assertLess(rst.index("<svg"), rst.index(".. _lobster-issues:"))
+        self.assertLess(rst.index(".. _lobster-issues:"), rst.index("Requirements and Specification"))
+        self.assertIn("Issues (1)\n~~~~~~~~~~", rst)
 
 
 class HeadingTest(unittest.TestCase):
