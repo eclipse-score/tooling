@@ -1,0 +1,44 @@
+{
+  "detail_rooted.puml": {
+    "name": "detail_rooted", "free_functions": [],
+    "entities": [
+      {
+        "id": "host.q.Local", "name": "Local", "enclosing_namespace_id": "host.q",
+        "stereotypes": [], "entity_type": "Class", "type_aliases": [], "variables": [], "methods": [],
+        "template_parameters": null, "enum_literals": [], "relationships": [], "source_location": {"file": "", "line": 16}
+      },
+      {
+        "id": "q.sub.Worker", "name": "Worker", "enclosing_namespace_id": "q.sub",
+        "stereotypes": [], "entity_type": "Class", "type_aliases": [], "variables": [], "methods": [],
+        "template_parameters": null, "enum_literals": [], "relationships": [], "source_location": {"file": "", "line": 19}
+      }
+    ]
+  },
+  "detail_relative.puml": {
+    "name": "detail_relative", "free_functions": [],
+    "entities": [
+      {
+        "id": "q.Local", "name": "Local", "enclosing_namespace_id": "q",
+        "stereotypes": [], "entity_type": "Class", "type_aliases": [], "variables": [], "methods": [],
+        "template_parameters": null, "enum_literals": [], "relationships": [], "source_location": {"file": "", "line": 16}
+      },
+      {
+        "id": "q.sub.Worker", "name": "Worker", "enclosing_namespace_id": "q.sub",
+        "stereotypes": [], "entity_type": "Class", "type_aliases": [], "variables": [], "methods": [],
+        "template_parameters": null, "enum_literals": [], "relationships": [], "source_location": {"file": "", "line": 19}
+      }
+    ]
+  },
+  "detail.puml": {
+    "name": "detail", "free_functions": [],
+    "entities": [{
+      "id": "p.impl.Worker", "name": "Worker", "enclosing_namespace_id": "p.impl",
+      "stereotypes": [], "entity_type": "Class", "type_aliases": [], "variables": [],
+      "methods": [{
+        "name": "run", "return_type": null, "visibility": "public", "parameters": [], "template_parameters": null,
+        "modifiers": [], "source_location": {"file": "", "line": 18}
+      }],
+      "template_parameters": null, "enum_literals": [], "relationships": [], "source_location": {"file": "", "line": 17}
+    }]
+  }
+}

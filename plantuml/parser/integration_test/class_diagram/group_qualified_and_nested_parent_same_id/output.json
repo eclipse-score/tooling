@@ -1,0 +1,284 @@
+{
+  "detail.puml": {
+    "name": "detail",
+    "entities": [
+      {
+        "id": "pkg.scope.C",
+        "name": "C",
+        "enclosing_namespace_id": "pkg.scope",
+        "stereotypes": [],
+        "entity_type": "Class",
+        "type_aliases": [],
+        "variables": [],
+        "methods": [
+          {
+            "name": "run",
+            "return_type": null,
+            "visibility": "public",
+            "parameters": [],
+            "template_parameters": null,
+            "modifiers": [],
+            "source_location": {
+              "file": "",
+              "line": 16
+            }
+          }
+        ],
+        "template_parameters": null,
+        "enum_literals": [],
+        "relationships": [],
+        "source_location": {
+          "file": "",
+          "line": 15
+        }
+      }
+    ],
+    "free_functions": []
+  },
+  "overview_qualified.puml": {
+    "name": "overview_qualified",
+    "entities": [
+      {
+        "id": "pkg.scope.C",
+        "name": "C",
+        "enclosing_namespace_id": "pkg.scope",
+        "stereotypes": [],
+        "entity_type": "Class",
+        "type_aliases": [],
+        "variables": [],
+        "methods": [],
+        "template_parameters": null,
+        "enum_literals": [],
+        "relationships": [],
+        "source_location": {
+          "file": "",
+          "line": 17
+        }
+      },
+      {
+        "id": "pkg.scope.impl.Worker",
+        "name": "Worker",
+        "enclosing_namespace_id": "pkg.scope.impl",
+        "stereotypes": [],
+        "entity_type": "Class",
+        "type_aliases": [],
+        "variables": [],
+        "methods": [],
+        "template_parameters": null,
+        "enum_literals": [],
+        "relationships": [],
+        "source_location": {
+          "file": "",
+          "line": 19
+        }
+      },
+      {
+        "id": "pkg.scope.impl.Skipped",
+        "name": "Skipped",
+        "enclosing_namespace_id": "pkg.scope.impl",
+        "stereotypes": [],
+        "entity_type": "Class",
+        "type_aliases": [],
+        "variables": [],
+        "methods": [],
+        "template_parameters": null,
+        "enum_literals": [],
+        "relationships": [],
+        "source_location": {
+          "file": "",
+          "line": 20
+        }
+      },
+      {
+        "id": "pkg.scope.impl.Root",
+        "name": "Root",
+        "enclosing_namespace_id": "pkg.scope.impl",
+        "stereotypes": [],
+        "entity_type": "Class",
+        "type_aliases": [],
+        "variables": [],
+        "methods": [],
+        "template_parameters": null,
+        "enum_literals": [],
+        "relationships": [],
+        "source_location": {
+          "file": "",
+          "line": 21
+        }
+      }
+    ],
+    "free_functions": []
+  },
+  "overview_nested.puml": {
+    "name": "overview_nested",
+    "entities": [
+      {
+        "id": "pkg.scope.C",
+        "name": "C",
+        "enclosing_namespace_id": "pkg.scope",
+        "stereotypes": [],
+        "entity_type": "Class",
+        "type_aliases": [],
+        "variables": [],
+        "methods": [],
+        "template_parameters": null,
+        "enum_literals": [],
+        "relationships": [],
+        "source_location": {
+          "file": "",
+          "line": 17
+        }
+      },
+      {
+        "id": "pkg.scope.impl.Worker",
+        "name": "Worker",
+        "enclosing_namespace_id": "pkg.scope.impl",
+        "stereotypes": [],
+        "entity_type": "Class",
+        "type_aliases": [],
+        "variables": [],
+        "methods": [],
+        "template_parameters": null,
+        "enum_literals": [],
+        "relationships": [],
+        "source_location": {
+          "file": "",
+          "line": 19
+        }
+      },
+      {
+        "id": "pkg.scope.impl.Skipped",
+        "name": "Skipped",
+        "enclosing_namespace_id": "pkg.scope.impl",
+        "stereotypes": [],
+        "entity_type": "Class",
+        "type_aliases": [],
+        "variables": [],
+        "methods": [],
+        "template_parameters": null,
+        "enum_literals": [],
+        "relationships": [],
+        "source_location": {
+          "file": "",
+          "line": 20
+        }
+      },
+      {
+        "id": "pkg.scope.impl.Root",
+        "name": "Root",
+        "enclosing_namespace_id": "pkg.scope.impl",
+        "stereotypes": [],
+        "entity_type": "Class",
+        "type_aliases": [],
+        "variables": [],
+        "methods": [],
+        "template_parameters": null,
+        "enum_literals": [],
+        "relationships": [],
+        "source_location": {
+          "file": "",
+          "line": 21
+        }
+      }
+    ],
+    "free_functions": []
+  },
+  "detail_namespace.puml": {
+    "name": "detail_namespace",
+    "entities": [
+      {
+        "id": "pkg.scope.impl.Worker",
+        "name": "Worker",
+        "enclosing_namespace_id": "pkg.scope.impl",
+        "stereotypes": [],
+        "entity_type": "Class",
+        "type_aliases": [],
+        "variables": [],
+        "methods": [
+          {
+            "name": "run",
+            "return_type": {
+              "raw_text": "void"
+            },
+            "visibility": "public",
+            "parameters": [],
+            "template_parameters": null,
+            "modifiers": [],
+            "source_location": {
+              "file": "",
+              "line": 17
+            }
+          }
+        ],
+        "template_parameters": null,
+        "enum_literals": [],
+        "relationships": [],
+        "source_location": {
+          "file": "",
+          "line": 16
+        }
+      },
+      {
+        "id": "pkg.impl.Skipped",
+        "name": "Skipped",
+        "enclosing_namespace_id": "pkg.impl",
+        "stereotypes": [],
+        "entity_type": "Class",
+        "type_aliases": [],
+        "variables": [],
+        "methods": [
+          {
+            "name": "run",
+            "return_type": null,
+            "visibility": "public",
+            "parameters": [],
+            "template_parameters": null,
+            "modifiers": [],
+            "source_location": {
+              "file": "",
+              "line": 22
+            }
+          }
+        ],
+        "template_parameters": null,
+        "enum_literals": [],
+        "relationships": [],
+        "source_location": {
+          "file": "",
+          "line": 21
+        }
+      },
+      {
+        "id": "impl.Root",
+        "name": "Root",
+        "enclosing_namespace_id": "impl",
+        "stereotypes": [],
+        "entity_type": "Class",
+        "type_aliases": [],
+        "variables": [],
+        "methods": [
+          {
+            "name": "run",
+            "return_type": null,
+            "visibility": "public",
+            "parameters": [],
+            "template_parameters": null,
+            "modifiers": [],
+            "source_location": {
+              "file": "",
+              "line": 27
+            }
+          }
+        ],
+        "template_parameters": null,
+        "enum_literals": [],
+        "relationships": [],
+        "source_location": {
+          "file": "",
+          "line": 26
+        }
+      }
+    ],
+    "free_functions": []
+  }
+}

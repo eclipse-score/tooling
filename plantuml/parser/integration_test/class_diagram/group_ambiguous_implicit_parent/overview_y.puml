@@ -13,6 +13,8 @@
 
 @startuml
 package Y {
-  class Foo
+  package SafetyTwo <<seooc>> {
+    class Foo
+  }
 }
 @enduml

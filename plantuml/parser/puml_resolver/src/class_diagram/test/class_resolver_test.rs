@@ -21,7 +21,7 @@ use class_resolver::{ClassPumlResolverError, ClassResolver};
 
 use parser_core::DiagramParser;
 use puml_utils::LogLevel;
-use resolver_traits::DiagramResolver;
+use resolver_traits::{DiagramResolver, DiagramSource};
 use serde_json::Value as JsonValue;
 use serde_yaml::Value as YamlValue;
 use test_framework::{
@@ -134,6 +134,155 @@ fn test_namespace_using() {
 }
 
 #[test]
+fn test_nested_rooted_namespaces_remain_valid() {
+    let path = Rc::new(PathBuf::from("nested_rooted_namespace.puml"));
+    for name in ["::p", ".p"] {
+        for parent_stereotype in ["", "<<unit>>"] {
+            for stereotype in ["", "<<unit>>"] {
+                let source = format!(
+                    "@startuml\nnamespace Outer {parent_stereotype} {{\nnamespace {name} {stereotype} {{\nclass Worker\nclass ::Root\n}}\n}}\n@enduml\n"
+                );
+                let parsed = PumlClassParser
+                    .parse_file(&path, &source, LogLevel::Error)
+                    .unwrap();
+                let expected_worker = if stereotype.is_empty() {
+                    "p.Worker"
+                } else if parent_stereotype.is_empty() {
+                    "Outer.Worker"
+                } else {
+                    "Worker"
+                };
+                let resolved = ClassResolver::new().resolve(&parsed).unwrap();
+                assert_eq!(resolved.entities[0].id, expected_worker, "{source}");
+                assert_eq!(resolved.entities[1].id, "Root", "{source}");
+                let group = ClassResolver::resolve_group(&[DiagramSource {
+                    name: "nested_rooted_namespace.puml",
+                    document: &parsed,
+                }])
+                .unwrap();
+                assert_eq!(group[0].entities[0].id, expected_worker, "{source}");
+                assert_eq!(group[0].entities[1].id, "Root", "{source}");
+            }
+        }
+    }
+}
+
+#[test]
+fn test_top_level_rooted_namespaces_remain_valid() {
+    let path = Rc::new(PathBuf::from("top_level_rooted_namespace.puml"));
+    for name in ["::p", ".p"] {
+        for stereotype in ["", "<<unit>>"] {
+            let source = format!(
+                "@startuml\nnamespace {name} {stereotype} {{\nclass Worker\nclass ::Root\n}}\n@enduml\n"
+            );
+            let parsed = PumlClassParser
+                .parse_file(&path, &source, LogLevel::Error)
+                .unwrap();
+            let resolved = ClassResolver::new().resolve(&parsed).unwrap();
+            let expected_worker = if stereotype.is_empty() {
+                "p.Worker"
+            } else {
+                "Worker"
+            };
+            assert_eq!(resolved.entities[0].id, expected_worker);
+            assert_eq!(resolved.entities[1].id, "Root");
+            let group = ClassResolver::resolve_group(&[DiagramSource {
+                name: "top_level_rooted_namespace.puml",
+                document: &parsed,
+            }])
+            .unwrap();
+            assert_eq!(group[0].entities[0].id, expected_worker);
+            assert_eq!(group[0].entities[1].id, "Root");
+        }
+    }
+}
+
+#[test]
+fn test_nested_rooted_container_children_match_without_outer_reparenting() {
+    for keyword in ["namespace", "package"] {
+        for name in ["::p", ".p"] {
+            for outer in ["outer", "p"] {
+                let sources = [
+                    format!("@startuml\n{keyword} {outer} {{\nclass Local\n{keyword} {name} as RootScope {{\nclass Worker\n}}\n}}\n@enduml\n"),
+                    "@startuml\nclass Worker {\n+ run()\n}\n@enduml\n".to_string(),
+                    format!("@startuml\n{keyword} host {{\n{keyword} {outer} {{\nclass Other\n}}\n}}\n@enduml\n"),
+                ];
+                let names = ["overview.puml", "detail.puml", "parent.puml"];
+                let parsed: Vec<_> = names
+                    .iter()
+                    .zip(&sources)
+                    .map(|(file_name, source)| {
+                        let path = Rc::new(PathBuf::from(file_name));
+                        PumlClassParser
+                            .parse_file(&path, source, LogLevel::Error)
+                            .unwrap()
+                    })
+                    .collect();
+                let documents: Vec<_> = names
+                    .iter()
+                    .zip(&parsed)
+                    .map(|(file_name, document)| DiagramSource {
+                        name: file_name,
+                        document,
+                    })
+                    .collect();
+                let resolved = ClassResolver::resolve_group(&documents).unwrap();
+                assert_eq!(resolved[0].entities[0].id, format!("host.{outer}.Local"));
+                assert_eq!(
+                    resolved[0].entities[1].id, "p.Worker",
+                    "{keyword} {outer} / {name}"
+                );
+                assert_eq!(
+                    resolved[1].entities[0].id, "p.Worker",
+                    "{keyword} {outer} / {name}"
+                );
+                assert_eq!(resolved[2].entities[0].id, format!("host.{outer}.Other"));
+            }
+        }
+    }
+}
+
+#[test]
+fn test_group_namespace_type_alias_only() {
+    run_class_resolver_group_case("group_namespace_type_alias_only");
+}
+
+#[test]
+fn test_group_container_member_ownership() {
+    run_class_resolver_group_case("group_container_member_ownership");
+}
+
+#[test]
+fn test_group_rooted_and_relative_same_name() {
+    run_class_resolver_group_case("group_rooted_and_relative_same_name");
+}
+
+#[test]
+fn test_group_container_member_ownership_grouping_context() {
+    run_class_resolver_group_case("group_container_member_ownership_grouping_context");
+}
+
+#[test]
+fn test_group_container_member_ownership_conflicting_contexts() {
+    run_class_resolver_group_case("group_container_member_ownership_conflicting_contexts");
+}
+
+#[test]
+fn test_group_container_member_ownership_rooted_context() {
+    run_class_resolver_group_case("group_container_member_ownership_rooted_context");
+}
+
+#[test]
+fn test_group_separator_none_root_marker_reparenting() {
+    run_class_resolver_group_case("group_separator_none_root_marker_reparenting");
+}
+
+#[test]
+fn test_group_reparented_parent_alias_diagnostic() {
+    run_class_resolver_group_case("group_reparented_parent_alias_diagnostic");
+}
+
+#[test]
 fn test_group_bodyless_stays_top_level() {
     run_class_resolver_group_case("group_bodyless_stays_top_level");
 }
@@ -146,6 +295,11 @@ fn test_group_kind_mismatch_stays_top_level() {
 #[test]
 fn test_group_ambiguous_implicit_parent() {
     run_class_resolver_group_case("group_ambiguous_implicit_parent");
+}
+
+#[test]
+fn test_group_qualified_and_nested_parent_same_id() {
+    run_class_resolver_group_case("group_qualified_and_nested_parent_same_id");
 }
 
 #[test]
@@ -492,4 +646,59 @@ fn test_namespace_relationship() {
 #[test]
 fn test_invalid_namespace_unresolved_relationship() {
     run_class_resolver_case("invalid_namespace_unresolved_relationship");
+}
+
+#[test]
+fn test_namespace_separator_none() {
+    run_class_resolver_case("namespace_separator_none");
+}
+
+#[test]
+fn test_grouping_containers() {
+    run_class_resolver_case("grouping_containers");
+}
+
+#[test]
+fn test_grouping_containers_group() {
+    run_class_resolver_group_case("grouping_containers_group");
+}
+
+#[test]
+fn test_group_ownership_filters_before_ambiguity() {
+    run_class_resolver_group_case("group_ownership_filters_before_ambiguity");
+}
+
+#[test]
+fn test_group_ownership_missing_detail() {
+    run_class_resolver_group_case("group_ownership_missing_detail");
+}
+
+#[test]
+fn test_group_ownership_namespace_members() {
+    run_class_resolver_group_case("group_ownership_namespace_members");
+}
+
+#[test]
+fn test_group_namespace_ancestors_through_grouping() {
+    run_class_resolver_group_case("group_namespace_ancestors_through_grouping");
+}
+
+#[test]
+fn test_group_ownership_package_members() {
+    run_class_resolver_group_case("group_ownership_package_members");
+}
+
+#[test]
+fn test_grouping_containers_duplicate_entity() {
+    run_class_resolver_case("grouping_containers_duplicate_entity");
+}
+
+#[test]
+fn test_grouping_containers_same_name_across_units() {
+    run_class_resolver_group_case("grouping_containers_same_name_across_units");
+}
+
+#[test]
+fn test_grouping_containers_overview_dependencies() {
+    run_class_resolver_group_case("grouping_containers_overview_dependencies");
 }

@@ -1,0 +1,29 @@
+{
+  "detail_matching_both.puml": {
+    "name": "detail_matching_both", "free_functions": [],
+    "entities": [
+      {
+        "id": "p.impl.Target", "name": "Target", "enclosing_namespace_id": "p.impl",
+        "stereotypes": [], "entity_type": "Class", "type_aliases": [], "variables": [], "methods": [],
+        "template_parameters": null, "enum_literals": [], "relationships": [], "source_location": {"file": "", "line": 17}
+      },
+      {
+        "id": "p.impl.Worker", "name": "Worker", "enclosing_namespace_id": "p.impl",
+        "stereotypes": [], "entity_type": "Class", "type_aliases": [], "variables": [], "methods": [],
+        "template_parameters": null, "enum_literals": [], "relationships": [], "source_location": {"file": "", "line": 22}
+      }
+    ]
+  },
+  "detail.puml": {
+    "name": "detail", "free_functions": [],
+    "entities": [{
+      "id": "p.impl.Worker", "name": "Worker", "enclosing_namespace_id": "p.impl",
+      "stereotypes": [], "entity_type": "Class", "type_aliases": [], "variables": [],
+      "methods": [{
+        "name": "run", "return_type": null, "visibility": "public", "parameters": [], "template_parameters": null,
+        "modifiers": [], "source_location": {"file": "", "line": 18}
+      }],
+      "template_parameters": null, "enum_literals": [], "relationships": [], "source_location": {"file": "", "line": 17}
+    }]
+  }
+}

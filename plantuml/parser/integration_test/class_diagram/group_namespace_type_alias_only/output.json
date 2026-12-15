@@ -1,0 +1,18 @@
+{
+  "detail.puml": {
+    "name": "detail",
+    "entities": [],
+    "free_functions": [],
+    "namespace_type_aliases": [
+      {
+        "alias": "Value",
+        "original_type": {
+          "raw_text": "int",
+          "expression": {"Builtin": "int"}
+        },
+        "source_location": {"file": "", "line": 16},
+        "enclosing_namespace_id": "p.impl"
+      }
+    ]
+  }
+}

@@ -10,7 +10,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 // *******************************************************************************
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::rc::Rc;
 
 use class_diagram::Visibility as ResolverVisibility;
@@ -22,9 +22,7 @@ use class_parser::{
     Relationship as ParserRelationship, TypeAlias as ParserTypeAlias, TypeDefinition,
 };
 use diagnostics::{Failure, Finding, ToFinding, ToolError};
-use group_resolution::{
-    unique_peer_match, ImplicitParentError, NestedCandidate, TopLevelCandidate,
-};
+use group_resolution::{unique_peer_match, ImplicitParentError};
 use parser_core::common_ast::Arrow;
 use resolver_traits::{DiagramResolver, DiagramSource, GroupResolveError};
 use thiserror::Error;
@@ -32,6 +30,8 @@ use uid_normalization::{
     identity_name, is_identifier_path, leaf_key, strip_root_marker, DeclarationScope, IdentityKind,
     InternalScope, Resolution,
 };
+
+use crate::implicit_parents;
 
 #[derive(Debug, Error)]
 pub enum ClassPumlResolverError {
@@ -191,12 +191,13 @@ impl ReferenceTable {
     /// Rule C at the root; the id `raw` resolves to.
     fn resolve(&self, raw: &str) -> Option<String> {
         let exists = |path: &str| self.declared.contains_key(path);
+        let leaves = |leaf: &str| self.name_map.get(leaf).cloned().unwrap_or_default();
         let resolution = uid_normalization::resolve_reference(
             &InternalScope::default(),
             raw,
             exists,
             exists,
-            |leaf| self.name_map.get(leaf).cloned().unwrap_or_default(),
+            leaves,
         );
         match resolution {
             Resolution::Resolved(path) => Some(self.declared[&path].id.clone()),
@@ -204,9 +205,6 @@ impl ReferenceTable {
         }
     }
 }
-
-/// Two declarations are the same entity when name, kind and stereotypes match.
-type EntityKind = (&'static str, Vec<String>);
 
 /// A relationship endpoint and whether its file declares it.
 struct Endpoint {
@@ -220,7 +218,7 @@ pub struct ClassResolver {
     declared: HashMap<String, Declared>,
     // entity leaf (last reference segment) -> every reference path registered under it
     name_map: HashMap<String, Vec<String>>,
-    ids: HashSet<String>,
+    identity_scopes: HashMap<String, DeclarationScope>,
     // reference path of every package and namespace -> its id path
     scopes: HashMap<String, String>,
     // id path of every aliased entity, package and namespace -> its alias
@@ -249,7 +247,7 @@ impl ClassResolver {
             },
             declared: HashMap::new(),
             name_map: HashMap::new(),
-            ids: HashSet::new(),
+            identity_scopes: HashMap::new(),
             scopes: HashMap::new(),
             aliased: HashMap::new(),
             implicit_parents: HashMap::new(),
@@ -318,9 +316,8 @@ impl ClassResolver {
         source_location: Option<&SourceLocation>,
     ) -> Result<(DeclarationScope, String), ClassPumlResolverError> {
         let text = Self::identity(name, kind, source_location)?;
-
         let mut declared = scope.declare(&text, name.alias.as_deref());
-        if scope.id.is_empty() {
+        if scope.id.is_empty() && strip_root_marker(&text) == text {
             if let Some(parent) = self.implicit_parents.get(&declared.id.id()) {
                 declared.id = parent.child(&declared.id.id());
             }
@@ -340,6 +337,21 @@ impl ClassResolver {
                 source_location: source_location.cloned(),
             }
         })
+    }
+
+    fn declare_container(
+        &self,
+        name: &Name,
+        stereotypes: &[String],
+        scope: &DeclarationScope,
+        source_location: &SourceLocation,
+    ) -> Result<DeclarationScope, ClassPumlResolverError> {
+        let (mut declared, _) =
+            self.declare(name, IdentityKind::Other, scope, Some(source_location))?;
+        if implicit_parents::is_grouping_container(stereotypes) {
+            declared.id = scope.id.clone();
+        }
+        Ok(declared)
     }
 
     fn enclosing_namespace_id(&self, declared: &DeclarationScope) -> Option<String> {
@@ -371,7 +383,7 @@ impl ClassResolver {
     ) -> Result<(), ClassPumlResolverError> {
         let reference_path = declared.reference.id();
 
-        if self.ids.contains(&entity.id) {
+        if self.identity_scopes.contains_key(&entity.id) {
             return Err(ClassPumlResolverError::DuplicateEntity {
                 entity_id: entity.id,
                 source_location: entity.source_location,
@@ -385,7 +397,8 @@ impl ClassResolver {
             });
         }
 
-        self.ids.insert(entity.id.clone());
+        self.identity_scopes
+            .insert(entity.id.clone(), declared.clone());
         self.declared.insert(
             reference_path.clone(),
             Declared {
@@ -394,7 +407,7 @@ impl ClassResolver {
             },
         );
         self.name_map
-            .entry(leaf_key(&reference_path))
+            .entry(declared.reference.leaf().to_string())
             .or_default()
             .push(reference_path);
         if let Some(alias) = alias {
@@ -478,21 +491,23 @@ impl ClassResolver {
     ) -> ClassPumlResolverError {
         let through_scopes = is_identifier_path(raw);
         let hidden = |id: &str| {
-            self.ids.contains(id)
+            self.identity_scopes.contains_key(id)
                 && if through_scopes {
                     self.alias_on_path(id).is_some()
                 } else {
                     self.aliased.contains_key(id)
                 }
         };
-        let by_name =
-            uid_normalization::resolve_reference(&scope.id, raw, hidden, hidden, |leaf| {
-                self.ids
-                    .iter()
-                    .filter(|id| leaf_key(id) == leaf && self.aliased.contains_key(*id))
-                    .cloned()
-                    .collect()
-            });
+        let leaves = |leaf: &str| {
+            self.identity_scopes
+                .iter()
+                .filter(|(id, identity)| {
+                    identity.id.leaf() == leaf && self.aliased.contains_key(*id)
+                })
+                .map(|(id, _)| id.clone())
+                .collect()
+        };
+        let by_name = uid_normalization::resolve_reference(&scope.id, raw, hidden, hidden, leaves);
 
         match by_name {
             Resolution::Resolved(id) => ClassPumlResolverError::NameOfAliasedElement {
@@ -507,11 +522,18 @@ impl ClassResolver {
         }
     }
 
-    /// Alias of the nearest aliased element on `id`'s path, `id` included.
+    /// Alias of the entity or its nearest aliased container on its declared reference path.
     fn alias_on_path(&self, id: &str) -> Option<&String> {
-        let mut scope = InternalScope::from_path(id);
+        if let Some(alias) = self.aliased.get(id) {
+            return Some(alias);
+        }
+        let mut scope = self.identity_scopes.get(id)?.reference.parent();
         loop {
-            if let Some(alias) = self.aliased.get(&scope.id()) {
+            if let Some(alias) = self
+                .scopes
+                .get(&scope.id())
+                .and_then(|container_id| self.aliased.get(container_id))
+            {
                 return Some(alias);
             }
             if scope.is_empty() {
@@ -527,6 +549,7 @@ impl ClassResolver {
         &mut self,
         declared: &DeclarationScope,
         name: &Name,
+        stereotypes: &[String],
         source_location: &SourceLocation,
     ) -> Result<(), ClassPumlResolverError> {
         let reference_path = declared.reference.id();
@@ -545,8 +568,10 @@ impl ClassResolver {
             }
         }
 
-        if let Some(alias) = &name.alias {
-            self.aliased.insert(id, alias.clone());
+        if !implicit_parents::is_grouping_container(stereotypes) {
+            if let Some(alias) = &name.alias {
+                self.aliased.insert(id, alias.clone());
+            }
         }
         Ok(())
     }
@@ -566,7 +591,6 @@ impl ClassResolver {
             ClassUmlTopLevel::Namespace(ns) => {
                 self.process_namespace(ns, scope)?;
             }
-
             ClassUmlTopLevel::Package(pkg) => {
                 self.process_package(pkg, scope)?;
             }
@@ -600,13 +624,9 @@ impl ClassResolver {
         pkg: &Package,
         scope: &DeclarationScope,
     ) -> Result<(), ClassPumlResolverError> {
-        let (nested, _) = self.declare(
-            &pkg.name,
-            IdentityKind::Other,
-            scope,
-            Some(&pkg.source_location),
-        )?;
-        self.register_scope(&nested, &pkg.name, &pkg.source_location)?;
+        let nested =
+            self.declare_container(&pkg.name, &pkg.stereotypes, scope, &pkg.source_location)?;
+        self.register_scope(&nested, &pkg.name, &pkg.stereotypes, &pkg.source_location)?;
 
         for alias in &pkg.type_aliases {
             self.push_namespace_type_alias(alias, &nested);
@@ -628,13 +648,9 @@ impl ClassResolver {
         ns: &Namespace,
         scope: &DeclarationScope,
     ) -> Result<(), ClassPumlResolverError> {
-        let (nested, _) = self.declare(
-            &ns.name,
-            IdentityKind::Other,
-            scope,
-            Some(&ns.source_location),
-        )?;
-        self.register_scope(&nested, &ns.name, &ns.source_location)?;
+        let nested =
+            self.declare_container(&ns.name, &ns.stereotypes, scope, &ns.source_location)?;
+        self.register_scope(&nested, &ns.name, &ns.stereotypes, &ns.source_location)?;
 
         for alias in &ns.type_aliases {
             self.push_namespace_type_alias(alias, &nested);
@@ -657,12 +673,8 @@ impl ClassResolver {
         pkg: &Package,
         scope: &DeclarationScope,
     ) -> Result<(), ClassPumlResolverError> {
-        let (nested, _) = self.declare(
-            &pkg.name,
-            IdentityKind::Other,
-            scope,
-            Some(&pkg.source_location),
-        )?;
+        let nested =
+            self.declare_container(&pkg.name, &pkg.stereotypes, scope, &pkg.source_location)?;
 
         for t in &pkg.types {
             self.process_declared_relations_element(t, &nested)?;
@@ -684,12 +696,8 @@ impl ClassResolver {
         ns: &Namespace,
         scope: &DeclarationScope,
     ) -> Result<(), ClassPumlResolverError> {
-        let (nested, _) = self.declare(
-            &ns.name,
-            IdentityKind::Other,
-            scope,
-            Some(&ns.source_location),
-        )?;
+        let nested =
+            self.declare_container(&ns.name, &ns.stereotypes, scope, &ns.source_location)?;
 
         for t in &ns.types {
             self.process_declared_relations_element(t, &nested)?;
@@ -862,10 +870,10 @@ impl ClassResolver {
         let template_parameters = &def.template_parameters;
         let source_location = &def.declaration.source_location;
 
-        let (declared, text) =
+        let (declared, _) =
             self.declare(name, IdentityKind::ClassLike, scope, Some(source_location))?;
         let id = declared.id.id();
-        let owner_name = leaf_key(&text);
+        let owner_name = declared.id.leaf().to_string();
 
         let template_parameters =
             Self::convert_class_template_parameters(template_parameters, methods);
@@ -1265,7 +1273,7 @@ impl DiagramResolver for ClassResolver {
     fn resolve(&mut self, document: &Self::Document) -> Result<Self::Output, Self::Error> {
         self.name_map.clear();
         self.declared.clear();
-        self.ids.clear();
+        self.identity_scopes.clear();
         self.aliased.clear();
         self.implicit_parents.clear();
         self.peers.clear();
@@ -1296,7 +1304,7 @@ impl DiagramResolver for ClassResolver {
     fn resolve_group(
         documents: &[DiagramSource<'_, ClassUmlFile>],
     ) -> Result<Vec<Self::Output>, GroupResolveError<Self::Error>> {
-        let mut resolvers: Vec<ClassResolver> = Self::discover_implicit_parents(documents)?
+        let mut resolvers: Vec<ClassResolver> = implicit_parents::discover(documents)?
             .into_iter()
             .zip(documents)
             .map(|(implicit_parents, document)| {
@@ -1333,208 +1341,6 @@ impl DiagramResolver for ClassResolver {
             .into_iter()
             .map(|resolver| resolver.logic)
             .collect())
-    }
-}
-
-// Group: implicit reparenting.
-impl ClassResolver {
-    /// Per file, the scope each top-level declaration is reparented onto.
-    fn discover_implicit_parents(
-        documents: &[DiagramSource<'_, ClassUmlFile>],
-    ) -> Result<Vec<HashMap<String, InternalScope>>, GroupResolveError<ClassPumlResolverError>>
-    {
-        let mut collector = CandidateCollector::default();
-        for (file_idx, document) in documents.iter().enumerate() {
-            collector.file_idx = file_idx;
-            for element in &document.document.elements {
-                collector.collect_top_level(element);
-            }
-        }
-
-        let names: Vec<&str> = documents.iter().map(|document| document.name).collect();
-        group_resolution::discover_implicit_parents(&collector.top_level, &collector.nested, &names)
-            .map_err(|error| {
-                GroupResolveError::in_file(
-                    names[error.file_idx()],
-                    ClassPumlResolverError::ImplicitParent(error),
-                )
-            })
-    }
-}
-
-/// Collects the declarations that may be reparented. Declarations the
-/// declaration pass rejects are skipped; it reports them.
-#[derive(Default)]
-struct CandidateCollector {
-    file_idx: usize,
-    top_level: Vec<TopLevelCandidate<EntityKind>>,
-    nested: Vec<NestedCandidate<EntityKind>>,
-}
-
-/// What a declaration contributes as a reparenting candidate.
-struct Decl<'a> {
-    name: &'a Name,
-    identity_kind: IdentityKind,
-    kind: EntityKind,
-    has_body: bool,
-    source_location: &'a SourceLocation,
-}
-
-impl CandidateCollector {
-    fn collect_top_level(&mut self, element: &ClassUmlTopLevel) {
-        let root = DeclarationScope::default();
-        match element {
-            ClassUmlTopLevel::TypeAlias(_) => {}
-            ClassUmlTopLevel::Type(element) => self.collect_type(element, &root, None),
-            ClassUmlTopLevel::Namespace(ns) => self.collect_namespace(ns, &root, None),
-            ClassUmlTopLevel::Package(pkg) => self.collect_package(pkg, &root, None),
-        }
-    }
-
-    /// Records a declaration, top-level when `root_id` is `None`. Returns its
-    /// scope and the id of the top-level declaration it hangs under.
-    fn record(
-        &mut self,
-        decl: Decl<'_>,
-        scope: &DeclarationScope,
-        root_id: Option<&str>,
-    ) -> Option<(DeclarationScope, String)> {
-        let Decl {
-            name,
-            identity_kind,
-            kind,
-            has_body,
-            source_location,
-        } = decl;
-        let text = ClassResolver::identity(name, identity_kind, None).ok()?;
-        let rooted = strip_root_marker(&text) != text;
-        let declared = scope.declare(&text, name.alias.as_deref());
-        let id = declared.id.id();
-
-        let root = match root_id {
-            None => {
-                self.top_level.push(TopLevelCandidate {
-                    id: id.clone(),
-                    file_idx: self.file_idx,
-                    kind,
-                    has_body,
-                    rooted,
-                    source_location: source_location.clone(),
-                });
-                id
-            }
-            // an absolute name is not nested under its parent
-            Some(_) if rooted => return None,
-            Some(root) => {
-                self.nested.push(NestedCandidate {
-                    id,
-                    own: InternalScope::from_path(&text).id(),
-                    root_id: root.to_string(),
-                    file_idx: self.file_idx,
-                    kind,
-                });
-                root.to_string()
-            }
-        };
-        Some((declared, root))
-    }
-
-    fn collect_type(
-        &mut self,
-        element: &TypeDefinition,
-        scope: &DeclarationScope,
-        root_id: Option<&str>,
-    ) {
-        let (declaration, kind, has_body) = match element {
-            TypeDefinition::ClassLikeDef(def) => {
-                let members = &def.members;
-                let has_members = !(members.attributes.is_empty()
-                    && members.methods.is_empty()
-                    && members.type_aliases.is_empty());
-                match &def.kind {
-                    ClassLikeKind::Class {
-                        is_abstract,
-                        extends,
-                        implements,
-                    } => (
-                        &def.declaration,
-                        if *is_abstract {
-                            "abstract class"
-                        } else {
-                            "class"
-                        },
-                        has_members || !(extends.is_empty() && implements.is_empty()),
-                    ),
-                    ClassLikeKind::Struct => (&def.declaration, "struct", has_members),
-                    ClassLikeKind::Interface { extends } => (
-                        &def.declaration,
-                        "interface",
-                        has_members || !extends.is_empty(),
-                    ),
-                }
-            }
-            TypeDefinition::EnumDef(def) => (&def.declaration, "enum", !def.items.is_empty()),
-            // Entities are not model entities; the declaration pass skips them.
-            TypeDefinition::EntityDef(_) => return,
-        };
-        let decl = Decl {
-            name: &declaration.name,
-            identity_kind: IdentityKind::ClassLike,
-            kind: (kind, declaration.stereotypes.clone()),
-            has_body,
-            source_location: &declaration.source_location,
-        };
-        self.record(decl, scope, root_id);
-    }
-
-    fn collect_package(&mut self, pkg: &Package, scope: &DeclarationScope, root_id: Option<&str>) {
-        let decl = Decl {
-            name: &pkg.name,
-            identity_kind: IdentityKind::Other,
-            kind: ("package", Vec::new()),
-            has_body: !(pkg.types.is_empty()
-                && pkg.type_aliases.is_empty()
-                && pkg.packages.is_empty()
-                && pkg.relationships.is_empty()),
-            source_location: &pkg.source_location,
-        };
-        let Some((declared, root)) = self.record(decl, scope, root_id) else {
-            return;
-        };
-
-        for element in &pkg.types {
-            self.collect_type(element, &declared, Some(&root));
-        }
-        for sub in &pkg.packages {
-            self.collect_package(sub, &declared, Some(&root));
-        }
-    }
-
-    fn collect_namespace(
-        &mut self,
-        ns: &Namespace,
-        scope: &DeclarationScope,
-        root_id: Option<&str>,
-    ) {
-        let decl = Decl {
-            name: &ns.name,
-            identity_kind: IdentityKind::Other,
-            kind: ("namespace", Vec::new()),
-            has_body: !(ns.types.is_empty()
-                && ns.namespaces.is_empty()
-                && ns.relationships.is_empty()),
-            source_location: &ns.source_location,
-        };
-        let Some((declared, root)) = self.record(decl, scope, root_id) else {
-            return;
-        };
-
-        for element in &ns.types {
-            self.collect_type(element, &declared, Some(&root));
-        }
-        for sub in &ns.namespaces {
-            self.collect_namespace(sub, &declared, Some(&root));
-        }
     }
 }
 
@@ -1644,6 +1450,151 @@ mod tests {
                 Some("T"),
             );
         }
+    }
+
+    #[test]
+    fn test_qualified_names_resolve_by_path_and_leaf() {
+        let mut resolver = ClassResolver::new();
+        let root = DeclarationScope::default();
+        resolver.process_element(&make_class("A.B"), &root).unwrap();
+        resolver
+            .process_element(&make_class("D::E"), &root)
+            .unwrap();
+
+        assert_eq!(resolver.logic.entities[0].id, "A.B");
+        assert_eq!(
+            resolver.logic.entities[0].enclosing_namespace_id.as_deref(),
+            Some("A")
+        );
+        assert_eq!(resolver.logic.entities[1].id, "D.E");
+        assert_eq!(
+            resolver.logic.entities[1].enclosing_namespace_id.as_deref(),
+            Some("D")
+        );
+        assert_eq!(
+            resolver.resolve_reference("A.B", &root, &at(10)).unwrap(),
+            "A.B"
+        );
+        assert_eq!(
+            resolver.resolve_reference("D::E", &root, &at(10)).unwrap(),
+            "D.E"
+        );
+        assert_eq!(
+            resolver.resolve_reference("B", &root, &at(10)).unwrap(),
+            "A.B"
+        );
+        assert_eq!(
+            resolver.resolve_reference("E", &root, &at(10)).unwrap(),
+            "D.E"
+        );
+    }
+
+    #[test]
+    fn test_rooted_declaration_ignores_same_id_implicit_parent() {
+        for name in ["::A", ".A"] {
+            let mut resolver = ClassResolver::new();
+            resolver
+                .implicit_parents
+                .insert("A".to_string(), InternalScope::from_path("P"));
+            let root = DeclarationScope::default();
+            resolver
+                .process_element(&make_class_at(name, 1), &root)
+                .unwrap();
+
+            assert_eq!(resolver.logic.entities[0].id, "A");
+            assert_eq!(resolver.logic.entities[0].enclosing_namespace_id, None);
+            assert!(matches!(
+                resolver.process_element(&make_class_at("A", 2), &root),
+                Err(ClassPumlResolverError::DuplicateAlias { alias, .. }) if alias == "A"
+            ));
+        }
+    }
+
+    #[test]
+    fn test_root_markers_preserve_absolute_scope() {
+        let mut resolver = ClassResolver::new();
+        let root = DeclarationScope::default();
+        resolver
+            .process_element(&make_class_at("A", 0), &root)
+            .unwrap();
+
+        for name in ["::A", ".A"] {
+            let endpoint = resolver.resolve_endpoint(name, &root, &at(3)).unwrap();
+            assert_eq!(endpoint.id, "A");
+            assert!(endpoint.local);
+            let (declared, _) = resolver
+                .declare(
+                    &make_name(name),
+                    IdentityKind::ClassLike,
+                    &DeclarationScope::from_path("P"),
+                    Some(&SourceLocation::new("test.puml", 3)),
+                )
+                .unwrap();
+            assert_eq!(declared.id.id(), "A");
+        }
+    }
+
+    #[test]
+    fn test_qualified_names_nest_under_explicit_namespace() {
+        let mut resolver = ClassResolver::new();
+        let root = DeclarationScope::default();
+        let (namespace, _) = resolver
+            .declare(
+                &make_name("A.B"),
+                IdentityKind::Other,
+                &root,
+                Some(&SourceLocation::new("test.puml", 1)),
+            )
+            .unwrap();
+        resolver
+            .process_element(&make_class("C.D"), &namespace)
+            .unwrap();
+
+        assert_eq!(namespace.id.parent(), InternalScope::from_path("A"));
+        assert_eq!(resolver.logic.entities[0].id, "A.B.C.D");
+        assert_eq!(
+            resolver.logic.entities[0].enclosing_namespace_id.as_deref(),
+            Some("A.B.C")
+        );
+        assert_eq!(
+            resolver
+                .resolve_reference("A.B.C.D", &root, &at(10))
+                .unwrap(),
+            "A.B.C.D"
+        );
+        assert_eq!(
+            resolver.resolve_reference("D", &root, &at(10)).unwrap(),
+            "A.B.C.D"
+        );
+    }
+
+    #[test]
+    fn test_reparenting_preserves_namespace_segments() {
+        let mut resolver = ClassResolver::new();
+        resolver
+            .implicit_parents
+            .insert("A.B".to_string(), InternalScope::from_path("pkg"));
+        resolver
+            .process_element(&make_class("A.B"), &DeclarationScope::default())
+            .unwrap();
+
+        assert_eq!(resolver.logic.entities[0].id, "pkg.A.B");
+        assert_eq!(
+            resolver.logic.entities[0].enclosing_namespace_id.as_deref(),
+            Some("pkg.A")
+        );
+    }
+
+    #[test]
+    fn test_qualified_and_nested_declarations_reject_duplicate_ids() {
+        let mut resolver = ClassResolver::new();
+        resolver
+            .process_element(&make_class("A.B"), &DeclarationScope::default())
+            .unwrap();
+        assert!(matches!(
+            resolver.process_element(&make_class("B"), &DeclarationScope::from_path("A")),
+            Err(ClassPumlResolverError::DuplicateEntity { entity_id, .. }) if entity_id == "A.B"
+        ));
     }
 
     #[test]
@@ -1965,6 +1916,7 @@ mod tests {
         package_name.alias = alias.map(str::to_string);
         Package {
             name: package_name,
+            stereotypes: Vec::new(),
             source_location: SourceLocation::new("test.puml", 3),
             types,
             type_aliases: vec![],
@@ -2029,6 +1981,55 @@ mod tests {
 
         assert!(matches!(
             resolver.resolve_reference("C", &root, &at(5)),
+            Err(ClassPumlResolverError::UnresolvedReference { .. })
+        ));
+    }
+
+    #[test]
+    fn test_alias_on_path_follows_declared_scopes() {
+        let mut resolver = ClassResolver::new();
+        let root = DeclarationScope::default();
+        resolver
+            .process_package(&make_package("a", Some("A"), vec![]), &root)
+            .unwrap();
+        resolver
+            .process_package(&make_package("a.b", None, vec![make_class("C.D")]), &root)
+            .unwrap();
+
+        assert_eq!(resolver.alias_on_path("a.b.C.D"), None);
+
+        resolver
+            .process_package(
+                &make_package("x.y", Some("XY"), vec![make_class("C.D")]),
+                &root,
+            )
+            .unwrap();
+        assert_eq!(
+            resolver.alias_on_path("x.y.C.D").map(String::as_str),
+            Some("XY")
+        );
+    }
+
+    #[test]
+    fn test_qualified_aliased_class_name_is_reported() {
+        let mut resolver = ClassResolver::new();
+        let root = DeclarationScope::default();
+        let scope = DeclarationScope::from_path("pkg");
+        resolver
+            .process_element(&make_aliased_class("A::B", "AB"), &scope)
+            .unwrap();
+
+        for raw in ["pkg.A.B", "pkg::A::B", "B"] {
+            assert!(
+                matches!(
+                    resolver.resolve_reference(raw, &root, &at(100)),
+                    Err(ClassPumlResolverError::NameOfAliasedElement { alias, .. }) if alias == "AB"
+                ),
+                "{raw}"
+            );
+        }
+        assert!(matches!(
+            resolver.resolve_reference("A.B", &root, &at(100)),
             Err(ClassPumlResolverError::UnresolvedReference { .. })
         ));
     }
@@ -2195,6 +2196,7 @@ mod tests {
 
         let ns = Namespace {
             name: make_name("core::geometry"),
+            stereotypes: Vec::new(),
             source_location: SourceLocation::new("test.puml", 1),
             types: vec![make_class("User")],
             type_aliases: vec![],
@@ -2223,6 +2225,7 @@ mod tests {
             name: "test".to_string(),
             elements: vec![ClassUmlTopLevel::Type(make_class("User"))],
             relationships: vec![],
+            ..Default::default()
         };
 
         let logic = resolver.resolve(&file).unwrap();
@@ -2251,6 +2254,7 @@ mod tests {
             })),
             ClassUmlTopLevel::Namespace(Namespace {
                 name: make_name("ns"),
+                stereotypes: Vec::new(),
                 source_location: SourceLocation::new("test.puml", 1),
                 types: vec![],
                 type_aliases: vec![],

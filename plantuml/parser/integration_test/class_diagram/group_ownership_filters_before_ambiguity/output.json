@@ -1,0 +1,95 @@
+{
+  "overview.puml": {
+    "name": "overview",
+    "entities": [
+      {
+        "id": "first.Worker",
+        "name": "Worker",
+        "enclosing_namespace_id": "first",
+        "stereotypes": [],
+        "entity_type": "Class",
+        "type_aliases": [],
+        "variables": [],
+        "methods": [],
+        "template_parameters": null,
+        "enum_literals": [],
+        "relationships": [],
+        "source_location": {
+          "file": "",
+          "line": 19
+        }
+      },
+      {
+        "id": "second.Worker",
+        "name": "Worker",
+        "enclosing_namespace_id": "second",
+        "stereotypes": [],
+        "entity_type": "Class",
+        "type_aliases": [],
+        "variables": [],
+        "methods": [],
+        "template_parameters": null,
+        "enum_literals": [],
+        "relationships": [],
+        "source_location": {
+          "file": "",
+          "line": 28
+        }
+      },
+      {
+        "id": "third.Worker",
+        "name": "Worker",
+        "enclosing_namespace_id": "third",
+        "stereotypes": [],
+        "entity_type": "Class",
+        "type_aliases": [],
+        "variables": [],
+        "methods": [],
+        "template_parameters": null,
+        "enum_literals": [],
+        "relationships": [],
+        "source_location": {
+          "file": "",
+          "line": 34
+        }
+      }
+    ],
+    "free_functions": []
+  },
+  "detail.puml": {
+    "name": "detail",
+    "entities": [
+      {
+        "id": "second.Worker",
+        "name": "Worker",
+        "enclosing_namespace_id": "second",
+        "stereotypes": [],
+        "entity_type": "Class",
+        "type_aliases": [],
+        "variables": [],
+        "methods": [
+          {
+            "name": "run",
+            "return_type": null,
+            "visibility": "public",
+            "parameters": [],
+            "template_parameters": null,
+            "modifiers": [],
+            "source_location": {
+              "file": "",
+              "line": 19
+            }
+          }
+        ],
+        "template_parameters": null,
+        "enum_literals": [],
+        "relationships": [],
+        "source_location": {
+          "file": "",
+          "line": 18
+        }
+      }
+    ],
+    "free_functions": []
+  }
+}

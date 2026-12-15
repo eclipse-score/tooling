@@ -11,5 +11,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // *******************************************************************************
 mod class_resolver;
+mod implicit_parents;
 
 pub use class_resolver::{ClassPumlResolverError, ClassResolver};

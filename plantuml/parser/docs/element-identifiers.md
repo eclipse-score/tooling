@@ -69,6 +69,90 @@ spelling wherever a name is written: declarations, `package` / `namespace`
 names, ports, `extends` / `implements` targets and relationship endpoints.
 Malformed paths (`a..b`, `a::`, `a:::b`, a lone `::`) are errors.
 
+Prefer dots (`.`) in namespace/package names and other qualified names,
+for example `a.b.X`, for compatibility with PlantUML rendering. The resolver
+also accepts `::` and normalizes it to `.`, regardless of any custom
+separator setting.
+
+### Grouping containers in class diagrams
+
+Class-diagram `namespace` and `package` containers with a `seooc`, `component` or `unit`
+stereotype (case-insensitive) are grouping only. Their names are omitted from
+entity identifiers and enclosing namespace identifiers; ordinary enclosing and
+nested namespaces still contribute their scopes. Class stereotypes do not make
+the class itself a grouping container.
+
+Reference paths retain the grouping containers and their aliases. For example,
+`namespace P { namespace U <<unit>> { class Foo as F } }` declares entity
+`P.Foo` with enclosing namespace `P`, referenced by `P.U.F`. Relationships
+inside `U` can use `F` directly. The same rules apply with `set separator none`
+and when resolving several files as one group.
+
+The same rule applies to nested SEooC/component/unit wrappers: only ordinary
+namespace/package scopes contribute to the ID, while all grouping wrappers
+remain in reference paths and ownership metadata.
+
+Implicit cross-file matching also checks grouping ownership. Here, the detail is
+the declaration being reparented and the overview is its nested match in another
+file; these roles do not depend on filenames. An ungrouped detail may match a
+grouped overview, but a grouped detail cannot match an ungrouped overview.
+
+| Overview ownership | Detail ownership | Eligible for implicit matching |
+|--------------------|------------------|--------------------------------|
+| U1 | none | yes |
+| none | U1 | no |
+| U1 | U1 | yes |
+| U1 | U2 | no |
+| none | none | yes |
+
+Explicit paths must agree on grouping names and their seooc/component/unit stereotypes;
+aliases and the `namespace`/`package` keyword do not affect ownership. A path may
+omit outer grouping wrappers, but not intermediate ones. The existing name,
+kind and root-marker rules still apply; distinct matching canonical parents
+remain ambiguous. A rejected detail keeps its original scope.
+Namespace/package matching also checks the ownership of shared class declarations
+inside them with the same directional rule, so moving a whole container cannot
+bypass an ownership conflict or supply missing overview ownership.
+Repeated declarations of the same container in one file share their member
+ownership checks when their kind, grouping path and reparenting context agree.
+All non-rooted declarations with the same canonical ID in one file must agree
+on their implicit parent. Different parents, or a mix of matched and unmatched
+declarations, are ambiguous rather than resolved by declaration order.
+Ownership is resolver-only metadata and does not change canonical identifiers.
+
+### Rendering separator settings in class diagrams
+
+The file-level commands `set separator none` and `set namespaceSeparator none`
+are accepted and recorded by the parser, but affect only PlantUML rendering.
+They do not change logical name resolution, entity identifiers, aliases,
+relationships, cross-file matching, or validation. The resolver always treats
+both `.` and `::` as namespace separators and preserves root-marker semantics.
+
+Other separator values are also recorded, with a warning that custom logical
+separators are unsupported. For example, `set separator _` does not split logical
+names at `_`, and `set separator ::` does not disable logical dot splitting.
+
+```plantuml
+@startuml
+set separator none
+class A.B
+class C
+A.B --> C
+@enduml
+```
+
+Here `A.B` logically belongs to namespace `A`, and `B` alone can reference it
+after its declaration. Inside `namespace P`, a class named `A.B` has enclosing
+namespace `P.A`. PlantUML may render the name without automatic namespace boxes;
+that presentation does not change the logical model.
+
+Rooted names such as `::A` remain absolute even with `none`, so a rooted detail
+declaration is not implicitly reparented to an overview's `P.A`. See the
+[root-marker reparenting test case](../integration_test/class_diagram/group_separator_none_root_marker_reparenting/).
+Equivalent qualified and explicitly nested declarations still have the same
+canonical identifier and cannot coexist within one diagram. Rendering settings
+do not enable arbitrary free-text or malformed identifier names.
+
 The parser is deliberately more permissive than PlantUML in component
 diagrams: `a::b::X` and `::a::X` parse but are not rendered by PlantUML there.
 Write `.` if the diagram must also render; the identifier is the same.
@@ -394,10 +478,40 @@ view:
 | Ids differing only in case | `class "<id>" is defined more than once`, noting the case-only difference |
 | Same id, different element type, stereotype or template parameters; a list that only adds parameter packs inferred from methods is the same | `re-declared with a conflicting entity type` / `stereotype` / `template parameters` |
 
+Ordinary namespaces match independently of how their paths are written.
+`namespace scope.lola.impl { class Worker }` and the explicitly nested
+`scope { lola { impl { class Worker } } }` namespace form provide the same
+implicit-parent candidates. A detail under `impl` or `lola.impl` can therefore
+resolve to `scope.lola.impl.Worker` with either overview form. Both `.` and `::`
+spellings work; aliases do not change namespace identity. Matching does not skip
+intermediate segments: a detail under `scope.impl` does not match that overview.
+This expansion applies to ordinary namespaces, not unit/component group names.
+
 For reparenting, a body is any member, type alias, `extends` or `implements`
 (enum: any literal). For the merge, any member, type alias or enum literal;
 the relationships of all declarations are united, so an overview may draw them
 while the class stays a reference.
+
+Rooted declarations never reparent. With an overview's `P.A`, a detail file can
+define both `class ::A as RootA { + rootRun() }` (id `A`) and
+`class A as NestedA { + nestedRun() }` (reparented id `P.A`). Distinct aliases
+are needed here: without them, both file-local reference keys are `A`, causing
+`DuplicateAlias` even though the ids differ. See the
+[rooted and relative declarations test case](../integration_test/class_diagram/group_rooted_and_relative_same_name/).
+
+**Recommended organization.** Put cross-unit or cross-component dependencies
+in the overview, with both endpoints declared there, typically without bodies.
+Keep detail diagrams focused on members and internal relationships. Cross-file
+references in details remain supported; this is a recommendation, not a
+restriction.
+
+Declare a shared class once in the overview, under its owning unit, and draw
+dependencies from its clients to it. Keep its member definition in one detail
+file, with the same canonical id. Do not repeat it under consuming units or in
+their detail diagrams when usage is shown only in the overview. See the
+[overview](../integration_test/class_diagram/grouping_containers_overview_dependencies/overview.puml)
+and [detail](../integration_test/class_diagram/grouping_containers_overview_dependencies/detail.puml)
+for two Clients using one Worker.
 
 ### Sequence diagrams
 
@@ -471,7 +585,7 @@ construct of its own kind, so that it joins the right group:
 | `Invalid identifier: <text>: name is free text, expected an identifier path …` | A name with spaces or other characters outside letters, digits, `_` and the separators | Use an identifier path; move prose into a note or stereotype |
 | `… is not a valid qualified path …` | A name with `.` or `::` and an empty segment or other characters (`a..b`, `my-pkg::unit`) | Fix the path |
 | `Duplicate entity id: <id>` | Two elements resolve to the same identifier, also with different aliases | Rename one — `core::User` and `core.User` are the *same* identifier ([Rule F](#rule-f)) |
-| `DuplicateAlias` | Two declarations share a reference key in one scope | Rename one alias |
+| `DuplicateAlias` | Two declarations share a reference key in one scope, even without explicit aliases | Give them distinct aliases |
 | `Ambiguous reference: <ref> -> <candidates>` | A reference matches more than one declared entity | Qualify the reference, or start it with `.` |
 | `Unresolved reference: <ref>` | A reference matches no element: a path that does not exist, or (class diagrams) an element declared further down in another scope | Qualify the path, or declare the element first |
 | `NameOfAliasedElement` | A reference uses the name of an element that has an alias | Refer to the element by its alias |
@@ -509,7 +623,8 @@ construct of its own kind, so that it joins the right group:
    before referring to it from another scope.
 9. **Split a view by detail, not by identity.** Write the nesting once in an
    overview and the content in a detail file whose top-level element carries
-   the same name, type and stereotype. Do not repeat the wrapper.
+   the same name, type and stereotype. Do not repeat the wrapper. Prefer showing
+   cross-unit or cross-component dependencies in the overview.
 10. **Declare a cast once.** Put the participants of a unit design in one
     file; scenario files use the aliases and contain a sequence-only construct
     (`activate`, `alt`, …) so they are detected as sequence diagrams.
@@ -525,8 +640,9 @@ for classes, and `SequenceParticipant.uid` for sequence participants.
 
 ### Definitions
 
-`normalize(s)` = `s.replace("::", ".").trim('.')` — `::` and `.` are equivalent
-separators and there are no leading or trailing dots.
+`normalize(s)` = `s.replace("::", ".").trim('.')` gives the canonical spelling,
+with no leading or trailing dots. Normalization does not determine scope
+segment boundaries.
 
 `join(a, b, …)` = the non-empty arguments joined with `.`.
 
@@ -558,8 +674,8 @@ declares.
 
 ### Rule C
 
-**Explicit scope path.** A name containing `.` or `::` is a qualified name. A
-declaration nests it under the enclosing internal scope:
+**Explicit scope path (default mode).** A name containing `.` or `::` is a
+qualified name. A declaration nests it under the enclosing internal scope:
 `uid = join(internal_scope, normalize(name))`. A name with a leading `.` or
 `::` is rooted instead: `uid = join(normalize(name))`, the enclosing scope is
 ignored. The parent of a declaration is all segments of the resulting
@@ -567,6 +683,18 @@ identifier except the last. It is a path derived from the identifier, not a
 reference: the parent need not be declared in this diagram. A qualified port or
 interface `a::I` therefore has parent `a`; a top-level one still has a parent,
 so it counts as internal API.
+
+**Rooted namespaces (class diagrams).** A namespace with a leading `.` or `::`
+may be nested, but its identifier ignores the enclosing scope. Its descendants
+remain available for cross-file matching and do not inherit the enclosing
+container's implicit reparenting. Rooted packages follow the same rule.
+Grouping wrappers remain transparent to identifiers; their root marker resets
+ordinary-ancestor candidate propagation. Rooted class declarations remain allowed.
+
+**Rendering separators (class diagrams).** `set separator none` and
+`set namespaceSeparator none` affect rendering only. Logical declarations,
+references, and cross-file matching always use the qualified-path and
+root-marker rules above, independently of these settings.
 
 **Reference paths.** Every declaration has two paths:
 
@@ -579,8 +707,8 @@ Without aliases both paths are equal. With an alias, only the element's own
 last segment differs: `package p { class "score::x::Y" as Y }` has id
 `p.score.x.Y` and reference path `p.Y`.
 
-**References.** A reference `r` written in internal scope `S` resolves to an
-existing element. Let `local = join(S, normalize(r))` and
+**References (default mode).** A reference `r` written in internal scope `S`
+resolves to an existing element. Let `local = join(S, normalize(r))` and
 `rooted = normalize(r)`, both over reference paths.
 
 1. `r` starts with `.` or `::`: `rooted`.
@@ -624,10 +752,11 @@ the same identifier path in either spelling (`a::b::C` and `a.b.C`).
 
 1. *Reparenting.* A top-level declaration `D` with a body that is not rooted
    has a candidate scope for every nested declaration `N` of another file with
-   the same normalized name, element type and stereotype: the id of `N`
-   without its last segment, itself reparented if the top-level ancestor of `N`
-   is. No candidate keeps `D` top-level, one candidate becomes `D`'s parent
-   scope, several are `AmbiguousImplicitParent`, a cyclic chain is
+  the same normalized name, element type and stereotype: `N`'s stored internal
+  parent scope, prefixed by its top-level ancestor's inferred scope if that
+  ancestor is reparented, preserving segment boundaries. No candidate keeps
+  `D` top-level, one candidate becomes `D`'s parent scope, several are
+  `AmbiguousImplicitParent`, a cyclic chain is
    `ImplicitParentCycle`. Only the id path moves; reference paths stay
    file-local. Component and class diagrams only.
 2. *Peer references.* A reference that is unresolved in its file is resolved
