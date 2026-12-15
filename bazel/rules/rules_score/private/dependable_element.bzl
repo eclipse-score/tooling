@@ -308,7 +308,7 @@ def _validation_step(ctx, verdict_inputs):
 def _trlc_checks_step(ctx, trlc_files):
     return struct(
         tool = ctx.attr._trlc_check_runner,
-        args = ["--no-lint", "--brief"] +
+        args = ["--brief"] +
                [arg for check in ctx.attr._trlc_checks for arg in ("--check", check)] +
                tool_flag(ctx.attr.maturity, "--warn-only") +
                [f.short_path for f in trlc_files],

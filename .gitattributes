@@ -2,12 +2,15 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 
-# Collapse generated files in GitHub diffs and exclude them from language stats.
-/MODULE.bazel.lock linguist-generated=true
-/Cargo.lock linguist-generated=true
-/cargo-bazel-lock.json linguist-generated=true
-requirements_lock.txt linguist-generated=true
-manual_analysis/example/manual.lock linguist-generated=true
-bazel/rules/rules_score/test/requirements.txt linguist-generated=true
-manual_analysis/requirements.txt linguist-generated=true
-validation/ai_checker/requirements.txt linguist-generated=true
+# Collapse generated files in GitHub diffs, exclude them from language stats and
+# hide their content in git diff.
+/MODULE.bazel.lock linguist-generated=true -diff
+/Cargo.lock linguist-generated=true -diff
+/cargo-bazel-lock.json linguist-generated=true -diff
+requirements_lock.txt linguist-generated=true -diff
+manual_analysis/example/manual.lock linguist-generated=true -diff
+bazel/rules/rules_score/test/requirements.txt linguist-generated=true -diff
+manual_analysis/requirements.txt linguist-generated=true -diff
+validation/ai_checker/requirements.txt linguist-generated=true -diff
+lobster_bazel/requirements_3_11.txt linguist-generated=true -diff
+lobster_bazel/requirements_3_12.txt linguist-generated=true -diff

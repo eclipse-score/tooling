@@ -90,7 +90,7 @@ class TestAsilCoverageCheck(unittest.TestCase):
 
     def _main(self, *records, extra=(), checks=_CHECKS):
         log = os.path.join(self._tmp, "out.log")
-        argv = ["--no-lint", "--brief", "--log", log, *extra]
+        argv = ["--brief", "--log", log, *extra]
         for check in checks:
             argv += ["--check", check]
         argv += [_RSL, self._write(*records)]

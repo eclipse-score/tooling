@@ -441,7 +441,7 @@ def _safety_analysis_impl(ctx):
         test_inputs.extend(diagrams)
     steps.append(struct(
         tool = ctx.attr._trlc_check_runner,
-        args = ["--no-lint", "--brief"] +
+        args = ["--brief"] +
                [arg for check in ctx.attr._trlc_checks for arg in ("--check", check)] +
                ["--check-config", check_config.short_path] +
                tool_flag(ctx.attr.maturity, "--warn-only") +

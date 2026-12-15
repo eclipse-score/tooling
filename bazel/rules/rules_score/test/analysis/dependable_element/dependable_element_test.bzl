@@ -194,18 +194,17 @@ def _empty_debug_output_group_test(name):
 
 def _trlc_checks_argv_impl(env, target):
     argv = verdict_argv(env, target, _TRLC_CHECK_RUNNER)
-    env.expect.that_collection(argv[:6]).contains_exactly([
-        "--no-lint",
+    env.expect.that_collection(argv[:5]).contains_exactly([
         "--brief",
         "--check",
         "trlc_checks.asil_coverage_check",
         "--check",
         "trlc_checks.version_pin_check",
     ]).in_order()
-    others = [arg for arg in argv[6:] if not arg.endswith(".trlc")]
+    others = [arg for arg in argv[5:] if not arg.endswith(".trlc")]
     env.expect.that_collection(others).has_size(1)
     env.expect.that_str(others[0]).contains("trlc/config/score_requirements_model.rsl")
-    env.expect.that_collection(argv[6:]).contains_at_least(["lib/fixtures/asr.trlc"])
+    env.expect.that_collection(argv[5:]).contains_at_least(["lib/fixtures/asr.trlc"])
 
 def _trlc_checks_argv_test(name):
     _maturity_subject(name, "release")
