@@ -22,7 +22,7 @@ from types import SimpleNamespace
 
 import pytest
 from docutils import nodes
-from puml_source import link_ref_text
+from puml_source import link_ref_text, names_method
 
 import clickable_plantuml as clickable_plantuml_module
 from clickable_plantuml import (
@@ -628,11 +628,54 @@ def test_link_message_label_adds_tooltip() -> None:
     assert linked == "A -> B : [[d.html{Refined by: a, b} Get()]]"
 
 
-def test_link_message_label_accepts_call_operator_and_spaced_arguments() -> None:
-    assert _link_message_label("A -> B : operator()(x)", 1, "operator()", "d.html", None) == (
-        "A -> B : [[d.html operator()(x)]]"
-    )
-    assert _link_message_label("A -> B : Get (x)", 1, "Get", "d.html", None) == "A -> B : [[d.html Get (x)]]"
+_CALL_LABELS = [
+    ("Get", "Get"),
+    ("Get", "Get(x)"),
+    ("Get", "Get (x)"),
+    ("Get", "Box<T>::Get(x)"),
+    ("Get", "Get<T>(x)"),
+    ("Get", "Box<T>::Get<U>(x)"),
+    ("Get", "ns::Box<ns::Pair<T, ns::Vector<U>>>::Get<ns::Vector<V>>(x)"),
+    ("Get", "::Get(x)"),
+    ("Get", "::ns::Box<T>::Get<U>(x)"),
+    ("Get", "Box<T> :: Get<U> (x)"),
+    ("operator()", "operator()(x)"),
+    ("operator()", "Box<T>::operator()(x)"),
+    ("operator bool", "operator bool()"),
+    ("operator ns::Type", "Box<T>::operator ns::Type()"),
+    ("operator ns::Vector<T>", "operator ns::Vector<T>()"),
+    ("operator<", "operator<(x)"),
+]
+
+
+@pytest.mark.parametrize(("method", "label"), _CALL_LABELS)
+def test_names_method_accepts_call_labels(method: str, label: str) -> None:
+    assert names_method(label, method)
+
+
+@pytest.mark.parametrize(("method", "label"), _CALL_LABELS)
+def test_link_message_label_preserves_complete_call_label(method: str, label: str) -> None:
+    assert _link_message_label(f"A -> B : {label}", 1, method, "d.html", None) == f"A -> B : [[d.html {label}]]"
+
+
+@pytest.mark.parametrize(
+    "label",
+    [
+        "Other(x)",
+        "GetOther(x)",
+        "Box<T>::GetOther<U>(x)",
+        "Get::Other(x)",
+        "Get<T>::Other(x)",
+        "Box<Get>::Other(x)",
+        "Other(Get(x))",
+        "Other(ns::Get<T>(x))",
+        "Box<T>::Other(Get(x))",
+        "Box<T>::Other<ns::Get>(x)",
+    ],
+)
+def test_names_method_rejects_stale_call_labels(label: str) -> None:
+    assert not names_method(label, "Get")
+    assert _link_message_label(f"A -> B : {label}", 1, "Get", "d.html", None) == f"A -> B : {label}"
 
 
 def test_link_ref_text_wraps_text_after_the_colon() -> None:
@@ -704,6 +747,8 @@ def test_link_message_label_uses_the_colon_outside_quotes() -> None:
     [
         ("A -> B : Other()", 1),
         ("A -> B : [[x Get()]]", 1),
+        ("A -> B : [[x Box<T>::Get<U>(x)]]", 1),
+        ("A -> B : Box<T>::Get<U>(x) ]]", 1),
         ("A -> B", 1),
         ("A -> B : Get()", 2),
         ("A -> B : GetAll()", 1),
@@ -804,6 +849,29 @@ def test_doctree_resolved_links_call_to_its_detail(monkeypatch: pytest.MonkeyPat
 
     assert "App -> seooc : [[design/component.html Get()]]" in uml
     assert "seooc -> Ext : Log()" in uml
+
+
+@pytest.mark.parametrize(("method", "label"), _CALL_LABELS)
+def test_doctree_resolved_applies_diagram_links_to_complete_call_label(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, method: str, label: str
+) -> None:
+    _write_links(
+        tmp_path,
+        call_links=[{"source": "pkg/overview.puml", "line": 2, "method": method, "targets": ["pkg/component.puml"]}],
+    )
+    element_links, call_links, ref_links = _load_diagram_links(tmp_path)
+    source = f"@startuml\nApp -> seooc : {label}\nseooc -> Ext : Log()\n@enduml"
+
+    uml = _resolve_uml(
+        monkeypatch,
+        source,
+        element_links,
+        call_links,
+        {"pkg/component.puml": ("design/component", None)},
+        ref_links,
+    )
+
+    assert uml == f"@startuml\nApp -> seooc : [[design/component.html {label}]]\nseooc -> Ext : Log()\n@enduml"
 
 
 def test_doctree_resolved_names_all_details_in_tooltip(monkeypatch: pytest.MonkeyPatch) -> None:
