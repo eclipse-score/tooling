@@ -48,8 +48,6 @@ pub struct TrlcRecord {
     /// Qualified type, e.g. `ScoreReq.ApiMethod`; its package is imported.
     pub record_type: String,
     pub name: String,
-    /// Where the record comes from (`<diagram>:<line>`), emitted as a comment.
-    pub origin: String,
     pub fields: Vec<(&'static str, TrlcValue)>,
 }
 
@@ -61,7 +59,6 @@ pub fn render_trlc_file(generated_from: &str, package: &str, records: &[TrlcReco
     let mut body = String::new();
     for record in records {
         imports.extend(package_of(&record.record_type));
-        body.push_str(&format!("// {}\n", record.origin));
         body.push_str(&format!("{} {} {{\n", record.record_type, record.name));
         for (field, value) in &record.fields {
             body.push_str(&format!("  {field} = {}\n", value.render(&mut imports)));
@@ -117,7 +114,6 @@ mod tests {
         TrlcRecord {
             record_type: "Model.Kind".to_string(),
             name: name.to_string(),
-            origin: "d.puml:3".to_string(),
             fields,
         }
     }
@@ -159,7 +155,6 @@ mod tests {
              \n\
              import Model\n\
              \n\
-             // d.puml:3\n\
              Model.Kind R {\n\
              \x20 title = \"a \\\"b\\\"\"\n\
              \x20 line = 7\n\

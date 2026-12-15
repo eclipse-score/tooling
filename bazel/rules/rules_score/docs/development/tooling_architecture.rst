@@ -595,7 +595,7 @@ analyses or dependencies): identical definitions collapse, conflicting
 definitions fail the build.
 ``lobster_relocate`` rewrites the location of the lobster items of generated
 TRLC (root causes, public API methods) from the generated file to the
-``<diagram>:<line>`` named in the comment above each record.
+``<diagram>:<line>`` held in the ``diagram`` and ``line`` fields of each record.
 
 .. _hermetic-tool-path-resolution:
 

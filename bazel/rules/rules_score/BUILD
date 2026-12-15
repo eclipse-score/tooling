@@ -202,6 +202,7 @@ py_binary(
     deps = [
         ":tool_logging",
         "@lobster//lobster/common",
+        "@trlc//trlc",
     ],
 )
 

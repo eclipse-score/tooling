@@ -233,13 +233,12 @@ def _fault_trees_impl(ctx):
 
     lobster_files = {}
     if diagrams:
+        trlc_files = [fta_events_trlc] + fm_files.to_list() + spec.to_list()
         lobster_files["fta_root_causes.lobster"] = relocate_lobster(
             ctx,
-            subrule_lobster_trlc(
-                [fta_events_trlc] + fm_files.to_list() + spec.to_list(),
-                ctx.file._rc_lobster_config,
-            )[0],
+            subrule_lobster_trlc(trlc_files, ctx.file._rc_lobster_config)[0],
             fta_events_trlc,
+            trlc_files,
             "{}/fta_root_causes.lobster".format(ctx.label.name),
             diagrams,
         )
@@ -391,15 +390,17 @@ def _safety_analysis_impl(ctx):
     if ctx.attr.fault_trees:
         lobster_files.update(ctx.attr.fault_trees[FaultTreesInfo].lobster_files)
     elif diagrams:
+        trlc_files = [fta_events_trlc] + failuremode_files + fm_context_files + spec_files
         lobster_files["fta_root_causes.lobster"] = relocate_lobster(
             ctx,
             _lobster_trlc(
                 ctx,
-                [fta_events_trlc] + failuremode_files + fm_context_files + spec_files,
+                trlc_files,
                 ctx.file._rc_lobster_config,
                 "{}/fta_root_causes.trlc.lobster".format(ctx.label.name),
             ),
             fta_events_trlc,
+            trlc_files,
             "{}/fta_root_causes.lobster".format(ctx.label.name),
             diagrams,
         )

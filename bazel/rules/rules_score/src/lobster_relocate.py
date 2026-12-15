@@ -10,58 +10,64 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 # *******************************************************************************
+
 """Point lobster items of generated TRLC back at the source they came from.
 
-``puml_cli`` generates TRLC records from PlantUML diagrams and writes a
-``// <diagram>:<line>`` comment above each record. ``lobster-trlc`` locates
-those items in the generated file, which does not exist outside the Bazel
-output tree. This tool rewrites their location to ``<diagram>:<line>``.
+``puml_cli`` generates TRLC records from PlantUML diagrams; each carries the
+``diagram`` and ``line`` of its source. ``lobster-trlc`` locates those items in
+the generated file, which does not exist outside the Bazel output tree. This
+tool rewrites their location to ``<diagram>:<line>``.
 """
 
 from __future__ import annotations
 
 import argparse
 import logging
-import re
 from pathlib import Path
 
 from lobster.common.errors import LOBSTER_Error, Message_Handler
 from lobster.common.io import lobster_read, lobster_write
-from lobster.common.items import Requirement
+from lobster.common.items import Activity, Implementation, Requirement
 from lobster.common.location import File_Reference
 from tool_logging import add_log_level_argument, configure_logging
+from trlc.errors import Message_Handler as TrlcMessageHandler
+from trlc.trlc import Source_Manager
 
 GENERATOR = "lobster_relocate"
-
-_PACKAGE = re.compile(r"^package\s+(\w+)")
-_ORIGIN = re.compile(r"^// (.+):(\d+)$")
-_RECORD = re.compile(r"^\S+\s+(\w+)\s*\{")
 
 logger = logging.getLogger(__name__)
 
 
-def read_origins(trlc_path: str) -> dict[str, tuple[str, int]]:
+def read_origins(trlc_files: list[str], generated_path: str) -> dict[str, tuple[str, int]]:
     """Map each record of a generated TRLC file to the ``(diagram, line)`` it came from.
 
     Args:
-        trlc_path: Path of the generated TRLC file.
+        trlc_files: The generated file with the model and the files it imports.
+        generated_path: Path of the generated TRLC file, as registered in ``trlc_files``.
 
     Returns:
-        ``package.Record`` mapped to its origin; records without an origin comment are left out.
+        ``package.Record`` mapped to its origin; records without ``diagram`` and ``line`` are left out.
+
+    Raises:
+        SystemExit: If the TRLC files do not parse.
     """
-    package = ""
-    origin: tuple[str, int] | None = None
+    manager = Source_Manager(TrlcMessageHandler(brief=True), lint_mode=False)
+    for path in dict.fromkeys(trlc_files):
+        manager.register_file(path)
+    symbols = manager.process()
+    if symbols is None:
+        raise SystemExit(f"Failed to parse the TRLC files of {generated_path}.")
+
     origins: dict[str, tuple[str, int]] = {}
-    for line in Path(trlc_path).read_text(encoding="utf-8").splitlines():
-        if match := _PACKAGE.match(line):
-            package = match.group(1)
-        elif match := _ORIGIN.match(line):
-            origin = (match.group(1), int(match.group(2)))
-        elif (match := _RECORD.match(line)) and origin:
-            origins[f"{package}.{match.group(1)}"] = origin
-            origin = None
-        else:
-            origin = None
+    for record in symbols.iter_record_objects():
+        if record.location.file_name != generated_path:
+            continue
+        diagram, line = record.field.get("diagram"), record.field.get("line")
+        if diagram is not None and line is not None:
+            origins[f"{record.n_package.name}.{record.name}"] = (
+                diagram.to_python_object(),
+                line.to_python_object(),
+            )
     return origins
 
 
@@ -89,7 +95,7 @@ def relocate(
             continue
         origin = origins.get(item.name)
         if origin is None:
-            logger.warning("No origin comment for '%s' in %s", item.name, generated_path)
+            logger.warning("No diagram and line for '%s' in %s", item.name, generated_path)
             continue
         diagram, line = origin
         item.location = File_Reference(sources.get(diagram, diagram), line)
@@ -106,6 +112,12 @@ def main() -> None:
     parser.add_argument("--output", required=True, help="Output .lobster file path.")
     parser.add_argument("--generated", required=True, help="Generated TRLC file, as named in the item locations.")
     parser.add_argument(
+        "--trlc",
+        nargs="+",
+        required=True,
+        help="TRLC files that lobster-trlc read: the generated file, its model and the files it imports.",
+    )
+    parser.add_argument(
         "--source",
         action="append",
         default=[],
@@ -117,14 +129,16 @@ def main() -> None:
     configure_logging(args.log_level)
 
     sources = dict(entry.split("=", 1) for entry in args.source)
-    loaded: dict[str, Requirement] = {}
+    loaded: dict[str, Activity | Implementation | Requirement] = {}
     try:
         lobster_read(Message_Handler(), args.input, "relocated", loaded)
     except (OSError, LOBSTER_Error) as e:
         raise SystemExit(f"Failed to parse lobster file {args.input}: {e}") from e
 
-    items = list(loaded.values())
-    moved = relocate(items, args.generated, read_origins(args.generated), sources)
+    items = [item for item in loaded.values() if isinstance(item, Requirement)]
+    if len(items) != len(loaded):
+        raise SystemExit(f"Lobster file {args.input} holds items that are not requirements.")
+    moved = relocate(items, args.generated, read_origins(args.trlc, args.generated), sources)
     logger.info("Relocated %d of %d item(s)", moved, len(items))
 
     output_path = Path(args.output)

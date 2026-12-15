@@ -296,10 +296,12 @@ def _architectural_design_impl(ctx):
     # `ApiMethod` traceability exists only with public API diagrams.
     public_api_lobster = []
     if api_trlc:
+        api_trlc_files = [api_trlc] + ctx.files._spec
         api_lobster = relocate_lobster(
             ctx,
-            subrule_lobster_trlc([api_trlc] + ctx.files._spec, ctx.file._api_methods_lobster_config)[0],
+            subrule_lobster_trlc(api_trlc_files, ctx.file._api_methods_lobster_config)[0],
             api_trlc,
+            api_trlc_files,
             "{}/public_api.lobster".format(ctx.label.name),
         )
         public_api_lobster = [api_lobster]

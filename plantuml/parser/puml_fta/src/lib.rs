@@ -917,15 +917,13 @@ pub fn merge_root_causes(trees: &[FaultTree]) -> Result<Vec<RootCauseStub>, FtaE
 /// Render merged [`RootCauseStub`]s (see [`merge_root_causes`]) as one TRLC
 /// file: a `RootCause` record per entry, importing `ScoreReq` plus every
 /// package referenced by a `failure_modes` fully-qualified name (no imports
-/// without records). Output order is deterministic and every record carries a
-/// `<diagram>:<line>` comment pointing back at its source macro call.
+/// without records). Output order is deterministic.
 pub fn render_trlc_stub(package: &str, root_causes: &[RootCauseStub]) -> String {
     let records: Vec<TrlcRecord> = root_causes
         .iter()
         .map(|rc| TrlcRecord {
             record_type: "ScoreReq.RootCause".to_string(),
             name: rc.name.clone(),
-            origin: format!("{}:{}", rc.diagram, rc.line),
             fields: vec![
                 ("title", TrlcValue::Text(rc.title.clone())),
                 ("diagram", TrlcValue::Text(rc.diagram.clone())),
@@ -1803,7 +1801,8 @@ $RootCause("No More Coffee", "NoMoreCoffee", "AG2")
         assert!(out.contains("ScoreReq.RootCause BeOne {"));
         assert!(out.contains("failure_modes = [Lib.A, Other.B]"));
         assert!(out.contains("root \\\"quoted\\\""));
-        assert!(out.contains("// d.puml:8"));
+        assert!(out.contains("diagram = \"d.puml\""));
+        assert!(out.contains("line = 8"));
         assert!(!out.contains("FtaFailureMode"));
     }
 

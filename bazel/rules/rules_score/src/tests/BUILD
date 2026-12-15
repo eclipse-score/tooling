@@ -88,6 +88,7 @@ pytest_test(
     deps = [
         "//bazel/rules/rules_score:lobster_relocate",
         "@lobster//lobster/common",
+        "@trlc//trlc",
     ],
 )
 

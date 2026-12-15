@@ -75,7 +75,7 @@ def merge_lobster_files(ctx, files, output_name, kind = "requirements"):
     )
     return [merged], [merged]
 
-def relocate_lobster(ctx, lobster, generated, output_name, diagrams = []):
+def relocate_lobster(ctx, lobster, generated, trlc_files, output_name, diagrams = []):
     """Point the items of a generated TRLC file at the diagram source they came from.
 
     ``lobster-trlc`` locates generated records in the generated file, which is
@@ -85,7 +85,8 @@ def relocate_lobster(ctx, lobster, generated, output_name, diagrams = []):
     Args:
         ctx: Rule context.
         lobster: The .lobster File ``lobster-trlc`` wrote for *generated*.
-        generated: The generated TRLC File carrying ``// <diagram>:<line>`` comments.
+        generated: The generated TRLC File; its records carry ``diagram`` and ``line`` fields.
+        trlc_files: Files ``lobster-trlc`` read for *generated*: the file itself, its model and imports.
         output_name: Path of the relocated file, relative to the package.
         diagrams: Files of the diagrams whose records name them by basename only.
             Locations are execroot-relative paths, like those of other lobster tools.
@@ -98,11 +99,14 @@ def relocate_lobster(ctx, lobster, generated, output_name, diagrams = []):
     args.add("--input", lobster)
     args.add("--output", relocated)
     args.add("--generated", generated.path)
+    trlc_files = depset(trlc_files).to_list()
+    args.add("--trlc")
+    args.add_all(trlc_files)
     for diagram in diagrams:
         args.add("--source", "{}={}".format(diagram.basename, diagram.path))
     args.add("--log-level", get_log_level(ctx))
     ctx.actions.run(
-        inputs = [lobster, generated],
+        inputs = [lobster, generated] + trlc_files,
         outputs = [relocated],
         executable = ctx.executable._lobster_relocate_tool,
         arguments = [args],
