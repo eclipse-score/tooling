@@ -31,8 +31,7 @@ Public API
 
 import os
 import argparse
-from datetime import datetime, timezone
-from typing import Dict, Optional, Sequence
+from typing import Dict, Optional, Sequence, Tuple
 
 from lobster.common.version import LOBSTER_VERSION
 from lobster.common.report import Report
@@ -40,16 +39,41 @@ from lobster.common.io import ensure_output_directory
 from lobster.common.meta_data_tool_base import MetaDataToolBase
 from lobster.common.exceptions import LOBSTER_Exception
 from lobster.common.errors import LOBSTER_Error
-from .graphviz_utils import is_dot_available
 
 from ._helpers import RstUtils, ItemNaming, PolicyDiagramBuilder
 from ._renderers import (
     _KIND_ORDER,
     _build_page_map,
     LevelSectionBuilder,
+    LevelSummaryBuilder,
+    SummaryGridBuilder,
     CoverageGridBuilder,
     IssuesListBuilder,
+    ISSUES_LABEL,
+    ISSUES_PAGE,
+    POLICY_PAGE,
 )
+
+_TITLE = "Traceability Report"
+
+
+def _overview(report: Report, ref_fn, issues_link: Tuple[str, str]) -> list:
+    """Return the RST lines of the overview: title, summary cards and coverage.
+
+    Everything but the title is a rubric or a directive, so none of it is a
+    TOC entry.
+
+    Args:
+        report: A loaded :class:`~lobster.common.report.Report` instance.
+        ref_fn: ``(level_name) -> RST cross-reference`` of the level, for the table.
+        issues_link: ``(link_type, target)`` the Issues card links to.
+    """
+    lines = RstUtils.heading(_TITLE, "#", overline=True)
+    lines += ["", ".. rst-class:: lobster-meta", "", f"LOBSTER version {LOBSTER_VERSION}", ""]
+    lines += SummaryGridBuilder(report).build(issues_link)
+    lines += [".. rubric:: Coverage Summary", ""]
+    lines += CoverageGridBuilder(report).build(ref_fn)
+    return lines
 
 
 # ---------------------------------------------------------------------------
@@ -58,18 +82,18 @@ from ._renderers import (
 #
 # Heading hierarchy (first appearance determines RST level):
 #   overline/#  -> document title
-#   =           -> kind groups  (Requirements and Specification, ...)
+#   =           -> tracing policy, issues and kind groups  (Requirements and Specification, ...)
 #   -           -> level names  (System Requirements, ...)
-#   ~           -> status groups inside each level (Issues N items, OK Items M items)
+#   ~           -> status groups inside a level with issues (Issues (N), OK (M))
 
 
 def write_rst(report: Report, source_root: str = "") -> str:
     """Render a LOBSTER report as a single reStructuredText string.
 
-    The document contains a coverage summary grid (table + tracing-policy
-    diagram), an issues list, and then the full item detail for every level
-    grouped by kind.  Coverage Summary and Issues use ``.. rubric::`` so they
-    do not appear as TOC entries in the Sphinx sidebar.
+    The document opens with the overview (summary cards and coverage table), then the
+    tracing-policy diagram, then the issues table, then the full item detail for every
+    level grouped by kind.  The overview parts use ``.. rubric::`` so they do not
+    appear as TOC entries in the Sphinx sidebar.
 
     Args:
         report: A loaded :class:`~lobster.common.report.Report` instance.
@@ -79,35 +103,18 @@ def write_rst(report: Report, source_root: str = "") -> str:
     Returns:
         The complete RST document as a string (ending with a newline).
     """
-    lines = []
-
-    title = "L.O.B.S.T.E.R. Traceability Report"
-    lines += RstUtils.heading(title, "#", overline=True)
-    lines.append("")
-    now = datetime.now(tz=timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
-    lines.append(f"| Generated: {now}")
-    lines.append(f"| LOBSTER Version: {LOBSTER_VERSION}")
-    lines.append("")
-
-    # Tracing-policy diagram (rubric = not a TOC entry)
-    lines.append(".. rubric:: Tracing Policy")
-    lines.append("")
-    lines += PolicyDiagramBuilder.build(report)
-
-    # Coverage table (rubric = not a TOC entry)
-    lines.append(".. rubric:: Coverage Summary")
-    lines.append("")
 
     def ref_fn(n):
         return f":ref:`{RstUtils.escape(n)} <{ItemNaming.level_label(n)}>`"
 
-    lines += CoverageGridBuilder(report).build(ref_fn)
+    lines = _overview(report, ref_fn, ("ref", ISSUES_LABEL))
 
-    # Issues summary (rubric = not a TOC entry)
-    lines.append(".. rubric:: Issues")
-    lines.append("")
-    lines += IssuesListBuilder(report).build()
-    lines.append("")
+    lines += RstUtils.heading("Tracing Policy", "=") + [""]
+    lines += PolicyDiagramBuilder.build(report, lambda n: "#" + ItemNaming.level_anchor(n))
+
+    lines += [f".. _{ISSUES_LABEL}:", ""]
+    lines += RstUtils.heading("Issues", "=") + [""]
+    lines += IssuesListBuilder(report).build(ref_fn) + [""]
 
     # Detailed content: kind groups and level sections
     items_by_level = {lv: [it for it in report.items.values() if it.level == lv] for lv in report.config}
@@ -132,10 +139,8 @@ def write_rst(report: Report, source_root: str = "") -> str:
                 lines.append("")
                 continue
 
-            data = report.coverage[level.name]
-            lines.append(f"**Coverage:** {data.coverage:.1f}% ({data.ok} of {data.items} items OK)")
-            lines.append("")
-            lines += LevelSectionBuilder(items, report, source_root).build()
+            lines += LevelSummaryBuilder.build(report.coverage[level.name], items)
+            lines += LevelSectionBuilder(items, report, source_root, "~").build()
 
     return "\n".join(lines) + "\n"
 
@@ -157,18 +162,20 @@ def write_rst_to_file(rst_content: str, output_path: str) -> None:
 # ---------------------------------------------------------------------------
 #
 # Heading hierarchy:
-#   index.rst   -- overline/# title only; Coverage/Issues are rubrics (not in
-#                  TOC); kind groups are toctree :caption: entries (not headings)
-#   level pages -- = for page title, - for Issues/OK Items sub-sections
+#   index.rst   -- overline/# title only; the overview parts are rubrics or
+#                  directives (not in TOC); kind groups are toctree :caption:
+#                  entries (not headings)
+#   tracing_policy.rst, issues.rst -- = for page title
+#   level pages -- = for page title, - for Issues/OK sub-sections
 
 
 def write_rst_pages(report: Report, source_root: str = "") -> Dict[str, str]:
     """Render a LOBSTER report as a set of linked RST pages.
 
-    Produces one RST file per tracing level plus an ``index.rst`` that links
-    them together.  The index page contains the coverage grid, issues list,
-    and per-kind ``.. toctree::`` directives whose ``:caption:`` entries
-    appear in the Sphinx sidebar without adding clickable heading nodes.
+    Produces one RST file per tracing level, a ``tracing_policy.rst`` with the
+    policy diagram, an ``issues.rst`` with the issues table, and an ``index.rst`` that links them together.  The index page contains
+    the overview and per-kind ``.. toctree::`` directives whose ``:caption:`` entries appear in the
+    Sphinx sidebar without adding clickable heading nodes.
 
     Args:
         report: A loaded :class:`~lobster.common.report.Report` instance.
@@ -199,47 +206,23 @@ def write_rst_pages(report: Report, source_root: str = "") -> Dict[str, str]:
             lines.append("No items recorded at this level.")
             lines.append("")
         else:
-            lines.append(f"**Coverage:** {data.coverage:.1f}% ({data.ok} of {data.items} items OK)")
-            lines.append("")
-            lines += LevelSectionBuilder(items, report, source_root).build()
+            lines += LevelSummaryBuilder.build(data, items)
+            lines += LevelSectionBuilder(items, report, source_root, "-").build()
 
         pages[f"{stem}.rst"] = "\n".join(lines) + "\n"
 
     # -- Index page --
-    lines = []
-    title = "L.O.B.S.T.E.R. Traceability Report"
-    lines += RstUtils.heading(title, "#", overline=True)
-    lines.append("")
-    now = datetime.now(tz=timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
-    lines.append(f"| Generated: {now}")
-    lines.append(f"| LOBSTER Version: {LOBSTER_VERSION}")
-    lines.append("")
-
-    # Tracing-policy diagram (rubric = not a TOC entry)
-    lines.append(".. rubric:: Tracing Policy")
-    lines.append("")
-    lines += PolicyDiagramBuilder.build(report)
-
-    # Coverage table (rubric = not a TOC entry)
-    lines.append(".. rubric:: Coverage Summary")
-    lines.append("")
-
     def ref_fn(n):
         return f":doc:`{RstUtils.escape(n)} <{page_map[n]}>`"
 
-    lines += CoverageGridBuilder(report).build(ref_fn)
+    lines = _overview(report, ref_fn, ("doc", ISSUES_PAGE))
 
-    # Issues list (rubric = not a TOC entry)
-    lines.append(".. rubric:: Issues")
-    lines.append("")
-    lines += IssuesListBuilder(report).build()
-    lines.append("")
+    # The overview, the policy and the issues have a toctree of their own: under a kind's caption they would read
+    # as part of it.
+    lines += [".. toctree::", "   :hidden:", "", "   Overview <self>", f"   {POLICY_PAGE}", f"   {ISSUES_PAGE}", ""]
 
     # Per-kind toctrees -- :caption: shows in sidebar but doesn't create a
     # heading node, so clicking a level goes straight to that level's page
-    # The first toctree includes 'self' so the overview page appears as a
-    # navigation item alongside the per-level sub-pages.
-    first = True
     for kind, kind_title in _KIND_ORDER:
         levels_of_kind = [lv for lv in report.config.values() if lv.kind == kind]
         if not levels_of_kind:
@@ -249,14 +232,19 @@ def write_rst_pages(report: Report, source_root: str = "") -> Dict[str, str]:
         lines.append("   :maxdepth: 1")
         lines.append("   :hidden:")
         lines.append("")
-        if first:
-            lines.append("   Overview <self>")
-            first = False
         for lv in levels_of_kind:
             lines.append(f"   {page_map[lv.name]}")
         lines.append("")
 
     pages["index.rst"] = "\n".join(lines) + "\n"
+
+    policy = RstUtils.heading("Tracing Policy", "=") + [""]
+    # Sphinx does not rewrite links in raw HTML, so this assumes the `html` builder's page names.
+    policy += PolicyDiagramBuilder.build(report, lambda n: f"{page_map[n]}.html")
+    pages[f"{POLICY_PAGE}.rst"] = "\n".join(policy) + "\n"
+
+    issues = RstUtils.heading("Issues", "=") + [""] + IssuesListBuilder(report).build(ref_fn) + [""]
+    pages[f"{ISSUES_PAGE}.rst"] = "\n".join(issues) + "\n"
 
     return pages
 
@@ -275,6 +263,24 @@ def write_rst_pages_to_dir(pages: Dict[str, str], out_dir: str) -> None:
         filepath = os.path.join(out_dir, filename)
         with open(filepath, "w", encoding="UTF-8") as fd:
             fd.write(content)
+
+
+def stamped_source_root(repository_url: str, status_file: str) -> str:
+    """Return the URL prefix of the files of the stamped commit.
+
+    Args:
+        repository_url: Web URL of the repository.
+        status_file: Bazel status file of ``KEY value`` lines.
+
+    Returns:
+        The prefix, or "" if the status file names no commit.
+    """
+    with open(status_file, encoding="UTF-8") as fd:
+        status = dict(line.rstrip("\n").partition(" ")[::2] for line in fd)
+    commit = status.get("STABLE_GIT_COMMIT")
+    if not commit:
+        return ""
+    return f"{repository_url.rstrip('/')}/blob/{commit}/{status.get('STABLE_GIT_PREFIX', '')}"
 
 
 # ---------------------------------------------------------------------------
@@ -326,6 +332,16 @@ class RstReportTool(MetaDataToolBase):
             "path from the RST output location back to the workspace root; "
             "without it, file references are plain text",
         )
+        ap.add_argument(
+            "--repository-url",
+            default="",
+            help="web URL of the repository; with --status-file, file references link to the built commit",
+        )
+        ap.add_argument(
+            "--status-file",
+            metavar="FILE",
+            help="Bazel status file with STABLE_GIT_COMMIT and STABLE_GIT_PREFIX",
+        )
 
     def _run_impl(self, options: argparse.Namespace) -> int:
         """Execute the tool with the parsed command-line options.
@@ -351,18 +367,15 @@ class RstReportTool(MetaDataToolBase):
             err.dump()
             return 1
 
-        # Honor GRAPHVIZ_DOT (set by the Bazel rule to the hermetic dot) the same
-        # way PolicyDiagramBuilder does, so the warning reflects what is actually
-        # emitted rather than only checking for a system `dot` on PATH.
-        if not is_dot_available(os.environ.get("GRAPHVIZ_DOT") or None):
-            print("warning: dot utility not found, report will not include the tracing policy visualisation")
-            print("> please install Graphviz (https://graphviz.org)")
+        source_root = options.source_root
+        if options.repository_url and options.status_file:
+            source_root = stamped_source_root(options.repository_url, options.status_file)
 
         # lobster-trace: UseCases.RST_Output
         # lobster-trace: rst_req.RST_Report_Multi_Page
         # lobster-trace: rst_req.Valid_Lobster_File_Multi_Page
         if options.out_dir is not None:
-            pages = write_rst_pages(report=report, source_root=options.source_root)
+            pages = write_rst_pages(report=report, source_root=source_root)
             write_rst_pages_to_dir(pages, options.out_dir)
             print(f"LOBSTER RST report written to {options.out_dir}/ ({len(pages)} files)")
         # lobster-trace: UseCases.RST_Output
@@ -370,7 +383,7 @@ class RstReportTool(MetaDataToolBase):
         # lobster-trace: rst_req.Valid_Lobster_File
         else:
             out_path = options.out if options.out is not None else "lobster_report.rst"
-            rst_content = write_rst(report=report, source_root=options.source_root)
+            rst_content = write_rst(report=report, source_root=source_root)
             write_rst_to_file(rst_content, out_path)
             print(f"LOBSTER RST report written to {out_path}")
 

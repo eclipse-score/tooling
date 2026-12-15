@@ -64,6 +64,11 @@ coverage:coverage --instrumentation_filter=//plantuml,//validation,//manual_anal
 coverage:coverage --@rules_rust//rust/settings:extra_rustc_flag=-Clink-dead-code
 coverage:coverage --@rules_rust//rust/settings:extra_rustc_flag=-Ccodegen-units=1
 
+# Source links of the traceability reports point at the built commit.
+build:source_links --stamp
+build:source_links --workspace_status_command=tools/workspace_status.sh
+build:source_links --//bazel/rules/rules_score:repository_url=https://github.com/eclipse-score/tooling
+
 # Import AI checker custom configuration
 try-import %workspace%/.bazelrc.ai_checker
 

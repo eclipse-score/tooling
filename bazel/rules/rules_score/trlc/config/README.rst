@@ -24,23 +24,37 @@ Type Hierarchy
 ::
 
     Requirement (abstract)
-    ├── description: String
+    ├── description: Markup_String
     ├── version: Integer
     ├── note: optional String
     ├── status: Status {valid, invalid}  -- frozen to "valid"
     │
-    └── RequirementSafety (abstract, extends Requirement)
+    └── RequirementSafety (abstract)
         ├── safety: Asil {QM, B, D}
         │
         ├── AssumedSystemReq
         │   └── rationale: String
-        │
         ├── FeatReq
         │   └── derived_from: AssumedSystemReqId[1..*]
-        │
-        └── CompReq
-            ├── derived_from (optional): FeatReqId[1..*]
-            └── mitigates (optional): String
+        ├── CompReq
+        │   └── derived_from: CompReqSourceId[1..*]  -- FeatReq, AssumedSystemReq or received AoU
+        ├── AoU
+        └── FailureMode
+            ├── guidewords: Guideword[1..*]
+            ├── failureeffect: String
+            ├── rationale: optional String
+            └── interface: optional ApiMethod[1..*]
+
+    Generated, not authored:
+    ├── ApiMethod: diagram, line, signatures[1..*]
+    └── RootCause: title, diagram, line, failure_modes: FailureMode[1..*]
+
+    RootCauseAssessment (no Requirement base)
+    ├── root_causes: RootCause[1..*]
+    ├── measures: MeasureId[0..*]  -- AoU, CompReq or AssumedSystemReq
+    ├── safety: Asil
+    ├── rationale: Markup_String
+    └── version: Integer
 
 Usage
 -----
@@ -54,7 +68,7 @@ Reference this metamodel as ``spec`` in ``trlc_requirements`` rules:
     trlc_requirements(
         name = "my_requirements",
         srcs = ["requirements.trlc"],
-        spec = ["//tools/trlc/config:score_requirements_model"],
+        spec = ["//bazel/rules/rules_score/trlc/config:score_requirements_model"],
     )
 
 Traceability
@@ -65,7 +79,7 @@ Typed tuple IDs connect requirements across levels:
 enforced by LOBSTER at the dependable-element level.
 
 - ``FeatReq.derived_from`` accepts ``AssumedSystemReqId`` tuples (mandatory)
-- ``CompReq.derived_from`` accepts ``FeatReqId`` tuples (optional)
+- ``CompReq.derived_from`` accepts ``CompReqSourceId`` tuples (mandatory)
 
 ASIL Coverage
 -------------

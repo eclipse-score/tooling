@@ -11,9 +11,14 @@
 # SPDX-License-Identifier: Apache-2.0
 # *******************************************************************************
 
-"""Rule for generating multi-page RST traceability report from lobster inputs."""
+"""Rule for generating multi-page RST traceability report from lobster inputs.
+
+The links in the tracing-policy diagram are raw HTML that only the Sphinx ``html``
+builder with the default ``html_file_suffix`` resolves.
+"""
 
 load("@lobster//:lobster.bzl", "LobsterProvider")
+load(":source_links.bzl", "SOURCE_LINK_ATTRS", "add_source_link_args")
 
 def _lobster_report_rst_impl(ctx):
     # Expand lobster config template with actual sandbox paths from LobsterProvider
@@ -21,7 +26,10 @@ def _lobster_report_rst_impl(ctx):
     for input_target in ctx.attr.inputs:
         lobster_config_substitutions.update(input_target[LobsterProvider].lobster_input)
 
-    lobster_config = ctx.actions.declare_file("{}_expanded_lobster.conf".format(ctx.attr.name))
+    # lobster-report selects the config parser by the file extension.
+    lobster_config = ctx.actions.declare_file(
+        "{}_expanded_lobster.{}".format(ctx.attr.name, ctx.file.config.extension or "conf"),
+    )
     ctx.actions.expand_template(
         template = ctx.file.config,
         output = lobster_config,
@@ -45,31 +53,16 @@ def _lobster_report_rst_impl(ctx):
     # Run lobster-rst-report to generate multi-page RST directory
     rst_dir = ctx.actions.declare_directory(ctx.attr.name)
 
-    package = ctx.label.package
-    package_depth = len(package.split("/")) if package else 0
-    source_root = "/".join([".."] * (package_depth + 2)) + "/"
-
     rst_args = ctx.actions.args()
     rst_args.add(lobster_report_json.path)
     rst_args.add_all(["--out-dir", rst_dir.path])
-    rst_args.add_all(["--source-root", source_root])
-
-    # Wire in the hermetic graphviz dot wrapper (exec_in_sysroot + docs_runtime) so
-    # the generated RST emits the `.. graphviz::` policy-diagram directive (the
-    # tool checks dot availability via GRAPHVIZ_DOT) instead of the host-dependent
-    # fallback note.
-    rst_inputs = [lobster_report_json]
-    rst_env = {
-        "GRAPHVIZ_DOT": ctx.executable._graphviz.path,
-    }
+    source_link_inputs = add_source_link_args(ctx, rst_args)
 
     ctx.actions.run(
         executable = ctx.executable._lobster_rst_report,
-        inputs = rst_inputs,
+        inputs = [lobster_report_json] + source_link_inputs,
         outputs = [rst_dir],
         arguments = [rst_args],
-        env = rst_env,
-        tools = [ctx.attr._graphviz.files_to_run],
         progress_message = "lobster-rst-report (pages) %s" % ctx.label.name,
     )
 
@@ -77,11 +70,11 @@ def _lobster_report_rst_impl(ctx):
 
 lobster_report_rst = rule(
     implementation = _lobster_report_rst_impl,
-    attrs = {
+    attrs = dict(SOURCE_LINK_ATTRS, **{
         "config": attr.label(
             mandatory = True,
             allow_single_file = True,
-            doc = "Lobster configuration file (.conf)",
+            doc = "Lobster tracing policy (.yaml; the .conf format is deprecated by LOBSTER)",
         ),
         "inputs": attr.label_list(
             providers = [LobsterProvider],
@@ -98,10 +91,5 @@ lobster_report_rst = rule(
             executable = True,
             cfg = "exec",
         ),
-        "_graphviz": attr.label(
-            default = Label("//third_party/docs_runtime:dot"),
-            executable = True,
-            cfg = "exec",
-        ),
-    },
+    }),
 )

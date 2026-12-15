@@ -128,7 +128,7 @@ lobster_trlc(
 
 lobster_test(
     name = "traceability_test",
-    config = "//bazel/rules/rules_score/lobster/config/qualification:lobster_conf",
+    config = "//bazel/rules/rules_score/lobster/config/qualification:lobster_policy",
     inputs = [
         ":use_cases_lobster",
         ":potential_errors_lobster",
@@ -144,7 +144,7 @@ lobster_test(
 
 lobster_report_rst(
     name = "traceability_rst",
-    config = "//bazel/rules/rules_score/lobster/config/qualification:lobster_conf",
+    config = "//bazel/rules/rules_score/lobster/config/qualification:lobster_policy",
     inputs = [
         ":use_cases_lobster",
         ":potential_errors_lobster",

@@ -120,10 +120,6 @@ reviewing ``git diff``.
        RST; any change makes the lock stale. Multi-line text is written as a YAML
        literal block
 
-A ``lobster`` upgrade that derives GWT fields from test names changes the text of
-tests that follow the naming pattern and set no properties; run ``.update`` and
-review the diff (:doc:`../../user_guide/verification/writing_tests`).
-
 Test specifications
 -------------------
 

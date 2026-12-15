@@ -84,6 +84,7 @@ py_library(
     srcs = ["lobster_generator.py"],
     imports = ["."],
     visibility = ["//visibility:public"],
+    deps = ["@lobster//lobster/common"],
 )
 
 py_library(

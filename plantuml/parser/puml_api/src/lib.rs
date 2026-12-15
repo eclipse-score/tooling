@@ -82,16 +82,14 @@ impl ToFinding for ApiError {
 }
 
 /// Renders `methods` as one TRLC file of `ScoreReq.ApiMethod` records in
-/// `package`. Every record carries a `<diagram>:<line>` comment pointing back
-/// at its source declaration. Each signature is wrapped in backticks: reports
-/// join the signatures of a record with `, `, which signatures contain too.
+/// `package`. Each signature is wrapped in backticks: reports join the
+/// signatures of a record with `, `, which signatures contain too.
 pub fn render_trlc(package: &str, methods: &[ApiMethod]) -> String {
     let records: Vec<TrlcRecord> = methods
         .iter()
         .map(|method| TrlcRecord {
             record_type: "ScoreReq.ApiMethod".to_string(),
             name: method.name.clone(),
-            origin: format!("{}:{}", method.diagram, method.line),
             fields: vec![
                 ("diagram", TrlcValue::Text(method.diagram.clone())),
                 ("line", TrlcValue::Integer(u64::from(method.line))),
@@ -131,7 +129,6 @@ mod tests {
              \n\
              import ScoreReq\n\
              \n\
-             // pkg/d.puml:14\n\
              ScoreReq.ApiMethod A_f {\n\
              \x20 diagram = \"pkg/d.puml\"\n\
              \x20 line = 14\n\

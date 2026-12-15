@@ -44,9 +44,8 @@ coverage claim.
 What a test case needs
 ----------------------
 
-Every test case in the lock needs a Given and a Then, set through properties or
-derived from the test name, or a resolvable ``test-spec``. The When is optional
-and is stored as an empty string when absent. A test case without a Given or a
+Every test case in the lock needs a Given and a Then, set through properties,
+or a resolvable ``test-spec``. The When is optional and is stored as an empty string when absent. A test case without a Given or a
 Then and without a ``test-spec`` is reported as an error. With
 ``maturity = "release"`` on the ``component`` the error fails the
 build, with ``"development"`` it is downgraded to a warning. See

@@ -55,18 +55,12 @@ import yaml
 from lobster.common.io import lobster_write
 from lobster.common.items import Requirement, Tracing_Tag
 from lobster.common.location import File_Reference
+from tool_logging import add_log_level_argument, configure_logging
 
 GENERATOR = "lobster_sphinx_needs"
 FRAMEWORK = "Sphinx-Needs"
 
 logger = logging.getLogger(__name__)
-
-_LEVEL_MAP = {
-    "error": logging.ERROR,
-    "warn": logging.WARNING,
-    "info": logging.INFO,
-    "debug": logging.DEBUG,
-}
 
 _RULE_KEYS = {
     "need-type",
@@ -319,9 +313,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--rst-out", help="optional RST page listing the converted needs")
     parser.add_argument("--title", default="Requirements", help="heading of the RST page")
     parser.add_argument("--source-root", default="docs", help="source directory prefix for exported docnames")
-    parser.add_argument("--log-level", choices=sorted(_LEVEL_MAP), default="warn", dest="log_level")
+    add_log_level_argument(parser)
     args = parser.parse_args(argv)
-    logging.basicConfig(level=_LEVEL_MAP[args.log_level], format="%(levelname)s: %(message)s")
+    configure_logging(args.log_level)
 
     try:
         rule = select_rule(load_config(args.config), args.need_type)

@@ -34,7 +34,6 @@ updates:
       - /coverage
       - /cr_checker
       - /cr_checker/tests
-      - /lobster_bazel
       - /manual_analysis
       - /python_basics
       - /python_basics/integration_tests/venv-with-extra-requirements

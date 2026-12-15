@@ -47,19 +47,13 @@ import sys
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from tool_logging import add_log_level_argument, configure_logging
 from trlc_rst import TRLCRST, TRLCParseError
 
 if TYPE_CHECKING:
     from trlc.ast import Record_Object
 
 logger = logging.getLogger(__name__)
-
-_LEVEL_MAP = {
-    "error": logging.ERROR,
-    "warn": logging.WARNING,
-    "info": logging.INFO,
-    "debug": logging.DEBUG,
-}
 
 # Overview summary table (one row per failure mode): header and field of each
 # column after the failure-mode name.
@@ -633,16 +627,10 @@ def main() -> None:
         dest="dep_files",
         help="TRLC .rsl/.trlc files parsed for import resolution only; their records are not rendered.",
     )
-    parser.add_argument(
-        "--log-level",
-        choices=["error", "warn", "info", "debug"],
-        default="warn",
-        dest="log_level",
-        help="Log level for tool output (default: warn).",
-    )
+    add_log_level_argument(parser)
     args = parser.parse_args()
 
-    logging.basicConfig(level=_LEVEL_MAP[args.log_level], format="%(levelname)s: %(message)s")
+    configure_logging(args.log_level)
 
     source_files = list(args.failuremodes) + list(args.assessments) + list(args.safetymeasures) + [args.fta_events]
     renderer = TRLCRST(

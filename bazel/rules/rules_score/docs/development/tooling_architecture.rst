@@ -378,8 +378,8 @@ test and to other rules.
    :alt: How dependable_element assembles and publishes the lobster report
    :width: 100%
 
-#. **Config** — ``format_lobster_block()`` fills a template with one block per
-   level, guarded by whether that level has sources (release mode force-emits
+#. **Config** — the rule writes a LOBSTER YAML config with one
+   ``lobster_level()`` per level that has sources (release mode force-emits
    empty verification levels so a missing one still fails the gate).
 #. **Report** — ``lobster-report`` aggregates all levels/inputs against that
    config into ``report.json``, the single artefact everything below reads.
@@ -595,7 +595,7 @@ analyses or dependencies): identical definitions collapse, conflicting
 definitions fail the build.
 ``lobster_relocate`` rewrites the location of the lobster items of generated
 TRLC (root causes, public API methods) from the generated file to the
-``<diagram>:<line>`` named in the comment above each record.
+``<diagram>:<line>`` held in the ``diagram`` and ``line`` fields of each record.
 
 .. _hermetic-tool-path-resolution:
 

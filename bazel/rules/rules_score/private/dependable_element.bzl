@@ -68,6 +68,7 @@ load("//bazel/rules/rules_score/private:tags.bzl", "rules_score_tags")
 load("//bazel/rules/rules_score/private:validation.bzl", "PROFILES", "VALIDATION_ATTRS", "VALIDATION_TEST_ATTRS", "validation_step")
 load("//bazel/rules/rules_score/private:verbosity.bzl", "VERBOSITY_ATTR", "get_log_level")
 load("//bazel/rules/rules_score/private:verdict.bzl", "lobster_ci_step", "verdict_test")
+load("//tools/lobster_rst_report:source_links.bzl", "SOURCE_LINK_ATTRS")
 
 # Test-only access to the collector for architecture label-key regression tests.
 dependable_element_test_helpers = struct(
@@ -251,22 +252,11 @@ def _dependable_element_index_attrs():
             default = False,
             doc = "Whether to additionally generate a standalone LOBSTER HTML traceability report. Off by default: it is not consumed anywhere (Sphinx renders the multi-page RST report instead) and only adds a build action.",
         ),
-        "_lobster_de_template": attr.label(
-            default = Label("//bazel/rules/rules_score/lobster/config:lobster_de_template"),
-            allow_single_file = True,
-            doc = "Lobster config template for dependable element traceability.",
-        ),
         "_lobster_rst_report": attr.label(
             default = Label("//tools/lobster_rst_report:lobster-rst-report"),
             executable = True,
             cfg = "exec",
             doc = "Lobster RST report tool for generating the multi-page Sphinx traceability report.",
-        ),
-        "_graphviz": attr.label(
-            default = Label("//third_party/docs_runtime:dot"),
-            executable = True,
-            cfg = "exec",
-            doc = "Hermetic Graphviz dot passed as GRAPHVIZ_DOT to lobster_rst_report so the tracing-policy diagram is rendered without a host-installed dot.",
         ),
         "_aou_forwarding_tool": attr.label(
             default = Label("//bazel/rules/rules_score:aou_forwarding_to_lobster"),
@@ -278,6 +268,7 @@ def _dependable_element_index_attrs():
     attrs.update(VALIDATION_ATTRS)
     attrs.update(VERBOSITY_ATTR)
     attrs.update(MERGE_LOBSTER_ITEMS_ATTR)
+    attrs.update(SOURCE_LINK_ATTRS)
     return attrs
 
 _dependable_element_index = rule(
@@ -308,7 +299,7 @@ def _validation_step(ctx, verdict_inputs):
 def _trlc_checks_step(ctx, trlc_files):
     return struct(
         tool = ctx.attr._trlc_check_runner,
-        args = ["--no-lint", "--brief"] +
+        args = ["--brief"] +
                [arg for check in ctx.attr._trlc_checks for arg in ("--check", check)] +
                tool_flag(ctx.attr.maturity, "--warn-only") +
                [f.short_path for f in trlc_files],

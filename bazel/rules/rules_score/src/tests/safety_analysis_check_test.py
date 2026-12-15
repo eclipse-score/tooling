@@ -152,7 +152,7 @@ class SafetyAnalysisCheckTest(unittest.TestCase):
             "asm.trlc",
             "package As\nimport ScoreReq\nimport Fta\nimport Meas\n\n" + assessments + content.extra_records,
         )
-        argv = ["--no-lint", "--brief", "--check", _CHECK, "--log", os.path.join(self._tmp, "out.log")]
+        argv = ["--brief", "--check", _CHECK, "--log", os.path.join(self._tmp, "out.log")]
         if scoped:
             config_data = {"failure_modes": [fm], "assessments": [asm], "measures": [meas], "fta_events": [fta]}
             if scope_keys is not None:

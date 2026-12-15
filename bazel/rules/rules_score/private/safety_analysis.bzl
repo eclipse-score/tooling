@@ -80,7 +80,7 @@ load("@trlc//:trlc.bzl", "TrlcProviderInfo")
 load("//bazel/rules/rules_score:providers.bzl", "AnalysisInfo", "AssumedSystemRequirementsInfo", "AssumptionsOfUseInfo", "ComponentRequirementsInfo", "FailureModesInfo", "FaultTreesInfo", "SafetyAnalysisInfo", "SafetyAnalysisProviderInfo")
 load("//bazel/rules/rules_score/private:docs_layout.bzl", "doc_path")
 load("//bazel/rules/rules_score/private:docs_tree.bzl", "assets_by_path", "docs_tree")
-load("//bazel/rules/rules_score/private:lobster_config.bzl", "LOBSTER_RELOCATE_ATTR", "MERGE_LOBSTER_ITEMS_ATTR", "format_lobster_block", "merge_lobster_files", "relocate_lobster")
+load("//bazel/rules/rules_score/private:lobster_config.bzl", "LOBSTER_RELOCATE_ATTR", "MERGE_LOBSTER_ITEMS_ATTR", "lobster_level", "merge_lobster_files", "relocate_lobster")
 load("//bazel/rules/rules_score/private:lobster_report.bzl", "LOBSTER_CI_ATTR", "build_lobster_report")
 load("//bazel/rules/rules_score/private:maturity.bzl", "is_development", "maturity_attr", "maturity_metadata", "tool_flag")
 load("//bazel/rules/rules_score/private:tags.bzl", "rules_score_tags")
@@ -233,13 +233,12 @@ def _fault_trees_impl(ctx):
 
     lobster_files = {}
     if diagrams:
+        trlc_files = [fta_events_trlc] + fm_files.to_list() + spec.to_list()
         lobster_files["fta_root_causes.lobster"] = relocate_lobster(
             ctx,
-            subrule_lobster_trlc(
-                [fta_events_trlc] + fm_files.to_list() + spec.to_list(),
-                ctx.file._rc_lobster_config,
-            )[0],
+            subrule_lobster_trlc(trlc_files, ctx.file._rc_lobster_config)[0],
             fta_events_trlc,
+            trlc_files,
             "{}/fta_root_causes.lobster".format(ctx.label.name),
             diagrams,
         )
@@ -268,33 +267,31 @@ def _traceability_report(ctx, public_api, lobster_files, assessments):
     root_causes = [lobster_files[name] for name in ["fta_root_causes.lobster"] if name in lobster_files]
     return build_lobster_report(
         ctx,
-        config_name = "{}/traceability_config".format(ctx.label.name),
-        template = ctx.file._lobster_sa_template,
-        substitutions = {
-            "{PUBLIC_API_BLOCK}": format_lobster_block("requirements", "Public API", public_api),
-            "{FM_BLOCK}": format_lobster_block(
+        config_name = "{}/traceability_config.yaml".format(ctx.label.name),
+        levels = [
+            lobster_level("requirements", "Public API", public_api),
+            lobster_level(
                 "requirements",
                 "Failure Modes",
                 failure_modes,
                 trace_to = ["Public API"] if public_api else [],
                 emit_empty = True,
             ),
-            "{RC_BLOCK}": format_lobster_block(
+            lobster_level(
                 "activity",
                 "Root Causes",
                 root_causes,
                 trace_to = ["Failure Modes"],
                 emit_empty = True,
             ),
-            "{ASSESSMENT_BLOCK}": format_lobster_block(
+            lobster_level(
                 "requirements",
                 "Root Cause Assessments",
                 assessments,
                 trace_to = ["Root Causes"],
                 emit_empty = True,
             ),
-        },
-        inputs = public_api + failure_modes + root_causes + assessments,
+        ],
     )
 
 def _safety_analysis_impl(ctx):
@@ -392,15 +389,17 @@ def _safety_analysis_impl(ctx):
     if ctx.attr.fault_trees:
         lobster_files.update(ctx.attr.fault_trees[FaultTreesInfo].lobster_files)
     elif diagrams:
+        trlc_files = [fta_events_trlc] + failuremode_files + fm_context_files + spec_files
         lobster_files["fta_root_causes.lobster"] = relocate_lobster(
             ctx,
             _lobster_trlc(
                 ctx,
-                [fta_events_trlc] + failuremode_files + fm_context_files + spec_files,
+                trlc_files,
                 ctx.file._rc_lobster_config,
                 "{}/fta_root_causes.trlc.lobster".format(ctx.label.name),
             ),
             fta_events_trlc,
+            trlc_files,
             "{}/fta_root_causes.lobster".format(ctx.label.name),
             diagrams,
         )
@@ -441,7 +440,7 @@ def _safety_analysis_impl(ctx):
         test_inputs.extend(diagrams)
     steps.append(struct(
         tool = ctx.attr._trlc_check_runner,
-        args = ["--no-lint", "--brief"] +
+        args = ["--brief"] +
                [arg for check in ctx.attr._trlc_checks for arg in ("--check", check)] +
                ["--check-config", check_config.short_path] +
                tool_flag(ctx.attr.maturity, "--warn-only") +
@@ -609,11 +608,6 @@ _safety_analysis_test = rule(
             ),
             "maturity": maturity_attr(
                 doc = "'release' (default) fails `bazel test` on diagram, consistency or traceability findings; 'development' emits a warning and continues.",
-            ),
-            "_lobster_sa_template": attr.label(
-                default = Label("//bazel/rules/rules_score/lobster/config:lobster_sa_template"),
-                allow_single_file = True,
-                doc = "Lobster config template of the traceability report.",
             ),
             "_sa_assessments_lobster_config": attr.label(
                 default = Label("//bazel/rules/rules_score/lobster/config:sa_assessments_config"),

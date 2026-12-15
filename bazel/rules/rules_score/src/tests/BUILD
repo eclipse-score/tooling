@@ -64,6 +64,27 @@ pytest_test(
     ],
 )
 
+# Reads the module roots Bazel ignores from the source tree.
+pytest_test(
+    name = "module_pins_test",
+    src = "module_pins_test.py",
+    # "local" reaches the compile actions too, where it clashes with the other tests' on pytest_main.
+    precompile = "disabled",
+    tags = [
+        "external",  # never cached: the module roots are not inputs
+        "local",  # the source tree is out of reach of a sandbox or a remote worker
+    ],
+)
+
+pytest_test(
+    name = "arch_to_reqs_from_lobster_test",
+    src = "arch_to_reqs_from_lobster_test.py",
+    deps = [
+        "//bazel/rules/rules_score:arch_to_reqs_from_lobster",
+        "@lobster//lobster/common",
+    ],
+)
+
 pytest_test(
     name = "merge_lobster_items_test",
     src = "merge_lobster_items_test.py",
@@ -79,6 +100,7 @@ pytest_test(
     deps = [
         "//bazel/rules/rules_score:lobster_relocate",
         "@lobster//lobster/common",
+        "@trlc//trlc",
     ],
 )
 
@@ -151,6 +173,15 @@ pytest_test(
         requirement("sphinx_needs"),
         requirement("sphinx_rtd_theme"),
         requirement("sphinxcontrib-plantuml"),
+    ],
+)
+
+pytest_test(
+    name = "score_lobster_css_test",
+    src = "score_lobster_css_test.py",
+    deps = [
+        "//bazel/rules/rules_score:score_theme",
+        "@lobster//lobster/common",
     ],
 )
 

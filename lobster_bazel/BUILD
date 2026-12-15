@@ -22,15 +22,9 @@ py_binary(
         "//visibility:public",
     ],
     deps = [
-        "@pip_lobster_bazel//bmw_lobster",
+        "@lobster//lobster/common",
     ],
 )
-
-exports_files([
-    "requirements.in",
-    "requirements_3_11.txt",
-    "requirements_3_12.txt",
-])
 
 filegroup(
     name = "readme_md",

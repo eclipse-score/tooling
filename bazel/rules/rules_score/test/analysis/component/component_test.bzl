@@ -12,7 +12,6 @@
 # *******************************************************************************
 """TL2 tests of the component traceability config (rules_testing)."""
 
-load("@lobster_capabilities//:capabilities.bzl", "SUPPORTS_DERIVE_GWT_FROM_TEST_NAME")
 load("@rules_cc//cc:defs.bzl", "cc_test")
 load("@rules_testing//lib:analysis_test.bzl", "analysis_test", "test_suite")
 load("@rules_testing//lib:util.bzl", "util")
@@ -29,7 +28,7 @@ load("@score_tooling//bazel/rules/rules_score/private:component_docs.bzl", "rend
 
 # buildifier: disable=bzl-visibility
 load("@score_tooling//bazel/rules/rules_score/private:docs_layout.bzl", "doc_path")
-load("//lib:analysis.bzl", "doc_dests", "expect_failure_message", "expect_lock_findings_severity", "file_content", "find_action", "flag_value", "template_substitutions")
+load("//lib:analysis.bzl", "doc_dests", "expect_failure_message", "expect_lock_findings_severity", "file_content", "find_action", "flag_value", "lobster_levels", "lobster_sources")
 load(
     "//lib:fixtures.bzl",
     "fixture_asr",
@@ -48,12 +47,12 @@ _COVERAGE_LOCK = Label("//lib:fixtures/test_case_coverage.lock.yaml")
 _LOBSTER = "Action"
 
 def _config(env, target):
-    return template_substitutions(env, target, target.label.name + "_traceability_config")
+    return lobster_levels(env, target, target.label.name + "_traceability_config.yaml")
 
 def _asr_via_feature_impl(env, target):
     config = _config(env, target)
-    env.expect.that_str(config["{ASSUMED_SYSTEM_REQ_SOURCES}"]).contains("asr.lobster")
-    env.expect.that_bool("asr.lobster" in config["{FEAT_REQ_SOURCES}"]).equals(False)
+    env.expect.that_str(lobster_sources(config["Assumed System Requirements"])).contains("asr.lobster")
+    env.expect.that_bool("asr.lobster" in lobster_sources(config["Feature Requirements"])).equals(False)
 
 def _asr_via_feature_test(name):
     asr = fixture_asr(name + "_asr")
@@ -62,7 +61,7 @@ def _asr_via_feature_test(name):
     analysis_test(name = name, impl = _asr_via_feature_impl, target = subject)
 
 def _asr_via_nested_feature_impl(env, target):
-    env.expect.that_str(_config(env, target)["{ASSUMED_SYSTEM_REQ_SOURCES}"]).contains("asr.lobster")
+    env.expect.that_str(lobster_sources(_config(env, target)["Assumed System Requirements"])).contains("asr.lobster")
 
 def _asr_via_nested_feature_test(name):
     asr = fixture_asr(name + "_asr")
@@ -73,8 +72,8 @@ def _asr_via_nested_feature_test(name):
 
 def _asr_direct_impl(env, target):
     config = _config(env, target)
-    env.expect.that_str(config["{ASSUMED_SYSTEM_REQ_SOURCES}"]).contains("asr.lobster")
-    env.expect.that_str(config["{FEAT_REQ_SOURCES}"]).equals("")
+    env.expect.that_str(lobster_sources(config["Assumed System Requirements"])).contains("asr.lobster")
+    env.expect.that_str(lobster_sources(config["Feature Requirements"])).equals("")
     report = find_action(env, target, _LOBSTER, target.label.name + "_report.json")
     if report != None:
         env.expect.that_collection(_basenames(report.inputs)).contains(_prefix(target) + "_asr.lobster")
@@ -88,11 +87,14 @@ def _asr_direct_test(name):
 def _subtree_report_impl(env, target):
     config = _config(env, target)
     for requirement in ["_comp_req.lobster", "_nested_req.lobster"]:
-        env.expect.that_str(config["{COMP_REQ_SOURCES}"]).contains(_prefix(target) + requirement)
-    env.expect.that_str(config["{FEAT_REQ_SOURCES}"]).contains(_prefix(target) + "_feat.lobster")
-    env.expect.that_str(config["{UNIT_TEST_SOURCES}"]).contains(target.label.name + "_unit_tests.lobster")
-    env.expect.that_str(config["{TEST_TRACE_TO}"]).contains('trace to: "Component Requirements"')
-    env.expect.that_str(config["{COMP_REQ_REQUIRES}"]).contains('requires: "Unit Test" or "Integration Test";')
+        env.expect.that_str(lobster_sources(config["Component Requirements"])).contains(_prefix(target) + requirement)
+    env.expect.that_str(lobster_sources(config["Feature Requirements"])).contains(_prefix(target) + "_feat.lobster")
+    env.expect.that_str(lobster_sources(config["Unit Test"])).contains(target.label.name + "_unit_tests.lobster")
+    for level in ["Unit Test", "Integration Test"]:
+        env.expect.that_collection(config[level].get("trace-to", [])).contains_exactly(["Component Requirements"])
+    env.expect.that_collection(config["Component Requirements"].get("requires", [])).contains_exactly(
+        [["Unit Test", "Integration Test"], ["Architecture"]],
+    )
 
 # The report covers nested components, and requirements and tests trace to each other.
 def _subtree_report_test(name):
@@ -111,8 +113,9 @@ def _subtree_report_test(name):
 
 def _report_without_requirements_impl(env, target):
     config = _config(env, target)
-    env.expect.that_str(config["{TEST_TRACE_TO}"]).equals("")
-    env.expect.that_str(config["{COMP_REQ_REQUIRES}"]).equals("")
+    for level in ["Unit Test", "Integration Test"]:
+        env.expect.that_bool("trace-to" in config[level]).equals(False)
+    env.expect.that_bool("requires" in config["Component Requirements"]).equals(False)
 
 def _report_without_requirements_test(name):
     subject = fixture_component(name + "_subject")
@@ -289,7 +292,6 @@ def _gtest_lobster_impl(env, target):
     action = find_action(env, target, _LOBSTER, gtest_lobster)
     if action == None:
         return
-    env.expect.that_bool("--derive-gwt-from-test-name" in action.argv).equals(SUPPORTS_DERIVE_GWT_FROM_TEST_NAME)
     env.expect.that_str(flag_value(action.argv, "--out")).equals(target[ComponentInfo].tests.to_list()[0].path)
     env.expect.that_collection(_basenames(action.inputs)).contains(_gtest_xml(target))
 
@@ -395,8 +397,7 @@ def _integration_tests_impl(env, target):
     ).contains_exactly([_fixture(target, "_test")])
     lobster_file = target[ComponentTestCaseCoverageInfo].integration_test_lobster_file
     env.expect.that_str(lobster_file.basename).equals(integration_lobster)
-    sources = template_substitutions(env, target, target.label.name + "_traceability_config")
-    env.expect.that_str(sources.get("{INTEGRATION_TEST_SOURCES}", "")).contains(lobster_file.path)
+    env.expect.that_str(lobster_sources(_config(env, target).get("Integration Test", {}))).contains(lobster_file.path)
 
 def _integration_tests_test(name):
     util.helper_target(cc_test, name = name + "_test", srcs = [_TEST_SRC])

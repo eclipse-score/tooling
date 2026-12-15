@@ -64,12 +64,20 @@ exports_files([
     ]
 ]
 
+# --log-level option shared by the command-line tools below.
+py_library(
+    name = "tool_logging",
+    srcs = ["src/tool_logging.py"],
+    imports = ["src"],
+)
+
 # Deprecated RST requirement converter retained for compatibility.
 py_library(
     name = "rst_to_trlc_lib",
     srcs = ["src/rst_to_trlc.py"],
     imports = ["src"],
     visibility = ["//visibility:public"],
+    deps = [":tool_logging"],
 )
 
 py_binary(
@@ -78,6 +86,7 @@ py_binary(
     imports = ["src"],
     main = "src/rst_to_trlc.py",
     visibility = ["//visibility:public"],
+    deps = [":tool_logging"],
 )
 
 # Arch-to-reqs-from-lobster tool: extracts requirements from component requirement .lobster files
@@ -85,8 +94,10 @@ py_binary(
 py_binary(
     name = "arch_to_reqs_from_lobster",
     srcs = ["src/arch_to_reqs_from_lobster.py"],
+    imports = ["src"],
     main = "src/arch_to_reqs_from_lobster.py",
     visibility = ["//visibility:public"],
+    deps = ["@lobster//lobster/common"],
 )
 
 # Safety-analysis page assembler: builds the failure-mode-centric safety_analysis.rst body
@@ -98,6 +109,7 @@ py_binary(
     main = "src/safety_analysis_assembler.py",
     visibility = ["//visibility:public"],
     deps = [
+        ":tool_logging",
         "@trlc//tools/trlc_rst:trlc_rst_lib",
     ],
 )
@@ -147,6 +159,7 @@ py_binary(
     main = "src/aou_forwarding_to_lobster.py",
     visibility = ["//visibility:public"],
     deps = [
+        ":tool_logging",
         "@lobster//lobster/common",
         requirement("pyyaml"),
     ],
@@ -160,6 +173,7 @@ py_binary(
     main = "src/lobster_sphinx_needs.py",
     visibility = ["//visibility:public"],
     deps = [
+        ":tool_logging",
         "@lobster//lobster/common",
         requirement("pyyaml"),
     ],
@@ -172,7 +186,10 @@ py_binary(
     imports = ["src"],
     main = "src/merge_lobster_items.py",
     visibility = ["//visibility:public"],
-    deps = ["@lobster//lobster/common"],
+    deps = [
+        ":tool_logging",
+        "@lobster//lobster/common",
+    ],
 )
 
 # Points lobster items of generated TRLC back at their diagram source
@@ -182,7 +199,11 @@ py_binary(
     imports = ["src"],
     main = "src/lobster_relocate.py",
     visibility = ["//visibility:public"],
-    deps = ["@lobster//lobster/common"],
+    deps = [
+        ":tool_logging",
+        "@lobster//lobster/common",
+        "@trlc//trlc",
+    ],
 )
 
 # HTML merge tool
@@ -191,7 +212,10 @@ py_library(
     srcs = ["src/sphinx_html_merge.py"],
     imports = ["src"],
     visibility = ["//visibility:public"],
-    deps = [requirement("pagefind_bin")],
+    deps = [
+        ":tool_logging",
+        requirement("pagefind_bin"),
+    ],
 )
 
 py_binary(
@@ -199,7 +223,10 @@ py_binary(
     srcs = ["src/sphinx_html_merge.py"],
     main = "src/sphinx_html_merge.py",
     visibility = ["//visibility:public"],
-    deps = [requirement("pagefind_bin")],
+    deps = [
+        ":tool_logging",
+        requirement("pagefind_bin"),
+    ],
 )
 
 py_library(
@@ -376,6 +403,7 @@ _API_BZL_DEPS = [
     "//bazel/rules/rules_score/private:bzl_srcs",
     "//cpp/libclang:cpp_parser.bzl",
     "//cpp/libclang:libclang_toolchain.bzl",
+    "//tools/lobster_rst_report:source_links.bzl",
     "@bazel_skylib//lib:paths",
     "@bazel_skylib//rules:common_settings",
     "@lobster//:lobster.bzl",
@@ -385,7 +413,6 @@ _API_BZL_DEPS = [
     "@lobster//bazel/private:lobster_raw.bzl",
     "@lobster//bazel/private:lobster_test.bzl",
     "@lobster//bazel/private:lobster_trlc.bzl",
-    "@lobster_capabilities//:capabilities.bzl",
     "@rules_cc//cc:action_names_bzl",
     "@rules_cc//cc/common",
     "@rules_python//python:py_binary_bzl",

@@ -426,35 +426,6 @@ section "Tool Requirements" {
             satisfied_by = Tools.TestCaseCoverage
         }
 
-        ToolQualification.ToolRequirement Enable_GWT_Derivation {
-            description = '''
-                The component rule shall pass the option
-                --derive-gwt-from-test-name to lobster-gtest when the resolved
-                lobster version provides that option, and shall omit it
-                otherwise.
-            '''
-            derived_from = [Detect_Specification_Drift]
-            satisfied_by = Tools.Bazel
-        }
-
-        ToolQualification.ToolRequirement Derive_GWT_From_Test_Name {
-            description = '''
-                With the option --derive-gwt-from-test-name, lobster-gtest
-                shall derive the given, when, and then parts of a test case
-                from its test name, if the name matches
-                [<Prefix>_]Given<X>[_When<Y>]_(Expect|Then)<Z>. <Prefix> is
-                alphanumeric, and <X>, <Y>, and <Z> are in CamelCase. Each
-                derived part is its CamelCase text converted to lowercase
-                words separated by spaces. A test case whose name has no When
-                part shall have an empty when field. A test case that sets a
-                non-blank given, when, or then RecordProperty shall take all
-                three parts from its RecordProperty values only, and its
-                name shall be ignored.
-            '''
-            derived_from = [Detect_Specification_Drift]
-            satisfied_by = Tools.Lobster
-        }
-
         ToolQualification.ToolRequirement Require_Given_And_Then {
             description = '''
                 The tool shall report every linked test case without a

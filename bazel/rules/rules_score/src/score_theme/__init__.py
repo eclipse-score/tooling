@@ -39,7 +39,13 @@ HTML_THEME = "pydata_sphinx_theme"
 RTD_THEME = "sphinx_rtd_theme"
 ASSETS = Path(__file__).parent / "assets"
 LOGOS = Path(__file__).parent / "logos"
-CSS_FILES = ("css/score.css", "css/score_needs.css", "css/score_design.css", "css/score_search.css")
+CSS_FILES = (
+    "css/score.css",
+    "css/score_needs.css",
+    "css/score_design.css",
+    "css/score_lobster.css",
+    "css/score_search.css",
+)
 TEMPLATES = Path(__file__).parent / "templates"
 SEARCH_JS = "js/score_search.js"
 VERSION_JS = "js/score_version.js"

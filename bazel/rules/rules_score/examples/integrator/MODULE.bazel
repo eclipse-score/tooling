@@ -41,9 +41,9 @@ local_path_override(
 )
 
 bazel_dep(name = "rules_cc", version = "0.2.25")
-bazel_dep(name = "trlc", version = "3.1.2")
+bazel_dep(name = "trlc", version = "4.0.0")
 bazel_dep(name = "googletest", version = "1.17.0.bcr.2")
-bazel_dep(name = "lobster", version = "1.0.6")
+bazel_dep(name = "lobster", version = "1.1.2")
 
 # seooc's own llvm toolchain extension is a dev_dependency, so it is only
 # honored while seooc itself is the root module — it is stripped when seooc is

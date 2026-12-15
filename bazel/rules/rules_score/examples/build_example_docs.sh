@@ -23,6 +23,8 @@
 #
 # Usage:
 #   bazel/rules/rules_score/examples/build_example_docs.sh <out-dir> [example]
+#
+# DOCS_BAZEL_FLAGS holds additional flags for every build.
 set -euo pipefail
 
 # "<example dir>:<dependable_element doc target>"
@@ -54,6 +56,7 @@ fi
 
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 out_dir="$(mkdir -p "$1" && cd "$1" && pwd)"
+read -r -a bazel_flags <<<"${DOCS_BAZEL_FLAGS:-}"
 
 for entry in "${EXAMPLES[@]}"; do
   example="${entry%%:*}"
@@ -62,7 +65,7 @@ for entry in "${EXAMPLES[@]}"; do
   echo "==> Building documentation for example '${example}'"
   (
     cd "${script_dir}/${example}"
-    bazel build "//:${target}"
+    bazel build "${bazel_flags[@]}" "//:${target}"
 
     html_dir="$(bazel info bazel-bin)/${target}/html"
     if [[ ! -d "${html_dir}" ]]; then

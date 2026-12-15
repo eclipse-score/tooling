@@ -1391,7 +1391,6 @@ mod fta_pipeline_tests {
         let trlc = fs::read_to_string(dir.join("out").join("fta_events.trlc")).unwrap();
         assert!(trlc.contains("ScoreReq.RootCause CmB {"));
         assert!(trlc.contains("failure_modes = [Lib.FmA, Lib.FmB1, Lib.FmB2]"));
-        assert!(trlc.contains("// b_fta.puml:5\n"), "{trlc}");
         assert!(
             trlc.contains("diagram = \"b_fta.puml\"\n  line = 5\n"),
             "{trlc}"

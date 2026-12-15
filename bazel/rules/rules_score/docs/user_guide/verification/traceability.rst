@@ -141,12 +141,28 @@ An entry shows its source as ``<path>:<line>``. Records that Bazel generates
 from diagrams, the public API methods and the root causes, point at the
 ``.puml`` line they come from, not at the generated TRLC file.
 
-The source is plain text. To make it a link that opens the file at that line, set
-the prefix of your hosted source tree; the workspace-relative path is appended:
+The source is plain text. A stamped build turns it into a link to that line in
+the built commit. It needs a script that names the commit, here
+``tools/workspace_status.sh``:
+
+.. code-block:: bash
+
+   #!/usr/bin/env bash
+   set -euo pipefail
+   commit="$(git rev-parse HEAD)"
+   prefix="$(git rev-parse --show-prefix)"
+   echo "STABLE_GIT_COMMIT ${commit}"
+   echo "STABLE_GIT_PREFIX ${prefix}"
+
+and these lines in ``.bazelrc``:
 
 .. code-block:: text
 
-   bazel build //... --define=LOBSTER_SOURCE_ROOT=https://github.com/<org>/<repo>/blob/<commit>/
+   build:source_links --stamp
+   build:source_links --workspace_status_command=tools/workspace_status.sh
+   build:source_links --@score_tooling//bazel/rules/rules_score:repository_url=https://github.com/<org>/<repo>
+
+Build with ``--config=source_links``. Files of other modules stay plain text.
 
 Checklist
 ---------

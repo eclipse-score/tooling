@@ -19,12 +19,7 @@ import sys
 from pathlib import Path
 from typing import Any, NamedTuple
 
-_LEVEL_MAP = {
-    "error": logging.ERROR,
-    "warn": logging.WARNING,
-    "info": logging.INFO,
-    "debug": logging.DEBUG,
-}
+from tool_logging import add_log_level_argument, configure_logging
 
 DIRECTIVE_TO_TRLC: dict[str, str] = {
     "assumed_system_req": "ScoreReq.AssumedSystemReq",
@@ -35,9 +30,7 @@ DIRECTIVE_TO_TRLC: dict[str, str] = {
 
 SAFETY_MAP: dict[str, str] = {
     "QM": "ScoreReq.Asil.QM",
-    "ASIL_A": "ScoreReq.Asil.A",
     "ASIL_B": "ScoreReq.Asil.B",
-    "ASIL_C": "ScoreReq.Asil.C",
     "ASIL_D": "ScoreReq.Asil.D",
 }
 
@@ -152,6 +145,13 @@ def _collect_refs(name: str, fields: dict[str, str]) -> list[_Ref]:
     ]
 
 
+def _safety(name: str, fields: dict[str, str]) -> str:
+    value = (fields.get("safety", "").strip() or _DEFAULT_SAFETY).upper()
+    if value not in SAFETY_MAP:
+        raise ValueError(f"'{name}': unsupported safety '{value}' in ':safety:'; allowed: {', '.join(SAFETY_MAP)}")
+    return SAFETY_MAP[value]
+
+
 def _record_name(item: dict[str, Any]) -> str:
     return item["fields"].get("id") or re.sub(r"\W+", "_", item["title"]).strip("_")
 
@@ -192,7 +192,7 @@ def render_trlc(directives: list[dict[str, Any]], package: str, ref_package: str
         fields = item["fields"]
         trlc_type = DIRECTIVE_TO_TRLC[item["directive"]]
         name = _record_name(item)
-        safety = SAFETY_MAP.get(fields.get("safety", _DEFAULT_SAFETY).upper(), SAFETY_MAP[_DEFAULT_SAFETY])
+        safety = _safety(name, fields)
         description = _escape(item["body"] or item["title"])
         lines_out.extend(
             [
@@ -237,9 +237,9 @@ if __name__ == "__main__":
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--package", default=None)
     parser.add_argument("--ref-package", default=None)
-    parser.add_argument("--log-level", choices=["error", "warn", "info", "debug"], default="warn", dest="log_level")
+    add_log_level_argument(parser)
     args = parser.parse_args()
-    logging.basicConfig(level=_LEVEL_MAP[args.log_level], format="%(levelname)s: %(message)s")
+    configure_logging(args.log_level)
     if not args.input_file.exists():
         sys.exit(f"ERROR: file not found: {args.input_file}")
     try:

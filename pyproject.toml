@@ -30,10 +30,3 @@ known-first-party = ["manual_analysis", "test_case_coverage"]
 "docs/_gh_pages/test_*.py" = ["D101", "D102"]
 # Besides the above, these tests exercise private helpers of the unit under test.
 "manual_analysis/*_test.py" = ["D101", "D102", "SLF001"]
-
-[[tool.ty.overrides]]
-# The ty lint aspect only searches PyInfo.imports, which @lobster does not declare.
-include = ["bazel/rules/rules_score/src/**", "manual_analysis/**"]
-
-[tool.ty.overrides.analysis]
-allowed-unresolved-imports = ["lobster.**"]

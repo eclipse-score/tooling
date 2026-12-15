@@ -33,7 +33,7 @@ load(
     "safety_analysis",
 )
 load("@trlc//:trlc.bzl", "trlc_specification")
-load("//lib:analysis.bzl", "argv_of", "expect_failure_message", "file_content", "file_write_json", "inputs_of", "template_substitutions", "verdict_argv", "verdict_steps")
+load("//lib:analysis.bzl", "argv_of", "expect_failure_message", "file_content", "file_write_json", "inputs_of", "lobster_levels", "lobster_sources", "verdict_argv", "verdict_steps")
 
 _ASSEMBLER = "Action"
 _FM_SRC = Label("//:fixtures/aou_root_cause/failure_modes.trlc")
@@ -298,12 +298,12 @@ def _sa_fault_trees_checked_test(name):
     analysis_test(name = name, impl = _sa_fault_trees_checked_impl, target = ":" + name + "_sa")
 
 def _sa_report_impl(env, target):
-    config = template_substitutions(env, target, "traceability_config")
-    env.expect.that_str(config["{PUBLIC_API_BLOCK}"]).contains('requirements "Public API"')
-    env.expect.that_str(config["{PUBLIC_API_BLOCK}"]).contains(".lobster")
-    env.expect.that_str(config["{FM_BLOCK}"]).contains('trace to: "Public API"')
-    env.expect.that_str(config["{RC_BLOCK}"]).contains('trace to: "Failure Modes"')
-    env.expect.that_str(config["{ASSESSMENT_BLOCK}"]).contains('trace to: "Root Causes"')
+    config = lobster_levels(env, target, "traceability_config.yaml")
+    env.expect.that_str(config["Public API"]["kind"]).equals("requirements")
+    env.expect.that_str(lobster_sources(config["Public API"])).contains(".lobster")
+    env.expect.that_collection(config["Failure Modes"].get("trace-to", [])).contains_exactly(["Public API"])
+    env.expect.that_collection(config["Root Causes"].get("trace-to", [])).contains_exactly(["Failure Modes"])
+    env.expect.that_collection(config["Root Cause Assessments"].get("trace-to", [])).contains_exactly(["Root Causes"])
 
 # The report starts at the public API of the designs the failure modes depend on.
 def _sa_report_test(name):
@@ -324,9 +324,9 @@ def _sa_report_test(name):
     analysis_test(name = name, impl = _sa_report_impl, target = ":" + name + "_sa")
 
 def _sa_report_without_api_impl(env, target):
-    config = template_substitutions(env, target, "traceability_config")
-    env.expect.that_str(config["{PUBLIC_API_BLOCK}"]).equals("")
-    env.expect.that_bool("trace to" in config["{FM_BLOCK}"]).equals(False)
+    config = lobster_levels(env, target, "traceability_config.yaml")
+    env.expect.that_bool("Public API" in config).equals(False)
+    env.expect.that_bool("trace-to" in config["Failure Modes"]).equals(False)
 
 def _sa_report_without_api_test(name):
     _srcs_helper(name)
