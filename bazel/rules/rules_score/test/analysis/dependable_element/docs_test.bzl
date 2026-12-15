@@ -99,7 +99,7 @@ def _docs_index_outputs_impl(env, target):
     env.expect.that_collection(_short_paths(target[OutputGroupInfo].score_index.to_list())).contains_at_least(
         _short_paths(target[DefaultInfo].files.to_list()) + [
             root + "architecture.json",
-            root + "de_traceability_config",
+            root + "de_traceability_config.yaml",
             "{}/{}_report.json".format(pkg, target.label.name),
         ],
     )
@@ -277,7 +277,7 @@ def _docs_facade_outputs_impl(env, target):
     env.expect.that_collection([file.basename for file in target[DefaultInfo].files.to_list()]).contains_none_of([
         "index.rst",
         "html",
-        "de_traceability_config",
+        "de_traceability_config.yaml",
     ])
     env.expect.that_collection([file.basename for file in target[OutputGroupInfo].rules_score_docs.to_list()]).contains("html")
     env.expect.that_collection([file.basename for file in target[OutputGroupInfo].rules_score_rst.to_list()]).contains("index.rst")

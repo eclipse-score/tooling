@@ -81,8 +81,8 @@ def file_write_json(env, target, output_basename):
         return None
     return json.decode(action.content)
 
-def template_substitutions(env, target, output_basename):
-    """Returns the substitutions dict of the TemplateExpand action producing `output_basename`.
+def lobster_levels(env, target, output_basename):
+    """Returns {level name: level} of the LOBSTER config `output_basename`.
 
     Args:
         env: rules_testing analysis-test environment.
@@ -90,12 +90,16 @@ def template_substitutions(env, target, output_basename):
         output_basename: Output basename to match.
 
     Returns:
-        Substitutions dictionary, or an empty dictionary if the action is missing.
+        Levels in config order, or an empty dictionary if the action is missing.
     """
-    action = find_action(env, target, "TemplateExpand", output_basename)
-    if action == None:
+    config = file_write_json(env, target, output_basename)
+    if config == None:
         return {}
-    return action.substitutions
+    return {level["name"]: level for level in config["levels"]}
+
+def lobster_sources(level):
+    """Returns the source paths of a LOBSTER level, one per line."""
+    return "\n".join(level.get("source", []))
 
 def output_path(env, target, mnemonic, output_basename):
     """Returns the exec-root relative path of an action output.

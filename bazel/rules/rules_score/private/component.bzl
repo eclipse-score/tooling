@@ -25,7 +25,7 @@ load("//bazel/rules/rules_score/private:component_docs.bzl", "component_docs")
 load("//bazel/rules/rules_score/private:coverage_lock.bzl", "coverage_env", "requirement_manifest", "run_lock_check", "test_spec_manifest")
 load("//bazel/rules/rules_score/private:docs_tree.bzl", "docs_of")
 load("//bazel/rules/rules_score/private:label_path.bzl", "label_path", "lobster_label")
-load("//bazel/rules/rules_score/private:lobster_config.bzl", "MERGE_LOBSTER_ITEMS_ATTR", "check_unique_test_labels", "merge_lobster_files", "unique_test_reports")
+load("//bazel/rules/rules_score/private:lobster_config.bzl", "MERGE_LOBSTER_ITEMS_ATTR", "check_unique_test_labels", "lobster_level", "merge_lobster_files", "unique_test_reports")
 load("//bazel/rules/rules_score/private:lobster_report.bzl", "LOBSTER_CI_ATTR", "LOBSTER_REPORT_SUBRULES", "build_gtest_lobster", "build_lobster_report")
 load("//bazel/rules/rules_score/private:maturity.bzl", "maturity_attr", "report_violations")
 load("//bazel/rules/rules_score/private:requirement_sources.bzl", "collect_requirement_sources", "collect_trlc_files")
@@ -397,8 +397,7 @@ def _component_impl(ctx):
         )
 
     # -------------------------------------------------------------------------
-    # Generate Lobster Configuration: expand static template, substituting
-    # only the source file lists (the structure is fixed per variant).
+    # Lobster tracing policy: the levels are fixed, only their sources vary.
     # -------------------------------------------------------------------------
     # The report covers this component and everything nested in it.
     requirement_files = req_lobster_transitive_depset.to_list()
@@ -422,27 +421,27 @@ def _component_impl(ctx):
 
     # Every requirement needs a test and every test a requirement. Without
     # requirements there is nothing to trace to.
-    test_trace_to = '  trace to: "Component Requirements";' if requirement_files else ""
-    requirement_requires = (
-        '  requires: "Unit Test" or "Integration Test";\n  requires: "Architecture";' if requirement_files else ""
-    )
+    test_trace_to = ["Component Requirements"] if requirement_files else []
+    requirement_requires = [["Unit Test", "Integration Test"], ["Architecture"]] if requirement_files else []
+
+    # (kind, name, files, trace_to, requires)
+    level_specs = [
+        ("requirements", "Assumed System Requirements", asr_lobster_depset.to_list(), [], []),
+        ("requirements", "Feature Requirements", feat_req_lobster_depset.to_list(), [], []),
+        ("requirements", "Component Requirements", requirement_files, [], requirement_requires),
+        ("implementation", "Architecture", architecture_files.to_list(), ["Component Requirements"], []),
+        ("activity", "Unit Test", merged_unit_test_files, test_trace_to, []),
+        ("activity", "Integration Test", integration_test_files.to_list(), test_trace_to, []),
+    ]
 
     lobster = build_lobster_report(
         ctx,
-        config_name = ctx.attr.name + "_traceability_config",
-        template = ctx.file._lobster_comp_template,
-        sources = {
-            "{ASSUMED_SYSTEM_REQ_SOURCES}": asr_lobster_depset.to_list(),
-            "{FEAT_REQ_SOURCES}": feat_req_lobster_depset.to_list(),
-            "{COMP_REQ_SOURCES}": requirement_files,
-            "{ARCH_SOURCES}": architecture_files.to_list(),
-            "{UNIT_TEST_SOURCES}": merged_unit_test_files,
-            "{INTEGRATION_TEST_SOURCES}": integration_test_files.to_list(),
-        },
-        substitutions = {
-            "{COMP_REQ_REQUIRES}": requirement_requires,
-            "{TEST_TRACE_TO}": test_trace_to,
-        },
+        config_name = ctx.attr.name + "_traceability_config.yaml",
+        levels = [
+            lobster_level(kind, name, files, trace_to = trace_to, emit_empty = True, requires = requires)
+            for kind, name, files, trace_to, requires in level_specs
+        ],
+        inputs = [f for spec in level_specs for f in spec[2]],
     )
 
     test_specs_depset = depset(transitive = collected_test_specs)
@@ -558,11 +557,6 @@ _component_test = rule(
             executable = True,
             cfg = "exec",
             doc = "Tool to extract component requirements and generate architecture .lobster items for component traceability",
-        ),
-        "_lobster_comp_template": attr.label(
-            default = Label("//bazel/rules/rules_score/lobster/config:lobster_component_template"),
-            allow_single_file = True,
-            doc = "Lobster config template for component traceability.",
         ),
     }),
     subrules = LOBSTER_REPORT_SUBRULES,

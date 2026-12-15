@@ -14,7 +14,7 @@
 """Dependable-element traceability report assembly."""
 
 load("//bazel/rules/rules_score/private:docs_layout.bzl", "TRACEABILITY_DIR")
-load("//bazel/rules/rules_score/private:lobster_config.bzl", "format_lobster_block")
+load("//bazel/rules/rules_score/private:lobster_config.bzl", "lobster_level")
 load("//bazel/rules/rules_score/private:lobster_report.bzl", "build_lobster_report")
 load("//bazel/rules/rules_score/private:maturity.bzl", "is_development")
 
@@ -26,9 +26,9 @@ def build_de_traceability_report(ctx, sources):
     """Builds the DE Lobster config, report, HTML and RST pages.
 
     Generated whenever there is at least one Lobster input. Each level, and any
-    `trace to:` line pointing at it, is only emitted when it has sources (see
-    format_lobster_block), so levels a dependable element does not use cause no
-    false "missing reference" findings.
+    `trace-to` entry pointing at it, is only emitted when it has sources (see
+    lobster_level), so levels a dependable element does not use cause no false
+    "missing reference" findings.
 
     Args:
         ctx: Rule context of the dependable element index.
@@ -78,7 +78,7 @@ def build_de_traceability_report(ctx, sources):
 
     if has_any_lobster_input:
         # Release mode enforces a strict, uniform coverage policy: every level
-        # that checks another level's coverage (declares `trace to: "<target>"`)
+        # that checks another level's coverage (names it in `trace-to`)
         # is declared even when it has no sources. LOBSTER's coverage check runs
         # per checking level; with zero items there, every item of the target
         # level is reported as a "missing down reference". Without this, a
@@ -89,11 +89,11 @@ def build_de_traceability_report(ctx, sources):
         #   * Root Causes -> Failure Modes
         #   * Root Cause Assessments -> Root Causes and own Assumptions of Use
         # Assessments reference their component requirement measures by tag
-        # only; no `trace to:` edge points at Component Requirements, so a
+        # only; no `trace-to` edge points at Component Requirements, so a
         # component requirement needs no assessment.
         # In development these checking levels are omitted when empty.
         #
-        # A `trace to:` target level must itself exist in the config (an edge to
+        # A `trace-to` target level must itself exist in the config (an edge to
         # an absent level is an "unknown tracing target" error, not a coverage
         # failure), so Public API is also force-emitted empty in release purely
         # to stay a valid target.
@@ -132,8 +132,7 @@ def build_de_traceability_report(ctx, sources):
 
         lobster = build_lobster_report(
             ctx,
-            config_name = "{}/de_traceability_config".format(ctx.label.name),
-            template = ctx.file._lobster_de_template,
+            config_name = "{}/de_traceability_config.yaml".format(ctx.label.name),
             inputs = [
                 f
                 for files in [
@@ -156,8 +155,8 @@ def build_de_traceability_report(ctx, sources):
                 for f in files
             ],
             html = ctx.attr.generate_html_report,
-            substitutions = {
-                "{ASSUMED_SYSTEM_REQ_BLOCK}": format_lobster_block(
+            levels = [
+                lobster_level(
                     "requirements",
                     "Assumed System Requirements",
                     asr_list,
@@ -166,13 +165,13 @@ def build_de_traceability_report(ctx, sources):
                         (has_comp_req, "Component Requirements"),
                     )] if has_feat_req else [],
                 ),
-                "{FEAT_REQ_BLOCK}": format_lobster_block(
+                lobster_level(
                     "requirements",
                     "Feature Requirements",
                     feat_req_list,
                     trace_to = _cond_names((has_asr, "Assumed System Requirements")),
                 ),
-                "{RECEIVED_AOU_BLOCK}": format_lobster_block(
+                lobster_level(
                     "requirements",
                     "Received AoUs",
                     received_aou_list,
@@ -184,7 +183,7 @@ def build_de_traceability_report(ctx, sources):
                         (forwarded_aou_markers_list or strict, "Forwarded AoUs"),
                     )],
                 ),
-                "{FORWARDED_AOU_BLOCK}": format_lobster_block(
+                lobster_level(
                     "requirements",
                     "Forwarded AoUs",
                     forwarded_aou_markers_list,
@@ -192,7 +191,27 @@ def build_de_traceability_report(ctx, sources):
                     # Release: emitted empty so received AoUs lacking a forward are reported.
                     emit_empty = strict and has_received_aou,
                 ),
-                "{COMP_REQ_BLOCK}": format_lobster_block(
+                lobster_level(
+                    "requirements",
+                    "Public API",
+                    interface_req_list,
+                    emit_empty = strict,
+                ),
+                lobster_level(
+                    "requirements",
+                    "Failure Modes",
+                    fm_list,
+                    trace_to = _cond_names((has_public_api, "Public API")),
+                    emit_empty = strict,
+                ),
+                lobster_level(
+                    "activity",
+                    "Root Causes",
+                    rc_list,
+                    trace_to = _cond_names((has_fm, "Failure Modes")),
+                    emit_empty = strict,
+                ),
+                lobster_level(
                     "requirements",
                     "Component Requirements",
                     comp_req_list,
@@ -204,65 +223,45 @@ def build_de_traceability_report(ctx, sources):
                     emit_empty = asr_unchecked,
                     requires = comp_req_requires,
                 ),
-                "{UNIT_TEST_BLOCK}": format_lobster_block(
+                lobster_level(
                     "activity",
                     "Unit Test",
                     unit_test_list,
                     trace_to = _cond_names((has_comp_req, "Component Requirements")),
                     emit_empty = strict,
                 ),
-                "{INTEGRATION_TEST_BLOCK}": format_lobster_block(
+                lobster_level(
                     "activity",
                     "Integration Test",
                     integration_test_list,
                     trace_to = _cond_names((has_comp_req, "Component Requirements")),
                 ),
-                "{COVERAGE_BLOCK}": format_lobster_block(
+                lobster_level(
+                    "activity",
+                    "Manual Analysis",
+                    manual_analysis_files,
+                    trace_to = _cond_names((has_received_aou, "Received AoUs")),
+                ),
+                lobster_level(
                     "activity",
                     "Test Case Coverage",
                     coverage_list,
                     trace_to = _cond_names((has_comp_req, "Component Requirements")),
                     emit_empty = strict,
                 ),
-                "{MANUAL_ANALYSIS_BLOCK}": format_lobster_block(
-                    "activity",
-                    "Manual Analysis",
-                    manual_analysis_files,
-                    trace_to = _cond_names((has_received_aou, "Received AoUs")),
-                ),
-                "{ARCH_BLOCK}": format_lobster_block(
+                lobster_level(
                     "implementation",
                     "Architecture",
                     comp_arch_list,
                     trace_to = _cond_names((has_comp_req, "Component Requirements")),
                     emit_empty = strict,
                 ),
-                "{PUBLIC_API_BLOCK}": format_lobster_block(
-                    "requirements",
-                    "Public API",
-                    interface_req_list,
-                    emit_empty = strict,
-                ),
-                "{FM_BLOCK}": format_lobster_block(
-                    "requirements",
-                    "Failure Modes",
-                    fm_list,
-                    trace_to = _cond_names((has_public_api, "Public API")),
-                    emit_empty = strict,
-                ),
-                "{RC_BLOCK}": format_lobster_block(
-                    "activity",
-                    "Root Causes",
-                    rc_list,
-                    trace_to = _cond_names((has_fm, "Failure Modes")),
-                    emit_empty = strict,
-                ),
-                "{OWN_AOU_BLOCK}": format_lobster_block(
+                lobster_level(
                     "requirements",
                     "Assumptions of Use",
                     own_aou_list,
                 ),
-                "{ASSESSMENT_BLOCK}": format_lobster_block(
+                lobster_level(
                     "requirements",
                     "Root Cause Assessments",
                     assessment_list,
@@ -272,7 +271,7 @@ def build_de_traceability_report(ctx, sources):
                     ),
                     emit_empty = strict,
                 ),
-            },
+            ],
         )
         lobster_report_file = lobster.report
         lobster_html_report = lobster.html_report

@@ -11,20 +11,19 @@
 # SPDX-License-Identifier: Apache-2.0
 # *******************************************************************************
 """
-Loading-phase unit tests for format_lobster_sources()/format_lobster_block()
+Loading-phase unit tests for lobster_level() and unique_test_reports()
 (bazel/rules/rules_score/private/lobster_config.bzl).
 
-Both functions are pure Starlark -- they only read `.path` off whatever is
-passed as a "file" -- so plain `struct(path = ...)` fakes stand in for real
-File objects, and skylib's `loadingtest` (not `analysistest`) is used: no
-target_under_test / analysis phase is needed to exercise them.
+Both functions are pure Starlark -- they only read plain fields off their
+inputs -- so `struct(path = ...)` fakes stand in for real File objects, and
+skylib's `loadingtest` (not `analysistest`) is used: no target_under_test /
+analysis phase is needed to exercise them.
 """
 
 load("@bazel_skylib//lib:unittest.bzl", "loadingtest")
 load(
     "//bazel/rules/rules_score/private:lobster_config.bzl",
-    "format_lobster_block",
-    "format_lobster_sources",
+    "lobster_level",
     "unique_test_reports",
 )
 
@@ -40,131 +39,77 @@ def lobster_config_test_suite(name):
     """
     env = loadingtest.make(name)
 
-    # --- format_lobster_sources ----------------------------------------------
+    # --- lobster_level: empty level is omitted by default ----------------------
+    # An empty level that traces to another one would make LOBSTER flag every
+    # item at the target level as missing a reference.
 
     loadingtest.equals(
         env,
-        "sources_empty",
-        "",
-        format_lobster_sources([]),
+        "level_empty_omitted",
+        None,
+        lobster_level("requirements", "Feature Requirements", []),
     )
 
     loadingtest.equals(
         env,
-        "sources_multiple",
-        '  source: "a.lobster";\n  source: "b.lobster";',
-        format_lobster_sources([_fake_file("a.lobster"), _fake_file("b.lobster")]),
+        "level_empty_omitted_even_with_trace_to",
+        None,
+        lobster_level("requirements", "Component Requirements", [], trace_to = ["Feature Requirements"]),
     )
 
-    # --- format_lobster_block: empty level is omitted by default -------------
-    # This is the core bug fix: an empty level must not appear at all (and
-    # thus carry no `trace to:` edge), instead of rendering an empty block
-    # that would make LOBSTER flag every item at the target level as missing
-    # a reference.
+    # --- lobster_level: emit_empty keeps the trace-to edge active --------------
+    # Used in release mode to force a checking level (e.g. Unit Test) to exist
+    # without sources, so LOBSTER still reports the missing coverage.
 
     loadingtest.equals(
         env,
-        "block_empty_omitted",
-        "",
-        format_lobster_block("requirements", "Feature Requirements", []),
-    )
-
-    loadingtest.equals(
-        env,
-        "block_empty_omitted_even_with_trace_to",
-        "",
-        format_lobster_block(
-            "requirements",
-            "Component Requirements",
-            [],
-            trace_to = ["Feature Requirements"],
-        ),
-    )
-
-    # --- format_lobster_block: emit_empty keeps the trace-to edge active -----
-    # Used by callers in strict/release mode to force a checking level (e.g.
-    # Unit Test) to exist even without sources, so LOBSTER still reports
-    # missing coverage of the target level instead of silently skipping it.
-
-    loadingtest.equals(
-        env,
-        "block_empty_emit_empty_keeps_trace_to",
-        'activity "Unit Test" {\n\n  trace to: "Component Requirements";\n}',
-        format_lobster_block(
-            "activity",
-            "Unit Test",
-            [],
-            trace_to = ["Component Requirements"],
-            emit_empty = True,
-        ),
+        "level_empty_emit_empty_keeps_trace_to",
+        {"name": "Unit Test", "kind": "activity", "trace-to": ["Component Requirements"]},
+        lobster_level("activity", "Unit Test", [], trace_to = ["Component Requirements"], emit_empty = True),
     )
 
     loadingtest.equals(
         env,
-        "block_empty_emit_empty_no_trace_to",
-        'implementation "Public API" {\n\n}',
-        format_lobster_block(
-            "implementation",
-            "Public API",
-            [],
-            emit_empty = True,
-        ),
+        "level_empty_emit_empty_no_trace_to",
+        {"name": "Public API", "kind": "implementation"},
+        lobster_level("implementation", "Public API", [], emit_empty = True),
     )
 
-    # --- format_lobster_block: non-empty level ---------------------------------
+    # --- lobster_level: sources and trace-to -----------------------------------
 
     loadingtest.equals(
         env,
-        "block_with_sources_no_trace",
-        'requirements "Feature Requirements" {\n  source: "feat.lobster";\n}',
-        format_lobster_block("requirements", "Feature Requirements", [_fake_file("feat.lobster")]),
+        "level_with_multiple_sources",
+        {"name": "Feature Requirements", "kind": "requirements", "source": ["a.lobster", "b.lobster"]},
+        lobster_level("requirements", "Feature Requirements", [_fake_file("a.lobster"), _fake_file("b.lobster")]),
     )
-
-    # --- format_lobster_block: non-empty level, guarded trace_to present -------
-    # This is the "guarded" half of the fix: callers only pass a `trace_to`
-    # name when that target level is itself non-empty in the same config;
-    # this case verifies the trace line renders correctly once a caller does
-    # pass one.
 
     loadingtest.equals(
         env,
-        "block_with_sources_and_guarded_trace_to",
-        'requirements "Component Requirements" {\n  source: "comp.lobster";\n  trace to: "Feature Requirements";\n}',
-        format_lobster_block(
-            "requirements",
-            "Component Requirements",
-            [_fake_file("comp.lobster")],
-            trace_to = ["Feature Requirements"],
-        ),
+        "level_with_multiple_trace_to",
+        {
+            "name": "Root Causes",
+            "kind": "activity",
+            "source": ["rc.lobster"],
+            "trace-to": ["Failure Modes", "Public API"],
+        },
+        lobster_level("activity", "Root Causes", [_fake_file("rc.lobster")], trace_to = ["Failure Modes", "Public API"]),
     )
 
-    # --- format_lobster_block: multiple trace_to targets -----------------------
+    # --- lobster_level: requires (OR-of-sources override) ----------------------
+    # By default every level tracing to a target must cover each of its items.
+    # `requires` relaxes this to "any one of a group is sufficient".
 
     loadingtest.equals(
         env,
-        "block_with_multiple_trace_to",
-        'activity "Root Causes" {\n  source: "rc.lobster";\n  trace to: "Failure Modes";\n  trace to: "Public API";\n}',
-        format_lobster_block(
-            "activity",
-            "Root Causes",
-            [_fake_file("rc.lobster")],
-            trace_to = ["Failure Modes", "Public API"],
-        ),
-    )
-
-    # --- format_lobster_block: requires (OR-of-sources override) --------------
-    # By default, when multiple different levels each `trace to:` the same
-    # target, LOBSTER requires ALL of them to independently cover every item
-    # (AND across sources). `requires` overrides this to "any one of these is
-    # sufficient" for a given target level -- see e.g. Received AoUs, which
-    # must be covered by EITHER Component Requirements OR Forwarded AoUs, not
-    # both at once.
-
-    loadingtest.equals(
-        env,
-        "block_with_requires_or_group",
-        'requirements "Received AoUs" {\n  source: "aou.lobster";\n  requires: "Component Requirements" or "Forwarded AoUs";\n}',
-        format_lobster_block(
+        "level_with_requires_or_group",
+        {
+            "name": "Received AoUs",
+            "kind": "requirements",
+            "source": ["aou.lobster"],
+            "requires": [["Component Requirements", "Forwarded AoUs"]],
+        },
+        lobster_level(
             "requirements",
             "Received AoUs",
             [_fake_file("aou.lobster")],
@@ -174,39 +119,9 @@ def lobster_config_test_suite(name):
 
     loadingtest.equals(
         env,
-        "block_with_requires_single_name",
-        'requirements "Received AoUs" {\n  source: "aou.lobster";\n  requires: "Component Requirements";\n}',
-        format_lobster_block(
-            "requirements",
-            "Received AoUs",
-            [_fake_file("aou.lobster")],
-            requires = [["Component Requirements"]],
-        ),
-    )
-
-    loadingtest.equals(
-        env,
-        "block_with_requires_empty_group_omitted",
-        'requirements "Received AoUs" {\n  source: "aou.lobster";\n}',
-        format_lobster_block(
-            "requirements",
-            "Received AoUs",
-            [_fake_file("aou.lobster")],
-            requires = [[]],
-        ),
-    )
-
-    loadingtest.equals(
-        env,
-        "block_with_trace_to_and_requires_combined",
-        'requirements "Component Requirements" {\n  source: "comp.lobster";\n  trace to: "Feature Requirements";\n  requires: "Feature Requirements" or "Received AoUs";\n}',
-        format_lobster_block(
-            "requirements",
-            "Component Requirements",
-            [_fake_file("comp.lobster")],
-            trace_to = ["Feature Requirements"],
-            requires = [["Feature Requirements", "Received AoUs"]],
-        ),
+        "level_with_requires_empty_group_omitted",
+        {"name": "Received AoUs", "kind": "requirements", "source": ["aou.lobster"]},
+        lobster_level("requirements", "Received AoUs", [_fake_file("aou.lobster")], requires = [[]]),
     )
 
     # --- unique_test_reports -----------------------------------------------------

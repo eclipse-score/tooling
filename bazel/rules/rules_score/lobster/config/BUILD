@@ -11,7 +11,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # *******************************************************************************
 
-# Lobster-trlc YAML configs and report config templates for S-CORE traceability.
+# Lobster-trlc YAML configs for S-CORE traceability.
 # Used as defaults by rules_score rules (component, dependable_element, safety_analysis, etc.).
 
 filegroup(
@@ -72,28 +72,5 @@ filegroup(
 filegroup(
     name = "sphinx_needs_config",
     srcs = ["lobster_sphinx_needs.yaml"],
-    visibility = ["//visibility:public"],
-)
-
-# ---------------------------------------------------------------------------
-# Lobster report config templates: static structure with {PLACEHOLDER} markers
-# for source file lists. Used by rules_score to generate per-target configs
-# via ctx.actions.expand_template() — only the source paths vary.
-# ---------------------------------------------------------------------------
-filegroup(
-    name = "lobster_component_template",
-    srcs = ["lobster_component.conf.tpl"],
-    visibility = ["//visibility:public"],
-)
-
-filegroup(
-    name = "lobster_de_template",
-    srcs = ["lobster_de.conf.tpl"],
-    visibility = ["//visibility:public"],
-)
-
-filegroup(
-    name = "lobster_sa_template",
-    srcs = ["lobster_sa.conf.tpl"],
     visibility = ["//visibility:public"],
 )

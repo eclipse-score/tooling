@@ -20,7 +20,7 @@ cannot handle to their own dependees.
 Optionally also emits a second "markers" .lobster file: one synthetic item
 per forwarded entry, distinct from (but referencing) the original received
 AoU item. This is what lets the dependable_element's own traceability report
-show a "Forwarded AoUs" level with a `trace to: "Received AoUs"` edge —
+show a "Forwarded AoUs" level with a `trace-to: Received AoUs` edge —
 using the original (identity-preserved) items directly would create a tag
 collision with the "Received AoUs" level in the same report.
 
@@ -245,7 +245,7 @@ def build_forwarded_markers(
     Each marker is a distinct lobster item (its own tag, so it does not
     collide with the "Received AoUs" level in the same report) carrying a
     `refs` entry pointing at the original received AoU tag. This gives
-    LOBSTER a `trace to: "Received AoUs"` edge for AoUs that are being
+    LOBSTER a `trace-to: Received AoUs` edge for AoUs that are being
     chain-forwarded rather than handled locally. The forwarding
     justification becomes the marker's descriptive text.
 

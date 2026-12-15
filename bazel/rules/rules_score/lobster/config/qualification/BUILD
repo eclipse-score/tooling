@@ -17,7 +17,7 @@
 
 filegroup(
     name = "lobster_conf",
-    srcs = ["lobster.conf"],
+    srcs = ["lobster.yaml"],
     visibility = ["//bazel/rules/rules_score/docs/requirements:__pkg__"],
 )
 

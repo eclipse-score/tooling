@@ -97,7 +97,7 @@ lobster_trlc(
 
 lobster_test(
     name = "manual_analysis_report",
-    config = "lobster-report.conf",
+    config = "lobster-report.yaml",
     inputs = [
         ":manual_analysis",
         ":manual_analysis_requirements",

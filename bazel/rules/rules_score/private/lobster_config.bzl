@@ -12,12 +12,10 @@
 # *******************************************************************************
 
 """
-Utilities for filling out Lobster traceability report config templates.
+Utilities for Lobster inputs and tracing policies.
 
-Report configs are static .tpl files in tools/lobster/templates/; the only
-dynamic part is the list of source file paths for each level.  Rules call
-format_lobster_sources() to build the source-line block, then pass it as a
-substitution value to ctx.actions.expand_template().
+A tracing policy is a list of levels built with lobster_level(), which
+build_lobster_report() writes as the LOBSTER YAML config.
 """
 
 load("//bazel/rules/rules_score/private:verbosity.bzl", "get_log_level")
@@ -153,78 +151,35 @@ def check_unique_test_labels(label, unit_test_results, integration_test_results)
             fail("{}: test {} is listed as a test of more than one component.".format(label, result.test_label))
         seen[result.test_label] = True
 
-def format_lobster_sources(files):
-    """Format a list of File objects as lobster source lines.
+def lobster_level(kind, name, files, trace_to = [], emit_empty = False, requires = []):
+    """Returns one level of a LOBSTER tracing policy.
+
+    A level without files is omitted by default: LOBSTER reports every item of a
+    level it traces to as missing a reference. Callers must only name levels in
+    `trace_to` and `requires` that are part of the same policy.
 
     Args:
-        files: List of File objects to include as sources.
+        kind: "requirements", "implementation" or "activity".
+        name: Level name.
+        files: LOBSTER Files of the level.
+        trace_to: Names of the levels this level traces to. Each of those needs
+            coverage from every level tracing to it, unless it sets `requires`.
+        emit_empty: Keep the level without files, so that LOBSTER reports the
+            items of the `trace_to` levels as uncovered.
+        requires: OR-groups of names of levels tracing to this one; one level of
+            each group covers an item. Empty groups are dropped.
 
     Returns:
-        String containing one ``  source: "...";`` line per file, suitable
-        for substituting into a lobster config template placeholder.
-    """
-    return "\n".join(['  source: "{}";'.format(f.path) for f in files])
-
-def format_lobster_block(kind, name, files, trace_to = [], emit_empty = False, requires = []):
-    """Build a complete, optional LOBSTER config block.
-
-    By default returns "" (omitting the level entirely) when `files` is empty,
-    instead of emitting an empty block. An empty level that other levels
-    `trace to:` would make LOBSTER report every item at those other levels as
-    missing a reference, so callers must only pass names in `trace_to` for
-    levels that are themselves non-empty (i.e. also present in the same config).
-
-    Set `emit_empty = True` to declare the level even when it has no sources.
-    This keeps the level's `trace to:` policy edge active so that LOBSTER
-    reports a "missing down reference" for every item at the target level that
-    this (now source-less) level fails to cover — used in release mode to make
-    a missing verification level (e.g. no unit tests, no root causes) fail the
-    traceability check instead of silently disappearing from the policy.
-
-    By default, when *multiple* levels each declare `trace to: <this level>`,
-    LOBSTER requires ALL of them to independently cover every item here (an
-    AND across sources) -- see the `requires` config directive in LOBSTER's
-    documentation. Pass `requires` to relax this to an OR: each element is a
-    list of level names, rendered as a single `requires: "A" or "B";` line
-    (multiple elements become separate, independently-AND'd `requires:`
-    lines). Only include level names that are themselves present (non-empty
-    or emit_empty) in the same config, and that already declare a `trace to:`
-    line pointing at this level (`requires` narrows an existing mandatory
-    `trace to:` edge into an alternative, it does not create one).
-
-    Args:
-        kind: LOBSTER block kind, e.g. "requirements", "activity", "implementation".
-        name: Level name, used as the quoted block header.
-        files: List of File objects to include as sources; the block is
-            omitted entirely (returns "") when this list is empty, unless
-            `emit_empty` is True.
-        trace_to: List of level names this level traces to. Only include
-            names of levels that are themselves present (non-empty) in the
-            same config.
-        emit_empty: When True, emit the block header and `trace to:` lines even
-            if `files` is empty (no `source:` lines are produced). Defaults to
-            False.
-        requires: List of OR-groups (each a list of level names) that jointly
-            replace the default AND-of-sources coverage check for this level
-            with "any one of these is sufficient". Defaults to [] (no
-            override; the default AND-of-sources behaviour applies).
-
-    Returns:
-        The full block text (kind, header, sources, trace-to lines), or ""
-        when `files` is empty and `emit_empty` is False.
+        The level as a dict of the LOBSTER YAML schema, or None if omitted.
     """
     if not files and not emit_empty:
-        return ""
-    trace_lines = "".join(['  trace to: "{}";\n'.format(t) for t in trace_to])
-    requires_lines = "".join([
-        "  requires: {};\n".format(" or ".join(['"{}"'.format(n) for n in group]))
-        for group in requires
-        if group
-    ])
-    return '{kind} "{name}" {{\n{sources}\n{trace}{requires}}}'.format(
-        kind = kind,
-        name = name,
-        sources = format_lobster_sources(files),
-        trace = trace_lines,
-        requires = requires_lines,
-    )
+        return None
+    level = {"name": name, "kind": kind}
+    if files:
+        level["source"] = [f.path for f in files]
+    if trace_to:
+        level["trace-to"] = trace_to
+    or_groups = [group for group in requires if group]
+    if or_groups:
+        level["requires"] = or_groups
+    return level

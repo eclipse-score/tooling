@@ -21,7 +21,10 @@ def _lobster_report_rst_impl(ctx):
     for input_target in ctx.attr.inputs:
         lobster_config_substitutions.update(input_target[LobsterProvider].lobster_input)
 
-    lobster_config = ctx.actions.declare_file("{}_expanded_lobster.conf".format(ctx.attr.name))
+    # lobster-report selects the config parser by the file extension.
+    lobster_config = ctx.actions.declare_file(
+        "{}_expanded_lobster.{}".format(ctx.attr.name, ctx.file.config.extension or "conf"),
+    )
     ctx.actions.expand_template(
         template = ctx.file.config,
         output = lobster_config,
@@ -81,7 +84,7 @@ lobster_report_rst = rule(
         "config": attr.label(
             mandatory = True,
             allow_single_file = True,
-            doc = "Lobster configuration file (.conf)",
+            doc = "Lobster tracing policy (.yaml; the .conf format is deprecated by LOBSTER)",
         ),
         "inputs": attr.label_list(
             providers = [LobsterProvider],

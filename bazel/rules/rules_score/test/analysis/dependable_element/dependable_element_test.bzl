@@ -46,7 +46,8 @@ load(
     "file_write_json",
     "find_action",
     "flag_value",
-    "template_substitutions",
+    "lobster_levels",
+    "lobster_sources",
     "verdict_argv",
     "verdict_steps",
 )
@@ -68,12 +69,11 @@ _TRLC_CHECK_RUNNER = "trlc_check_runner"
 _LOBSTER_CI_REPORT = "lobster-ci-report"
 _TRACEABILITY_REPORT = "_index_report.json"
 _LOBSTER_CI_WARNING = "WARNING: lobster traceability check failed (maturity=development)"
-_ASR_LEVEL = 'requirements "Assumed System Requirements"'
-_ASR_TRACE = 'trace to: "Assumed System Requirements"'
-_FEAT_TRACE = 'trace to: "Feature Requirements"'
+_ASR = "Assumed System Requirements"
+_FEAT = "Feature Requirements"
 
-def _traceability_blocks(env, target):
-    return template_substitutions(env, target, "de_traceability_config")
+def _levels(env, target):
+    return lobster_levels(env, target, "de_traceability_config.yaml")
 
 def _fixture_label(target, subject_suffix, fixture_name):
     """Label of the fixture `fixture_name` created next to the subject `<prefix><subject_suffix>`."""
@@ -406,15 +406,14 @@ def _verbosity_test(name):
     )
 
 def _asr_level_impl(env, target):
-    blocks = _traceability_blocks(env, target)
-    asr = blocks["{ASSUMED_SYSTEM_REQ_BLOCK}"]
-    env.expect.that_str(asr).contains(_ASR_LEVEL)
-    env.expect.that_str(asr).contains("asr.lobster")
-    env.expect.that_str(asr).contains('requires: "Feature Requirements" or "Component Requirements"')
-    env.expect.that_bool("asr.lobster" in blocks["{FEAT_REQ_BLOCK}"]).equals(False)
-    env.expect.that_str(blocks["{FEAT_REQ_BLOCK}"]).contains(_ASR_TRACE)
-    env.expect.that_str(blocks["{COMP_REQ_BLOCK}"]).contains(_FEAT_TRACE)
-    env.expect.that_str(blocks["{COMP_REQ_BLOCK}"]).contains(_ASR_TRACE)
+    levels = _levels(env, target)
+    asr = levels[_ASR]
+    env.expect.that_str(asr["kind"]).equals("requirements")
+    env.expect.that_str(lobster_sources(asr)).contains("asr.lobster")
+    env.expect.that_collection(asr.get("requires", [])).contains_exactly([[_FEAT, "Component Requirements"]])
+    env.expect.that_bool("asr.lobster" in lobster_sources(levels[_FEAT])).equals(False)
+    env.expect.that_collection(levels[_FEAT].get("trace-to", [])).contains(_ASR)
+    env.expect.that_collection(levels["Component Requirements"].get("trace-to", [])).contains_at_least([_FEAT, _ASR])
 
 def _asr_level_test(name):
     asr = fixture_asr(name + "_asr")
@@ -428,14 +427,14 @@ def _asr_level_test(name):
     analysis_test(name = name, impl = _asr_level_impl, target = subject)
 
 def _asr_direct_impl(env, target):
-    blocks = _traceability_blocks(env, target)
-    asr = blocks["{ASSUMED_SYSTEM_REQ_BLOCK}"]
-    comp = blocks["{COMP_REQ_BLOCK}"]
-    env.expect.that_str(asr).contains("asr.lobster")
-    env.expect.that_bool("requires:" in asr).equals(False)
-    env.expect.that_str(blocks["{FEAT_REQ_BLOCK}"]).equals("")
-    env.expect.that_str(comp).contains(_ASR_TRACE)
-    env.expect.that_bool(_FEAT_TRACE in comp).equals(False)
+    levels = _levels(env, target)
+    asr = levels[_ASR]
+    comp = levels["Component Requirements"]
+    env.expect.that_str(lobster_sources(asr)).contains("asr.lobster")
+    env.expect.that_bool("requires" in asr).equals(False)
+    env.expect.that_bool(_FEAT in levels).equals(False)
+    env.expect.that_collection(comp.get("trace-to", [])).contains(_ASR)
+    env.expect.that_collection(comp.get("trace-to", [])).contains_none_of([_FEAT])
 
 def _asr_direct_test(name):
     asr = fixture_asr(name + "_asr")
@@ -448,14 +447,14 @@ def _asr_direct_test(name):
     analysis_test(name = name, impl = _asr_direct_impl, target = subject)
 
 def _integration_tests_impl(env, target):
-    blocks = _traceability_blocks(env, target)
+    levels = _levels(env, target)
     child = _fixture_label(target, "_de_index", "_child").name
-    env.expect.that_str(blocks["{INTEGRATION_TEST_BLOCK}"]).contains(child + ".integration_tests.lobster")
-    env.expect.that_str(blocks["{INTEGRATION_TEST_BLOCK}"]).contains('trace to: "Component Requirements"')
-    comp = blocks["{COMP_REQ_BLOCK}"]
-    env.expect.that_str(comp).contains('requires: "Unit Test" or "Integration Test";')
-    env.expect.that_str(comp).contains('requires: "Test Case Coverage";')
-    env.expect.that_str(comp).contains('requires: "Architecture";')
+    integration = levels["Integration Test"]
+    env.expect.that_str(lobster_sources(integration)).contains(child + ".integration_tests.lobster")
+    env.expect.that_collection(integration.get("trace-to", [])).contains("Component Requirements")
+    env.expect.that_collection(levels["Component Requirements"].get("requires", [])).contains_exactly(
+        [["Unit Test", "Integration Test"], ["Test Case Coverage"], ["Architecture"]],
+    )
 
 # Component tests of nested components cover Component Requirements alternatively to unit tests.
 def _integration_tests_test(name):
@@ -474,8 +473,8 @@ def _integration_tests_test(name):
     analysis_test(name = name, impl = _integration_tests_impl, target = subject)
 
 def _integration_tests_development_impl(env, target):
-    comp = _traceability_blocks(env, target)["{COMP_REQ_BLOCK}"]
-    env.expect.that_str(comp).contains('requires: "Unit Test" or "Integration Test";')
+    comp = _levels(env, target)["Component Requirements"]
+    env.expect.that_collection(comp.get("requires", [])).contains(["Unit Test", "Integration Test"])
 
 # Component tests are an alternative to unit tests at development maturity.
 def _integration_tests_development_test(name):
@@ -516,11 +515,11 @@ def _integration_test_shared_test(name):
     analysis_test(name = name, impl = _integration_test_shared_impl, target = subject, expect_failure = True)
 
 def _coverage_sources(env, target):
-    block = _traceability_blocks(env, target).get("{COVERAGE_BLOCK}", "")
+    level = _levels(env, target).get("Test Case Coverage", {})
     return [
-        line.strip().split('"')[1].split("/")[-2]
-        for line in block.split("\n")
-        if "/test_case_coverage.lobster" in line
+        path.split("/")[-2]
+        for path in level.get("source", [])
+        if path.endswith("/test_case_coverage.lobster")
     ]
 
 def _nested_coverage_lock_impl(env, target):
@@ -568,12 +567,11 @@ def _shared_coverage_lock_test(name):
     analysis_test(name = name, impl = _shared_coverage_lock_impl, target = subject)
 
 def _asr_only_impl(env, target, expect_checking_level):
-    comp = _traceability_blocks(env, target)["{COMP_REQ_BLOCK}"]
+    levels = _levels(env, target)
     if expect_checking_level:
-        env.expect.that_str(comp).contains('requirements "Component Requirements"')
-        env.expect.that_str(comp).contains(_ASR_TRACE)
+        env.expect.that_collection(levels.get("Component Requirements", {}).get("trace-to", [])).contains(_ASR)
     else:
-        env.expect.that_str(comp).equals("")
+        env.expect.that_bool("Component Requirements" in levels).equals(False)
 
 def _asr_only_release_impl(env, target):
     _asr_only_impl(env, target, True)
@@ -610,23 +608,18 @@ def _staged(target, section):
         if f.short_path.startswith(prefix)
     ])
 
-def _lobster_block(block):
-    """Splits a LOBSTER config block into its non-source lines and its source basenames."""
-    lines = [line for line in block.split("\n") if line]
-    return struct(
-        lines = [line for line in lines if not line.startswith("  source: ")],
-        sources = sorted([
-            line.removeprefix('  source: "').removesuffix('";').split("/")[-1]
-            for line in lines
-            if line.startswith("  source: ")
-        ]),
-    )
-
-def _expect_block(env, blocks, key, lines, sources = None):
-    block = _lobster_block(blocks[key])
-    env.expect.where(block = key).that_collection(block.lines).contains_exactly(lines).in_order()
+def _expect_level(env, levels, name, kind, trace_to = [], requires = [], sources = None):
+    """Expects level `name` to have exactly this policy; `sources` are basenames."""
+    level = dict(levels.get(name, {}))
+    actual_sources = [path.split("/")[-1] for path in level.pop("source", [])]
+    expected = {"name": name, "kind": kind}
+    if trace_to:
+        expected["trace-to"] = trace_to
+    if requires:
+        expected["requires"] = requires
+    env.expect.where(level = name).that_dict(level).contains_exactly(expected)
     if sources != None:
-        env.expect.where(block = key).that_collection(block.sources).contains_exactly(sources)
+        env.expect.where(level = name).that_collection(actual_sources).contains_exactly(sources)
 
 def _element(name, dependability_analysis, maturity = "release", **kwargs):
     """dependable_element with `dependability_analysis`; returns the `<name>_index` label."""
@@ -737,8 +730,8 @@ def _aou_forwarding_action_impl(env, target):
     env.expect.that_collection(
         [f.basename for f in target[ForwardedAoUInfo].chain_forwarded_lobster.to_list()],
     ).contains_exactly(["chain_forwarded_aous.lobster"])
-    markers = _traceability_blocks(env, target)["{FORWARDED_AOU_BLOCK}"]
-    env.expect.that_str(markers).contains("forwarded_aou_markers.lobster")
+    markers = _levels(env, target)["Forwarded AoUs"]
+    env.expect.that_str(lobster_sources(markers)).contains("forwarded_aou_markers.lobster")
 
 # The forwarding tool receives the YAML and the received AoUs, and its markers feed the traceability report.
 def _aou_forwarding_action_test(name):
@@ -826,28 +819,24 @@ def _diagram_inputs_test(name):
     analysis_test(name = name, impl = _diagram_inputs_impl, targets = {"index": index})
 
 def _assessment_config_own_aou_impl(env, target):
-    blocks = _traceability_blocks(env, target)
-    _expect_block(
+    levels = _levels(env, target)
+    _expect_level(
         env,
-        blocks,
-        "{ASSESSMENT_BLOCK}",
-        ['requirements "Root Cause Assessments" {', '  trace to: "Root Causes";', '  trace to: "Assumptions of Use";', "}"],
+        levels,
+        "Root Cause Assessments",
+        "requirements",
+        trace_to = ["Root Causes", "Assumptions of Use"],
         sources = [_fixture_label(target, "_de_index", "_sa").name + ".lobster"],
     )
-    _expect_block(
+    _expect_level(
         env,
-        blocks,
-        "{OWN_AOU_BLOCK}",
-        ['requirements "Assumptions of Use" {', "}"],
+        levels,
+        "Assumptions of Use",
+        "requirements",
         sources = [_fixture_label(target, "_de_index", "_aous").name + ".lobster"],
     )
-    _expect_block(env, blocks, "{RC_BLOCK}", ['activity "Root Causes" {', '  trace to: "Failure Modes";', "}"])
-    _expect_block(
-        env,
-        blocks,
-        "{COMP_REQ_BLOCK}",
-        ['requirements "Component Requirements" {', '  trace to: "Assumed System Requirements";', "}"],
-    )
+    _expect_level(env, levels, "Root Causes", "activity", trace_to = ["Failure Modes"])
+    _expect_level(env, levels, "Component Requirements", "requirements", trace_to = [_ASR])
 
 def _assessment_config_own_aou_test(name):
     asr = fixture_asr(name + "_asr")
@@ -861,16 +850,10 @@ def _assessment_config_own_aou_test(name):
     analysis_test(name = name, impl = _assessment_config_own_aou_impl, target = subject)
 
 def _assessment_config_no_aou_impl(env, target):
-    blocks = _traceability_blocks(env, target)
-    _expect_block(
-        env,
-        blocks,
-        "{ASSESSMENT_BLOCK}",
-        ['requirements "Root Cause Assessments" {', '  trace to: "Root Causes";', "}"],
-        sources = [],
-    )
-    env.expect.that_str(blocks["{OWN_AOU_BLOCK}"]).equals("")
-    _expect_block(env, blocks, "{RC_BLOCK}", ['activity "Root Causes" {', '  trace to: "Failure Modes";', "}"])
+    levels = _levels(env, target)
+    _expect_level(env, levels, "Root Cause Assessments", "requirements", trace_to = ["Root Causes"], sources = [])
+    env.expect.that_bool("Assumptions of Use" in levels).equals(False)
+    _expect_level(env, levels, "Root Causes", "activity", trace_to = ["Failure Modes"])
 
 def _assessment_config_no_aou_test(name):
     asr = fixture_asr(name + "_asr")
@@ -1194,8 +1177,8 @@ def _evidence(name, **kwargs):
     util.helper_target(_manual_evidence, name = name, **kwargs)
     return ":" + name
 
-_MANUAL_ANALYSIS = 'activity "Manual Analysis" {'
-_COMP_REQ_TO_ASR = ['requirements "Component Requirements" {', '  trace to: "Assumed System Requirements";', "}"]
+def _expect_manual_analysis(env, levels, trace_to = [], sources = None):
+    _expect_level(env, levels, "Manual Analysis", "activity", trace_to = trace_to, sources = sources)
 
 def _manual_analysis_subject(name, maturity, manual_analysis, deps = []):
     asr = fixture_asr(name + "_asr")
@@ -1219,10 +1202,10 @@ def _expect_report_inputs(env, target, evidence):
 
 def _manual_analysis_development_impl(env, target):
     evidence = _fixture_label(target, "_de_index", "_evidence").name + ".lobster"
-    blocks = _traceability_blocks(env, target)
-    _expect_block(env, blocks, "{MANUAL_ANALYSIS_BLOCK}", [_MANUAL_ANALYSIS, "}"], sources = [evidence])
-    env.expect.that_str(blocks["{RECEIVED_AOU_BLOCK}"]).equals("")
-    _expect_block(env, blocks, "{COMP_REQ_BLOCK}", _COMP_REQ_TO_ASR)
+    levels = _levels(env, target)
+    _expect_manual_analysis(env, levels, sources = [evidence])
+    env.expect.that_bool("Received AoUs" in levels).equals(False)
+    _expect_level(env, levels, "Component Requirements", "requirements", trace_to = [_ASR])
     _expect_report_inputs(env, target, [evidence])
 
 def _manual_analysis_development_test(name):
@@ -1234,25 +1217,16 @@ def _manual_analysis_release_impl(env, target):
         _fixture_label(target, "_de_index", "_evidence").name + ".lobster",
         _fixture_label(target, "_de_index", "_evidence_json").name + ".json",
     ]
-    blocks = _traceability_blocks(env, target)
-    _expect_block(
+    levels = _levels(env, target)
+    _expect_manual_analysis(env, levels, trace_to = ["Received AoUs"], sources = evidence)
+    _expect_level(
         env,
-        blocks,
-        "{MANUAL_ANALYSIS_BLOCK}",
-        [_MANUAL_ANALYSIS, '  trace to: "Received AoUs";', "}"],
-        sources = evidence,
+        levels,
+        "Received AoUs",
+        "requirements",
+        requires = [["Component Requirements", "Manual Analysis", "Forwarded AoUs"]],
     )
-    _expect_block(env, blocks, "{RECEIVED_AOU_BLOCK}", [
-        'requirements "Received AoUs" {',
-        '  requires: "Component Requirements" or "Manual Analysis" or "Forwarded AoUs";',
-        "}",
-    ])
-    _expect_block(env, blocks, "{COMP_REQ_BLOCK}", [
-        'requirements "Component Requirements" {',
-        '  trace to: "Assumed System Requirements";',
-        '  trace to: "Received AoUs";',
-        "}",
-    ])
+    _expect_level(env, levels, "Component Requirements", "requirements", trace_to = [_ASR, "Received AoUs"])
     _expect_report_inputs(env, target, evidence)
 
 def _manual_analysis_release_test(name):
@@ -1265,21 +1239,21 @@ def _manual_analysis_release_test(name):
     analysis_test(name = name, impl = _manual_analysis_release_impl, target = subject)
 
 def _manual_analysis_disabled_impl(env, target):
-    blocks = _traceability_blocks(env, target)
-    env.expect.that_str(blocks["{MANUAL_ANALYSIS_BLOCK}"]).equals("")
-    _expect_block(env, blocks, "{COMP_REQ_BLOCK}", _COMP_REQ_TO_ASR)
+    levels = _levels(env, target)
+    env.expect.that_bool("Manual Analysis" in levels).equals(False)
+    _expect_level(env, levels, "Component Requirements", "requirements", trace_to = [_ASR])
 
 def _manual_analysis_disabled_test(name):
     subject = _manual_analysis_subject(name, "development", [])
     analysis_test(name = name, impl = _manual_analysis_disabled_impl, target = subject)
 
 def _manual_analysis_feature_layer_impl(env, target):
-    blocks = _traceability_blocks(env, target)
-    _expect_block(env, blocks, "{MANUAL_ANALYSIS_BLOCK}", [_MANUAL_ANALYSIS, "}"])
-    _expect_block(env, blocks, "{FEAT_REQ_BLOCK}", ['requirements "Feature Requirements" {', "  " + _ASR_TRACE + ";", "}"])
-    comp = blocks["{COMP_REQ_BLOCK}"]
-    env.expect.that_str(comp).contains(_FEAT_TRACE)
-    env.expect.that_bool("requires:" in comp).equals(False)
+    levels = _levels(env, target)
+    _expect_manual_analysis(env, levels)
+    _expect_level(env, levels, _FEAT, "requirements", trace_to = [_ASR])
+    comp = levels["Component Requirements"]
+    env.expect.that_collection(comp.get("trace-to", [])).contains(_FEAT)
+    env.expect.that_bool("requires" in comp).equals(False)
 
 def _manual_analysis_feature_layer_test(name):
     asr = fixture_asr(name + "_asr")
@@ -1315,19 +1289,20 @@ def _manual_analysis_missing_output_test(name):
     analysis_test(name = name, impl = _manual_analysis_missing_output_impl, target = subject, expect_failure = True)
 
 def _received_aou_manual_analysis_impl(env, target, requires):
-    blocks = _traceability_blocks(env, target)
-    _expect_block(env, blocks, "{MANUAL_ANALYSIS_BLOCK}", [_MANUAL_ANALYSIS, '  trace to: "Received AoUs";', "}"])
-    _expect_block(
+    levels = _levels(env, target)
+    _expect_manual_analysis(env, levels, trace_to = ["Received AoUs"])
+    _expect_level(
         env,
-        blocks,
-        "{RECEIVED_AOU_BLOCK}",
-        ['requirements "Received AoUs" {', "  requires: {};".format(requires), "}"],
+        levels,
+        "Received AoUs",
+        "requirements",
+        requires = [requires],
         sources = [_fixture_label(target, "_de_index", "_lib_aous").name + ".lobster"],
     )
-    env.expect.that_str(blocks["{COMP_REQ_BLOCK}"]).equals("")
+    env.expect.that_bool("Component Requirements" in levels).equals(False)
 
 def _received_aou_manual_analysis_release_impl(env, target):
-    _received_aou_manual_analysis_impl(env, target, '"Manual Analysis" or "Forwarded AoUs"')
+    _received_aou_manual_analysis_impl(env, target, ["Manual Analysis", "Forwarded AoUs"])
 
 def _received_aou_manual_analysis_release_test(name):
     subject = fixture_dependable_element(
@@ -1338,7 +1313,7 @@ def _received_aou_manual_analysis_release_test(name):
     analysis_test(name = name, impl = _received_aou_manual_analysis_release_impl, target = subject)
 
 def _received_aou_manual_analysis_development_impl(env, target):
-    _received_aou_manual_analysis_impl(env, target, '"Manual Analysis"')
+    _received_aou_manual_analysis_impl(env, target, ["Manual Analysis"])
 
 def _received_aou_manual_analysis_development_test(name):
     subject = fixture_dependable_element(
@@ -1350,23 +1325,14 @@ def _received_aou_manual_analysis_development_test(name):
     analysis_test(name = name, impl = _received_aou_manual_analysis_development_impl, target = subject)
 
 def _received_aou_component_requirements_impl(env, target, with_manual_analysis):
-    blocks = _traceability_blocks(env, target)
-    _expect_block(env, blocks, "{COMP_REQ_BLOCK}", [
-        'requirements "Component Requirements" {',
-        '  trace to: "Received AoUs";',
-        "}",
-    ])
+    levels = _levels(env, target)
+    _expect_level(env, levels, "Component Requirements", "requirements", trace_to = ["Received AoUs"])
     if with_manual_analysis:
-        _expect_block(env, blocks, "{MANUAL_ANALYSIS_BLOCK}", [_MANUAL_ANALYSIS, '  trace to: "Received AoUs";', "}"])
+        _expect_manual_analysis(env, levels, trace_to = ["Received AoUs"])
     else:
-        env.expect.that_str(blocks["{MANUAL_ANALYSIS_BLOCK}"]).equals("")
-    _expect_block(env, blocks, "{RECEIVED_AOU_BLOCK}", [
-        'requirements "Received AoUs" {',
-        "  requires: {};".format(
-            '"Component Requirements" or "Manual Analysis" or "Forwarded AoUs"' if with_manual_analysis else '"Component Requirements" or "Forwarded AoUs"',
-        ),
-        "}",
-    ])
+        env.expect.that_bool("Manual Analysis" in levels).equals(False)
+    handlers = ["Component Requirements"] + (["Manual Analysis"] if with_manual_analysis else []) + ["Forwarded AoUs"]
+    _expect_level(env, levels, "Received AoUs", "requirements", requires = [handlers])
 
 def _received_aou_component_requirements_subject(name, manual_analysis):
     lib = _aou_element(name + "_lib")

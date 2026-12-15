@@ -251,11 +251,6 @@ def _dependable_element_index_attrs():
             default = False,
             doc = "Whether to additionally generate a standalone LOBSTER HTML traceability report. Off by default: it is not consumed anywhere (Sphinx renders the multi-page RST report instead) and only adds a build action.",
         ),
-        "_lobster_de_template": attr.label(
-            default = Label("//bazel/rules/rules_score/lobster/config:lobster_de_template"),
-            allow_single_file = True,
-            doc = "Lobster config template for dependable element traceability.",
-        ),
         "_lobster_rst_report": attr.label(
             default = Label("//tools/lobster_rst_report:lobster-rst-report"),
             executable = True,
