@@ -11,12 +11,12 @@
 # SPDX-License-Identifier: Apache-2.0
 # *******************************************************************************
 
-# Lobster configuration files for tool-qualification traceability.
+# Lobster tracing policy and conversion configs for tool-qualification traceability.
 # Used by the lobster_trlc, lobster_test, and lobster_report_rst targets in
 # //bazel/rules/rules_score/docs/requirements.
 
 filegroup(
-    name = "lobster_conf",
+    name = "lobster_policy",
     srcs = ["lobster.yaml"],
     visibility = ["//bazel/rules/rules_score/docs/requirements:__pkg__"],
 )
