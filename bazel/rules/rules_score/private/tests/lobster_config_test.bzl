@@ -30,6 +30,9 @@ load(
 def _fake_file(path):
     return struct(path = path)
 
+def _policy(level):
+    return level.policy if level else None
+
 def lobster_config_test_suite(name):
     """Defines the loading-phase test suite for lobster_config.bzl helpers.
 
@@ -47,14 +50,14 @@ def lobster_config_test_suite(name):
         env,
         "level_empty_omitted",
         None,
-        lobster_level("requirements", "Feature Requirements", []),
+        _policy(lobster_level("requirements", "Feature Requirements", [])),
     )
 
     loadingtest.equals(
         env,
         "level_empty_omitted_even_with_trace_to",
         None,
-        lobster_level("requirements", "Component Requirements", [], trace_to = ["Feature Requirements"]),
+        _policy(lobster_level("requirements", "Component Requirements", [], trace_to = ["Feature Requirements"])),
     )
 
     # --- lobster_level: emit_empty keeps the trace-to edge active --------------
@@ -65,14 +68,14 @@ def lobster_config_test_suite(name):
         env,
         "level_empty_emit_empty_keeps_trace_to",
         {"name": "Unit Test", "kind": "activity", "trace-to": ["Component Requirements"]},
-        lobster_level("activity", "Unit Test", [], trace_to = ["Component Requirements"], emit_empty = True),
+        _policy(lobster_level("activity", "Unit Test", [], trace_to = ["Component Requirements"], emit_empty = True)),
     )
 
     loadingtest.equals(
         env,
         "level_empty_emit_empty_no_trace_to",
         {"name": "Public API", "kind": "implementation"},
-        lobster_level("implementation", "Public API", [], emit_empty = True),
+        _policy(lobster_level("implementation", "Public API", [], emit_empty = True)),
     )
 
     # --- lobster_level: sources and trace-to -----------------------------------
@@ -81,7 +84,7 @@ def lobster_config_test_suite(name):
         env,
         "level_with_multiple_sources",
         {"name": "Feature Requirements", "kind": "requirements", "source": ["a.lobster", "b.lobster"]},
-        lobster_level("requirements", "Feature Requirements", [_fake_file("a.lobster"), _fake_file("b.lobster")]),
+        _policy(lobster_level("requirements", "Feature Requirements", [_fake_file("a.lobster"), _fake_file("b.lobster")])),
     )
 
     loadingtest.equals(
@@ -93,7 +96,7 @@ def lobster_config_test_suite(name):
             "source": ["rc.lobster"],
             "trace-to": ["Failure Modes", "Public API"],
         },
-        lobster_level("activity", "Root Causes", [_fake_file("rc.lobster")], trace_to = ["Failure Modes", "Public API"]),
+        _policy(lobster_level("activity", "Root Causes", [_fake_file("rc.lobster")], trace_to = ["Failure Modes", "Public API"])),
     )
 
     # --- lobster_level: requires (OR-of-sources override) ----------------------
@@ -109,19 +112,29 @@ def lobster_config_test_suite(name):
             "source": ["aou.lobster"],
             "requires": [["Component Requirements", "Forwarded AoUs"]],
         },
-        lobster_level(
+        _policy(lobster_level(
             "requirements",
             "Received AoUs",
             [_fake_file("aou.lobster")],
             requires = [["Component Requirements", "Forwarded AoUs"]],
-        ),
+        )),
     )
 
     loadingtest.equals(
         env,
         "level_with_requires_empty_group_omitted",
         {"name": "Received AoUs", "kind": "requirements", "source": ["aou.lobster"]},
-        lobster_level("requirements", "Received AoUs", [_fake_file("aou.lobster")], requires = [[]]),
+        _policy(lobster_level("requirements", "Received AoUs", [_fake_file("aou.lobster")], requires = [[]])),
+    )
+
+    # --- lobster_level: the files are report inputs ----------------------------
+
+    files = [_fake_file("a.lobster"), _fake_file("b.lobster")]
+    loadingtest.equals(
+        env,
+        "level_files_are_report_inputs",
+        files,
+        lobster_level("requirements", "Feature Requirements", files).files,
     )
 
     # --- unique_test_reports -----------------------------------------------------

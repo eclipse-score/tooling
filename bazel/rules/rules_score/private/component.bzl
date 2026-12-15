@@ -424,24 +424,17 @@ def _component_impl(ctx):
     test_trace_to = ["Component Requirements"] if requirement_files else []
     requirement_requires = [["Unit Test", "Integration Test"], ["Architecture"]] if requirement_files else []
 
-    # (kind, name, files, trace_to, requires)
-    level_specs = [
-        ("requirements", "Assumed System Requirements", asr_lobster_depset.to_list(), [], []),
-        ("requirements", "Feature Requirements", feat_req_lobster_depset.to_list(), [], []),
-        ("requirements", "Component Requirements", requirement_files, [], requirement_requires),
-        ("implementation", "Architecture", architecture_files.to_list(), ["Component Requirements"], []),
-        ("activity", "Unit Test", merged_unit_test_files, test_trace_to, []),
-        ("activity", "Integration Test", integration_test_files.to_list(), test_trace_to, []),
-    ]
-
     lobster = build_lobster_report(
         ctx,
         config_name = ctx.attr.name + "_traceability_config.yaml",
         levels = [
-            lobster_level(kind, name, files, trace_to = trace_to, emit_empty = True, requires = requires)
-            for kind, name, files, trace_to, requires in level_specs
+            lobster_level("requirements", "Assumed System Requirements", asr_lobster_depset.to_list(), emit_empty = True),
+            lobster_level("requirements", "Feature Requirements", feat_req_lobster_depset.to_list(), emit_empty = True),
+            lobster_level("requirements", "Component Requirements", requirement_files, emit_empty = True, requires = requirement_requires),
+            lobster_level("implementation", "Architecture", architecture_files.to_list(), trace_to = ["Component Requirements"], emit_empty = True),
+            lobster_level("activity", "Unit Test", merged_unit_test_files, trace_to = test_trace_to, emit_empty = True),
+            lobster_level("activity", "Integration Test", integration_test_files.to_list(), trace_to = test_trace_to, emit_empty = True),
         ],
-        inputs = [f for spec in level_specs for f in spec[2]],
     )
 
     test_specs_depset = depset(transitive = collected_test_specs)

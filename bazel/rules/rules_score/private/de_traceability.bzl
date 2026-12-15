@@ -133,27 +133,6 @@ def build_de_traceability_report(ctx, sources):
         lobster = build_lobster_report(
             ctx,
             config_name = "{}/de_traceability_config.yaml".format(ctx.label.name),
-            inputs = [
-                f
-                for files in [
-                    asr_list,
-                    feat_req_list,
-                    comp_req_list,
-                    comp_arch_list,
-                    unit_test_list,
-                    integration_test_list,
-                    interface_req_list,
-                    fm_list,
-                    rc_list,
-                    assessment_list,
-                    own_aou_list,
-                    received_aou_list,
-                    forwarded_aou_markers_list,
-                    coverage_list,
-                    manual_analysis_files,
-                ]
-                for f in files
-            ],
             html = ctx.attr.generate_html_report,
             levels = [
                 lobster_level(

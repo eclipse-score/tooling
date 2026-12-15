@@ -36,7 +36,7 @@ def build_gtest_lobster(xml_files):
     lobster_file, _ = subrule_lobster_gtest(xml_files)
     return lobster_file
 
-def build_lobster_report(ctx, config_name, levels, inputs, html = True):
+def build_lobster_report(ctx, config_name, levels, html = True):
     """Writes the tracing policy of `levels` and runs the report subrules.
 
     Args:
@@ -44,7 +44,7 @@ def build_lobster_report(ctx, config_name, levels, inputs, html = True):
         config_name: Output path of the config, relative to the package. LOBSTER
             reads it as YAML only with a .yaml extension.
         levels: lobster_level() results in report order; None entries are skipped.
-        inputs: Lobster Files the levels read.
+            The report reads the Files of the levels.
         html: Whether to also build the HTML report.
 
     Returns:
@@ -53,9 +53,10 @@ def build_lobster_report(ctx, config_name, levels, inputs, html = True):
     config = ctx.actions.declare_file(config_name)
 
     # JSON is valid YAML.
-    policy = {"levels": [level for level in levels if level]}
+    levels = [level for level in levels if level]
+    policy = {"levels": [level.policy for level in levels]}
     ctx.actions.write(config, json.encode_indent(policy, indent = "  ") + "\n")
-    report = subrule_lobster_report(inputs, config)
+    report = subrule_lobster_report([f for level in levels for f in level.files], config)
     return struct(
         config = config,
         report = report,

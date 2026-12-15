@@ -174,7 +174,8 @@ def lobster_level(kind, name, files, trace_to = [], emit_empty = False, requires
             each group covers an item. Empty groups are dropped.
 
     Returns:
-        The level as a dict of the LOBSTER YAML schema, or None if omitted.
+        struct(policy, files): the level as a dict of the LOBSTER YAML schema and
+        the Files that are report inputs, or None if the level is omitted.
     """
     if not files and not emit_empty:
         return None
@@ -186,4 +187,4 @@ def lobster_level(kind, name, files, trace_to = [], emit_empty = False, requires
     or_groups = [group for group in requires if group]
     if or_groups:
         level["requires"] = or_groups
-    return level
+    return struct(policy = level, files = files)

@@ -292,7 +292,6 @@ def _traceability_report(ctx, public_api, lobster_files, assessments):
                 emit_empty = True,
             ),
         ],
-        inputs = public_api + failure_modes + root_causes + assessments,
     )
 
 def _safety_analysis_impl(ctx):
