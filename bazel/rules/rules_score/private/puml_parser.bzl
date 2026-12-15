@@ -49,7 +49,7 @@ def disambiguated_stems(ctx, files):
     for f in puml_files:
         stem = f.basename.rsplit(".", 1)[0]
         if basename_counts[f.basename] > 1:
-            dir_part = paths.dirname(relative_source_path(f, ctx.label.package, ctx.label.workspace_name))
+            dir_part = paths.dirname(relative_source_path(f, ctx.label.package, ctx.label.repo_name))
             stem = "{}__{}".format(dir_part.replace("/", "_"), stem) if dir_part else stem
 
         previous = stem_sources.get(stem)

@@ -44,6 +44,7 @@ from clickable_plantuml import (
     _load_diagram_links,
     _node_source_key,
     _source_keys,
+    _staged_path,
     on_build_finished,
     on_builder_inited,
     on_config_inited,
@@ -325,6 +326,67 @@ def test_node_source_key_returns_none_for_tied_basename_overlap() -> None:
     )
 
     assert key is None
+
+
+@pytest.mark.parametrize(
+    ("source_key", "staged"),
+    [
+        ("pkg/a.puml", "pkg/a.puml"),
+        ("../dep+/pkg/a.puml", "_repos/dep/pkg/a.puml"),
+        ("../dep+1.2.3/pkg/a.puml", "_repos/dep/pkg/a.puml"),
+        ("../dep~1.2.3/pkg/a.puml", "_repos/dep/pkg/a.puml"),
+        ("../dep++ext+repo/pkg/a.puml", "_repos/dep++ext+repo/pkg/a.puml"),
+    ],
+)
+def test_staged_path_of_source_key(source_key: str, staged: str) -> None:
+    assert _staged_path(source_key) == staged
+
+
+def test_node_source_key_resolves_file_of_other_repository(tmp_path: Path) -> None:
+    # The staged file links to a repository outside the workspace, as a
+    # `local_path_override` does; its real path carries neither the key nor the repository name.
+    workspace = tmp_path / "execroot" / "_main"
+    srcdir = workspace / "bin" / "doc"
+    staged_dir = srcdir / "dynamic" / "_repos" / "dep" / "design"
+    staged_dir.mkdir(parents=True)
+    remote = tmp_path / "checkout" / "design"
+    remote.mkdir(parents=True)
+    (remote / "seq.puml").write_text("@startuml\n@enduml\n", encoding="utf-8")
+    os.symlink(remote / "seq.puml", staged_dir / "seq.puml")
+    source_keys = {"../dep+/design/seq.puml", "../other+/design/seq.puml", "pkg/seq.puml"}
+
+    node = {"filename": "seq.puml", "incdir": "dynamic/_repos/dep/design"}
+
+    assert _node_source_key(node, str(srcdir), str(workspace), source_keys) == "../dep+/design/seq.puml"
+
+
+def test_node_source_key_keeps_files_of_two_repositories_apart() -> None:
+    source_keys = {"../dep+/design/seq.puml", "../other+/design/seq.puml"}
+
+    assert (
+        _node_source_key({"filename": "seq.puml", "incdir": "v/_repos/other/design"}, "/ws", "/ws", source_keys)
+        == "../other+/design/seq.puml"
+    )
+    assert _node_source_key({"filename": "seq.puml", "incdir": "v/design"}, "/ws", "/ws", source_keys) is None
+
+
+def test_node_source_key_keeps_main_and_other_repository_file_of_one_path_apart(tmp_path: Path) -> None:
+    # Both repositories hold `pkg/seq.puml`; the file of the other one links to a
+    # checkout whose real path ends in the main repository's key.
+    workspace = tmp_path / "execroot" / "_main"
+    srcdir = workspace / "bin" / "doc"
+    (srcdir / "dynamic" / "_repos" / "dep" / "pkg").mkdir(parents=True)
+    (srcdir / "dynamic" / "pkg").mkdir(parents=True)
+    remote = tmp_path / "external" / "dep+" / "pkg"
+    remote.mkdir(parents=True)
+    (remote / "seq.puml").write_text("@startuml\n@enduml\n", encoding="utf-8")
+    os.symlink(remote / "seq.puml", srcdir / "dynamic" / "_repos" / "dep" / "pkg" / "seq.puml")
+    source_keys = {"../dep+/pkg/seq.puml", "pkg/seq.puml"}
+
+    dep = {"filename": "seq.puml", "incdir": "dynamic/_repos/dep/pkg"}
+    main = {"filename": "seq.puml", "incdir": "dynamic/pkg"}
+    assert _node_source_key(dep, str(srcdir), str(workspace), source_keys) == "../dep+/pkg/seq.puml"
+    assert _node_source_key(main, str(srcdir), str(workspace), source_keys) == "pkg/seq.puml"
 
 
 def test_doctree_read_unknown_node_is_debug_only(

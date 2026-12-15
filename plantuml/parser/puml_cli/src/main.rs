@@ -19,14 +19,14 @@ mod sinks;
 mod source_map;
 
 use clap::{ArgGroup, Parser};
-use diagnostics::{Failure, ToolError};
+use diagnostics::{Failure, Finding, ToolError};
 use diagnostics_cli::{init_logging, CliLogLevel, Reporter};
 use log::debug;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
-use puml_parser::Preprocessor;
+use puml_parser::{Preprocessor, SourceLine};
 use puml_utils::LogLevel;
 
 use crate::fta::{check_fta, run_fta};
@@ -158,7 +158,9 @@ struct Args {
 
     /// Workspace-relative source path embedded in source locations, one per
     /// `--include-file` (same order); omit entirely or give exactly one per
-    /// `--include-file`. Must be relative.
+    /// `--include-file`. Must be relative. With `--source-name` as well, a
+    /// diagram must not include a file of another repository (source path
+    /// `../<repo>/...`).
     #[arg(long)]
     include_source_name: Vec<String>,
 
@@ -347,6 +349,12 @@ fn load_diagrams(
             .unwrap_or_else(|| file.to_string_lossy().into_owned())
     };
 
+    // Repositories are told apart by source names only.
+    let check_repos = !args.source_name.is_empty() && !args.include_source_name.is_empty();
+    if !check_repos && !include_files.is_empty() {
+        debug!("Cross-repository !include check skipped: needs --source-name and --include-source-name");
+    }
+
     debug!("Parsing started");
     let mut preprocessor = Preprocessor::new();
     let mut inputs = Vec::with_capacity(file_list.len());
@@ -361,6 +369,13 @@ fn load_diagrams(
                 continue;
             }
         };
+        if let Some(finding) = check_repos
+            .then(|| cross_repo_include(&name_of(path), content.origins.as_deref(), &name_of))
+            .flatten()
+        {
+            unparsed.push(finding);
+            continue;
+        }
         // Parsers only stamp `source_path` into `SourceLocation`s, so a path
         // built from `source_file` suffices.
         let output_stem = args.output_stem.get(i).map(String::as_str);
@@ -407,6 +422,37 @@ fn load_diagrams(
     }
     fail_on_unparsed(unparsed)?;
     Ok((inputs, parsed_diagrams))
+}
+
+/// Repository of a source path: `<repo>` for `../<repo>/...`, else "" (own).
+fn source_repo(name: &str) -> &str {
+    name.strip_prefix("../")
+        .and_then(|rest| rest.split_once('/'))
+        .map_or("", |(repo, _)| repo)
+}
+
+/// A finding if `diagram` includes a file of another repository: staging
+/// places each repository's files in its own tree, so the path would not resolve.
+fn cross_repo_include(
+    diagram: &str,
+    origins: Option<&[SourceLine]>,
+    name_of: &dyn Fn(&Path) -> String,
+) -> Option<Finding> {
+    let repo = source_repo(diagram);
+    let included = origins?
+        .iter()
+        .map(|origin| name_of(&origin.file))
+        .find(|name| source_repo(name) != repo)?;
+    Some(
+        Finding::new(
+            "puml-preprocessor.cross-repo-include",
+            format!(
+                "{diagram}: !include of {included} crosses repositories; move the fragment \
+                 into the repository of the diagram"
+            ),
+        )
+        .in_file(diagram),
+    )
 }
 
 #[cfg(test)]
@@ -783,6 +829,67 @@ mod cli_input_tests {
                 .any(|(file, line)| file == "pkg/main.puml" && *line > 8),
             "{locations:?}"
         );
+    }
+
+    fn load_include(diagram_name: &str, fragment_name: &str) -> Result<Vec<ParsedDiagram>, String> {
+        let dir = unique_dir("repo_include");
+        write(&dir.join("main.puml"), MAIN_DIAGRAM);
+        fs::create_dir_all(dir.join("sub")).unwrap();
+        write(&dir.join("sub/frag.puml"), FRAGMENT);
+        let result = load(&[
+            "--file",
+            dir.join("main.puml").to_str().unwrap(),
+            "--source-name",
+            diagram_name,
+            "--include-file",
+            dir.join("sub/frag.puml").to_str().unwrap(),
+            "--include-source-name",
+            fragment_name,
+            "--diagram-type",
+            "sequence",
+        ]);
+        fs::remove_dir_all(&dir).ok();
+        result
+    }
+
+    #[test]
+    fn include_within_another_repository_is_accepted() {
+        load_include("../dep+/pkg/main.puml", "../dep+/pkg/sub/frag.puml").unwrap();
+    }
+
+    #[test]
+    fn include_without_source_name_is_not_checked_for_repositories() {
+        let dir = unique_dir("repo_include_unnamed");
+        write(&dir.join("main.puml"), MAIN_DIAGRAM);
+        fs::create_dir_all(dir.join("sub")).unwrap();
+        write(&dir.join("sub/frag.puml"), FRAGMENT);
+        let result = load(&[
+            "--file",
+            dir.join("main.puml").to_str().unwrap(),
+            "--source-name",
+            "../dep+/pkg/main.puml",
+            "--include-file",
+            dir.join("sub/frag.puml").to_str().unwrap(),
+            "--diagram-type",
+            "sequence",
+        ]);
+        fs::remove_dir_all(&dir).ok();
+        result.unwrap();
+    }
+
+    #[test]
+    fn include_across_repositories_is_rejected() {
+        for (diagram, fragment) in [
+            ("pkg/main.puml", "../dep+/pkg/sub/frag.puml"),
+            ("../dep+/pkg/main.puml", "pkg/sub/frag.puml"),
+            ("../dep+/pkg/main.puml", "../other+/pkg/sub/frag.puml"),
+        ] {
+            let error = load_include(diagram, fragment).unwrap_err();
+            assert!(
+                error.contains(&format!("!include of {fragment} crosses repositories")),
+                "{error}"
+            );
+        }
     }
 
     #[test]

@@ -36,7 +36,7 @@ def puml_parser_test_suite(name):
         name: Suite name; test targets and the `<name>_tests` test_suite derive from it.
     """
     env = loadingtest.make(name)
-    ctx = struct(label = struct(package = "pkg", workspace_name = ""))
+    ctx = struct(label = struct(package = "pkg", repo_name = ""))
 
     loadingtest.equals(
         env,

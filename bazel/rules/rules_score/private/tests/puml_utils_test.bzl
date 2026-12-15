@@ -15,7 +15,7 @@ Loading-phase unit tests for plan_view_layout() and the page renderers
 (bazel/rules/rules_score/private/puml_utils.bzl).
 
 `plan_view_layout` is pure Starlark -- it only reads `.short_path` / `.extension`
-/ `.owner.workspace_name` off whatever is passed as a "file" -- so plain
+/ `.owner.repo_name` off whatever is passed as a "file" -- so plain
 `struct(short_path = ..., extension = ..., owner = ...)` fakes stand in for
 real File objects, and skylib's `loadingtest` (not `analysistest`) is used: no
 target_under_test / analysis phase is needed.
@@ -25,6 +25,7 @@ load("@bazel_skylib//lib:unittest.bzl", "loadingtest")
 load("//bazel/rules/rules_score/private:docs_rst.bzl", "rst")
 load(
     "//bazel/rules/rules_score/private:puml_utils.bzl",
+    "module_collision_errors",
     "plan_view_layout",
     "render_diagram_page",
     "render_view_index",
@@ -34,13 +35,11 @@ load(
 def _fake_file(short_path, owner_repo = None):
     """Create a file-like struct for layout planning tests.
 
-    `owner_repo` fakes `File.owner.workspace_name` -- omitted (None) for
-    plain same-build-main-repo fakes used by most cases below; set it to
-    model a file whose owning label lives in a specific repository, for the
-    `own_repo`-aware short_path-marker-stripping tests."""
+    `owner_repo` fakes `File.owner.repo_name`; omitted (None) for files of
+    the main repository."""
     basename = short_path.split("/")[-1]
     extension = basename.split(".")[-1] if "." in basename else ""
-    owner = struct(workspace_name = owner_repo) if owner_repo != None else None
+    owner = struct(repo_name = owner_repo) if owner_repo != None else None
     return struct(short_path = short_path, basename = basename, extension = extension, path = short_path, owner = owner)
 
 def puml_utils_test_suite(name):
@@ -112,6 +111,60 @@ def puml_utils_test_suite(name):
         ["index.rst"],
         [path for path, page in two_with_metadata.pages.items() if badge[0] in page],
     )
+
+    # A repository directory is kept and titled after its module; the
+    # directories around it collapse as usual.
+    multi_repo = view_navigation(
+        plan_view_layout(
+            [
+                _fake_file("a.puml"),
+                _fake_file("../dep+/pkg/b.puml", owner_repo = "dep+"),
+                _fake_file("../dep+/pkg/c.puml", owner_repo = "dep+"),
+            ],
+            "",
+        ),
+        "Static Design",
+        icon = "package",
+    )
+    loadingtest.equals(
+        env,
+        "navigation_other_repo_pages",
+        ["_repos/dep/index.rst", "_repos/dep/pkg/b.rst", "_repos/dep/pkg/c.rst", "_repos/dep/pkg/index.rst", "a.rst", "index.rst"],
+        sorted(multi_repo.pages.keys()),
+    )
+    loadingtest.equals(
+        env,
+        "navigation_other_repo_root_index",
+        render_view_index(
+            "Static Design",
+            None,
+            ["_repos/dep/index", "a"],
+            items = [
+                rst.item("dep", "_repos/dep/index", "file-directory", ":bdg-info:`2 pages`"),
+                rst.item("A", "a", "package", ":bdg-secondary:`Diagram`"),
+            ],
+        ),
+        multi_repo.pages["index.rst"],
+    )
+
+    # Several repositories keep the `_repos` page, titled "Other Repositories".
+    two_repos = view_navigation(
+        plan_view_layout(
+            [
+                _fake_file("../dep+/b.puml", owner_repo = "dep+"),
+                _fake_file("../lib+1.0/c.puml", owner_repo = "lib+1.0"),
+            ],
+            "",
+        ),
+        "Static Design",
+    )
+    loadingtest.equals(
+        env,
+        "navigation_two_repos_pages",
+        ["_repos/dep/b.rst", "_repos/dep/index.rst", "_repos/index.rst", "_repos/lib/c.rst", "_repos/lib/index.rst", "index.rst"],
+        sorted(two_repos.pages.keys()),
+    )
+    loadingtest.equals(env, "navigation_two_repos_title", True, "Other Repositories" in two_repos.pages["_repos/index.rst"])
 
     two = view_navigation(plan_view_layout([_fake_file("a.puml"), _fake_file("sub/b.puml"), _fake_file("sub/c.puml")], ""), "Static Design", icon = "package", summary = "Summary.")
     loadingtest.equals(env, "navigation_indexes_root", "index.rst", two.root_index)
@@ -376,27 +429,35 @@ def puml_utils_test_suite(name):
         reserved_plan.errors,
     )
 
-    # --- a file from another repository is rejected ------------------------------
-    # short_path for an external-repo file starts with "../"; there is no
-    # in-tree relative path to stage it at.
+    # --- a file of another repository stages below _repos/<module>/ -----------
 
-    external_repo_file = _fake_file("../other_repo+/pkg/overview.puml")
-    external_repo_plan = plan_view_layout([external_repo_file], "")
+    other_overview = _fake_file("../other_repo+/pkg/overview.puml", owner_repo = "other_repo+")
+    other_detail = _fake_file("../other_repo+/pkg/sub/detail.puml", owner_repo = "other_repo+")
+    other_plan = plan_view_layout([other_overview, other_detail], "mypkg")
 
+    loadingtest.equals(env, "other_repo_no_errors", [], other_plan.errors)
     loadingtest.equals(
         env,
-        "external_repo_file_rejected",
-        ["'../other_repo+/pkg/overview.puml' lives outside this repository; architectural_design view files must live in the same repository as the target"],
-        external_repo_plan.errors,
+        "other_repo_staged_below_repos",
+        [
+            (other_overview, "_repos/other_repo/pkg/overview.puml"),
+            (other_detail, "_repos/other_repo/pkg/sub/detail.puml"),
+        ],
+        other_plan.staged,
+    )
+    loadingtest.equals(
+        env,
+        "other_repo_wrappers",
+        [
+            (other_overview, "_repos/other_repo/pkg", "overview"),
+            (other_detail, "_repos/other_repo/pkg/sub", "detail"),
+        ],
+        other_plan.wrappers,
     )
 
-    # --- own-repo file is accepted even when it isn't the build's main repo -----
-    # Bazel's short_path prefixes every file living outside the build's *main*
-    # repository with "../<repo>/", even when that repository is the SAME one
-    # the consuming architectural_design target itself lives in (e.g. this
-    # target is built as someone else's dependency, not as the build's root
-    # module). own_repo lets relative_source_path() tell that apart from a
-    # genuinely different repository -- see relative_source_path's docstring.
+    # --- own-repo file is staged package-relative when not the main repo -------
+    # short_path carries "../<repo>/" for every non-main repository, the
+    # target's own one included.
 
     own_repo_overview = _fake_file("../some_other_library+/overview.puml", owner_repo = "some_other_library+")
     own_repo_plan = plan_view_layout([own_repo_overview], "", own_repo = "some_other_library+")
@@ -409,14 +470,41 @@ def puml_utils_test_suite(name):
         own_repo_plan.staged,
     )
 
-    # --- a genuinely different repository is still rejected with own_repo set --
+    # --- a main-repo file of a target in another repository stages below _main -
 
-    other_repo_overview = _fake_file("../other_repo+/overview.puml", owner_repo = "other_repo+")
-    other_repo_plan = plan_view_layout([other_repo_overview], "", own_repo = "some_other_library+")
+    main_overview = _fake_file("pkg/overview.puml", owner_repo = "")
+    main_plan = plan_view_layout([main_overview], "", own_repo = "some_other_library+")
 
     loadingtest.equals(
         env,
-        "different_repo_still_rejected_with_own_repo_set",
-        ["'../other_repo+/overview.puml' lives outside this repository; architectural_design view files must live in the same repository as the target"],
-        other_repo_plan.errors,
+        "main_repo_file_of_dependency_target_staged",
+        [(main_overview, "_repos/_main/pkg/overview.puml")],
+        main_plan.staged,
+    )
+
+    # --- a local _repos/ directory is reserved for other repositories ----------
+
+    local_repos = _fake_file("_repos/other_repo/pkg/overview.puml")
+    reserved_plan = plan_view_layout([local_repos, other_overview], "")
+
+    loadingtest.equals(
+        env,
+        "local_repos_dir_is_reserved",
+        ["'_repos/other_repo/pkg/overview.puml' would stage below '_repos/', which is reserved for files of other repositories; move or rename the directory"],
+        reserved_plan.errors,
+    )
+    loadingtest.equals(env, "local_repos_dir_file_not_staged", [(other_overview, "_repos/other_repo/pkg/overview.puml")], reserved_plan.staged)
+
+    # --- versions of one module share a module directory ----------------------
+
+    v1 = _fake_file("../dep+1.0/a.puml", owner_repo = "dep+1.0")
+    v1_other = _fake_file("../dep+1.0/b.puml", owner_repo = "dep+1.0")
+    v2 = _fake_file("../dep+2.0/a.puml", owner_repo = "dep+2.0")
+    loadingtest.equals(env, "one_version_no_collision", [], module_collision_errors([v1, v1_other, other_overview]))
+    loadingtest.equals(env, "own_repo_ignored", [], module_collision_errors([_fake_file("a.puml"), v1]))
+    loadingtest.equals(
+        env,
+        "two_versions_collide_once",
+        ["repositories 'dep+1.0' and 'dep+2.0' would both stage below '_repos/dep/'; list files of one version of the module only"],
+        module_collision_errors([v1, v2, v1_other, v2]),
     )

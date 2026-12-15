@@ -16,55 +16,115 @@ indexes for one architectural design view (static/dynamic/public_api/internal_ap
 
 load("@bazel_skylib//lib:paths.bzl", "paths")
 load("//bazel/rules/rules_score/private:docs_rst.bzl", "rst")
+load("//bazel/rules/rules_score/private:label_path.bzl", "repo_segment")
 
-def relative_source_path(file, package, own_repo = None):
-    """Return `file`'s path relative to `package`, or its workspace-relative short_path.
+# Directory of the view below which files of other repositories stage.
+OTHER_REPOS_DIR = "_repos"
 
-    A file outside `package` keeps its full workspace-relative short_path --
-    never just the bare basename, which would silently collide two same-named
-    files that live in different directories outside the package.
+def file_repo(file):
+    """Canonical name of the repository owning `file`; "" for the main repository.
 
-    `file.short_path` carries a "../<repo>/" marker whenever `file` doesn't
-    live in the build's *main* (root) repository -- even when it lives in the
-    same repository as the rule consuming it, e.g. this architectural_design
-    target's own package, when that target is itself built as someone else's
-    dependency rather than as the build's root module. When `own_repo` (the
-    consuming rule's own `ctx.label.workspace_name`) matches `file`'s owning
-    label's repository, that marker is stripped first so staging paths are
-    keyed off the rule's own repository, not whichever repository happens to
-    be the build's root.
+    The `None` owner only occurs for the file fakes of the unit tests.
+    """
+    return file.owner.repo_name if file.owner != None else ""
+
+def repo_relative_path(file):
+    """`file.short_path` without the `../<repo>/` prefix of a non-main repository."""
+    repo = file_repo(file)
+    return file.short_path.removeprefix("../{}/".format(repo)) if repo else file.short_path
+
+def _staged_module(file):
+    """Directory name below `_repos/` of a file of another repository."""
+    return repo_segment(file.owner) if file.owner != None else "_main"
+
+def relative_source_path(file, package, own_repo = ""):
+    """Return the path `file` stages at, below its view directory.
+
+    A file of the rule's own repository stages at its path relative to
+    `package`, or at its repository-relative path outside `package`. A file of
+    another repository stages at `_repos/<module>/<repository-relative path>`,
+    so relative paths between files of one repository still resolve.
 
     Args:
         file: Source file being staged.
         package: Package path of the consuming rule.
-        own_repo: Optional repository name of the consuming rule.
+        own_repo: `ctx.label.repo_name` of the consuming rule.
 
     Returns:
-        File path relative to the package or workspace root.
+        Staged path, relative to the view directory.
     """
-    short_path = file.short_path
-    owner = file.owner
-    if own_repo and owner != None and owner.workspace_name == own_repo:
-        own_repo_marker = "../" + own_repo + "/"
-        if short_path.startswith(own_repo_marker):
-            short_path = short_path[len(own_repo_marker):]
+    path = repo_relative_path(file)
+    if file_repo(file) != own_repo:
+        return "{}/{}/{}".format(OTHER_REPOS_DIR, _staged_module(file), path)
     prefix = package + "/" if package else ""
-    if prefix and short_path.startswith(prefix):
-        return short_path[len(prefix):]
-    return short_path
+    if prefix and path.startswith(prefix):
+        return path[len(prefix):]
+    return path
+
+def module_collision_errors(files, own_repo = ""):
+    """Errors for repositories of `files` that would share one `_repos/<module>/` directory.
+
+    Two versions of a module (`dep+1.0`, `dep+2.0`) have one module name, so
+    their files would merge into one tree.
+
+    Args:
+        files: Files staged in one view, fragments included.
+        own_repo: `ctx.label.repo_name` of the consuming rule.
+
+    Returns:
+        List of human-readable messages, one per colliding pair of repositories.
+    """
+    first_repo_of_module = {}
+    reported = {}
+    errors = []
+    for f in files:
+        repo = file_repo(f)
+        if repo == own_repo:
+            continue
+        module = _staged_module(f)
+        first = first_repo_of_module.setdefault(module, repo)
+        if first != repo and (first, repo) not in reported:
+            reported[(first, repo)] = True
+            errors.append("repositories '{}' and '{}' would both stage below '{}/{}/'; list files of one version of the module only".format(first, repo, OTHER_REPOS_DIR, module))
+    return errors
+
+def reserved_directory_error(file, package, own_repo = ""):
+    """Why `file` of the rule's own repository cannot stage, or None.
+
+    Its staged path must not lie below `_repos/`, where files of other
+    repositories stage.
+
+    Args:
+        file: Source file being staged.
+        package: Package path of the consuming rule.
+        own_repo: `ctx.label.repo_name` of the consuming rule.
+
+    Returns:
+        Human-readable message, or None when `file` is usable.
+    """
+    if file_repo(file) != own_repo:
+        return None
+    if relative_source_path(file, package, own_repo).startswith(OTHER_REPOS_DIR + "/"):
+        return "'{}' would stage below '{}/', which is reserved for files of other repositories; move or rename the directory".format(file.short_path, OTHER_REPOS_DIR)
+    return None
 
 def _directory_title(directory, root_title):
     """Human-readable title for a directory's index page.
 
     The root directory ("") uses the caller-supplied `root_title` (e.g. the
     view's display name, "Static Design"); nested directories are titled
-    after their own last path segment.
+    after their own last path segment, a repository directory after its module.
     """
     if not directory:
         return root_title
-    return directory.split("/")[-1].replace("_", " ").title()
+    if directory == OTHER_REPOS_DIR:
+        return "Other Repositories"
+    parent, _, name = directory.rpartition("/")
+    if parent == OTHER_REPOS_DIR:
+        return name
+    return name.replace("_", " ").title()
 
-def plan_view_layout(view_files, package, own_repo = None):
+def plan_view_layout(view_files, package, own_repo = ""):
     """Plan staged files, diagram wrappers and navigation indexes of one architectural view.
 
     Generated navigation is reconciled against any hand-authored
@@ -87,23 +147,18 @@ def plan_view_layout(view_files, package, own_repo = None):
       resolves.
 
     A diagram literally named ``index`` is rejected via `errors`: that stem
-    is reserved for the directory's own navigation page. A file from another
-    repository -- one whose owning label's repository isn't `own_repo` --
-    is also rejected via `errors`, since a symlinked staged path can't cross
-    repository roots. So are two files that would occupy the same staged
-    path. Rejected files are left out of `staged` entirely, so the returned
-    plan stays free of collisions even though callers are expected to
-    `fail()` on `errors`.
+    is reserved for the directory's own navigation page. So are two files
+    that would occupy the same staged path. Files of other repositories stage
+    below ``_repos/<module>/`` (see `relative_source_path`); a file of the
+    rule's own repository below ``_repos/`` is rejected. Rejected files are
+    left out of `staged` entirely, so the returned plan stays free of
+    collisions even though callers are expected to `fail()` on `errors`.
 
     Args:
         view_files: Iterable of File objects for one architectural design
                     view (e.g. ``ctx.files.static``).
         package:    ``ctx.label.package`` of the rule instantiating this view.
-        own_repo:   ``ctx.label.workspace_name`` of the rule instantiating this
-                    view -- see `relative_source_path`'s docstring for why this
-                    (not the build's main repository) is the right reference
-                    point for "does this file live in the same repository as
-                    the target".
+        own_repo:   ``ctx.label.repo_name`` of the rule instantiating this view.
 
     Returns:
         Struct with:
@@ -140,12 +195,11 @@ def plan_view_layout(view_files, package, own_repo = None):
             directories["/".join(parts[:part_count])] = True
 
     for f in view_files:
-        relative_path = relative_source_path(f, package, own_repo)
-        if relative_path.startswith("../"):
-            errors.append(
-                "'{}' lives outside this repository; architectural_design view files must live in the same repository as the target".format(f.short_path),
-            )
+        reserved_error = reserved_directory_error(f, package, own_repo)
+        if reserved_error:
+            errors.append(reserved_error)
             continue
+        relative_path = relative_source_path(f, package, own_repo)
         relative_directory = paths.dirname(relative_path)
         stem = paths.basename(relative_path)[:-(len(f.extension) + 1)] if f.extension else paths.basename(relative_path)
 
@@ -222,10 +276,13 @@ def plan_view_layout(view_files, package, own_repo = None):
     # contributes a navigation page whose only link is the next one down.
     # Drop it and let its parent link straight through to its only
     # descendant that has something to show. The root is always kept: it is
-    # the view's single entry point.
+    # the view's single entry point; a repository directory is kept so its
+    # pages stay titled after their module.
     collapsed = {}
     for directory in directories.keys():
         if not directory or index_bodies.get(directory) or entries_by_directory.get(directory):
+            continue
+        if paths.dirname(directory) == OTHER_REPOS_DIR:
             continue
         if len(_children_of(directory)) == 1:
             collapsed[directory] = True
@@ -280,6 +337,21 @@ def render_view_index(title, body, entries, metadata = [], items = [], intro = [
     # A title in a Markdown body would not enclose the toctree, which flattens the sidebar.
     return rst.page(title, [rst.include(body) if body else intro] + navigation, metadata)
 
+def _page_count(directory, index_entries):
+    """Number of pages in `directory` and the directories below it."""
+    count = 0
+    pending = [directory]
+    for _ in range(len(index_entries) + 1):
+        if not pending:
+            break
+        current = pending.pop()
+        for entry in index_entries.get(current, []):
+            if entry.endswith("/index"):
+                pending.append(paths.join(current, entry[:-len("/index")]))
+            else:
+                count += 1
+    return count
+
 def _entry_items(directory, entries, wrapper_pages, index_entries, root_title, icon):
     """Returns the `rst.item()` cards of the toctree `entries` of `directory`.
 
@@ -298,7 +370,7 @@ def _entry_items(directory, entries, wrapper_pages, index_entries, root_title, i
     for entry in entries:
         if entry.endswith("/index"):
             child = paths.join(directory, entry[:-len("/index")])
-            count = len(index_entries.get(child, []))
+            count = _page_count(child, index_entries)
             items.append(rst.item(
                 _directory_title(child, root_title),
                 entry,

@@ -94,6 +94,58 @@ sh_test(
     data = [":includes_nested_lib_doc"],
 )
 
+# A view mixes diagrams of this and another repository, each with a fragment
+# of its own repository. The other repository's files stage below
+# `_repos/external_repo_unit/`, so their `!include` and the authored page's
+# `.. uml::` resolve.
+architectural_design(
+    name = "arch_design_includes_other_repo",
+    dynamic = [
+        "includes/dynamic/main_seq.puml",
+        "includes/dynamic/sub/frag.iuml",
+        "@external_repo_unit//:design/frags/remote_frag.iuml",
+        "@external_repo_unit//:design/seq/remote_seq.puml",
+        "@external_repo_unit//:design/seq/remote_seq.rst",
+    ],
+    # The fixture is not checked against a component diagram.
+    maturity = "development",
+)
+
+dependable_element(
+    name = "includes_other_repo_lib",
+    testonly = True,
+    architectural_design = [":arch_design_includes_other_repo"],
+    components = [],
+    dependability_analysis = ["//lib/tl3:dependability_analysis_target"],
+    integrity_level = "B",
+    maturity = "development",
+    requirements = ["//lib/tl3:feat_req"],
+    tags = ["manual"],
+    tests = [],
+)
+
+sh_test(
+    name = "includes_other_repo_rendered_test",
+    srcs = ["check_include_render.sh"],
+    args = [
+        "$(rootpath :includes_other_repo_lib_doc)",
+        "remote_call",
+        "remote_included_return",
+    ],
+    data = [":includes_other_repo_lib_doc"],
+)
+
+sh_test(
+    name = "includes_other_repo_local_rendered_test",
+    srcs = ["check_include_render.sh"],
+    args = [
+        "$(rootpath :includes_other_repo_lib_doc)",
+        "local_call",
+        "included_call",
+    ],
+    data = [":includes_other_repo_lib_doc"],
+)
+
 # A fragment listed in two views reaches each parser action once; the parser
 # rejects a duplicate `--include-file`.
 architectural_design(

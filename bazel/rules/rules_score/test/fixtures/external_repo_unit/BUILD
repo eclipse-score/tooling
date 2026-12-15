@@ -19,3 +19,9 @@ cc_library(
     hdrs = ["widget.h"],
     visibility = ["//visibility:public"],
 )
+
+# Design views consumed by architectural_design targets of the test module.
+exports_files(
+    glob(["design/**"]),
+    visibility = ["//visibility:public"],
+)
