@@ -120,9 +120,8 @@ def validate_specs(computed: LockFile) -> tuple[bool, list[str]]:
     """Fail if any test case in *computed* is not specified.
 
     A test case is specified either by a resolved ``test-spec`` reference, or
-    by a ``given`` and a ``then`` part. ``when`` is optional, because a test
-    name derived by lobster-gtest may omit it. Coverage without a specification
-    cannot be meaningfully reviewed or approved.
+    by a ``given`` and a ``then`` part. ``when`` is optional. Coverage without a specification cannot be
+    meaningfully reviewed or approved.
 
     Returns (ok, issue_lines).
     """
@@ -142,8 +141,7 @@ def validate_specs(computed: LockFile) -> tuple[bool, list[str]]:
             if missing:
                 issues.append(
                     f"  ! [{req.id}] test missing GWT fields ({', '.join(missing)}): {tc.uid}\n"
-                    f"    Set RecordProperty 'given' and 'then' ('when' is optional). Alternatively, name the test "
-                    f"Given<X>[_When<Y>]_(Expect|Then)<Z> if lobster provides --derive-gwt-from-test-name, "
+                    f"    Set RecordProperty 'given' and 'then' ('when' is optional), "
                     f"or reference a test_specification with RecordProperty 'test-spec'."
                 )
     return len(issues) == 0, issues

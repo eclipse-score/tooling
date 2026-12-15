@@ -18,7 +18,6 @@ both helpers can use LOBSTER_REPORT_SUBRULES.
 """
 
 load("@lobster//:lobster.bzl", "subrule_lobster_gtest", "subrule_lobster_html_report", "subrule_lobster_report")
-load("@lobster_capabilities//:capabilities.bzl", "SUPPORTS_DERIVE_GWT_FROM_TEST_NAME")
 
 LOBSTER_REPORT_SUBRULES = [subrule_lobster_gtest, subrule_lobster_report, subrule_lobster_html_report]
 
@@ -33,13 +32,8 @@ LOBSTER_CI_ATTR = {
 }
 
 def build_gtest_lobster(xml_files):
-    """Converts gtest XML reports to one gtest.lobster file.
-
-    Given/When/Then is derived from conventionally named test cases where the
-    lobster version supports it; older versions rely on record properties alone.
-    """
-    derive_gwt = {"derive_gwt_from_test_name": True} if SUPPORTS_DERIVE_GWT_FROM_TEST_NAME else {}
-    lobster_file, _ = subrule_lobster_gtest(xml_files, **derive_gwt)
+    """Converts gtest XML reports to one gtest.lobster file."""
+    lobster_file, _ = subrule_lobster_gtest(xml_files)
     return lobster_file
 
 def build_lobster_report(ctx, config_name, levels, inputs, html = True):

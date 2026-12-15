@@ -385,7 +385,6 @@ _API_BZL_DEPS = [
     "@lobster//bazel/private:lobster_raw.bzl",
     "@lobster//bazel/private:lobster_test.bzl",
     "@lobster//bazel/private:lobster_trlc.bzl",
-    "@lobster_capabilities//:capabilities.bzl",
     "@rules_cc//cc:action_names_bzl",
     "@rules_cc//cc/common",
     "@rules_python//python:py_binary_bzl",

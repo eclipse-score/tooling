@@ -79,39 +79,6 @@ optional.
 A test without ``lobster-tracing`` has no traceability and is not included in
 coverage tracking.
 
-Deriving Given/When/Then from the test name
--------------------------------------------
-
-A test named ``[<Prefix>_]Given<X>[_When<Y>]_(Expect|Then)<Z>`` does not need the
-``given``/``when``/``then`` properties. Its name provides them. ``<Prefix>`` is
-alphanumeric, and ``<X>``, ``<Y>`` and ``<Z>`` are in CamelCase. Each of them becomes
-lowercase words separated by spaces:
-
-.. code-block:: cpp
-
-   TEST(Stack, GivenEmptyStack_WhenPopCalled_ExpectError) {
-       ::testing::Test::RecordProperty("lobster-tracing",
-                                       "SampleComponent.REQ_COMP_001");
-       ...
-   }
-
-This test has the Given ``empty stack``, the When ``pop called`` and the Then
-``error``.
-
-- The ``_When<Y>`` part is optional. ``GivenEmptyStack_ExpectError`` has no When.
-- For a value-parameterized test, the segments of the name are separated by ``/``
-  and the last segment that matches is used.
-- If a test sets any of ``given``, ``when`` or ``then`` to a non-blank value, its
-  name is ignored completely, so parts missing from the properties are not filled in
-  from the name. If the name also matches the pattern, lobster prints a warning. Set
-  all parts that the test needs, or none.
-- Deriving requires a ``lobster`` version that provides
-  ``--derive-gwt-from-test-name``; older versions (1.0.6 and earlier) use only the
-  properties.
-- A ``lobster`` upgrade that adds the option changes the derived text of tests that
-  follow the pattern and set no properties; run ``bazel run //<pkg>:<name>.update``
-  and review the diff.
-
 Attaching tests
 ---------------
 

@@ -12,7 +12,6 @@
 # *******************************************************************************
 """TL2 tests of the component traceability config (rules_testing)."""
 
-load("@lobster_capabilities//:capabilities.bzl", "SUPPORTS_DERIVE_GWT_FROM_TEST_NAME")
 load("@rules_cc//cc:defs.bzl", "cc_test")
 load("@rules_testing//lib:analysis_test.bzl", "analysis_test", "test_suite")
 load("@rules_testing//lib:util.bzl", "util")
@@ -293,7 +292,6 @@ def _gtest_lobster_impl(env, target):
     action = find_action(env, target, _LOBSTER, gtest_lobster)
     if action == None:
         return
-    env.expect.that_bool("--derive-gwt-from-test-name" in action.argv).equals(SUPPORTS_DERIVE_GWT_FROM_TEST_NAME)
     env.expect.that_str(flag_value(action.argv, "--out")).equals(target[ComponentInfo].tests.to_list()[0].path)
     env.expect.that_collection(_basenames(action.inputs)).contains(_gtest_xml(target))
 

@@ -127,29 +127,6 @@ unit(
 )
 ```
 
-### Given/When/Then from the test name
-
-A test named `[<Prefix>_]Given<X>[_When<Y>]_(Expect|Then)<Z>` needs no `given`/`when`/`then`
-properties; its name provides them. `<Prefix>` is alphanumeric; `<X>`, `<Y>`, `<Z>` are CamelCase and
-become lowercase words separated by spaces:
-
-```cpp
-// Given "empty stack", When "pop called", Then "error"
-TEST(Stack, GivenEmptyStack_WhenPopCalled_ExpectError) {
-  ::testing::Test::RecordProperty("lobster-tracing", "MinimalExample.FEAT_001");
-  ...
-}
-```
-
-- `_When<Y>` is optional; `GivenEmptyStack_ExpectError` has no When.
-- A test that sets any of the three properties to a non-blank value ignores its name completely, so
-  missing parts are not filled in from the name. If the name also matches, lobster prints a warning.
-  Set all needed parts, or none.
-- Needs a `lobster` version that provides `--derive-gwt-from-test-name`. It is not available in
-  lobster 1.0.6 and earlier, where only the properties are used.
-- After a `lobster` upgrade that provides the option, the lock entries of pattern-named tests without
-  properties become stale; run `bazel run //<pkg>:<component>.update` and review the diff.
-
 ### Formal Test Specification (RST)
 
 For complex scenarios, write one test specification per RST file and reference it by its Bazel
