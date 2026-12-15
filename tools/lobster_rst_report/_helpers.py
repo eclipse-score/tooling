@@ -366,13 +366,13 @@ class TracingClassifier:
     """Classify tracing messages and map tracing status to sphinx-design CSS classes."""
 
     #: Mapping from :attr:`~lobster.common.items.Tracing_Status` name to
-    #: sphinx-design card-header CSS classes.
-    CARD_CLASSES: Dict[str, str] = {
-        "OK": "sd-bg-success sd-text-white",
-        "JUSTIFIED": "sd-bg-success sd-text-white",
-        "PARTIAL": "sd-bg-warning",
-        "MISSING": "sd-bg-danger sd-text-white",
-        "ERROR": "sd-bg-danger sd-text-white",
+    #: sphinx-design colour name.
+    STATUS_COLORS: Dict[str, str] = {
+        "OK": "success",
+        "JUSTIFIED": "success",
+        "PARTIAL": "warning",
+        "MISSING": "danger",
+        "ERROR": "danger",
     }
 
     @staticmethod
@@ -450,7 +450,10 @@ class TracingClassifier:
 
     @classmethod
     def card_header_class(cls, status_name: str) -> str:
-        """Return sphinx-design CSS class string for a card header.
+        """Return the sphinx-design CSS classes for a dropdown title.
+
+        The text class is ``sd-bg-text-<colour>``, which themes that tint the
+        title (pydata) and themes that fill it both pair with the background.
 
         Args:
             status_name: The ``name`` attribute of a
@@ -459,9 +462,22 @@ class TracingClassifier:
 
         Returns:
             A space-separated string of sphinx-design CSS classes.
-            Falls back to ``"sd-bg-secondary sd-text-white"`` for unknown values.
+            Falls back to the ``secondary`` colour for unknown values.
         """
-        return cls.CARD_CLASSES.get(status_name, "sd-bg-secondary sd-text-white")
+        color = cls.STATUS_COLORS.get(status_name, "secondary")
+        return f"sd-bg-{color} sd-bg-text-{color}"
+
+    @staticmethod
+    def card_container_class(status_name: str) -> str:
+        """Return the hook classes on a dropdown for themes to style.
+
+        Args:
+            status_name: The ``name`` attribute of a tracing status.
+
+        Returns:
+            ``"lobster-item lobster-status-<status>"`` with the status in lower case.
+        """
+        return f"lobster-item lobster-status-{status_name.lower()}"
 
 
 class PolicyDiagramBuilder:
@@ -529,6 +545,7 @@ class PolicyDiagramBuilder:
                 # Configs say what a level traces up to; the diagram shows tracing down.
                 edges += [PolicyEdge(source=target, target=name) for target in level.traces]
 
-            svg = ['<div style="overflow-x: auto">'] + render_svg(nodes, edges).splitlines() + ["</div>"]
+            svg = render_svg(nodes, edges)
+            svg = ['<div class="lobster-policy" style="overflow-x: auto">'] + svg.splitlines() + ["</div>"]
             out += [".. raw:: html", ""] + [f"   {line}".rstrip() for line in svg] + [""]
         return out

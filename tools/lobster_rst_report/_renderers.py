@@ -77,8 +77,9 @@ class ItemCardBuilder:
 
     The card is structured in three sections:
 
-    * **Header** (coloured stripe) -- status badge and item name, styled via
-      the ``^^^`` separator so that ``:class-header:`` CSS is applied.
+    * **Header** -- status badge and item name; ``:class-title:`` carries the
+      status colour and ``:class-container:`` the ``lobster-*`` hooks a site
+      styles.
     * **Body** -- workflow status, description, tracing links, and any inline
       issue messages (no ``.. warning::`` admonition box).
     * **Footer** -- source location link.
@@ -132,6 +133,7 @@ class ItemCardBuilder:
         out.append(f".. dropdown:: {title}")
         if not is_ok:
             out.append("   :open:")
+        out.append(f"   :class-container: {TracingClassifier.card_container_class(status)}")
         out.append(f"   :class-title: {hdr_class}")
         out.append("")
 

@@ -177,6 +177,15 @@ pytest_test(
 )
 
 pytest_test(
+    name = "score_lobster_css_test",
+    src = "score_lobster_css_test.py",
+    deps = [
+        "//bazel/rules/rules_score:score_theme",
+        "@lobster//lobster/common",
+    ],
+)
+
+pytest_test(
     name = "conf_template_test",
     src = "conf_template_test.py",
     data = ["//bazel/rules/rules_score:templates/conf.template.py"],

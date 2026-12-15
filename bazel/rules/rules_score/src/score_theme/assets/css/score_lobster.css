@@ -1,0 +1,110 @@
+/* *******************************************************************************
+ * Copyright (c) 2026 Contributors to the Eclipse Foundation
+ *
+ * See the NOTICE file(s) distributed with this work for additional
+ * information regarding copyright ownership.
+ *
+ * This program and the accompanying materials are made available under the
+ * terms of the Apache License Version 2.0 which is available at
+ * https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ * ******************************************************************************* */
+
+/* ###################################### */
+/* LOBSTER traceability report (RST pages) */
+/* ###################################### */
+
+/* Item dropdowns. PARTIAL, MISSING and ERROR keep the tinted title of the theme. */
+details.sd-dropdown.lobster-item {
+    border: 1px solid var(--pst-color-border) !important;
+    border-radius: 0.5rem;
+    box-shadow: none !important;
+    overflow: hidden;
+}
+
+/* OK and JUSTIFIED items are the majority: a neutral title, the status stays in the bar. */
+details.sd-dropdown.lobster-status-ok > summary.sd-card-header.sd-bg-success,
+details.sd-dropdown.lobster-status-justified > summary.sd-card-header.sd-bg-success {
+    --pst-sd-dropdown-bg-color: var(--pst-color-surface);
+    color: var(--pst-color-heading) !important;
+}
+
+/* The issues inside an item. */
+.bd-content .sd-card.lobster-issue-card {
+    background-color: var(--pst-color-danger-bg);
+    border: 0;
+    border-left: 3px solid var(--pst-color-danger);
+    border-radius: 0.25rem;
+    box-shadow: none !important;
+}
+
+.bd-content .sd-card.lobster-issue-card .sd-card-body {
+    background-color: transparent;
+    color: var(--pst-color-text-base);
+}
+
+/* Tracing policy diagram, an SVG of LOBSTER. The selectors name the attributes
+   it writes; src/tests/score_lobster_css_test.py fails when it stops writing them. */
+.lobster-policy svg a,
+.lobster-policy svg a:hover {
+    text-decoration: none;
+}
+
+.lobster-policy svg text {
+    font-family: var(--pst-font-family-base);
+}
+
+.lobster-policy svg rect[rx="8"] {
+    fill: var(--pst-color-surface);
+    filter: none;
+    stroke: var(--pst-color-border);
+}
+
+.lobster-policy svg a:hover rect[rx="8"] {
+    stroke: var(--pst-color-primary);
+}
+
+.lobster-policy svg rect[rx="4"] {
+    fill: var(--pst-color-link);
+}
+
+.lobster-policy svg text[font-size="16"] {
+    fill: var(--pst-color-heading);
+}
+
+.lobster-policy svg text[font-size="13"] {
+    fill: var(--pst-color-text-muted);
+}
+
+.lobster-policy svg text[font-size="11"] {
+    fill: var(--pst-color-text-base);
+}
+
+.lobster-policy svg path[stroke="#64748b"] {
+    stroke: var(--pst-color-text-muted);
+}
+
+.lobster-policy svg marker path {
+    fill: var(--pst-color-text-muted);
+}
+
+.lobster-policy svg circle[r="28"] {
+    fill: var(--pst-color-surface);
+}
+
+.lobster-policy svg circle[stroke="#e5e7eb"] {
+    stroke: var(--pst-color-border);
+}
+
+.lobster-policy svg circle[stroke="#2e9e5b"] {
+    stroke: var(--pst-color-success);
+}
+
+.lobster-policy svg circle[stroke="#e39a1c"] {
+    stroke: var(--pst-color-warning);
+}
+
+.lobster-policy svg circle[stroke="#d9534f"] {
+    stroke: var(--pst-color-danger);
+}

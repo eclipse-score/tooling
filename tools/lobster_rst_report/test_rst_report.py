@@ -18,9 +18,9 @@ import unittest
 from pathlib import Path
 from types import SimpleNamespace
 
-from lobster.common.items import Activity, Requirement, Tracing_Tag
+from lobster.common.items import Activity, Requirement, Tracing_Status, Tracing_Tag
 from lobster.common.location import File_Reference
-from lobster_rst_report._helpers import ItemNaming, PolicyDiagramBuilder, RstUtils
+from lobster_rst_report._helpers import ItemNaming, PolicyDiagramBuilder, RstUtils, TracingClassifier
 from lobster_rst_report._renderers import ItemCardBuilder
 from lobster_rst_report.rst_report import write_rst, write_rst_pages
 
@@ -155,6 +155,32 @@ class DescriptionTest(unittest.TestCase):
         )
 
 
+class CardStyleTest(unittest.TestCase):
+    def test_title_colour_comes_with_its_matching_text_class(self):
+        expected = {
+            "OK": "success",
+            "JUSTIFIED": "success",
+            "PARTIAL": "warning",
+            "MISSING": "danger",
+            "ERROR": "danger",
+            "UNKNOWN": "secondary",
+        }
+        for status, color in expected.items():
+            self.assertEqual(TracingClassifier.card_header_class(status), f"sd-bg-{color} sd-bg-text-{color}", status)
+
+    def test_every_tracing_status_has_a_colour(self):
+        for status in Tracing_Status:
+            self.assertIn(status.name, TracingClassifier.STATUS_COLORS)
+
+    def test_dropdown_carries_status_hooks_for_themes(self):
+        item = _requirement("TRLC", "x")
+        item.tracing_status = Tracing_Status.MISSING
+        card = _card(item)
+        self.assertIn("   :class-container: lobster-item lobster-status-missing", card)
+        self.assertIn("   :class-title: sd-bg-danger sd-bg-text-danger", card)
+        self.assertNotIn("sd-text-white", card)
+
+
 class UnresolvedReferenceTest(unittest.TestCase):
     def test_unresolved_key_uses_literal_role(self):
         item = _requirement("TRLC", "x")
@@ -201,6 +227,10 @@ class PolicyDiagramTest(unittest.TestCase):
         self.assertIn("<svg", text)
         self.assertNotIn("graphviz", text)
         self.assertNotIn("digraph", text)
+
+    def test_diagram_is_wrapped_for_themes(self):
+        text = "\n".join(PolicyDiagramBuilder.build(_policy_report(), lambda n: "#" + n))
+        self.assertIn('<div class="lobster-policy"', text)
 
     def test_nodes_link_to_their_level(self):
         text = "\n".join(PolicyDiagramBuilder.build(_policy_report(), lambda n: f"{n.split()[0]}.html"))
