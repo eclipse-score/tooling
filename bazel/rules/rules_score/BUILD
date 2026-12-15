@@ -403,6 +403,7 @@ _API_BZL_DEPS = [
     "//bazel/rules/rules_score/private:bzl_srcs",
     "//cpp/libclang:cpp_parser.bzl",
     "//cpp/libclang:libclang_toolchain.bzl",
+    "//tools/lobster_rst_report:source_links.bzl",
     "@bazel_skylib//lib:paths",
     "@bazel_skylib//rules:common_settings",
     "@lobster//:lobster.bzl",

@@ -337,6 +337,33 @@ def _no_lobster_input_no_report_test(name):
     _docs_element(name + "_de")
     analysis_test(name = name, impl = _no_lobster_input_no_report_impl, target = ":" + name + "_de_da")
 
+# The report action reads the Git commit only in a stamped build with a repository URL.
+_REPOSITORY_URL = str(Label("@score_tooling//bazel/rules/rules_score:repository_url"))
+_STATUS_FILE = "stable-status.txt"
+
+def _report_inputs(env, target):
+    return [f.basename for f in inputs_of(env, target, "Action", "traceability_report")]
+
+def _docs_source_links_impl(env, targets):
+    env.expect.that_collection(_report_inputs(env, targets.stamped)).contains(_STATUS_FILE)
+    env.expect.that_collection(_report_inputs(env, targets.unstamped)).not_contains(_STATUS_FILE)
+    env.expect.that_collection(_report_inputs(env, targets.no_url)).not_contains(_STATUS_FILE)
+
+def _docs_source_links_test(name):
+    _docs_element(name + "_de")
+    index = ":" + name + "_de_index"
+    url = "https://example.test/o/r"
+    analysis_test(
+        name = name,
+        impl = _docs_source_links_impl,
+        targets = {"no_url": index, "stamped": index, "unstamped": index},
+        attrs = {
+            "no_url": {"@config_settings": {"//command_line_option:stamp": True}},
+            "stamped": {"@config_settings": {"//command_line_option:stamp": True, _REPOSITORY_URL: url}},
+            "unstamped": {"@config_settings": {"//command_line_option:stamp": False, _REPOSITORY_URL: url}},
+        },
+    )
+
 def dependable_element_docs_test_suite(name):
     """Registers the dependable_element documentation analysis tests as test suite `name`."""
     test_suite(
@@ -357,5 +384,6 @@ def dependable_element_docs_test_suite(name):
             _docs_facade_outputs_test,
             _docs_rst_only_test,
             _docs_library_test,
+            _docs_source_links_test,
         ],
     )

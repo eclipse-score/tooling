@@ -18,6 +18,7 @@ builder with the default ``html_file_suffix`` resolves.
 """
 
 load("@lobster//:lobster.bzl", "LobsterProvider")
+load(":source_links.bzl", "SOURCE_LINK_ATTRS", "add_source_link_args")
 
 def _lobster_report_rst_impl(ctx):
     # Expand lobster config template with actual sandbox paths from LobsterProvider
@@ -52,18 +53,14 @@ def _lobster_report_rst_impl(ctx):
     # Run lobster-rst-report to generate multi-page RST directory
     rst_dir = ctx.actions.declare_directory(ctx.attr.name)
 
-    package = ctx.label.package
-    package_depth = len(package.split("/")) if package else 0
-    source_root = "/".join([".."] * (package_depth + 2)) + "/"
-
     rst_args = ctx.actions.args()
     rst_args.add(lobster_report_json.path)
     rst_args.add_all(["--out-dir", rst_dir.path])
-    rst_args.add_all(["--source-root", source_root])
+    source_link_inputs = add_source_link_args(ctx, rst_args)
 
     ctx.actions.run(
         executable = ctx.executable._lobster_rst_report,
-        inputs = [lobster_report_json],
+        inputs = [lobster_report_json] + source_link_inputs,
         outputs = [rst_dir],
         arguments = [rst_args],
         progress_message = "lobster-rst-report (pages) %s" % ctx.label.name,
@@ -73,7 +70,7 @@ def _lobster_report_rst_impl(ctx):
 
 lobster_report_rst = rule(
     implementation = _lobster_report_rst_impl,
-    attrs = {
+    attrs = dict(SOURCE_LINK_ATTRS, **{
         "config": attr.label(
             mandatory = True,
             allow_single_file = True,
@@ -94,5 +91,5 @@ lobster_report_rst = rule(
             executable = True,
             cfg = "exec",
         ),
-    },
+    }),
 )

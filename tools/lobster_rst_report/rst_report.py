@@ -265,6 +265,24 @@ def write_rst_pages_to_dir(pages: Dict[str, str], out_dir: str) -> None:
             fd.write(content)
 
 
+def stamped_source_root(repository_url: str, status_file: str) -> str:
+    """Return the URL prefix of the files of the stamped commit.
+
+    Args:
+        repository_url: Web URL of the repository.
+        status_file: Bazel status file of ``KEY value`` lines.
+
+    Returns:
+        The prefix, or "" if the status file names no commit.
+    """
+    with open(status_file, encoding="UTF-8") as fd:
+        status = dict(line.rstrip("\n").partition(" ")[::2] for line in fd)
+    commit = status.get("STABLE_GIT_COMMIT")
+    if not commit:
+        return ""
+    return f"{repository_url.rstrip('/')}/blob/{commit}/{status.get('STABLE_GIT_PREFIX', '')}"
+
+
 # ---------------------------------------------------------------------------
 # CLI tool
 # ---------------------------------------------------------------------------
@@ -314,6 +332,16 @@ class RstReportTool(MetaDataToolBase):
             "path from the RST output location back to the workspace root; "
             "without it, file references are plain text",
         )
+        ap.add_argument(
+            "--repository-url",
+            default="",
+            help="web URL of the repository; with --status-file, file references link to the built commit",
+        )
+        ap.add_argument(
+            "--status-file",
+            metavar="FILE",
+            help="Bazel status file with STABLE_GIT_COMMIT and STABLE_GIT_PREFIX",
+        )
 
     def _run_impl(self, options: argparse.Namespace) -> int:
         """Execute the tool with the parsed command-line options.
@@ -339,11 +367,15 @@ class RstReportTool(MetaDataToolBase):
             err.dump()
             return 1
 
+        source_root = options.source_root
+        if options.repository_url and options.status_file:
+            source_root = stamped_source_root(options.repository_url, options.status_file)
+
         # lobster-trace: UseCases.RST_Output
         # lobster-trace: rst_req.RST_Report_Multi_Page
         # lobster-trace: rst_req.Valid_Lobster_File_Multi_Page
         if options.out_dir is not None:
-            pages = write_rst_pages(report=report, source_root=options.source_root)
+            pages = write_rst_pages(report=report, source_root=source_root)
             write_rst_pages_to_dir(pages, options.out_dir)
             print(f"LOBSTER RST report written to {options.out_dir}/ ({len(pages)} files)")
         # lobster-trace: UseCases.RST_Output
@@ -351,7 +383,7 @@ class RstReportTool(MetaDataToolBase):
         # lobster-trace: rst_req.Valid_Lobster_File
         else:
             out_path = options.out if options.out is not None else "lobster_report.rst"
-            rst_content = write_rst(report=report, source_root=options.source_root)
+            rst_content = write_rst(report=report, source_root=source_root)
             write_rst_to_file(rst_content, out_path)
             print(f"LOBSTER RST report written to {out_path}")
 

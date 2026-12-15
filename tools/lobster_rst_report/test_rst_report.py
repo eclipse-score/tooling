@@ -14,6 +14,7 @@
 import os
 import subprocess
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
@@ -29,7 +30,7 @@ from lobster_rst_report._renderers import (
     LevelSummaryBuilder,
     SummaryGridBuilder,
 )
-from lobster_rst_report.rst_report import write_rst, write_rst_pages
+from lobster_rst_report.rst_report import stamped_source_root, write_rst, write_rst_pages
 
 _LIST_TABLE = """.. list-table::
    :header-rows: 1
@@ -240,8 +241,38 @@ class SourceLinkTest(unittest.TestCase):
     def test_file_reference_with_source_root_is_a_link(self):
         self.assertEqual(
             ItemNaming.location_link(File_Reference("pkg/a.cc", 3), "https://host/blob/main/"),
-            "`pkg/a.cc:3 <https://host/blob/main/pkg/a.cc#L3>`__",
+            "`pkg/a.cc:3 <https://host/blob/main/pkg/a.cc?plain=1#L3>`__",
         )
+
+    def test_files_outside_the_repository_are_literals(self):
+        for path in ("external/other+/a.trlc", "bazel-out/bin/a.trlc"):
+            link = ItemNaming.location_link(File_Reference(path, 3), "https://host/blob/main/")
+            self.assertEqual(link, f"``{path}:3``")
+
+    def test_file_reference_without_file_is_unknown(self):
+        link = ItemNaming.location_link(File_Reference("", 3), "https://host/blob/main/")
+        self.assertEqual(link, "unknown location")
+
+
+class StampedSourceRootTest(unittest.TestCase):
+    def _source_root(self, status):
+        with tempfile.TemporaryDirectory() as directory:
+            path = os.path.join(directory, "stable-status.txt")
+            with open(path, "w", encoding="UTF-8") as fd:
+                fd.write(status)
+            return stamped_source_root("https://host/repo/", path)
+
+    def test_commit_and_workspace_prefix_build_the_url(self):
+        status = "BUILD_USER me\nSTABLE_GIT_COMMIT abc\nSTABLE_GIT_PREFIX examples/a/\n"
+        self.assertEqual(self._source_root(status), "https://host/repo/blob/abc/examples/a/")
+
+    def test_empty_prefix_is_the_repository_root(self):
+        self.assertEqual(
+            self._source_root("STABLE_GIT_COMMIT abc\nSTABLE_GIT_PREFIX \n"), "https://host/repo/blob/abc/"
+        )
+
+    def test_status_without_commit_gives_no_links(self):
+        self.assertEqual(self._source_root("BUILD_USER me\n"), "")
 
 
 class ItemTitleTest(unittest.TestCase):

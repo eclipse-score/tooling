@@ -115,11 +115,14 @@ jobs:
           ubuntu-snapshot-mirror-url: ${{ secrets.UBUNTU_SNAPSHOT_MIRROR_URL }}
       - name: Build Sphinx documentation
         if: matrix.name == 'root'
-        run: bazel build //bazel/rules/rules_score:rules_score_doc
+        run: bazel build --config=source_links //bazel/rules/rules_score:rules_score_doc
       - name: Build example dependable element documentation
         if: matrix.name != 'root'
         env:
           EXAMPLE: ${{ matrix.name }}
+          # The examples are modules of their own: the root .bazelrc does not apply to them.
+          DOCS_BAZEL_FLAGS: >-
+            --stamp --workspace_status_command=${{ github.workspace }}/tools/workspace_status.sh --@score_tooling//bazel/rules/rules_score:repository_url=${{ github.server_url }}/${{ github.repository }}
         run: bazel/rules/rules_score/examples/build_example_docs.sh docs_output/examples "${EXAMPLE}"
       - name: Stage documentation output
         if: matrix.name == 'root'

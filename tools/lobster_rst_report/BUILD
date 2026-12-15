@@ -13,6 +13,27 @@
 
 load("@pip_rules_score//:requirements.bzl", rules_score_requirement = "requirement")
 load("@rules_python//python:defs.bzl", "py_binary", "py_library", "py_test")
+load(":source_links.bzl", "stamp_setting")
+
+# For the API docs of rules_score.
+exports_files(
+    ["source_links.bzl"],
+    visibility = ["//bazel/rules/rules_score:__pkg__"],
+)
+
+config_setting(
+    name = "stamp_enabled",
+    values = {"stamp": "true"},
+)
+
+stamp_setting(
+    name = "stamped",
+    enabled = select({
+        ":stamp_enabled": True,
+        "//conditions:default": False,
+    }),
+    visibility = ["//visibility:public"],
+)
 
 py_library(
     name = "lobster_rst_report_lib",

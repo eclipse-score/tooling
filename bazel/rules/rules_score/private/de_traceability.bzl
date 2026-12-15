@@ -17,6 +17,7 @@ load("//bazel/rules/rules_score/private:docs_layout.bzl", "TRACEABILITY_DIR")
 load("//bazel/rules/rules_score/private:lobster_config.bzl", "lobster_level")
 load("//bazel/rules/rules_score/private:lobster_report.bzl", "build_lobster_report")
 load("//bazel/rules/rules_score/private:maturity.bzl", "is_development")
+load("//tools/lobster_rst_report:source_links.bzl", "add_source_link_args")
 
 def _cond_names(*conditioned_names):
     """Flatten (condition, level_name) pairs into a name list, dropping false conditions."""
@@ -266,13 +267,10 @@ def build_de_traceability_report(ctx, sources):
         rst_args.add(lobster_report_file.path)
         rst_args.add_all(["--out-dir", lobster_rst_dir.path])
 
-        # Without a source root, source locations render as inline literals.
-        source_root = ctx.var.get("LOBSTER_SOURCE_ROOT", "")
-        if source_root:
-            rst_args.add("--source-root", source_root)
+        source_link_inputs = add_source_link_args(ctx, rst_args)
         ctx.actions.run(
             executable = ctx.executable._lobster_rst_report,
-            inputs = [lobster_report_file],
+            inputs = [lobster_report_file] + source_link_inputs,
             outputs = [lobster_rst_dir],
             arguments = [rst_args],
             progress_message = "lobster-rst-report (pages) {}".format(ctx.label.name),

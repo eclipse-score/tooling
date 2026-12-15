@@ -68,6 +68,7 @@ load("//bazel/rules/rules_score/private:tags.bzl", "rules_score_tags")
 load("//bazel/rules/rules_score/private:validation.bzl", "PROFILES", "VALIDATION_ATTRS", "VALIDATION_TEST_ATTRS", "validation_step")
 load("//bazel/rules/rules_score/private:verbosity.bzl", "VERBOSITY_ATTR", "get_log_level")
 load("//bazel/rules/rules_score/private:verdict.bzl", "lobster_ci_step", "verdict_test")
+load("//tools/lobster_rst_report:source_links.bzl", "SOURCE_LINK_ATTRS")
 
 # Test-only access to the collector for architecture label-key regression tests.
 dependable_element_test_helpers = struct(
@@ -267,6 +268,7 @@ def _dependable_element_index_attrs():
     attrs.update(VALIDATION_ATTRS)
     attrs.update(VERBOSITY_ATTR)
     attrs.update(MERGE_LOBSTER_ITEMS_ATTR)
+    attrs.update(SOURCE_LINK_ATTRS)
     return attrs
 
 _dependable_element_index = rule(
