@@ -11,7 +11,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # *******************************************************************************
 
-load("@pip_lobster_bazel//:requirements.bzl", lobster_requirement = "requirement")
 load("@pip_rules_score//:requirements.bzl", rules_score_requirement = "requirement")
 load("@pip_tooling//:requirements.bzl", tooling_requirement = "requirement")
 load("@rules_python//python:defs.bzl", "py_binary", "py_library", "py_test")
@@ -36,7 +35,7 @@ py_library(
     srcs = ["compute_lock.py"],
     imports = [".."],
     visibility = ["//visibility:public"],
-    deps = [lobster_requirement("pyyaml")],
+    deps = [rules_score_requirement("pyyaml")],
 )
 
 py_library(

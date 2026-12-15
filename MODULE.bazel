@@ -270,22 +270,6 @@ use_repo(pip, "pip_tooling")
 
 use_repo(pip, "pip_coverage")
 
-[
-    pip.parse(
-        envsubst = ["PIP_INDEX_URL"],
-        extra_pip_args = ["--index-url=${PIP_INDEX_URL:-https://pypi.org/simple/}"],
-        hub_name = "pip_lobster_bazel",
-        python_version = "3.{}".format(version),
-        requirements_lock = "//lobster_bazel:requirements_3_{}.txt".format(version),
-    )
-    for version in [
-        "11",
-        "12",
-    ]
-]
-
-use_repo(pip, "pip_lobster_bazel")
-
 # Rules Score Python Deps
 [
     pip.parse(

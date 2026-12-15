@@ -840,21 +840,6 @@
   },
   "selectedYankedVersions": {},
   "moduleExtensions": {
-    "//bazel/rules/rules_score/private:lobster_capabilities.bzl%lobster_capabilities": {
-      "general": {
-        "bzlTransitiveDigest": "2ctlvd+fqaKQNNKn4TySSixzryYDzJiJZB5+ziLzd9k=",
-        "usagesDigest": "XH1/tVTlyU5XlJ/seXoT74yvvChiDaLDf4dKhrnwjd0=",
-        "recordedInputs": [
-          "REPO_MAPPING:,lobster lobster+"
-        ],
-        "generatedRepoSpecs": {
-          "lobster_capabilities": {
-            "repoRuleId": "@@//bazel/rules/rules_score/private:lobster_capabilities.bzl%_lobster_capabilities_repo",
-            "attributes": {}
-          }
-        }
-      }
-    },
     "@@aspect_rules_esbuild+//esbuild:extensions.bzl%esbuild": {
       "general": {
         "bzlTransitiveDigest": "uvKBzzynYgAz3E6uzLKr7emNyi+uIepPAiUlbUilv2w=",

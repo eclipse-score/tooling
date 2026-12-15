@@ -12,5 +12,3 @@ manual_analysis/example/manual.lock linguist-generated=true -diff
 bazel/rules/rules_score/test/requirements.txt linguist-generated=true -diff
 manual_analysis/requirements.txt linguist-generated=true -diff
 validation/ai_checker/requirements.txt linguist-generated=true -diff
-lobster_bazel/requirements_3_11.txt linguist-generated=true -diff
-lobster_bazel/requirements_3_12.txt linguist-generated=true -diff
