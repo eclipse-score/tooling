@@ -64,6 +64,18 @@ pytest_test(
     ],
 )
 
+# Reads the module roots Bazel ignores from the source tree.
+pytest_test(
+    name = "module_pins_test",
+    src = "module_pins_test.py",
+    # "local" reaches the compile actions too, where it clashes with the other tests' on pytest_main.
+    precompile = "disabled",
+    tags = [
+        "external",  # never cached: the module roots are not inputs
+        "local",  # the source tree is out of reach of a sandbox or a remote worker
+    ],
+)
+
 pytest_test(
     name = "arch_to_reqs_from_lobster_test",
     src = "arch_to_reqs_from_lobster_test.py",
