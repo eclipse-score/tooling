@@ -1047,7 +1047,11 @@ impl ClassDesignImplementationValidator {
 fn method_groups(entity: &SimpleEntity) -> BTreeMap<String, Vec<&Method>> {
     let mut groups: BTreeMap<String, Vec<(Method, &Method)>> = BTreeMap::new();
     for method in &entity.methods {
-        let normalized = normalized_method(method);
+        let mut normalized = normalized_method(method);
+        clear_callable_expressions_for_dedup(
+            &mut normalized.return_type,
+            &mut normalized.parameters,
+        );
         let group = groups
             .entry(method_name_for_matching(entity, method))
             .or_default();
@@ -1059,6 +1063,21 @@ fn method_groups(entity: &SimpleEntity) -> BTreeMap<String, Vec<&Method>> {
         .into_iter()
         .map(|(name, group)| (name, group.into_iter().map(|(_, method)| method).collect()))
         .collect()
+}
+
+// Deduplication copies ignore expressions; original declarations retain them for matching.
+fn clear_callable_expressions_for_dedup(
+    return_type: &mut Option<TypeDescription>,
+    parameters: &mut [class_diagram::FunctionArgument],
+) {
+    if let Some(ty) = return_type {
+        ty.expression = None;
+    }
+    for parameter in parameters {
+        if let Some(ty) = &mut parameter.param_type {
+            ty.expression = None;
+        }
+    }
 }
 
 fn free_function_groups(index: &ClassEntityIndex) -> BTreeMap<String, Vec<&FreeFunctionDecl>> {
@@ -1083,7 +1102,7 @@ fn free_function_groups(index: &ClassEntityIndex) -> BTreeMap<String, Vec<&FreeF
         .collect()
 }
 
-/// Normalize spelling only; preserve list lengths and constraints.
+/// Group declarations by complete spelling, list lengths and constraints.
 fn normalized_free_function(function: &FreeFunctionDecl) -> FreeFunctionDecl {
     let mut normalized = function.clone();
     normalized.source_location = SourceLocation::new("", 0);
@@ -1096,6 +1115,7 @@ fn normalized_free_function(function: &FreeFunctionDecl) -> FreeFunctionDecl {
         &mut normalized.parameters,
         &mut normalized.template_parameters,
     );
+    clear_callable_expressions_for_dedup(&mut normalized.return_type, &mut normalized.parameters);
     normalized
 }
 

@@ -100,11 +100,25 @@ fn is_same_overload(a: &Method, b: &Method) -> bool {
 fn comparable_variable(variable: &MemberVariable) -> MemberVariable {
     let mut variable = variable.clone();
     variable.source_location = SourceLocation::default();
-    variable.data_type = variable
-        .data_type
-        .as_ref()
-        .map(|ty| render_type_name(&ty.raw_text).into());
+    if let Some(ty) = &mut variable.data_type {
+        ty.raw_text = render_type_name(&ty.raw_text);
+        ty.expression = None;
+    }
     variable
+}
+
+// Declaration merging uses complete normalized spellings, not expression availability.
+fn comparable_method(method: &Method) -> Method {
+    let mut method = normalized_method(method);
+    if let Some(ty) = &mut method.return_type {
+        ty.expression = None;
+    }
+    for parameter in &mut method.parameters {
+        if let Some(ty) = &mut parameter.param_type {
+            ty.expression = None;
+        }
+    }
+    method
 }
 
 fn is_same_relationship(a: &Relationship, b: &Relationship) -> bool {
@@ -125,6 +139,15 @@ fn comparable_alias(alias: &class_diagram::TypeAlias) -> class_diagram::TypeAlia
     alias
 }
 
+fn fill_missing_expression(
+    existing: &mut class_diagram::TypeDescription,
+    later: class_diagram::TypeDescription,
+) {
+    if existing.expression.is_none() {
+        existing.expression = later.expression;
+    }
+}
+
 /// Merges the members and relationships of `other` (the later declaration)
 /// into `merged`. A member redeclared identically is kept once; a member
 /// sharing its identity (name, plus parameter types and const for methods) but
@@ -140,9 +163,26 @@ fn merge_members(merged: &mut SimpleEntity, other: SimpleEntity) -> Result<(), M
     }
 
     for method in other.methods {
-        match merged.methods.iter().find(|m| is_same_overload(m, &method)) {
+        match merged
+            .methods
+            .iter_mut()
+            .find(|m| is_same_overload(m, &method))
+        {
             None => merged.methods.push(method),
-            Some(existing) if normalized_method(existing) == normalized_method(&method) => {}
+            Some(existing) if comparable_method(existing) == comparable_method(&method) => {
+                if let (Some(existing), Some(later)) =
+                    (&mut existing.return_type, method.return_type)
+                {
+                    fill_missing_expression(existing, later);
+                }
+                for (existing, later) in existing.parameters.iter_mut().zip(method.parameters) {
+                    if let (Some(existing), Some(later)) =
+                        (&mut existing.param_type, later.param_type)
+                    {
+                        fill_missing_expression(existing, later);
+                    }
+                }
+            }
             Some(existing) => {
                 return Err(MergeConflict {
                     field: format!("definition of method \"{}\"", method.name),
@@ -153,9 +193,18 @@ fn merge_members(merged: &mut SimpleEntity, other: SimpleEntity) -> Result<(), M
         }
     }
     for variable in other.variables {
-        match merged.variables.iter().find(|v| v.name == variable.name) {
+        match merged
+            .variables
+            .iter_mut()
+            .find(|v| v.name == variable.name)
+        {
             None => merged.variables.push(variable),
-            Some(existing) if comparable_variable(existing) == comparable_variable(&variable) => {}
+            Some(existing) if comparable_variable(existing) == comparable_variable(&variable) => {
+                if let (Some(existing), Some(later)) = (&mut existing.data_type, variable.data_type)
+                {
+                    fill_missing_expression(existing, later);
+                }
+            }
             Some(existing) => {
                 return Err(MergeConflict {
                     field: format!("definition of attribute \"{}\"", variable.name),
@@ -166,9 +215,15 @@ fn merge_members(merged: &mut SimpleEntity, other: SimpleEntity) -> Result<(), M
         }
     }
     for alias in other.type_aliases {
-        match merged.type_aliases.iter().find(|t| t.alias == alias.alias) {
+        match merged
+            .type_aliases
+            .iter_mut()
+            .find(|t| t.alias == alias.alias)
+        {
             None => merged.type_aliases.push(alias),
-            Some(existing) if comparable_alias(existing) == comparable_alias(&alias) => {}
+            Some(existing) if comparable_alias(existing) == comparable_alias(&alias) => {
+                fill_missing_expression(&mut existing.original_type, alias.original_type);
+            }
             Some(existing) => {
                 return Err(MergeConflict {
                     field: format!("definition of type alias \"{}\"", alias.alias),
@@ -960,6 +1015,81 @@ mod tests {
             result.failures
         );
         assert_eq!(index.find_by_id("Unit.Sample").unwrap().methods.len(), 1);
+    }
+
+    #[test]
+    fn class_entity_index_fills_missing_expressions_in_either_declaration_order() {
+        let expression = class_diagram::TypeExpr::Template {
+            name: class_diagram::QualifiedTypeName {
+                segments: vec!["Map".into()],
+                is_global: false,
+            },
+            arguments: vec!["K", "V"]
+                .into_iter()
+                .map(|name| {
+                    class_diagram::TypeArgument::Type(class_diagram::TypeExpr::NamedType(
+                        class_diagram::QualifiedTypeName {
+                            segments: vec![name.into()],
+                            is_global: false,
+                        },
+                    ))
+                })
+                .collect(),
+        };
+        let mut plain = with_method(entity("Unit.Sample", "plain.puml", 1), "run");
+        plain.methods[0].return_type = Some("Map<K, V>".into());
+        plain.methods[0].parameters = vec![class_diagram::FunctionArgument {
+            param_type: Some("Map<K, V>".into()),
+            ..Default::default()
+        }];
+        plain.variables = vec![MemberVariable {
+            name: "value".into(),
+            data_type: Some("Map<K, V>".into()),
+            ..Default::default()
+        }];
+        plain.type_aliases = vec![class_diagram::TypeAlias {
+            alias: "Payload".into(),
+            original_type: "Map<K, V>".into(),
+            template_parameters: None,
+            source_location: SourceLocation::default(),
+        }];
+        let mut structured = plain.clone();
+        structured.methods[0]
+            .return_type
+            .as_mut()
+            .unwrap()
+            .expression = Some(expression.clone());
+        structured.methods[0].parameters[0]
+            .param_type
+            .as_mut()
+            .unwrap()
+            .expression = Some(expression.clone());
+        structured.variables[0]
+            .data_type
+            .as_mut()
+            .unwrap()
+            .expression = Some(expression.clone());
+        structured.type_aliases[0].original_type.expression = Some(expression.clone());
+        for declarations in [
+            vec![plain.clone(), structured.clone()],
+            vec![structured, plain],
+        ] {
+            let (index, result) = build(declarations);
+            assert!(result.is_empty(), "{:?}", result.failures);
+            let merged = index.find_by_id("Unit.Sample").unwrap();
+            assert_eq!(merged.methods.len(), 1);
+            assert_eq!(merged.variables.len(), 1);
+            assert_eq!(merged.type_aliases.len(), 1);
+            for ty in [
+                merged.methods[0].return_type.as_ref().unwrap(),
+                merged.methods[0].parameters[0].param_type.as_ref().unwrap(),
+                merged.variables[0].data_type.as_ref().unwrap(),
+                &merged.type_aliases[0].original_type,
+            ] {
+                assert_eq!(ty.raw_text, "Map<K, V>");
+                assert_eq!(ty.expression.as_ref(), Some(&expression));
+            }
+        }
     }
 
     #[test]

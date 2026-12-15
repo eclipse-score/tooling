@@ -222,7 +222,7 @@ fn structured_type_descriptions_match(
     matches!(
         (&design.expression, &implementation.expression),
         (Some(design), Some(implementation))
-            if type_expressions_match_with_suffix(design, implementation)
+            if type_expressions_match(design, implementation, true, false)
     )
 }
 
@@ -233,21 +233,69 @@ fn structured_parameter_type_descriptions_match(
     matches!(
         (&design.expression, &implementation.expression),
         (Some(design), Some(implementation))
-            if type_expressions_match_with_suffix(
-                strip_top_level_const(design),
-                strip_top_level_const(implementation)
-            )
+            if type_expressions_match(design, implementation, true, true)
     )
 }
 
-fn strip_top_level_const(type_expression: &TypeExpr) -> &TypeExpr {
-    match type_expression {
-        TypeExpr::Const(inner) => strip_top_level_const(inner),
-        _ => type_expression,
+fn split_top_level_cv(mut expression: &TypeExpr) -> (&TypeExpr, bool, bool) {
+    let (mut has_top_level_const, mut has_top_level_volatile) = (false, false);
+    loop {
+        match expression {
+            TypeExpr::Const(inner) => {
+                has_top_level_const = true;
+                expression = inner;
+            }
+            TypeExpr::Volatile(inner) => {
+                has_top_level_volatile = true;
+                expression = inner;
+            }
+            _ => return (expression, has_top_level_const, has_top_level_volatile),
+        }
     }
 }
 
-fn type_expressions_match_with_suffix(design: &TypeExpr, implementation: &TypeExpr) -> bool {
+fn top_level_cv_matches(
+    (design, design_has_top_level_const, design_has_top_level_volatile): (&TypeExpr, bool, bool),
+    (implementation, implementation_has_top_level_const, implementation_has_top_level_volatile): (
+        &TypeExpr,
+        bool,
+        bool,
+    ),
+    is_parameter_top_level: bool,
+) -> bool {
+    let ignores_const = is_parameter_top_level
+        && matches!(
+            design,
+            TypeExpr::Builtin(_)
+                | TypeExpr::NamedType(_)
+                | TypeExpr::Template { .. }
+                | TypeExpr::Pointer(_)
+        )
+        && matches!(
+            implementation,
+            TypeExpr::Builtin(_)
+                | TypeExpr::NamedType(_)
+                | TypeExpr::Template { .. }
+                | TypeExpr::Pointer(_)
+        );
+    design_has_top_level_volatile == implementation_has_top_level_volatile
+        && (ignores_const || design_has_top_level_const == implementation_has_top_level_const)
+}
+
+/// Prefix omission crosses outer decorators, never a nested type boundary.
+pub(in crate::validators) fn type_expressions_match(
+    design: &TypeExpr,
+    implementation: &TypeExpr,
+    allow_trailing_argument_omission: bool,
+    is_parameter_top_level: bool,
+) -> bool {
+    let design_cv = split_top_level_cv(design);
+    let implementation_cv = split_top_level_cv(implementation);
+    if !top_level_cv_matches(design_cv, implementation_cv, is_parameter_top_level) {
+        return false;
+    }
+    let (design, _, _) = design_cv;
+    let (implementation, _, _) = implementation_cv;
     match (design, implementation) {
         (TypeExpr::Builtin(design), TypeExpr::Builtin(implementation)) => {
             normalize_type_name(design) == normalize_type_name(implementation)
@@ -266,7 +314,11 @@ fn type_expressions_match_with_suffix(design: &TypeExpr, implementation: &TypeEx
             },
         ) => {
             qualified_type_names_match_with_suffix(design_name, implementation_name)
-                && type_arguments_match_with_suffix(design_arguments, implementation_arguments)
+                && type_arguments_match(
+                    design_arguments,
+                    implementation_arguments,
+                    allow_trailing_argument_omission,
+                )
         }
         (
             TypeExpr::Array {
@@ -279,7 +331,7 @@ fn type_expressions_match_with_suffix(design: &TypeExpr, implementation: &TypeEx
             },
         ) => {
             design_size == implementation_size
-                && type_expressions_match_with_suffix(design_element, implementation_element)
+                && type_expressions_match(design_element, implementation_element, false, false)
         }
         (
             TypeExpr::Function {
@@ -297,20 +349,23 @@ fn type_expressions_match_with_suffix(design: &TypeExpr, implementation: &TypeEx
         ) => {
             design_variadic == implementation_variadic
                 && design_noexcept == implementation_noexcept
-                && type_expressions_match_with_suffix(design_return, implementation_return)
+                && type_expressions_match(design_return, implementation_return, false, false)
                 && design_parameters.len() == implementation_parameters.len()
                 && design_parameters.iter().zip(implementation_parameters).all(
                     |(design, implementation)| {
-                        type_expressions_match_with_suffix(design, implementation)
+                        type_expressions_match(design, implementation, false, true)
                     },
                 )
         }
         (TypeExpr::Pointer(design), TypeExpr::Pointer(implementation))
         | (TypeExpr::Reference(design), TypeExpr::Reference(implementation))
-        | (TypeExpr::RValueReference(design), TypeExpr::RValueReference(implementation))
-        | (TypeExpr::Const(design), TypeExpr::Const(implementation))
-        | (TypeExpr::Volatile(design), TypeExpr::Volatile(implementation)) => {
-            type_expressions_match_with_suffix(design, implementation)
+        | (TypeExpr::RValueReference(design), TypeExpr::RValueReference(implementation)) => {
+            type_expressions_match(
+                design,
+                implementation,
+                allow_trailing_argument_omission,
+                false,
+            )
         }
         _ => false,
     }
@@ -354,23 +409,27 @@ fn type_name_segments_match_with_suffix(
             },
         ) => {
             design_name == implementation_name
-                && type_arguments_match_with_suffix(design_arguments, implementation_arguments)
+                && type_arguments_match(design_arguments, implementation_arguments, false)
         }
         _ => false,
     }
 }
 
-fn type_arguments_match_with_suffix(
+fn type_arguments_match(
     design: &[TypeArgument],
     implementation: &[TypeArgument],
+    allow_trailing_argument_omission: bool,
 ) -> bool {
-    design.len() == implementation.len()
+    (design.len() == implementation.len()
+        || (allow_trailing_argument_omission
+            && !design.is_empty()
+            && design.len() < implementation.len()))
         && design
             .iter()
             .zip(implementation)
             .all(|(design, implementation)| match (design, implementation) {
                 (TypeArgument::Type(design), TypeArgument::Type(implementation)) => {
-                    type_expressions_match_with_suffix(design, implementation)
+                    type_expressions_match(design, implementation, false, false)
                 }
                 (TypeArgument::Value(design), TypeArgument::Value(implementation)) => {
                     design == implementation
@@ -391,6 +450,36 @@ mod tests {
                 .collect(),
             is_global: false,
         })
+    }
+
+    #[test]
+    fn outer_template_prefix_preserves_directional_names_and_root_constraints() {
+        let template = |segments: &[&str], is_global, count| TypeExpr::Template {
+            name: QualifiedTypeName {
+                segments: segments.iter().map(|segment| (*segment).into()).collect(),
+                is_global,
+            },
+            arguments: (0..count)
+                .map(|index| TypeArgument::Value(index.to_string()))
+                .collect(),
+        };
+        let short = template(&["Box"], false, 1);
+        let complete = template(&["ns", "Box"], false, 2);
+        assert!(type_expressions_match(&short, &complete, true, false));
+        assert!(!type_expressions_match(&complete, &short, true, false));
+        assert!(!type_expressions_match(
+            &template(&["Box"], true, 1),
+            &complete,
+            true,
+            false
+        ));
+        assert!(type_expressions_match(
+            &template(&["ns", "Box"], true, 1),
+            &complete,
+            true,
+            false
+        ));
+        assert!(!type_expressions_match(&short, &complete, false, false));
     }
 
     #[test]
