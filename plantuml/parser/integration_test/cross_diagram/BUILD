@@ -20,6 +20,7 @@ filegroup(
         "**/*.puml",
         "**/*.yaml",
     ]),
+    visibility = ["//visibility:public"],
 )
 
 rust_test(

@@ -15,7 +15,7 @@
 The links come from ``diagram_links.json`` files that ``rules_score`` stages
 into the Sphinx source tree (``validation_cli --links-output``). The link rules
 live in the validation tool (see ``validation/core/README.md``); this extension
-only maps diagrams to documents and writes the links into the PlantUML source:
+only maps diagrams to documents and writes the links:
 
 * an **element link** ``(source, alias, target)`` becomes
   ``url of <alias> is [[url]]`` in the diagram ``source``;
@@ -27,6 +27,10 @@ A link whose target diagram is not part of any document is skipped.
 
 Independent of ``diagram_links.json``, a ``[[#anchor]]`` link written in a diagram
 points at that anchor on the page that embeds the diagram.
+
+Where ``x.puml.score.svg`` stands beside ``x.puml``, the links go into that SVG (see
+``puml_svg_links``) and it is embedded as is. Elsewhere they go into the PlantUML
+source, which ``sphinxcontrib-plantuml`` draws.
 """
 
 from __future__ import annotations
@@ -35,6 +39,7 @@ import functools
 import hashlib
 import json
 import os
+import posixpath
 import re
 import urllib.parse
 from collections.abc import Callable
@@ -42,6 +47,8 @@ from pathlib import Path, PurePosixPath
 from typing import Any
 
 from docutils import nodes
+from puml_source import link_ref_text, linked_label, names_method, split_message_label, start_line
+from puml_svg_links import CallLink, link_svg
 from sphinx.application import Sphinx
 from sphinx.util import logging
 
@@ -49,6 +56,8 @@ logger = logging.getLogger(__name__)
 
 _LINKS_FILE = "diagram_links.json"
 _LINKS_VERSION = 1
+# The SVG `DiagramRender` draws of `x.puml` (private/diagram_svgs.bzl).
+_SVG_SUFFIX = ".score.svg"
 
 # ---------------------------------------------------------------------------
 # Environment attribute names
@@ -66,6 +75,8 @@ _ENV_PUML_DOCNAMES = "clickable_plantuml_puml_docnames"
 _ENV_WORKSPACE_OFFSET = "clickable_plantuml_workspace_offset"
 # Frozen set of known canonical source keys for fast membership checks.
 _ENV_SOURCE_KEYS = "clickable_plantuml_source_keys"
+# {real path of a diagram: its drawn SVG, relative to the source root}
+_ENV_DRAWN_SVGS = "clickable_plantuml_drawn_svgs"
 # {docname: count} of plantuml nodes that are in no link, per document.
 _ENV_UNLINKED_NODE_COUNTS_BY_DOC = "clickable_plantuml_unlinked_node_counts_by_doc"
 
@@ -284,29 +295,6 @@ def _inject_links_into_uml(uml_content: str, links: dict[str, str]) -> str:
 # ---------------------------------------------------------------------------
 
 
-def _split_message_label(line: str) -> tuple[str, str] | None:
-    """Split a sequence message line into ``(prefix, label)`` at the first colon outside quotes."""
-    in_quotes = False
-    for position, char in enumerate(line):
-        if char == '"':
-            in_quotes = not in_quotes
-        elif char == ":" and not in_quotes:
-            return line[: position + 1], line[position + 1 :].strip()
-    return None
-
-
-def _names_method(label: str, method: str) -> bool:
-    """Return whether *label* is a call of *method*, with or without arguments."""
-    rest = label.removeprefix(method)
-    return rest != label and (not rest or rest.lstrip().startswith("("))
-
-
-def _linked_label(url: str, label: str, tooltip: str | None = None) -> str:
-    """Return *label* as PlantUML link text."""
-    tooltip_text = f"{{{tooltip}}}" if tooltip else ""
-    return f"[[{url}{tooltip_text} {label}]]"
-
-
 def _link_message_label(uml: str, line: int, method: str, url: str, tooltip: str | None) -> str:
     """Return *uml* with the label of the message on 1-based *line* wrapped in ``[[url label]]``.
 
@@ -316,80 +304,51 @@ def _link_message_label(uml: str, line: int, method: str, url: str, tooltip: str
     lines = uml.split("\n")
     if not 1 <= line <= len(lines):
         return uml
-    split = _split_message_label(lines[line - 1])
+    split = split_message_label(lines[line - 1])
     if split is None:
         return uml
     prefix, label = split
-    if "[[" in label or "]]" in label or not _names_method(label, method):
+    if "[[" in label or "]]" in label or not names_method(label, method):
         return uml
-    lines[line - 1] = f"{prefix} {_linked_label(url, label, tooltip)}"
+    lines[line - 1] = f"{prefix} {linked_label(url, label, tooltip)}"
     return "\n".join(lines)
 
 
-def _link_calls(
-    uml: str,
-    links: list[_CallLink],
-    url_for: Callable[[str], str | None],
-) -> str:
-    """Link each call label of a sequence diagram to its detail diagrams.
+def _resolve_calls(links: list[_CallLink], url_for: Callable[[str], str | None]) -> list[CallLink]:
+    """Return line, method, URL and tooltip of each call with a detail diagram in a document.
 
-    The first detail that is part of a document gets the link; when several
-    diagrams refine the call the tooltip names all of them.
+    The first such detail gets the link; when several diagrams refine the call the
+    tooltip names all of them.
     """
+    calls = []
     for line, method, targets in links:
         details = [(target, url) for target in targets if (url := url_for(target)) is not None]
         if not details:
             continue
         names = ", ".join(PurePosixPath(detail).stem for detail, _ in details)
         tooltip = f"Refined by: {names}" if len(details) > 1 and "}" not in names else None
-        uml = _link_message_label(uml, line, method, _escape_plantuml_url(details[0][1]), tooltip)
+        calls.append((line, method, _escape_plantuml_url(details[0][1]), tooltip))
+    return calls
+
+
+def _link_calls(uml: str, calls: list[CallLink]) -> str:
+    """Link each call label of a sequence diagram to its detail diagram."""
+    for line, method, url, tooltip in calls:
+        uml = _link_message_label(uml, line, method, url, tooltip)
     return uml
 
 
-_ARCH_REF_TEXT_RE = re.compile(r"arch-ref\s")
 # A single-line ``ref over <participants> : score-window-end`` marker.
 _WINDOW_END_RE = re.compile(
     r"^[ \t]*ref[ \t]+over[ \t]+[^:\n]+:[ \t]*score-window-end[ \t]*$\n?", re.MULTILINE | re.IGNORECASE
 )
 
 
-def _is_arch_ref_text(text: str) -> bool:
-    return _ARCH_REF_TEXT_RE.match(text) is not None and "[[" not in text and "]]" not in text
-
-
-def _link_ref_text(uml: str, line: int, url: str) -> str:
-    """Return *uml* with the ``arch-ref`` text of the ``ref over`` fragment starting on 1-based *line* linked.
-
-    The text follows the colon (``ref over A : arch-ref x``) or, in the multi-line form,
-    is the next non-empty line.  The line stays unchanged unless it starts a ``ref over``
-    fragment whose text is an ``arch-ref`` without a link yet (guard against a stale links file).
-    """
-    lines = uml.split("\n")
-    if not 1 <= line <= len(lines) or not lines[line - 1].lstrip().lower().startswith("ref over"):
-        return uml
-    split = _split_message_label(lines[line - 1])
-    if split is not None:
-        prefix, label = split
-        if not _is_arch_ref_text(label):
-            return uml
-        lines[line - 1] = f"{prefix} {_linked_label(url, label)}"
-        return "\n".join(lines)
-    following = line
-    while following < len(lines) and not lines[following].strip():
-        following += 1
-    if following >= len(lines) or not _is_arch_ref_text(lines[following].strip()):
-        return uml
-    text = lines[following]
-    indent = text[: len(text) - len(text.lstrip())]
-    lines[following] = f"{indent}{_linked_label(url, text.strip())}"
-    return "\n".join(lines)
-
-
 def _link_refs(uml: str, links: list[_RefLink], url_for: Callable[[str], str | None]) -> str:
     """Link each ``arch-ref`` fragment of a sequence diagram to the diagram it names."""
     for line, target in links:
         if (url := url_for(target)) is not None:
-            uml = _link_ref_text(uml, line, _escape_plantuml_url(url))
+            uml = link_ref_text(uml, line, _escape_plantuml_url(url))
     return uml
 
 
@@ -412,6 +371,79 @@ def _link_page_anchors(uml: str, page_url: str) -> str:
     if not page_url:
         return uml
     return _PAGE_ANCHOR_LINK_RE.sub(lambda _: f"[[{_escape_plantuml_url(page_url)}#", uml)
+
+
+# ---------------------------------------------------------------------------
+# Drawn diagrams
+# ---------------------------------------------------------------------------
+
+
+class score_svg(nodes.General, nodes.Element):
+    """A diagram whose SVG is already drawn and linked."""
+
+
+def _find_drawn_svgs(srcdir: Path) -> dict[str, str]:
+    """Return the drawn SVG of each diagram of the source tree, keyed by the diagram's real path.
+
+    The real path, because Sphinx resolves symlinks: the node of a diagram staged as one
+    points at its origin, where no SVG stands.
+    """
+    drawn: dict[str, str] = {}
+    for directory, subdirectories, files in os.walk(srcdir, followlinks=True):
+        subdirectories.sort()
+        for name in sorted(files):
+            if not name.endswith(f".puml{_SVG_SUFFIX}"):
+                continue
+            svg = Path(directory, name)
+            diagram = svg.with_name(name.removesuffix(_SVG_SUFFIX))
+            if diagram.is_file():
+                drawn.setdefault(os.path.realpath(diagram), svg.relative_to(srcdir).as_posix())
+    return drawn
+
+
+def _svg_path(app: Sphinx, node: nodes.Node) -> str | None:
+    """Return the drawn SVG of the diagram of *node*, relative to the source root, if there is one."""
+    filename = node.get("filename", "")
+    if not filename:
+        return None
+    diagram = os.path.join(app.srcdir, node.get("incdir", ""), filename)
+    return getattr(app.env, _ENV_DRAWN_SVGS, {}).get(os.path.realpath(diagram))
+
+
+def _output_format(app: Sphinx, node: nodes.Node) -> str:
+    """Return the ``plantuml_output_format`` of *node*: its ``html_format`` option, else the configured one."""
+    return node.get("html_format", getattr(app.config, "plantuml_output_format", "png"))
+
+
+def _drawn_svg(app: Sphinx, node: nodes.Node) -> bytes | None:
+    """Return the SVG drawn ahead for the diagram of *node*, or None if Sphinx draws it.
+
+    It stands for the ``svg_obj`` format of the hermetic PlantUML command only.
+    """
+    if _output_format(app, node) != "svg_obj":
+        return None
+    hermetic = getattr(app.config, "score_plantuml_command", "")
+    if not hermetic or getattr(app.config, "plantuml", "") != hermetic:
+        return None
+    path = _svg_path(app, node)
+    return (Path(app.srcdir, path).read_bytes() or None) if path else None
+
+
+def visit_score_svg(translator: Any, node: score_svg) -> None:
+    """Write the SVG of *node* to the images and embed it."""
+    data = node["svg"]
+    # Named by content: a reused output directory never serves stale links.
+    name = f"score-{hashlib.sha256(data).hexdigest()[:20]}.svg"
+    target = Path(translator.builder.outdir, translator.builder.imagedir, name)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    partial = target.with_name(f"{name}.{os.getpid()}")  # parallel writers
+    partial.write_bytes(data)
+    partial.replace(target)
+    style = translator.encode(node["svg_style"])
+    url = posixpath.join(translator.builder.imgpath, name)
+    translator.body.append(translator.starttag(node, "p", CLASS="plantuml"))
+    translator.body.append(f'<object data="{url}" type="image/svg+xml" style="{style}"></object></p>\n')
+    raise nodes.SkipNode
 
 
 # ---------------------------------------------------------------------------
@@ -568,6 +600,8 @@ def on_builder_inited(app: Sphinx) -> None:
         logger.info("clickable_plantuml: srcdir does not exist — no links loaded")
         return
 
+    setattr(app.env, _ENV_DRAWN_SVGS, _find_drawn_svgs(source_dir))
+
     element_links, call_links, ref_links = _load_diagram_links(source_dir)
     source_keys = _source_keys(element_links, call_links, ref_links)
     if not source_keys:
@@ -595,6 +629,11 @@ def on_doctree_read(app: Sphinx, doctree: nodes.document) -> None:
 
     if app.builder.format != "html":
         return
+
+    # A drawn SVG that changes makes the page outdated.
+    for node in doctree.findall(PlantumlNode):
+        if path := _svg_path(app, node):
+            app.env.note_dependency(path)
 
     source_keys: frozenset[str] = getattr(app.env, _ENV_SOURCE_KEYS, frozenset())
     if not source_keys:
@@ -650,10 +689,13 @@ def on_build_finished(app: Sphinx, exception: Exception | None) -> None:
 
 
 def on_doctree_resolved(app: Sphinx, doctree: nodes.document, docname: str) -> None:
-    """Write the element, call and ``arch-ref`` links into the plantuml nodes and hide the
-    ``score-window-end`` markers.
+    """Write the element, call and ``arch-ref`` links of each diagram.
 
-    The URL base depends on the configured ``plantuml_output_format``:
+    A plantuml node with a drawn SVG becomes a ``score_svg`` node with the linked SVG.
+    Of the others the source gets the links, and loses the ``score-window-end`` markers.
+
+    The URL base depends on the ``plantuml_output_format`` of the diagram, its ``html_format``
+    option or else the configured one:
 
     * ``svg_obj`` – the rendered SVG lives in the ``_images/`` directory and is
       embedded via ``<object>``; ``<a href>`` targets inside the SVG resolve
@@ -676,31 +718,56 @@ def on_doctree_resolved(app: Sphinx, doctree: nodes.document, docname: str) -> N
     ref_links: dict[str, list[_RefLink]] = getattr(app.env, _ENV_REF_LINKS, {})
     workspace_offset: str = getattr(app.env, _ENV_WORKSPACE_OFFSET, app.srcdir)
     puml_docnames: dict[str, tuple[str, str | None]] = getattr(app.env, _ENV_PUML_DOCNAMES, {})
-    output_format = getattr(app.config, "plantuml_output_format", "png")
     imagedir = getattr(app.builder, "imagedir", "_images")
 
-    def _url_for(target: str) -> str | None:
-        target_info = puml_docnames.get(target)
-        if target_info is None:
-            logger.debug("clickable_plantuml: diagram '%s' is in no document — no link", target)
-            return None
-        return _build_target_url(app.builder, output_format, imagedir, docname, *target_info)
-
     modified_count = 0
-    page_url = _build_target_url(app.builder, output_format, imagedir, docname, docname, None)
-    for node in doctree.findall(PlantumlNode):
+    for node in list(doctree.findall(PlantumlNode)):
+        output_format = _output_format(app, node)
+        page_url = _build_target_url(app.builder, output_format, imagedir, docname, docname, None)
+
+        def url_for(target: str, output_format: str = output_format) -> str | None:
+            target_info = puml_docnames.get(target)
+            if target_info is None:
+                logger.debug("clickable_plantuml: diagram '%s' is in no document — no link", target)
+                return None
+            return _build_target_url(app.builder, output_format, imagedir, docname, *target_info)
+
         uml = node.get("uml", "")
-        linked_uml = uml
         source_key = _node_source_key(node, app.srcdir, workspace_offset, source_keys) if source_keys else None
-        if source_key:
-            resolved_links = {
-                alias: _escape_plantuml_url(url)
-                for alias, target in element_links.get(source_key, {}).items()
-                if (url := _url_for(target)) is not None
-            }
-            linked_uml = _inject_links_into_uml(uml, resolved_links)
-            linked_uml = _link_calls(linked_uml, call_links.get(source_key, []), _url_for)
-            linked_uml = _link_refs(linked_uml, ref_links.get(source_key, []), _url_for)
+        elements = {
+            alias: _escape_plantuml_url(url)
+            for alias, target in element_links.get(source_key, {}).items()
+            if (url := url_for(target)) is not None
+        }
+        calls = _resolve_calls(call_links.get(source_key, []), url_for)
+        refs = ref_links.get(source_key, [])
+
+        svg = _drawn_svg(app, node)
+        if svg is not None:
+            ref_urls = {line: _escape_plantuml_url(url) for line, target in refs if (url := url_for(target))}
+            linked = link_svg(
+                svg,
+                elements,
+                calls,
+                ref_urls,
+                _escape_plantuml_url(page_url) if page_url else "",
+                start_line(uml),
+            )
+            for link in linked.unmatched:
+                logger.warning(
+                    "clickable_plantuml: %s: no link for %s",
+                    source_key or os.path.join(node.get("incdir", ""), node["filename"]),
+                    link,
+                    location=docname,
+                    type="clickable_plantuml",
+                    subtype="link",
+                )
+            node.replace_self(score_svg("", **node.attributes, svg=linked.data, svg_style=linked.style))
+            continue
+
+        linked_uml = _inject_links_into_uml(uml, elements)
+        linked_uml = _link_calls(linked_uml, calls)
+        linked_uml = _link_refs(linked_uml, refs, url_for)
         linked_uml = _link_page_anchors(linked_uml, page_url)
         linked_uml = _hide_window_end_markers(linked_uml)
         if linked_uml != uml:
@@ -742,6 +809,9 @@ def on_env_merge_info(app: Sphinx, env: Any, docnames: set[str], other: Any) -> 
 def setup(app: Sphinx) -> dict[str, Any]:
     """Register the extension with Sphinx."""
     app.add_config_value("clickable_plantuml_links_digest", "", "env")
+    # Set by rules_score to its hermetic `plantuml` command.
+    app.add_config_value("score_plantuml_command", "", "")
+    app.add_node(score_svg, html=(visit_score_svg, None))
     app.connect("config-inited", on_config_inited)
     app.connect("builder-inited", on_builder_inited)
     app.connect("doctree-read", on_doctree_read)

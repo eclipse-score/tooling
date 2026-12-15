@@ -26,7 +26,8 @@ fail() {
 
 [[ -f "${page}" ]] || fail "missing ${page}"
 
-svg_ref="$(grep -o '_images/plantuml-[0-9a-f]*\.svg' "${page}" | head -1 || true)"
+# `score-*` is drawn by Bazel, `plantuml-*` by Sphinx.
+svg_ref="$(grep -oE '_images/(score|plantuml)-[0-9a-f]*\.svg' "${page}" | head -1 || true)"
 [[ -n "${svg_ref}" ]] || fail "${page} embeds no rendered diagram"
 
 href="$(grep -oE "xlink:href=\"[^\"]*${link_suffix}\"" "${html_dir}/${svg_ref}" | head -1 || true)"

@@ -12,6 +12,7 @@
 # *******************************************************************************
 """Documentation subtree of a unit: its page, and its design files beside it."""
 
+load("//bazel/rules/rules_score/private:diagram_svgs.bzl", "SCORE_SVG_SUFFIX")
 load("//bazel/rules/rules_score/private:docs_rst.bzl", "rst")
 load(
     "//bazel/rules/rules_score/private:docs_tree.bzl",
@@ -79,12 +80,13 @@ def _shown_file(file):
     """Returns the path of `file` as listed on the unit page: below the repository's root."""
     return file.short_path.removeprefix("../")
 
-def unit_docs(ctx, design_files, impls, tests_lobster):
+def unit_docs(ctx, design_files, design_svgs, impls, tests_lobster):
     """Declares the documentation subtree of a unit.
 
     Args:
         ctx: Rule context of the unit.
         design_files: Files of the unit designs.
+        design_svgs: Dict from a diagram of `design_files` to its drawn SVG.
         impls: Implementation targets, each `struct(label, kind, sources, headers)` with the
             files of the target.
         tests_lobster: The gtest.lobster of the unit's tests, or None without tests.
@@ -110,6 +112,9 @@ def unit_docs(ctx, design_files, impls, tests_lobster):
     # Included fragments resolve .. uml:: and .. image:: paths against the unit page, so a
     # file with a unique name is also reachable by its name alone.
     assets.extend([(name, files[0]) for name, files in named.items() if len(files) == 1])
+
+    # The SVG stands beside every name of its diagram.
+    assets.extend([(path + SCORE_SVG_SUFFIX, design_svgs[file]) for path, file in assets if file in design_svgs])
 
     tests_fragment = None
     if tests_lobster:

@@ -16,3 +16,9 @@ filegroup(
     srcs = glob(["*.bzl"]),
     visibility = ["//bazel/rules/rules_score:__pkg__"],
 )
+
+# The suffix of the drawn SVGs is checked against clickable_plantuml.
+exports_files(
+    ["diagram_svgs.bzl"],
+    visibility = ["//plantuml/sphinx/clickable_plantuml/tests:__pkg__"],
+)

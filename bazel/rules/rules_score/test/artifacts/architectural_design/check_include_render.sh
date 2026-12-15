@@ -27,7 +27,7 @@ fail() {
     exit 1
 }
 
-mapfile -t svgs < <(find -L "${html_dir}" -name 'plantuml-*.svg')
+mapfile -t svgs < <(find -L "${html_dir}" -name 'score-*.svg')
 [[ "${#svgs[@]}" -gt 0 ]] || fail "no rendered diagram under ${html_dir}"
 
 for svg in "${svgs[@]}"; do

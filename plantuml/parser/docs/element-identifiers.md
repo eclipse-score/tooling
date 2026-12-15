@@ -268,7 +268,7 @@ through the enclosing scopes. `package` and `namespace` behave the same.
 In the table below, examples use class syntax: `a { … }` is a package or
 namespace, a bare name such as `X` declares a class, and `C` is a class
 declared next to the reference. The PlantUML column was observed with PlantUML
-1.2025.9; "new element" means PlantUML draws the arrow to a newly created,
+1.2026.10; "new element" means PlantUML draws the arrow to a newly created,
 empty element.
 
 | # | Example | C++ | PlantUML | Resolver |

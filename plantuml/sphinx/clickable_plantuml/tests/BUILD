@@ -22,3 +22,25 @@ score_py_pytest(
         requirement("sphinx"),
     ],
 )
+
+score_py_pytest(
+    name = "test_puml_svg_links",
+    srcs = ["test_puml_svg_links.py"],
+    deps = [
+        "//plantuml/sphinx/clickable_plantuml",
+        requirement("docutils"),
+        requirement("sphinx"),
+    ],
+)
+
+score_py_pytest(
+    name = "test_drawn_diagrams",
+    srcs = ["test_drawn_diagrams.py"],
+    data = ["//bazel/rules/rules_score/private:diagram_svgs.bzl"],
+    env = {"DIAGRAM_SVGS_BZL": "$(rootpath //bazel/rules/rules_score/private:diagram_svgs.bzl)"},
+    deps = [
+        "//plantuml/sphinx/clickable_plantuml",
+        requirement("sphinx"),
+        requirement("sphinxcontrib-plantuml"),
+    ],
+)

@@ -51,3 +51,10 @@ filegroup(
     ],
     visibility = ["//visibility:public"],
 )
+
+filegroup(
+    name = "diagrams",
+    testonly = True,
+    srcs = glob(["*.puml"]),
+    visibility = ["//visibility:public"],
+)

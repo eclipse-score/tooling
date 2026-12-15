@@ -21,7 +21,7 @@ theme, etc.):
 
 - Hermetic PlantUML / Graphviz / FTA-metamodel resolution. The env vars this
   reads (PLANTUML_BIN, GRAPHVIZ_DOT, FTA_METAMODEL_DIR,
-  PLANTUML_FONTCONFIG_DIR) are set unconditionally by `_hermetic_tool_env()`
+  PLANTUML_FONTCONFIG_DIR) are set unconditionally by `hermetic_tool_env()`
   in sphinx_module.bzl for every SphinxNeedsBuild/SphinxHtmlBuild action,
   regardless of which toolchain or conf_template is in effect - so this
   works for any consumer without extra Bazel wiring. See
@@ -37,6 +37,7 @@ theme, etc.):
 import importlib
 import logging
 import os
+import subprocess
 import tempfile
 from typing import Any
 
@@ -133,6 +134,15 @@ def resolve_graphviz_dot(required: bool = True) -> str | None:
     return resolved
 
 
+def check_graphviz_dot(dot: str) -> None:
+    """Fail if *dot* cannot lay out a graph: PlantUML then uses its own layout and reports nothing."""
+    try:
+        subprocess.run([dot, "-Tsvg"], input=b"digraph { a -> b }", capture_output=True, check=True, timeout=60)
+    except (OSError, subprocess.SubprocessError) as error:
+        detail = (getattr(error, "stderr", None) or b"").decode(errors="replace").strip()
+        raise RuntimeError(f"Graphviz dot does not run: {dot}: {error} {detail}".rstrip()) from error
+
+
 def resolve_fta_metamodel_dir() -> str:
     """Resolve the directory containing fta_metamodel.puml from
     FTA_METAMODEL_DIR, or "" (with a warning) if it isn't set.
@@ -162,7 +172,7 @@ def resolve_plantuml_fontconfig() -> str | None:
     -Djava.awt.headless=true does not avoid this; the failing font-manager
     init happens regardless of headless mode.
 
-    PLANTUML_FONTCONFIG_DIR (set by sphinx_module.bzl's _hermetic_tool_env())
+    PLANTUML_FONTCONFIG_DIR (set by sphinx_module.bzl's hermetic_tool_env())
     points at a directory containing `fontconfig.properties.tpl` (a
     sun.awt.FontConfiguration properties template with a `{font_path}`
     placeholder) and the bundled `LiberationSans-Regular.ttf` fallback font -- see
@@ -274,7 +284,7 @@ def init_hermetic_tools(app: Any, config: Any) -> None:  # noqa: ARG001  Sphinx 
     the time "config-inited" fires -- which is exactly what
     resolve_graphviz_dot()/resolve_plantuml_command()'s internal
     os.path.abspath() calls need, since sphinx_module.bzl's
-    _hermetic_tool_env() hands them execroot-relative paths. A module-level
+    hermetic_tool_env() hands them execroot-relative paths. A module-level
     call running inside the chdir would resolve those paths against confdir
     instead, silently producing a wrong (but plausible-looking) absolute
     path. Mirrors sphinx_module_ext.py's init_external_needs, which fixes
@@ -291,8 +301,11 @@ def init_hermetic_tools(app: Any, config: Any) -> None:  # noqa: ARG001  Sphinx 
         config: Sphinx configuration object.
     """
     graphviz_dot = resolve_graphviz_dot()
+    check_graphviz_dot(graphviz_dot)
     config.graphviz_dot = graphviz_dot
     config.plantuml = resolve_plantuml_command(graphviz_dot_path=graphviz_dot)
+    # Lets clickable_plantuml see whether the command is replaced afterwards.
+    config.score_plantuml_command = config.plantuml
 
 
 # ---------------------------------------------------------------------------

@@ -132,16 +132,26 @@ def assets_below_common_directory(label, files):
     common_dir = find_common_directory(files)
     return assets_by_path(label, [(compute_relative_path(f, common_dir), f) for f in files])
 
-def _filesets(directory, common_dir, files):
-    """Places `files` below `directory`, at their paths below `common_dir`."""
+def _filesets_at(directory, pairs):
+    """Places each file of `pairs` at its path below `directory`; the path ends its `short_path`."""
     by_strip_prefix = {}
-    for file in files:
-        path = compute_relative_path(file, common_dir)
+    for path, file in pairs:
         by_strip_prefix.setdefault(file.short_path.removesuffix(path), []).append(file)
     return [
         struct(files = tuple(group), prefix = directory, strip_prefix = strip_prefix)
         for strip_prefix, group in by_strip_prefix.items()
     ]
+
+def _filesets(directory, common_dir, files):
+    """Places `files` below `directory`, at their paths below `common_dir`."""
+    return _filesets_at(directory, [(compute_relative_path(file, common_dir), file) for file in files])
+
+def filesets_at(kind, label, pairs):
+    """Returns filesets placing each file of `pairs` (path, File) at its path, without copies.
+
+    Each path must be the end of the file's `short_path`.
+    """
+    return _filesets_at(doc_dir(kind, label) + "/", pairs)
 
 def filesets_below_common_directory(kind, label, files):
     """Returns filesets placing `files` at their paths below their common directory, without copies."""

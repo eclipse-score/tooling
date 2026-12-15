@@ -28,6 +28,7 @@ and one per free function), which `FailureMode.interface` references.
 load("@lobster//:lobster.bzl", "subrule_lobster_trlc")
 load("@trlc//:trlc.bzl", "TrlcProviderInfo")
 load("//bazel/rules/rules_score:providers.bzl", "ArchitecturalDesignInfo")
+load("//bazel/rules/rules_score/private:diagram_svgs.bzl", "DIAGRAM_RENDER_ATTRS", "draw_diagrams")
 load("//bazel/rules/rules_score/private:docs_layout.bzl", "doc_path")
 load("//bazel/rules/rules_score/private:docs_tree.bzl", "assets_by_path", "docs_tree", "page_of")
 load("//bazel/rules/rules_score/private:lobster_config.bzl", "LOBSTER_RELOCATE_ATTR", "relocate_lobster")
@@ -176,7 +177,8 @@ def _architectural_design_impl(ctx):
     ArchitecturalDesignInfo provider. The class diagrams of the public API
     view also yield the `ApiMethod` records, provided as TrlcProviderInfo.
     The `sarif` output group holds the SARIF findings of each view's parser
-    action.
+    action, `score_svg` the diagrams drawn without links, which are also staged
+    beside their `.puml`.
 
     The `static` view accepts component diagrams only and the `public_api` view
     class diagrams only (the parser fails the action otherwise); the other
@@ -220,6 +222,7 @@ def _architectural_design_impl(ctx):
     docs_pages = {}
     docs_assets = []
     sarif_files = []
+    score_svgs = []
     api_trlc = None
 
     for view_name, root_title in ARCH_VIEWS:
@@ -264,6 +267,9 @@ def _architectural_design_impl(ctx):
         # Sources and generated pages share the directory of their view, so
         # `.. uml::`, `.. include::` and toctree references between them resolve.
         docs_assets.extend([("{}/{}".format(view_name, path), source_file) for source_file, path in staged])
+        for path, svg in draw_diagrams(ctx, view_name, staged):
+            docs_assets.append(("{}/{}".format(view_name, path), svg))
+            score_svgs.append(svg)
         icon, summary = ARCH_VIEW_CARDS[view_name]
         navigation = view_navigation(plan, root_title, maturity_metadata(ctx.attr.maturity), icon, summary)
         for path, content in navigation.pages.items():
@@ -322,7 +328,7 @@ def _architectural_design_impl(ctx):
             executable = validation_test.executable,
             runfiles = validation_test.runfiles,
         ),
-        OutputGroupInfo(sarif = depset(sarif_files)),
+        OutputGroupInfo(sarif = depset(sarif_files), score_svg = depset(score_svgs)),
         ArchitecturalDesignInfo(
             static = static_fbs,
             dynamic = dynamic_fbs,
@@ -417,6 +423,7 @@ def _architectural_design_attrs():
     attrs.update(VALIDATION_TEST_ATTRS)
     attrs.update(VERBOSITY_ATTR)
     attrs.update(LOBSTER_RELOCATE_ATTR)
+    attrs.update(DIAGRAM_RENDER_ATTRS)
     return attrs
 
 _architectural_design_test = rule(

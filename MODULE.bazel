@@ -431,7 +431,7 @@ maven = use_extension("@rules_jvm_external//:extensions.bzl", "maven")
 maven.install(
     name = "blueprint_maven_dependencies",
     artifacts = [
-        "net.sourceforge.plantuml:plantuml:1.2025.9",
+        "net.sourceforge.plantuml:plantuml-asl:1.2026.10",
     ],
     lock_file = "//:maven_install.json",
     repositories = ["https://repo1.maven.org/maven2"],

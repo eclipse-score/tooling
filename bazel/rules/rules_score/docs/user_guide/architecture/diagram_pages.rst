@@ -161,6 +161,29 @@ Checklist
 - :octicon:`check-circle-fill;1em;sd-text-success` No two files stage at the
   same path.
 
+Get the diagrams without building the docs
+------------------------------------------
+
+.. code-block:: bash
+
+   bazel build //path:my_design --output_groups=score_svg
+
+The SVGs lie in ``bazel-bin/path/my_design_svg/<view>/``. They carry no links, and an
+``arch-ref`` text in them looks linked without a target. A diagram PlantUML rejects fails
+this build. A diagram only Sphinx can draw (``<img>``, ``%date``, remote includes) has an
+empty SVG. ``unit_design`` has the same output group.
+
+PlantUML 1.2026.10 (``plantuml-asl``)
+-------------------------------------
+
+The rules use ``plantuml-asl`` 1.2026.10. Diagrams written for older versions may need changes:
+
+- No LaTeX math, no ELK layout and no silent fall back to Smetana.
+- ``package a::b`` followed by ``{`` on the next line is rejected.
+- A link comes from the entity or message PlantUML names. A short alias that two elements share
+  gets no link and a warning, where ``url of`` picked one. A message that shares its
+  line number with a message of an included file loses its link.
+
 Checks
 ------
 

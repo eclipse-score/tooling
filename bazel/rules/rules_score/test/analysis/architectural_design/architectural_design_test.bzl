@@ -16,7 +16,7 @@ load("@rules_testing//lib:analysis_test.bzl", "analysis_test", "test_suite")
 load("@rules_testing//lib:util.bzl", "util")
 load("@score_tooling//bazel/rules/rules_score:providers.bzl", "ArchitecturalDesignInfo", "SphinxSourcesInfo")
 load("@score_tooling//bazel/rules/rules_score:rules_score.bzl", "architectural_design")
-load("//lib:analysis.bzl", "expect_failure_message", "file_content", "flag_value", "inputs_of", "verdict_argv", "verdict_steps")
+load("//lib:analysis.bzl", "doc_dests", "expect_failure_message", "file_content", "flag_value", "inputs_of", "verdict_argv", "verdict_steps")
 
 _MAIN_SEQ = Label("//artifacts/architectural_design:includes/dynamic/main_seq.puml")
 _FOREIGN_FRAGMENT = Label("//fixtures/includes/other_pkg:frag.iuml")
@@ -308,6 +308,33 @@ def _deprecated_testonly_test(name):
     subject = _positive_design(name, static = ["authored/overview.puml"], testonly = False)
     analysis_test(name = name, impl = _deprecated_testonly_impl, target = subject)
 
+def _drawn_diagrams_impl(env, target):
+    env.expect.that_collection(
+        [f.short_path.partition("_svg/")[2] for f in target[OutputGroupInfo].score_svg.to_list()],
+    ).contains_exactly(["static/authored/overview.puml.score.svg", "dynamic/authored_override/overview.puml.score.svg"])
+
+    # Each SVG stands beside its diagram in the docs tree.
+    staged = [dest.partition("/dynamic/")[2] for dest in doc_dests(target[SphinxSourcesInfo]) if "/dynamic/" in dest]
+    env.expect.that_collection(staged).contains_at_least(["authored_override/overview.puml", "authored_override/overview.puml.score.svg"])
+
+    # One action per view, on the files of that view only.
+    inputs = [f.short_path for f in inputs_of(env, target, "DiagramRender", "static/authored/overview.puml.score.svg")]
+    env.expect.that_collection([path for path in inputs if path.startswith("analysis/") and path.endswith((".puml", ".rst"))]).contains_exactly(
+        ["analysis/architectural_design/authored/overview.puml"],
+    )
+
+def _drawn_diagrams_test(name):
+    subject = _positive_design(name, static = ["authored/overview.puml", "authored/index.rst"], dynamic = ["authored_override/overview.puml"])
+    analysis_test(name = name, impl = _drawn_diagrams_impl, target = subject)
+
+def _nothing_drawn_without_diagrams_impl(env, target):
+    env.expect.that_collection(target[OutputGroupInfo].score_svg.to_list()).contains_exactly([])
+    env.expect.that_collection([a for a in target.actions if a.mnemonic == "DiagramRender"]).contains_exactly([])
+
+def _nothing_drawn_without_diagrams_test(name):
+    subject = _positive_design(name, static = ["diagram_free/index.md"])
+    analysis_test(name = name, impl = _nothing_drawn_without_diagrams_impl, target = subject)
+
 def architectural_design_test_suite(name):
     """Registers the architectural_design analysis tests as test suite `name`."""
     test_suite(
@@ -318,6 +345,8 @@ def architectural_design_test_suite(name):
             _diagram_free_test,
             _sarif_test,
             _no_sarif_without_diagrams_test,
+            _drawn_diagrams_test,
+            _nothing_drawn_without_diagrams_test,
             _public_api_package_test,
             _missing_public_api_package_test,
             _includes_foreign_package_test,

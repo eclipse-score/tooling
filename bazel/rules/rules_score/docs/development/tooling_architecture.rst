@@ -93,6 +93,8 @@ that map each file of the subtree to its path in the documentation tree
 (``private/docs_tree.bzl``). The ``dependable_element`` stages all subtrees and
 fails if two files claim one path. ``unit`` and ``component`` render their own
 pages; the ``dependable_element`` renders the section pages and the index.
+``architectural_design`` and ``unit_design`` place ``x.puml.score.svg``, the diagram drawn
+without links, beside each ``x.puml``; ``--output_groups=score_svg`` builds only those.
 ``srcs``, ``deps`` and ``aux_srcs`` are deprecated and removed in 4.0.0. Until then
 ``aux_srcs`` holds the document files that have no toctree entry, and ``srcs`` the
 other own files. The exported templates ``dependable_element_index``,
@@ -163,6 +165,11 @@ are rendered under :doc:`../reference/tools/index`.
        ``root_type`` per diagram kind), emits ``public_api.trlc`` (one
        ``ApiMethod`` TRLC record per public method of the ``public_api`` class
        diagrams; see ``--api-output-file``).  Rejects syntactically invalid diagrams with a non-zero exit code.
+   * - **diagram_render**
+     - ``//bazel/rules/rules_score:diagram_render`` (Python, hermetic PlantUML and Graphviz)
+     - ``architectural_design``, ``unit_design``
+     - Draws each ``.puml`` to ``<diagram>.puml.score.svg`` without links (``DiagramRender``);
+       ``clickable_plantuml`` links it in the Sphinx build. Fails on a diagram PlantUML rejects.
    * - **puml_cli (FTA mode)**
      - ``//plantuml/parser/puml_cli`` ``--fta-output-dir`` (Rust; FTA model in
        the ``puml_fta`` crate)
@@ -306,9 +313,9 @@ Diagram links data flow (sequence refinement)
 The same inputs feed two runs of the Architecture Verifier: validation
 (findings in the ``dependable_element`` test output) and the links run (``diagram_links.json``).
 Only refinements that pass the refinement check are linked, so a finding
-removes the link. ``clickable_plantuml`` then patches the UML text before
-``sphinxcontrib-plantuml`` renders it (see
-``plantuml/sphinx/clickable_plantuml/docs/assets/clickable_plantuml_pipeline.puml``).
+removes the link. ``clickable_plantuml`` then puts the links into the SVG
+``DiagramRender`` drew, or into the UML text of a diagram Sphinx draws (see
+``plantuml/sphinx/clickable_plantuml/README.md``).
 
 .. code-block:: text
 

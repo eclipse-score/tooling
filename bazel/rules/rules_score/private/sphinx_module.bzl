@@ -122,6 +122,34 @@ _score_conf = rule(
 # ======================================================================================
 # Common attributes for Sphinx rules
 # ======================================================================================
+# The tools PlantUML needs, for `hermetic_tool_env()`.
+HERMETIC_TOOL_ATTRS = {
+    "_plantuml": attr.label(
+        default = Label("//third_party/plantuml:plantuml"),
+        executable = True,
+        cfg = "exec",
+    ),
+    "_graphviz": attr.label(
+        default = Label("//third_party/docs_runtime:dot"),
+        executable = True,
+        cfg = "exec",
+    ),
+    "_fta_metamodel": attr.label(
+        default = Label("//plantuml:fta_metamodel"),
+        allow_files = True,
+        doc = "Directory containing fta_metamodel.puml, passed to PlantUML via " +
+              "-Dplantuml.include.path so FTA diagrams can resolve !include fta_metamodel.puml.",
+    ),
+    "_plantuml_fontconfig": attr.label(
+        default = Label("//third_party/plantuml:fontconfig_fallback"),
+        allow_files = True,
+        doc = "Directory containing fontconfig.properties.tpl and the bundled " +
+              "LiberationSans-Regular.ttf fallback font, passed to PlantUML via " +
+              "-Dsun.awt.fontconfig so it gets usable text metrics even when the " +
+              "execution environment has no native fontconfig library/fonts.",
+    ),
+}
+
 sphinx_rule_attrs = dict(
     {
         "srcs": attr.label_list(
@@ -144,30 +172,6 @@ sphinx_rule_attrs = dict(
         "sphinx_tags": attr.string_list(
             doc = "Tags set for the build (`-t`), selecting `.. only::` content.",
         ),
-        "_plantuml": attr.label(
-            default = Label("//third_party/plantuml:plantuml"),
-            executable = True,
-            cfg = "exec",
-        ),
-        "_graphviz": attr.label(
-            default = Label("//third_party/docs_runtime:dot"),
-            executable = True,
-            cfg = "exec",
-        ),
-        "_fta_metamodel": attr.label(
-            default = Label("//plantuml:fta_metamodel"),
-            allow_files = True,
-            doc = "Directory containing fta_metamodel.puml, passed to PlantUML via " +
-                  "-Dplantuml.include.path so FTA diagrams can resolve !include fta_metamodel.puml.",
-        ),
-        "_plantuml_fontconfig": attr.label(
-            default = Label("//third_party/plantuml:fontconfig_fallback"),
-            allow_files = True,
-            doc = "Directory containing fontconfig.properties.tpl and the bundled " +
-                  "LiberationSans-Regular.ttf fallback font, passed to PlantUML via " +
-                  "-Dsun.awt.fontconfig so it gets usable text metrics even when the " +
-                  "execution environment has no native fontconfig library/fonts.",
-        ),
         "allow_persistent_workers": attr.bool(
             default = False,
             doc = "(experimental) If true, allow Bazel to run this pass's Sphinx build " +
@@ -189,6 +193,7 @@ sphinx_rule_attrs = dict(
     },
     **VERBOSITY_ATTR
 )
+sphinx_rule_attrs.update(HERMETIC_TOOL_ATTRS)
 
 def _worker_execution_requirements(worker_enabled):
     """Execution requirements enabling the Bazel persistent-worker protocol.
@@ -246,18 +251,23 @@ def _add_sphinx_args(args, *, source_dir, output_dir, config_dir, builder, log_l
     args.add("--doctree-dir", output_dir + "_" + builder + "_doctrees")
     args.add_all(_SPHINX_VERBOSITY_FLAGS.get(log_level, []))
 
-def _hermetic_tool_env(ctx):
+def hermetic_tool_env(ctx):
     """Compute the env vars that give conf.py hermetic access to plantuml/graphviz.
 
-    Returns both the execroot-relative path (for `os.path.abspath()` at process
+    The env holds both the execroot-relative path (for `os.path.abspath()` at process
     start, while cwd is still the execroot) and an analysis-time-stable
     rlocation key (no exec-config hash) for diagnostic logging. See
     docs/development/tooling_architecture.rst §"Hermetic tool path resolution".
 
-    The returned files list (first return value) must be added to the calling
-    action's `inputs` -- it covers both the FTA metamodel include and the
-    PlantUML fontconfig fallback (font + template), neither of which is
-    otherwise reachable from the `tools` attr's executables alone.
+    Args:
+        ctx: Rule context with the `_plantuml`, `_graphviz`, `_fta_metamodel` and
+            `_plantuml_fontconfig` attrs.
+
+    Returns:
+        Tuple of the files and the env. The files must be added to the calling
+        action's `inputs`: they cover both the FTA metamodel include and the
+        PlantUML fontconfig fallback (font + template), neither of which is
+        otherwise reachable from the `tools` attr's executables alone.
     """
     gv_short = ctx.executable._graphviz.short_path
     graphviz_rloc = gv_short[3:] if gv_short.startswith("../") else ctx.workspace_name + "/" + gv_short
@@ -339,7 +349,7 @@ def _score_needs_impl(ctx):
         sphinx_tags = ctx.attr.sphinx_tags,
     )
 
-    hermetic_tool_files, action_env = _hermetic_tool_env(ctx)
+    hermetic_tool_files, action_env = hermetic_tool_env(ctx)
     ctx.actions.run(
         inputs = needs_inputs + hermetic_tool_files,
         outputs = [needs_output],
@@ -538,7 +548,7 @@ def _score_html_impl(ctx):
 
     # Use the hermetic graphviz wrapper that executes `/usr/bin/dot` inside the
     # docs_runtime sysroot via exec_in_sysroot.
-    hermetic_tool_files, action_env = _hermetic_tool_env(ctx)
+    hermetic_tool_files, action_env = hermetic_tool_env(ctx)
 
     # Read by score_theme.
     action_env["SCORE_RULES_SCORE_REVISION"] = "version " + TOOLING_VERSION
