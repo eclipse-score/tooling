@@ -43,17 +43,11 @@ from lobster.common.errors import LOBSTER_Error, Message_Handler
 from lobster.common.io import lobster_read, lobster_write
 from lobster.common.items import Requirement, Tracing_Tag
 from lobster.common.location import File_Reference
+from tool_logging import add_log_level_argument, configure_logging
 
 GENERATOR = "aou_forwarding_to_lobster"
 
 logger = logging.getLogger(__name__)
-
-_LEVEL_MAP = {
-    "error": logging.ERROR,
-    "warn": logging.WARNING,
-    "info": logging.INFO,
-    "debug": logging.DEBUG,
-}
 
 
 @dataclass(frozen=True)
@@ -303,16 +297,10 @@ def main() -> None:
         "marker items (distinct tags, refs pointing at the original received "
         "AoU items). Used by the dependable_element's own traceability report.",
     )
-    parser.add_argument(
-        "--log-level",
-        choices=["error", "warn", "info", "debug"],
-        default="warn",
-        dest="log_level",
-        help="Log level for tool output (default: warn).",
-    )
+    add_log_level_argument(parser)
 
     args = parser.parse_args()
-    logging.basicConfig(level=_LEVEL_MAP[args.log_level], format="%(levelname)s: %(message)s")
+    configure_logging(args.log_level)
 
     # Parse YAML
     forwarding_entries = parse_forwarding_yaml(args.yaml)

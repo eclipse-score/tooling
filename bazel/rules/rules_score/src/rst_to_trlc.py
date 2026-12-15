@@ -19,12 +19,7 @@ import sys
 from pathlib import Path
 from typing import Any, NamedTuple
 
-_LEVEL_MAP = {
-    "error": logging.ERROR,
-    "warn": logging.WARNING,
-    "info": logging.INFO,
-    "debug": logging.DEBUG,
-}
+from tool_logging import add_log_level_argument, configure_logging
 
 DIRECTIVE_TO_TRLC: dict[str, str] = {
     "assumed_system_req": "ScoreReq.AssumedSystemReq",
@@ -237,9 +232,9 @@ if __name__ == "__main__":
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--package", default=None)
     parser.add_argument("--ref-package", default=None)
-    parser.add_argument("--log-level", choices=["error", "warn", "info", "debug"], default="warn", dest="log_level")
+    add_log_level_argument(parser)
     args = parser.parse_args()
-    logging.basicConfig(level=_LEVEL_MAP[args.log_level], format="%(levelname)s: %(message)s")
+    configure_logging(args.log_level)
     if not args.input_file.exists():
         sys.exit(f"ERROR: file not found: {args.input_file}")
     try:

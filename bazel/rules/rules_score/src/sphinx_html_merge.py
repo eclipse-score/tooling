@@ -44,6 +44,7 @@ import threading
 from pathlib import Path
 
 import pagefind_bin
+from tool_logging import add_log_level_argument, configure_logging
 
 SEARCH_SCRIPT = Path("_static") / "js" / "score_search.js"
 SEARCH_INDEX_DIR = "_pagefind"
@@ -51,13 +52,6 @@ SEARCH_INDEX_DIR = "_pagefind"
 PAGEFIND_TIMEOUT = 300
 # Heading permalinks ("#") and fallbacks of embedded diagrams (graphviz source) are no content.
 SEARCH_EXCLUDE_SELECTORS = [".headerlink", "object"]
-
-_LEVEL_MAP = {
-    "error": logging.ERROR,
-    "warn": logging.WARNING,
-    "info": logging.INFO,
-    "debug": logging.DEBUG,
-}
 
 # Element BODIES whose contents must never be touched by the link-rewriting
 # regexes below: literal code samples (<pre>, <code>) and script bodies can
@@ -355,16 +349,10 @@ def main():
         metavar="SRC:SUBPATH",
         help="Extra file to place in output/_static/.  Format: SRC_FILE:DEST_SUBPATH",
     )
-    parser.add_argument(
-        "--log-level",
-        choices=["error", "warn", "info", "debug"],
-        default="warn",
-        dest="log_level",
-        help="Log level for tool output (default: warn).",
-    )
+    add_log_level_argument(parser)
 
     args = parser.parse_args()
-    logging.basicConfig(level=_LEVEL_MAP[args.log_level], format="%(levelname)s: %(message)s")
+    configure_logging(args.log_level)
 
     # Parse dependencies
     dependencies = []

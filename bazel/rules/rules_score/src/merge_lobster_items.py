@@ -30,6 +30,7 @@ from pathlib import Path
 from lobster.common.errors import LOBSTER_Error, Message_Handler
 from lobster.common.io import lobster_read, lobster_write
 from lobster.common.items import Activity, Implementation, Requirement
+from tool_logging import add_log_level_argument, configure_logging
 
 GENERATOR = "merge_lobster_items"
 
@@ -38,20 +39,13 @@ _NON_DEFINITION_FIELDS = frozenset({"location", "messages", "ref_up", "ref_down"
 
 logger = logging.getLogger(__name__)
 
-_LEVEL_MAP = {
-    "error": logging.ERROR,
-    "warn": logging.WARNING,
-    "info": logging.INFO,
-    "debug": logging.DEBUG,
-}
 
-
-def _content(item: Requirement) -> dict:
+def _content(item: Activity | Implementation | Requirement) -> dict:
     return {key: value for key, value in item.to_json().items() if key not in _NON_DEFINITION_FIELDS}
 
 
 _KINDS = {"activity": Activity, "requirements": Requirement}
-_NOUNS = {Activity: "an activity", Requirement: "a requirement"}
+_NOUNS: dict[type, str] = {Activity: "an activity", Requirement: "a requirement"}
 
 
 def merge_items(lobster_paths: list[str], item_type: type = Requirement) -> list:
@@ -108,15 +102,9 @@ def main() -> None:
     )
     parser.add_argument("--output", required=True, help="Output .lobster file path.")
     parser.add_argument("--kind", choices=sorted(_KINDS), default="requirements", help="Kind of the items.")
-    parser.add_argument(
-        "--log-level",
-        choices=["error", "warn", "info", "debug"],
-        default="warn",
-        dest="log_level",
-        help="Log level for tool output (default: warn).",
-    )
+    add_log_level_argument(parser)
     args = parser.parse_args()
-    logging.basicConfig(level=_LEVEL_MAP[args.log_level], format="%(levelname)s: %(message)s")
+    configure_logging(args.log_level)
 
     item_type = _KINDS[args.kind]
     merged = merge_items(args.input_lobster, item_type)

@@ -29,6 +29,7 @@ from lobster.common.errors import LOBSTER_Error, Message_Handler
 from lobster.common.io import lobster_read, lobster_write
 from lobster.common.items import Requirement
 from lobster.common.location import File_Reference
+from tool_logging import add_log_level_argument, configure_logging
 
 GENERATOR = "lobster_relocate"
 
@@ -37,13 +38,6 @@ _ORIGIN = re.compile(r"^// (.+):(\d+)$")
 _RECORD = re.compile(r"^\S+\s+(\w+)\s*\{")
 
 logger = logging.getLogger(__name__)
-
-_LEVEL_MAP = {
-    "error": logging.ERROR,
-    "warn": logging.WARNING,
-    "info": logging.INFO,
-    "debug": logging.DEBUG,
-}
 
 
 def read_origins(trlc_path: str) -> dict[str, tuple[str, int]]:
@@ -118,15 +112,9 @@ def main() -> None:
         metavar="NAME=PATH",
         help="Path of the diagram an origin names by NAME (can be repeated).",
     )
-    parser.add_argument(
-        "--log-level",
-        choices=list(_LEVEL_MAP),
-        default="warn",
-        dest="log_level",
-        help="Log level for tool output (default: warn).",
-    )
+    add_log_level_argument(parser)
     args = parser.parse_args()
-    logging.basicConfig(level=_LEVEL_MAP[args.log_level], format="%(levelname)s: %(message)s")
+    configure_logging(args.log_level)
 
     sources = dict(entry.split("=", 1) for entry in args.source)
     loaded: dict[str, Requirement] = {}
