@@ -26,8 +26,12 @@ Usage:
 """
 
 import argparse
-import json
 from pathlib import Path
+
+from lobster.common.errors import LOBSTER_Error, Message_Handler
+from lobster.common.io import lobster_read, lobster_write
+from lobster.common.items import Implementation, Tracing_Tag
+from lobster.common.location import File_Reference
 
 
 def parse_args() -> argparse.Namespace:
@@ -57,69 +61,51 @@ def parse_args() -> argparse.Namespace:
     return parser.parse_args()
 
 
-def extract_requirement_tags(lobster_files: list[str]) -> list[str]:
-    """Extract all requirement tags from .lobster files.
+def extract_requirement_tags(lobster_files: list[str]) -> list[Tracing_Tag]:
+    """Extract the requirement tags of .lobster files.
 
     Args:
-        lobster_files: Paths to .lobster JSON files with lobster-req-trace schema.
+        lobster_files: Paths to requirement .lobster files.
 
     Returns:
-        Sorted list of unique requirement tag strings
-        (e.g. "req SampleComponent.REQ_COMP_001").
+        Unique requirement tags, sorted by their text (e.g. "req SampleComponent.REQ_COMP_001").
     """
-    tags: set[str] = set()
+    tags: dict[str, Tracing_Tag] = {}
     for path in lobster_files:
+        items: dict = {}
         try:
-            with open(path, encoding="utf-8") as f:
-                data = json.load(f)
-        except (json.JSONDecodeError, OSError) as e:
+            lobster_read(Message_Handler(), path, "Component Requirements", items)
+        except (OSError, LOBSTER_Error) as e:
             raise SystemExit(f"Failed to parse {path}: {e}") from e
-        for item in data.get("data", []):
-            tag = item.get("tag")
-            if tag:
-                tags.add(tag)
-    return sorted(tags)
+        tags.update((str(item.tag), item.tag) for item in items.values())
+    return [tags[key] for key in sorted(tags)]
 
 
-def build_architecture_lobster(component_name: str, build_file: str, requirement_tags: list[str]) -> dict:
-    """Build the architecture lobster-imp-trace structure.
+def build_architecture_item(
+    component_name: str,
+    build_file: str,
+    requirement_tags: list[Tracing_Tag],
+) -> Implementation:
+    """Build the single implementation item representing the component.
 
-    Creates a single lobster implementation item representing the component.
     The item references all component requirement tags, reflecting the
     Bazel-level structural allocation.
 
     Args:
         component_name: Workspace-qualified label of the component (e.g. //pkg:name).
         build_file: Workspace-relative path to the BUILD file (e.g. examples/seooc/BUILD).
-        requirement_tags: Requirement tag strings to reference.
-
-    Returns:
-        Dict representing the complete lobster-imp-trace JSON structure.
+        requirement_tags: Requirement tags to reference.
     """
-    return {
-        "data": [
-            {
-                "tag": f"arch {component_name}",
-                "location": {
-                    "kind": "file",
-                    "file": build_file,
-                    "line": 1,
-                    "column": None,
-                },
-                "name": component_name,
-                "messages": [],
-                "just_up": [],
-                "just_down": [],
-                "just_global": [],
-                "refs": requirement_tags,
-                "language": "Bazel",
-                "kind": "Architecture",
-            }
-        ],
-        "generator": "score_arch_to_lobster",
-        "schema": "lobster-imp-trace",
-        "version": 3,
-    }
+    item = Implementation(
+        tag=Tracing_Tag("arch", component_name),
+        location=File_Reference(build_file, 1),
+        language="Bazel",
+        kind="Architecture",
+        name=component_name,
+    )
+    for tag in requirement_tags:
+        item.add_tracing_target(tag)
+    return item
 
 
 def main() -> None:
@@ -132,8 +118,9 @@ def main() -> None:
             "cannot generate an Architecture item with no requirement links"
         )
         raise SystemExit(message)
-    arch_lobster = build_architecture_lobster(args.component_name, args.build_file, req_tags)
-    Path(args.output).write_text(json.dumps(arch_lobster, indent=2) + "\n", encoding="utf-8")
+    item = build_architecture_item(args.component_name, args.build_file, req_tags)
+    with Path(args.output).open("w", encoding="utf-8") as output:
+        lobster_write(output, Implementation, "score_arch_to_lobster", [item])
 
 
 if __name__ == "__main__":

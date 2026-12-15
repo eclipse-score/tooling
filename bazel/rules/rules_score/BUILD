@@ -94,8 +94,10 @@ py_binary(
 py_binary(
     name = "arch_to_reqs_from_lobster",
     srcs = ["src/arch_to_reqs_from_lobster.py"],
+    imports = ["src"],
     main = "src/arch_to_reqs_from_lobster.py",
     visibility = ["//visibility:public"],
+    deps = ["@lobster//lobster/common"],
 )
 
 # Safety-analysis page assembler: builds the failure-mode-centric safety_analysis.rst body

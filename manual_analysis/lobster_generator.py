@@ -10,73 +10,20 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 # *******************************************************************************
-"""Generate LOBSTER-act-trace JSON for manual verification results."""
+"""Write the LOBSTER activity file for manual verification results."""
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
-from typing import Any
+
+from lobster.common.io import lobster_write
+from lobster.common.items import Activity, Tracing_Tag
+from lobster.common.location import File_Reference
 
 
 def _lobster_tag_id(analysis_label: str) -> str:
     """Convert a canonical Bazel label to a LOBSTER ID, retaining repository identity."""
     return analysis_label.removeprefix("@@")
-
-
-def generate_lobster_json(
-    requirements: list[str],
-    analysis_passed: bool,
-    results_file_path: str,
-    analysis_label: str,
-) -> str:
-    """Generate LOBSTER-act-trace JSON for manual verification results.
-
-    Creates a LOBSTER traceability file mapping each requirement to the
-    verification outcome. Manual analysis is treated as a verification activity
-    over implementation context.
-
-    Args:
-        requirements: List of requirement identifiers (strings)
-        analysis_passed: True if the assertion passed, False otherwise
-        results_file_path: Path to the manual analysis results file (for location info)
-        analysis_label: Canonical Bazel label of the manual analysis target
-
-    Returns:
-        JSON string in lobster-act-trace format (version 3)
-    """
-
-    sorted_requirements = [f"req {requirement}" for requirement in sorted(requirements)]
-    analysis_status = "ok" if analysis_passed else "fail"
-    items: list[dict[str, Any]] = [
-        {
-            "tag": f"manualanalysis {_lobster_tag_id(analysis_label)}",
-            "location": {
-                "kind": "file",
-                "file": results_file_path,
-                "line": None,
-                "column": None,
-            },
-            "name": f"Manual verification: {analysis_label}",
-            "refs": sorted_requirements,
-            "just_up": [],
-            "just_down": [],
-            "just_global": [],
-            "framework": "manual_analysis",
-            "kind": "Manual Analysis Run",
-            "status": analysis_status,
-        }
-    ]
-
-    # Create LOBSTER-act-trace document
-    lobster_doc = {
-        "schema": "lobster-act-trace",
-        "version": 3,
-        "generator": "manual_analysis",
-        "data": items,
-    }
-
-    return json.dumps(lobster_doc, indent=2) + "\n"
 
 
 def write_lobster_file(
@@ -86,20 +33,26 @@ def write_lobster_file(
     analysis_label: str,
     output_path: Path,
 ) -> None:
-    """Generate and write LOBSTER JSON file for manual verification.
+    """Write one activity item tracing the manual analysis to its requirements.
 
     Args:
         requirements: List of requirement identifiers
         analysis_passed: True if the assertion passed
         results_file_path: Path to the manual analysis results file
-        analysis_label: Bazel label of the manual analysis target
+        analysis_label: Canonical Bazel label of the manual analysis target
         output_path: Path where the .lobster file should be written
     """
-    json_content = generate_lobster_json(
-        requirements,
-        analysis_passed,
-        results_file_path,
-        analysis_label,
+    item = Activity(
+        tag=Tracing_Tag("manualanalysis", _lobster_tag_id(analysis_label)),
+        location=File_Reference(results_file_path),
+        framework="manual_analysis",
+        kind="Manual Analysis Run",
+        text=f"Manual verification: {analysis_label}",
+        status="ok" if analysis_passed else "fail",
     )
+    for requirement in sorted(requirements):
+        item.add_tracing_target(Tracing_Tag.from_text("req", requirement))
+
     output_path.parent.mkdir(parents=True, exist_ok=True)
-    output_path.write_text(json_content, encoding="utf-8")
+    with output_path.open("w", encoding="utf-8") as output:
+        lobster_write(output, Activity, "manual_analysis", [item])

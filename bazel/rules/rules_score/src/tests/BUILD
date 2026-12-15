@@ -65,6 +65,15 @@ pytest_test(
 )
 
 pytest_test(
+    name = "arch_to_reqs_from_lobster_test",
+    src = "arch_to_reqs_from_lobster_test.py",
+    deps = [
+        "//bazel/rules/rules_score:arch_to_reqs_from_lobster",
+        "@lobster//lobster/common",
+    ],
+)
+
+pytest_test(
     name = "merge_lobster_items_test",
     src = "merge_lobster_items_test.py",
     deps = [
