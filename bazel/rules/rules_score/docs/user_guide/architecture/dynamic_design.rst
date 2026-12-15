@@ -269,9 +269,12 @@ not to the workspace root. The sample SEooC shares the ``GetData`` exchange of
     )
 
 A ``.iuml`` file is not a diagram: it is neither parsed on its own nor
-documented, and diagrams of every view may include it. It must be a source file
-in the package of the target or below it, as must every ``.puml`` of a view that
-holds fragments. An error inside it names its own file and line.
+documented, and diagrams of every view may include it. It must be a source file.
+A fragment of the target's repository must be in the package of the target or
+below it, as must every ``.puml`` of that repository in a view that holds
+fragments. Views may list files of other repositories, so a SEooC can span
+several repositories; a diagram may include fragments of its own repository
+only. An error inside it names its own file and line.
 ``unit_design`` does not support fragments.
 
 Rule reference

@@ -498,9 +498,13 @@ Full rules and examples: `plantuml/parser/docs/element-identifiers.md` (section 
 
 `static`/`dynamic` accept `.puml`, `.iuml`, `.png`, `.svg`, `.rst`, `.md`. To share statements
 between diagrams, `!include` a fragment (a `.iuml` file without `@startuml`) and list it in any
-view (source files in the target's package or below, as are the diagrams of that view): the directive's path is relative to the
-including file's directory, and a `.iuml` file is never a diagram (no output, no wrapper page;
-any view's diagrams may include it; not in `unit_design`). To combine a
+view. The directive's path is relative to the including file's directory. Fragments are source
+files; in the target's repository they, like that repository's diagrams of the view, must be in
+the package of the target or below. A `.iuml` file is never a diagram (no output, no wrapper
+page; any view's diagrams may include it; not in `unit_design`). Views may list files of other
+repositories (a SEooC may span repositories). They stage below `<view>/_repos/<module>/` at their
+repository-relative path (`_repos/` is reserved), and a diagram may `!include` fragments of its
+own repository only. To combine a
 diagram with prose, add both the RST/Markdown wrapper *and* the referenced `.puml` to the same
 list (as `public_api.puml` + `public_api.rst` above, which overrides `public_api.puml`'s
 generated wrapper page); the wrapper embeds the diagram with `.. uml:: file.puml`. `index.md`

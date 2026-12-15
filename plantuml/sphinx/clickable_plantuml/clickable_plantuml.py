@@ -102,6 +102,31 @@ def _normalize_source_path(raw: str) -> str:
     return str(PurePosixPath(raw)).lstrip("/")
 
 
+def _staged_path(source_key: str) -> str:
+    """Return the path below a view directory at which the file of *source_key* is staged.
+
+    A file of another repository has the key ``../<repo>/<path>`` and is staged
+    at ``_repos/<module>/<path>`` (``rules_score``'s ``relative_source_path``),
+    where ``<module>`` is the repository name without its version suffix:
+    ``mod+``, ``mod+1.0`` and ``mod~1.0`` give ``mod``, while a repository of a
+    module extension (``mod++ext+repo``) keeps its full name. Any other key is
+    returned unchanged.
+
+    Mirrors ``repo_segment`` in ``rules_score``'s ``label_path.bzl``; keep both
+    in step (their tests share the example repository names).
+    """
+    if not source_key.startswith("../"):
+        return source_key
+    repo, _, path = source_key[len("../") :].partition("/")
+    module = repo
+    for separator in ("+", "~"):
+        head, found, rest = repo.partition(separator)
+        if found and not any(s in rest for s in "+~"):
+            module = head
+            break
+    return f"_repos/{module}/{path}"
+
+
 def _assert_canonical_source_key(source_key: str) -> None:
     """Assert that *source_key* is a workspace-relative POSIX key."""
     if source_key != _normalize_source_path(source_key):
@@ -505,19 +530,30 @@ def _unique_suffix_source_key(path_value: str, source_keys: set[str]) -> str | N
     """Return the single canonical source key that is a path-suffix match, or ``None``.
 
     Used only as a safe fallback for symlinked/absolute staging layouts where
-    the exact workspace-offset prefix match fails. A match is only trusted
+    the exact workspace-offset prefix match fails, and for files of other
+    repositories, which stage at ``_repos/<module>/<path>`` (see
+    [`_staged_path`][]) whatever their real location. A match is only trusted
     when it is *unique*: zero or multiple candidates return ``None`` rather
     than guessing (safe over wrong), so this can never introduce the
     basename-collision ambiguity the exact-match path is designed to avoid.
+    A file of another repository and one of the main repository may share a
+    repository-relative path; the staged path of the first is the longer match,
+    so the longest staged path wins when it is unique.
     """
     canonical_path = _normalize_source_path(path_value)
     if canonical_path in source_keys:
         return canonical_path
     matches = [
-        key for key in source_keys if _has_path_suffix(canonical_path, key) or _has_path_suffix(key, canonical_path)
+        (key, _staged_path(key))
+        for key in source_keys
+        if _has_path_suffix(canonical_path, _staged_path(key)) or _has_path_suffix(_staged_path(key), canonical_path)
     ]
-    if len(matches) == 1:
-        return matches[0]
+    if not matches:
+        return None
+    longest = max(len(PurePosixPath(staged).parts) for _, staged in matches)
+    best = [key for key, staged in matches if len(PurePosixPath(staged).parts) == longest]
+    if len(best) == 1:
+        return best[0]
     return None
 
 
@@ -532,9 +568,11 @@ def _node_source_key(node: nodes.Node, srcdir: str, workspace_offset: str, sourc
        resolved via ``os.path.realpath`` and the workspace-offset prefix is
        stripped; the remainder must equal a canonical source key exactly.
     2. **Unique suffix match** – a safe fallback for symlinked/absolute
-       staging layouts (see [`_unique_suffix_source_key`][]): only used when
-       exactly one canonical source key shares a path suffix with the node's
-       path, never a best-effort guess among several candidates.
+       staging layouts and for files of other repositories (key
+       ``../<repo>/<path>``, staged at ``_repos/<module>/<path>``, see
+       [`_unique_suffix_source_key`][]): only used when exactly one canonical
+       source key shares a path suffix with the node's path, never a
+       best-effort guess among several candidates.
 
     There is no ambiguous/basename-overlap fallback: when neither tier yields
     a unique answer, this returns ``None`` rather than guessing, so

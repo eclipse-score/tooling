@@ -344,6 +344,14 @@ the binding rules in the PlantUML parser documentation
      - Two elements of one kind differ only in letter case, see the
        :doc:`bazel_component validator <../../development/validator_specs/bazel_component>`.
 
+Files of other repositories
+---------------------------
+
+A SEooC may span repositories: the ``static`` view lists diagrams of other
+repositories like its own. They stage below ``static/_repos/<module>/`` at their
+repository-relative path. A diagram may only ``!include`` fragments of its own
+repository, see :doc:`dynamic_design`.
+
 Rule reference
 --------------
 

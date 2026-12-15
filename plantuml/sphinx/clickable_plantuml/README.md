@@ -87,6 +87,10 @@ prerendered SVG. `sphinxcontrib-plantuml` draws them, and the links go into thei
   known source key matches — never a best-effort guess among several
   same-basename candidates), so same-basename diagrams in different packages
   remain distinct.
+  A diagram of another repository has the key `../<repo>/<path>` but is staged
+  at `_repos/<module>/<path>` below its view, whatever its real location; the
+  suffix match compares the node's staged path with that location (`<module>`
+  is the repository name without its version suffix).
 
 3. **Element links** (`doctree-resolved`) – Each element link of the diagram
    whose target diagram is part of the docs links the element its alias names.

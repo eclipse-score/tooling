@@ -20,6 +20,11 @@ load("//lib:analysis.bzl", "doc_dests", "expect_failure_message", "file_content"
 
 _MAIN_SEQ = Label("//artifacts/architectural_design:includes/dynamic/main_seq.puml")
 _FOREIGN_FRAGMENT = Label("//fixtures/includes/other_pkg:frag.iuml")
+_OTHER_REPO_DESIGN = [
+    Label("@external_repo_unit//:design/seq/remote_seq.puml"),
+    Label("@external_repo_unit//:design/seq/remote_seq.rst"),
+    Label("@external_repo_unit//:design/frags/remote_frag.iuml"),
+]
 _PUBLIC_API_SRC = Label("//lib:fixtures/design.puml")
 _API_DIAGRAM = Label("//lib:fixtures/unit_same_puml/unit_a/class_diagram.puml")
 
@@ -161,6 +166,23 @@ def _diagram_free_impl(env, target):
 def _diagram_free_test(name):
     subject = _positive_design(name, static = ["diagram_free/index.md"])
     analysis_test(name = name, impl = _diagram_free_impl, target = subject)
+
+# Files of another repository stage below `_repos/<module>/` at their
+# repository-relative path; fragments of both repositories coexist.
+def _other_repo_staged_impl(env, target):
+    for staged, source in [
+        ("dynamic/_repos/external_repo_unit/design/seq/remote_seq.puml", _OTHER_REPO_DESIGN[0]),
+        ("dynamic/_repos/external_repo_unit/design/seq/remote_seq.rst", _OTHER_REPO_DESIGN[1]),
+        ("dynamic/_repos/external_repo_unit/design/frags/remote_frag.iuml", _OTHER_REPO_DESIGN[2]),
+        ("dynamic/local.iuml", target.label.same_package_label("local.iuml")),
+    ]:
+        env.expect.that_collection(
+            [f.owner for f in inputs_of(env, target, "Symlink", staged)],
+        ).contains_exactly([source])
+
+def _other_repo_staged_test(name):
+    subject = _positive_design(name, dynamic = _OTHER_REPO_DESIGN + ["local.iuml"])
+    analysis_test(name = name, impl = _other_repo_staged_impl, target = subject)
 
 def _sarif_impl(env, target):
     env.expect.that_collection(
@@ -352,6 +374,7 @@ def architectural_design_test_suite(name):
             _includes_foreign_package_test,
             _includes_foreign_diagram_test,
             _includes_generated_test,
+            _other_repo_staged_test,
             _stem_collision_test,
             _validation_verdict_test,
             _development_maturity_test,

@@ -34,7 +34,7 @@ load("//bazel/rules/rules_score/private:docs_tree.bzl", "assets_by_path", "docs_
 load("//bazel/rules/rules_score/private:lobster_config.bzl", "LOBSTER_RELOCATE_ATTR", "relocate_lobster")
 load("//bazel/rules/rules_score/private:maturity.bzl", "maturity_attr", "maturity_metadata")
 load("//bazel/rules/rules_score/private:puml_parser.bzl", "disambiguated_stems", "run_puml_parser")
-load("//bazel/rules/rules_score/private:puml_utils.bzl", "plan_view_layout", "relative_source_path", "view_navigation")
+load("//bazel/rules/rules_score/private:puml_utils.bzl", "file_repo", "module_collision_errors", "plan_view_layout", "relative_source_path", "reserved_directory_error", "view_navigation")
 load("//bazel/rules/rules_score/private:tags.bzl", "rules_score_tags")
 load("//bazel/rules/rules_score/private:validation.bzl", "PROFILES", "VALIDATION_TEST_ATTRS", "run_validation_test")
 load("//bazel/rules/rules_score/private:verbosity.bzl", "VERBOSITY_ATTR", "get_log_level")
@@ -123,14 +123,18 @@ def _fragment_error(ctx, f):
     """
     if not f.is_source:
         return "'{}' is generated; .iuml fragments must be source files, as the `!include` path of a diagram cannot name a generated file".format(f.short_path)
-    if relative_source_path(f, ctx.label.package, ctx.label.workspace_name).startswith("../"):
-        return "'{}' lives outside this repository; .iuml fragments must live in the same repository as the target".format(f.short_path)
     if _outside_package(ctx, f):
         return "'{}' lives outside package '{}'; .iuml fragments must live in the package of the target, or below it, so their `!include` paths resolve when the docs are staged".format(f.short_path, ctx.label.package)
-    return None
+    return reserved_directory_error(f, ctx.label.package, ctx.label.repo_name)
 
 def _outside_package(ctx, f):
-    """Whether `f` is not in the package of the target or below it."""
+    """Whether `f`, of the target's repository, is not in its package or below it.
+
+    Files of other repositories stage at their repository-relative path, so
+    their package does not matter.
+    """
+    if file_repo(f) != ctx.label.repo_name:
+        return False
     package = ctx.label.package
     owner_package = f.owner.package
     return bool(package) and owner_package != package and not owner_package.startswith(package + "/")
@@ -149,7 +153,7 @@ def _diagram_error(ctx, f):
     Returns:
         Human-readable message, or None when `f` is usable.
     """
-    if _outside_package(ctx, f) or relative_source_path(f, ctx.label.package, ctx.label.workspace_name).startswith("../"):
+    if _outside_package(ctx, f):
         return "'{}' lives outside package '{}'; with `.iuml` fragments in the target, every diagram must live in the package of the target, or below it, so `!include` paths resolve when the docs are staged".format(f.short_path, ctx.label.package)
     return None
 
@@ -157,7 +161,7 @@ def _plan_include_staging(ctx, include_files):
     """Plan where the `.iuml` fragments stage inside one view's tree.
 
     A diagram's `!include` path is relative to its own directory, so each
-    fragment stages at its package-relative path, beside the diagrams.
+    fragment stages at the path its diagrams use (see `relative_source_path`).
 
     Args:
         ctx: Rule context.
@@ -166,7 +170,7 @@ def _plan_include_staging(ctx, include_files):
     Returns:
         List of (File, relative_path) tuples.
     """
-    return [(f, relative_source_path(f, ctx.label.package, ctx.label.workspace_name)) for f in include_files]
+    return [(f, relative_source_path(f, ctx.label.package, ctx.label.repo_name)) for f in include_files]
 
 def _architectural_design_impl(ctx):
     """Implementation for architectural_design rule.
@@ -250,9 +254,10 @@ def _architectural_design_impl(ctx):
         # Reconcile generated wrappers/indexes against any hand-authored
         # rst/md pages before staging anything -- see plan_view_layout for
         # the compose/override rules.
-        plan = plan_view_layout(view_files, ctx.label.package, ctx.label.workspace_name)
-        if plan.errors:
-            fail("architectural_design {} view '{}': {}".format(ctx.label, view_name, "; ".join(plan.errors)))
+        plan = plan_view_layout(view_files, ctx.label.package, ctx.label.repo_name)
+        errors = plan.errors + module_collision_errors(view_files + include_files, ctx.label.repo_name)
+        if errors:
+            fail("architectural_design {} view '{}': {}".format(ctx.label, view_name, "; ".join(errors)))
 
         # Fragments stage beside the diagrams, so their `!include` paths
         # resolve when Sphinx renders them. They get no wrapper or navigation.
