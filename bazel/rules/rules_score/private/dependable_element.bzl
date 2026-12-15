@@ -257,12 +257,6 @@ def _dependable_element_index_attrs():
             cfg = "exec",
             doc = "Lobster RST report tool for generating the multi-page Sphinx traceability report.",
         ),
-        "_graphviz": attr.label(
-            default = Label("//third_party/docs_runtime:dot"),
-            executable = True,
-            cfg = "exec",
-            doc = "Hermetic Graphviz dot passed as GRAPHVIZ_DOT to lobster_rst_report so the tracing-policy diagram is rendered without a host-installed dot.",
-        ),
         "_aou_forwarding_tool": attr.label(
             default = Label("//bazel/rules/rules_score:aou_forwarding_to_lobster"),
             executable = True,

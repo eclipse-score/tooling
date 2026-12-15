@@ -31,7 +31,6 @@ Public API
 
 import os
 import argparse
-from datetime import datetime, timezone
 from typing import Dict, Optional, Sequence
 
 from lobster.common.version import LOBSTER_VERSION
@@ -40,7 +39,6 @@ from lobster.common.io import ensure_output_directory
 from lobster.common.meta_data_tool_base import MetaDataToolBase
 from lobster.common.exceptions import LOBSTER_Exception
 from lobster.common.errors import LOBSTER_Error
-from .graphviz_utils import is_dot_available
 
 from ._helpers import RstUtils, ItemNaming, PolicyDiagramBuilder
 from ._renderers import (
@@ -84,15 +82,13 @@ def write_rst(report: Report, source_root: str = "") -> str:
     title = "L.O.B.S.T.E.R. Traceability Report"
     lines += RstUtils.heading(title, "#", overline=True)
     lines.append("")
-    now = datetime.now(tz=timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
-    lines.append(f"| Generated: {now}")
     lines.append(f"| LOBSTER Version: {LOBSTER_VERSION}")
     lines.append("")
 
     # Tracing-policy diagram (rubric = not a TOC entry)
     lines.append(".. rubric:: Tracing Policy")
     lines.append("")
-    lines += PolicyDiagramBuilder.build(report)
+    lines += PolicyDiagramBuilder.build(report, lambda n: "#" + ItemNaming.level_anchor(n))
 
     # Coverage table (rubric = not a TOC entry)
     lines.append(".. rubric:: Coverage Summary")
@@ -210,15 +206,13 @@ def write_rst_pages(report: Report, source_root: str = "") -> Dict[str, str]:
     title = "L.O.B.S.T.E.R. Traceability Report"
     lines += RstUtils.heading(title, "#", overline=True)
     lines.append("")
-    now = datetime.now(tz=timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
-    lines.append(f"| Generated: {now}")
     lines.append(f"| LOBSTER Version: {LOBSTER_VERSION}")
     lines.append("")
 
     # Tracing-policy diagram (rubric = not a TOC entry)
     lines.append(".. rubric:: Tracing Policy")
     lines.append("")
-    lines += PolicyDiagramBuilder.build(report)
+    lines += PolicyDiagramBuilder.build(report, lambda n: f"{page_map[n]}.html")
 
     # Coverage table (rubric = not a TOC entry)
     lines.append(".. rubric:: Coverage Summary")
@@ -350,13 +344,6 @@ class RstReportTool(MetaDataToolBase):
         except LOBSTER_Exception as err:
             err.dump()
             return 1
-
-        # Honor GRAPHVIZ_DOT (set by the Bazel rule to the hermetic dot) the same
-        # way PolicyDiagramBuilder does, so the warning reflects what is actually
-        # emitted rather than only checking for a system `dot` on PATH.
-        if not is_dot_available(os.environ.get("GRAPHVIZ_DOT") or None):
-            print("warning: dot utility not found, report will not include the tracing policy visualisation")
-            print("> please install Graphviz (https://graphviz.org)")
 
         # lobster-trace: UseCases.RST_Output
         # lobster-trace: rst_req.RST_Report_Multi_Page

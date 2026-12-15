@@ -19,14 +19,14 @@ Organised into four static-method classes with focused concerns:
 * :class:`RstUtils`            -- RST text escaping and heading generation
 * :class:`ItemNaming`          -- label, page-name, and kind-string derivation
 * :class:`TracingClassifier`   -- message classification and status-to-CSS mapping
-* :class:`PolicyDiagramBuilder`-- Graphviz DOT generation for the tracing policy
+* :class:`PolicyDiagramBuilder`-- inline SVG of the tracing policy
 """
 
-from typing import Dict, Tuple
+from typing import Callable, Dict
 
-import os
 import re
 
+from docutils.nodes import make_id
 from lobster.common.report import Report
 from lobster.common.location import (
     Void_Reference,
@@ -35,7 +35,7 @@ from lobster.common.location import (
     Codebeamer_Reference,
 )
 from lobster.common.items import Item, Requirement, Implementation, Activity
-from .graphviz_utils import is_dot_available
+from lobster.common.policy_graph import PolicyEdge, PolicyNode, render_svg
 
 # Framework and field names written by rules_score test_case_coverage (lobster_generator.py).
 _TEST_CASE_COVERAGE = "test_case_coverage"
@@ -266,6 +266,11 @@ class ItemNaming:
         return "lobster-level-" + level_name.replace(" ", "-").lower()
 
     @staticmethod
+    def level_anchor(level_name: str) -> str:
+        """Return the HTML id Sphinx gives the section labelled by :meth:`level_label`."""
+        return make_id(ItemNaming.level_label(level_name))
+
+    @staticmethod
     def level_page_name(level_name: str) -> str:
         """Return a filesystem-safe page stem (no file extension) for a level.
 
@@ -460,108 +465,70 @@ class TracingClassifier:
 
 
 class PolicyDiagramBuilder:
-    """Build a Graphviz DOT diagram representing the configured tracing policy.
+    """Build the tracing-policy diagrams as inline SVG.
 
-    Nodes represent tracing levels, coloured by kind:
-
-    * *requirements*   -- blue (``#2196F3``)
-    * *implementation* -- green (``#4CAF50``)
-    * *activity*       -- orange (``#FF9800``)
-
-    Directed edges follow the ``traces`` relationship (level A → level B means
-    A must be traceable to B).
+    The SVG comes from :func:`lobster.common.policy_graph.render_svg`, as in the
+    HTML report, so no Graphviz is needed. Each node links to its level. Levels
+    that trace to each other form one diagram, so unrelated chains (such as
+    requirements and safety analysis) are drawn apart; levels without any
+    tracing share the last diagram.
     """
 
-    #: Fill and font colour pairs keyed by level kind.
-    KIND_COLORS: Dict[str, Tuple[str, str]] = {
-        "requirements": ("#2196F3", "white"),
-        "implementation": ("#4CAF50", "white"),
-        "activity": ("#FF9800", "white"),
-    }
-
     @staticmethod
-    def dot_escape(text: str) -> str:
-        """Escape *text* for safe embedding inside a DOT double-quoted string.
+    def chains(report: Report) -> list:
+        """Return the level names of each diagram, in report order."""
+        parent = {name: name for name in report.config}
 
-        Args:
-            text: Arbitrary string to use in a DOT node label or attribute.
+        def find(name: str) -> str:
+            while parent[name] != name:
+                parent[name] = parent[parent[name]]
+                name = parent[name]
+            return name
 
-        Returns:
-            The text with backslashes and double-quotes escaped.
-        """
-        return text.replace("\\", "\\\\").replace('"', '\\"')
+        for level in report.config.values():
+            for target in level.traces:
+                if target in parent:
+                    parent[find(target)] = find(level.name)
 
-    @classmethod
-    def _build_dot_lines(cls, report: Report) -> list:
-        """Return the raw DOT diagram lines (without the RST directive wrapper)."""
-        lines = []
-        lines.append("digraph tracing_policy {")
-        lines.append("   rankdir=TB;")
-        lines.append('   node [shape=box, style=filled, fontname="Helvetica", margin="0.3,0.1"];')
-        lines.append("   edge [arrowhead=open];")
-        lines.append("")
-        for level_name, level in report.config.items():
-            fill, font = cls.KIND_COLORS.get(level.kind, ("#9E9E9E", "white"))
-            safe = cls.dot_escape(level_name)
-            lines.append(f'   "{safe}" [fillcolor="{fill}", fontcolor="{font}"];')
-        for level_name, level in report.config.items():
-            for trace_target in level.traces:
-                src = cls.dot_escape(level_name)
-                dst = cls.dot_escape(trace_target)
-                lines.append(f'   "{src}" -> "{dst}";')
-        lines.append("}")
-        return lines
+        groups: Dict[str, list] = {}
+        for name in report.config:
+            groups.setdefault(find(name), []).append(name)
+        chains = [g for g in groups.values() if len(g) > 1]
+        alone = [g[0] for g in groups.values() if len(g) == 1]
+        return chains + ([alone] if alone else [])
 
     @classmethod
-    def build(cls, report: Report, indent: int = 0) -> list:
-        """Return RST lines for the tracing-policy diagram.
-
-        When Graphviz ``dot`` is available, emits a ``.. graphviz::`` directive
-        that Sphinx renders as an image.  When ``dot`` is not found, emits a
-        ``.. note::`` explaining how to install Graphviz together with the raw
-        DOT source in a ``.. code-block::`` so the diagram can still be
-        visualised manually.
+    def build(cls, report: Report, href_for: Callable[[str], str]) -> list:
+        """Return RST lines embedding the tracing-policy diagrams.
 
         Args:
             report: The loaded LOBSTER report whose ``config`` provides level
                 names, kinds, and tracing relationships.
-            indent: Number of leading spaces to prepend to each line.  Use
-                a non-zero value when embedding inside nested RST directives
-                such as ``.. grid-item::``.
+            href_for: ``(level_name) -> href`` of the level's section or page.
 
         Returns:
             A list of RST lines ending with a blank string.
         """
         # lobster-trace: rst_req.RST_Report_Tracing_Policy_Diagram
-        indent_str = " " * indent
-        nested_indent = indent_str + "   "
-        dot_lines = cls._build_dot_lines(report)
-
-        # Respect an explicit GRAPHVIZ_DOT env var set by the build system
-        # (e.g. via --action_env=GRAPHVIZ_DOT=/usr/bin/dot in CI).
-        dot_bin = os.environ.get("GRAPHVIZ_DOT") or None
-        if is_dot_available(dot_bin):
-            out = []
-            out.append(f"{indent_str}.. graphviz::")
-            out.append("")
-            for dot_line in dot_lines:
-                out.append(f"{nested_indent}{dot_line}")
-            out.append("")
-            return out
         out = []
-        out.append(f"{indent_str}.. note::")
-        out.append("")
-        out.append(
-            f"{nested_indent}The tracing-policy diagram below could not be rendered "
-            f"because the Graphviz ``dot`` utility was not found."
-        )
-        out.append(
-            f"{nested_indent}Install `Graphviz <https://graphviz.org>`__ and rebuild to see the diagram as an image."
-        )
-        out.append("")
-        out.append(f"{nested_indent}.. code-block:: dot")
-        out.append("")
-        for dot_line in dot_lines:
-            out.append(f"{nested_indent}   {dot_line}")
-        out.append("")
+        for names in cls.chains(report):
+            nodes = []
+            edges = []
+            for name in names:
+                level = report.config[name]
+                data = report.coverage[name]
+                nodes.append(
+                    PolicyNode(
+                        identifier=name,
+                        label=name,
+                        href=href_for(name),
+                        detail=f"{level.kind.capitalize()} · {data.ok}/{data.items} OK",
+                        ratio=data.coverage,
+                    )
+                )
+                # Configs say what a level traces up to; the diagram shows tracing down.
+                edges += [PolicyEdge(source=target, target=name) for target in level.traces]
+
+            svg = ['<div style="overflow-x: auto">'] + render_svg(nodes, edges).splitlines() + ["</div>"]
+            out += [".. raw:: html", ""] + [f"   {line}".rstrip() for line in svg] + [""]
         return out

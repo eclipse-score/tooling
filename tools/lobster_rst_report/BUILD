@@ -11,6 +11,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # *******************************************************************************
 
+load("@pip_rules_score//:requirements.bzl", rules_score_requirement = "requirement")
 load("@rules_python//python:defs.bzl", "py_binary", "py_library", "py_test")
 
 py_library(
@@ -19,12 +20,14 @@ py_library(
         "__init__.py",
         "_helpers.py",
         "_renderers.py",
-        "graphviz_utils.py",
         "rst_report.py",
     ],
     imports = [".."],
     visibility = ["//bazel/rules/rules_score/src/test_case_coverage:__pkg__"],
-    deps = ["@lobster//lobster/common"],
+    deps = [
+        "@lobster//lobster/common",
+        rules_score_requirement("docutils"),
+    ],
 )
 
 py_binary(
@@ -41,5 +44,6 @@ py_test(
     deps = [
         ":lobster_rst_report_lib",
         "@lobster//lobster/common",
+        rules_score_requirement("docutils"),
     ],
 )

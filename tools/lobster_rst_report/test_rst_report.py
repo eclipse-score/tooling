@@ -11,13 +11,18 @@
 # SPDX-License-Identifier: Apache-2.0
 # *******************************************************************************
 
+import os
+import subprocess
+import sys
 import unittest
+from pathlib import Path
 from types import SimpleNamespace
 
 from lobster.common.items import Activity, Requirement, Tracing_Tag
 from lobster.common.location import File_Reference
-from lobster_rst_report._helpers import ItemNaming, RstUtils
+from lobster_rst_report._helpers import ItemNaming, PolicyDiagramBuilder, RstUtils
 from lobster_rst_report._renderers import ItemCardBuilder
+from lobster_rst_report.rst_report import write_rst, write_rst_pages
 
 _LIST_TABLE = """.. list-table::
    :header-rows: 1
@@ -174,6 +179,101 @@ class HeadingTest(unittest.TestCase):
 
     def test_overline(self):
         self.assertEqual(RstUtils.heading("T", "#", overline=True), ["#", "T", "#"])
+
+
+def _policy_report(policy=None):
+    """Build a report from ``{level: (kind, traces)}``; default is a two-level chain."""
+    policy = policy or {
+        "System Requirements": ("requirements", []),
+        "Unit Test": ("activity", ["System Requirements"]),
+    }
+    return SimpleNamespace(
+        config={n: SimpleNamespace(name=n, kind=kind, traces=traces) for n, (kind, traces) in policy.items()},
+        coverage={n: SimpleNamespace(items=2, ok=1, coverage=50.0) for n in policy},
+        items={},
+    )
+
+
+class PolicyDiagramTest(unittest.TestCase):
+    def test_diagram_is_inline_svg_without_graphviz(self):
+        text = "\n".join(PolicyDiagramBuilder.build(_policy_report(), lambda n: "#" + n))
+        self.assertIn(".. raw:: html", text)
+        self.assertIn("<svg", text)
+        self.assertNotIn("graphviz", text)
+        self.assertNotIn("digraph", text)
+
+    def test_nodes_link_to_their_level(self):
+        text = "\n".join(PolicyDiagramBuilder.build(_policy_report(), lambda n: f"{n.split()[0]}.html"))
+        self.assertIn('href="System.html"', text)
+        self.assertIn('href="Unit.html"', text)
+
+    def test_connected_levels_share_one_diagram(self):
+        self.assertEqual(PolicyDiagramBuilder.chains(_policy_report()), [["System Requirements", "Unit Test"]])
+
+    def test_unrelated_chains_get_their_own_diagram_and_lone_levels_share_one(self):
+        report = _policy_report(
+            {
+                "ASR": ("requirements", []),
+                "API": ("requirements", []),
+                "Failure Modes": ("requirements", ["API"]),
+                "Feature": ("requirements", ["ASR"]),
+                "Component": ("requirements", ["Feature", "ASR"]),
+                "Lone A": ("activity", []),
+                "Lone B": ("activity", []),
+            }
+        )
+        self.assertEqual(
+            PolicyDiagramBuilder.chains(report),
+            [["ASR", "Feature", "Component"], ["API", "Failure Modes"], ["Lone A", "Lone B"]],
+        )
+        text = "\n".join(PolicyDiagramBuilder.build(report, lambda n: "#" + n))
+        self.assertEqual(text.count("<svg"), 3)
+
+    def test_trace_to_an_unknown_level_does_not_break_the_diagram(self):
+        report = _policy_report({"A": ("requirements", ["Missing"])})
+        self.assertEqual(PolicyDiagramBuilder.chains(report), [["A"]])
+
+    def test_single_page_links_hit_the_level_section_ids(self):
+        rst = write_rst(_policy_report())
+        self.assertIn('href="#lobster-level-system-requirements"', rst)
+        self.assertIn(".. _lobster-level-system-requirements:", rst)
+
+    def test_anchor_is_the_id_docutils_gives_the_label(self):
+        from docutils.core import publish_doctree
+
+        name = "Prüfungen & Maße"
+        doctree = publish_doctree(f".. _{ItemNaming.level_label(name)}:\n\nTitle\n=====\n\nText.\n")
+        ids = [i for node in doctree.findall() if hasattr(node, "get") for i in node.get("ids", [])]
+        self.assertIn(ItemNaming.level_anchor(name), ids)
+
+
+class HermeticOutputTest(unittest.TestCase):
+    def test_header_has_no_time_or_commit(self):
+        for rst in (write_rst(_policy_report()), write_rst_pages(_policy_report())["index.rst"]):
+            self.assertNotIn("Generated", rst)
+            self.assertNotIn("UTC", rst)
+            self.assertNotIn("commit", rst.lower())
+
+    def test_output_does_not_depend_on_the_process(self):
+        script = (
+            "import sys\n"
+            "from lobster_rst_report.rst_report import write_rst, write_rst_pages\n"
+            "from test_rst_report import _policy_report\n"
+            "pages = write_rst_pages(_policy_report())\n"
+            "sys.stdout.write(write_rst(_policy_report()) + ''.join(k + v for k, v in sorted(pages.items())))\n"
+        )
+        outputs = set()
+        for seed in ("1", "2", "3"):
+            env = {
+                **os.environ,
+                "PYTHONHASHSEED": seed,
+                "TZ": "Pacific/Auckland",
+                "PYTHONPATH": os.pathsep.join([str(Path(__file__).parent), *sys.path]),
+            }
+            result = subprocess.run([sys.executable, "-c", script], env=env, capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            outputs.add(result.stdout)
+        self.assertEqual(len(outputs), 1)
 
 
 if __name__ == "__main__":

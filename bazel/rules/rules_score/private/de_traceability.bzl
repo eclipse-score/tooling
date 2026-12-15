@@ -275,8 +275,6 @@ def build_de_traceability_report(ctx, sources):
             inputs = [lobster_report_file],
             outputs = [lobster_rst_dir],
             arguments = [rst_args],
-            env = {"GRAPHVIZ_DOT": ctx.executable._graphviz.path},
-            tools = [ctx.attr._graphviz.files_to_run],
             progress_message = "lobster-rst-report (pages) {}".format(ctx.label.name),
         )
         output_files.append(lobster_rst_dir)
