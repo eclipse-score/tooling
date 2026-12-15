@@ -36,6 +36,36 @@ class RstToTrlcTest(unittest.TestCase):
         self.assertIn("derived_from = [SystemPackage.ASR_INPUT@2]", converted)
         self.assertIn("version     = 3", converted)
 
+    def test_empty_safety_means_qm(self):
+        """Given a directive with a blank :safety: / When rendered / Then the record is QM."""
+        source = """\
+.. comp_req:: Read value
+   :id: COMP_READ
+   :safety:
+
+   The component shall return the stored value.
+"""
+        converted = render_trlc(parse_directives(source), "CompPackage", "SystemPackage")
+
+        self.assertIn("safety      = ScoreReq.Asil.QM", converted)
+
+    def test_rejects_asil_a_naming_allowed_values(self):
+        """Given a directive with ASIL_A / When rendered / Then the error names the allowed values."""
+        source = """\
+.. comp_req:: Read value
+   :id: COMP_READ
+   :safety: ASIL_A
+
+   The component shall return the stored value.
+"""
+        with self.assertRaises(ValueError) as raised:
+            render_trlc(parse_directives(source), "CompPackage", "SystemPackage")
+
+        message = str(raised.exception)
+        self.assertIn("COMP_READ", message)
+        self.assertIn("ASIL_A", message)
+        self.assertIn("QM, ASIL_B, ASIL_D", message)
+
 
 if __name__ == "__main__":
     unittest.main()

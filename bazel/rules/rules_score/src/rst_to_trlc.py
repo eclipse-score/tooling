@@ -30,9 +30,7 @@ DIRECTIVE_TO_TRLC: dict[str, str] = {
 
 SAFETY_MAP: dict[str, str] = {
     "QM": "ScoreReq.Asil.QM",
-    "ASIL_A": "ScoreReq.Asil.A",
     "ASIL_B": "ScoreReq.Asil.B",
-    "ASIL_C": "ScoreReq.Asil.C",
     "ASIL_D": "ScoreReq.Asil.D",
 }
 
@@ -147,6 +145,13 @@ def _collect_refs(name: str, fields: dict[str, str]) -> list[_Ref]:
     ]
 
 
+def _safety(name: str, fields: dict[str, str]) -> str:
+    value = (fields.get("safety", "").strip() or _DEFAULT_SAFETY).upper()
+    if value not in SAFETY_MAP:
+        raise ValueError(f"'{name}': unsupported safety '{value}' in ':safety:'; allowed: {', '.join(SAFETY_MAP)}")
+    return SAFETY_MAP[value]
+
+
 def _record_name(item: dict[str, Any]) -> str:
     return item["fields"].get("id") or re.sub(r"\W+", "_", item["title"]).strip("_")
 
@@ -187,7 +192,7 @@ def render_trlc(directives: list[dict[str, Any]], package: str, ref_package: str
         fields = item["fields"]
         trlc_type = DIRECTIVE_TO_TRLC[item["directive"]]
         name = _record_name(item)
-        safety = SAFETY_MAP.get(fields.get("safety", _DEFAULT_SAFETY).upper(), SAFETY_MAP[_DEFAULT_SAFETY])
+        safety = _safety(name, fields)
         description = _escape(item["body"] or item["title"])
         lines_out.extend(
             [
