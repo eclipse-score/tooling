@@ -344,7 +344,7 @@ def _deprecated_testonly_test(name):
 def _unit_design_sarif_impl(env, target):
     env.expect.that_collection(
         [f.short_path.rpartition("/")[2] for f in target[OutputGroupInfo].sarif.to_list()],
-    ).contains_exactly(["static.sarif", "dynamic.sarif"])
+    ).contains_exactly(["static.sarif", "dynamic.sarif", "static_render.sarif", "dynamic_render.sarif"])
 
 def _unit_design_sarif_test(name):
     util.helper_target(
@@ -374,7 +374,7 @@ def _unit_design_drawn_impl(env, target):
     env.expect.that_collection([n for n in inputs if n.endswith((".puml", ".rst")) and n != "fta_metamodel.puml"]).contains_exactly(["design.puml", "class_diagram.puml"])
     env.expect.that_collection(
         [f.basename for f in outputs_of(env, target, "DiagramRender", "class_diagram.puml.score.svg")],
-    ).contains_exactly(["class_diagram.puml.score.svg"])
+    ).contains_exactly(["class_diagram.puml.score.svg", "dynamic_render.sarif"])
 
 def _unit_design_drawn_test(name):
     util.helper_target(

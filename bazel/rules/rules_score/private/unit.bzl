@@ -120,6 +120,7 @@ def _unit_impl(ctx):
     design_svgs = {}  # by the diagram they show
     design_static_fbs = []
     design_dynamic_fbs = []
+    development_designs = []
     for design_target in ctx.attr.unit_design:
         if SphinxSourcesInfo in design_target:
             dests = dict([
@@ -137,6 +138,8 @@ def _unit_impl(ctx):
         if UnitDesignInfo in design_target:
             design_static_fbs.append(design_target[UnitDesignInfo].static)
             design_dynamic_fbs.append(design_target[UnitDesignInfo].dynamic)
+            if design_target[UnitDesignInfo].maturity == "development":
+                development_designs.append(design_target.label)
 
     design_depset = depset(design_files)
     design_static_fbs_depset = depset(transitive = design_static_fbs)
@@ -208,6 +211,7 @@ def _unit_impl(ctx):
                 dependencies = depset(transitive = collected_dependent_labels),
             )]),
             maturity = ctx.attr.maturity,
+            development_designs = development_designs,
             validation_log = None,
         ),
         unit_docs(

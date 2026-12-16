@@ -36,8 +36,8 @@ certification.
    .. grid-item-card:: :octicon:`verified;1em` Result
 
       Selected findings become warnings in ``development``; malformed input
-      still fails. A ``release`` element rejects ``development`` units and
-      architectural designs.
+      still fails. A ``release`` element rejects ``development`` units,
+      architectural designs, unit designs and safety analyses.
 
 .. list-table::
    :header-rows: 1
@@ -62,22 +62,28 @@ certification.
        fails the build.
      - The test is skipped with a warning; lock drift and traceability
        findings are warnings.
+   * - ``unit_design``
+     - A rejected diagram fails the docs build.
+     - A rejected diagram emits a warning and SARIF finding; its PlantUML error SVG is
+       embedded in the docs.
    * - ``architectural_design``
      - Validation findings fail ``bazel test //pkg:<name>``; ``bazel build``
-       does not run them.
-     - Findings are warnings; TRLC errors in the generated API records still
-       fail.
+       does not run them. A rejected diagram fails the docs build.
+     - Validation findings are warnings; TRLC errors in the generated API records still
+       fail. A rejected diagram emits a warning and SARIF finding; its PlantUML error SVG is
+       embedded in the docs.
    * - ``dependable_element``
      - Certified-scope, integrity-level, maturity, architecture, ASIL-coverage,
        version-pin and traceability findings fail ``bazel test``.
      - These findings are warnings; malformed inputs still fail.
    * - ``safety_analysis``
      - Diagram and TRLC check findings, including a ``FailureMode`` without
-       ``interface``, fail ``bazel test``.
-     - Findings are warnings.
+       ``interface``, fail ``bazel test``. A rejected FTA fails the docs build.
+     - Test findings are warnings. A rejected FTA emits a warning and SARIF finding; its
+       PlantUML error SVG is embedded in the docs.
 
-A ``release`` element rejects ``development`` units because such a unit only
-warns in its verdict test. ``dependability_analysis`` is not a test; its
+A ``release`` element rejects ``development`` units, architectural designs, unit
+designs and safety analyses, because they only warn or embed error diagrams. ``dependability_analysis`` is not a test; its
 ``maturity`` is deprecated and has no effect, the ``dependable_element`` tests
 the traceability.
 
@@ -97,6 +103,18 @@ they are warnings in the test log; pass ``--test_output=all`` to see them for
 passing tests. A ``dependable_element`` also writes them to
 ``structural_findings.txt`` in its ``score_index`` output group.
 
+PlantUML render findings are separate from verdict-test findings. Collect parser and render
+diagnostics with:
+
+.. code-block:: bash
+
+   bazel build --keep_going --output_groups=sarif //...
+
+This collects cached SARIF outputs even when Bazel action stderr is unavailable on a cache hit.
+A finding names the workspace path of the diagram and the line of the source, counted from
+the ``@startuml`` line. A diagram that includes files of the docs tree gets no line, because
+PlantUML does not name the file of an error.
+
 Upgrading
 ---------
 
@@ -108,6 +126,6 @@ Changes that fail builds that passed before:
 - Test case coverage lock drift fails ``bazel test //:<component>`` at the
   component's ``maturity``, no longer the build. ``bazel test //:<name>`` of the
   ``dependable_element`` does not report it; run ``bazel test //...``.
-- A ``release`` element rejects ``development`` components and
-  ``development`` dependable-element dependencies.
+- A ``release`` element rejects ``development`` components, unit designs, safety
+  analyses and ``development`` dependable-element dependencies.
 - ``DependableElementInfo.label`` is the label of the public ``<name>`` target.

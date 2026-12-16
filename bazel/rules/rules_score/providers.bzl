@@ -81,6 +81,7 @@ UnitInfo = provider(
         "test_specs": "Depset of struct(reference, spec_json): each test_specification of the unit, with the label as written in the unit's test_specs (how test cases reference it) and its normalized JSON File.",
         "dependent_labels": "Depset containing one struct for this unit with its label and a depset of transitive implementation dependency labels.",
         "maturity": "Unit verdict maturity: `release` fails the unit test on findings; `development` reports findings as warnings.",
+        "development_designs": "List of the labels of the `unit_design` targets of `maturity = \"development\"`; a release dependable_element rejects them.",
         "validation_log": "Deprecated, always None: unit validation runs as a test. Will be removed in 4.0.0.",
     },
 )
@@ -128,6 +129,7 @@ SafetyAnalysisInfo = provider(
         "assessment_lobster": "Depset with the root-cause-assessment .lobster file (empty without assessments).",
         "aou_targets": "List of the assumptions_of_use Targets passed as `safety_measures`.",
         "rst": "File: the rendered safety_analysis.rst page.",
+        "maturity": "String – 'release' or 'development'. A release dependable_element rejects 'development' safety analyses.",
     },
 )
 
@@ -266,6 +268,7 @@ UnitDesignInfo = provider(
         "static": "Depset of FlatBuffers binaries for static unit design diagrams (class diagrams, etc.)",
         "dynamic": "Depset of FlatBuffers binaries for dynamic unit design diagrams (sequence diagrams, etc.)",
         "name": "Name of the unit design target",
+        "maturity": "String – 'release' or 'development'. A release dependable_element rejects 'development' unit designs.",
     },
 )
 
@@ -284,6 +287,7 @@ DependabilityAnalysisInfo = provider(
         "name": "Name of the dependability analysis target.",
         "lobster_files": "Dict mapping canonical lobster file names to lists of File objects collected from all sub-analyses (FM, RC, assessments); the dependable_element traces them.",
         "aou_targets": "List of the assumptions_of_use Targets consumed by the safety_analysis targets, deduplicated by label.",
+        "safety_analyses": "List of struct(label, maturity) of the safety_analysis targets providing SafetyAnalysisInfo.",
         "maturity": "Deprecated, unused by the rules; removal in 4.0.0. The deprecated maturity attribute.",
     },
 )

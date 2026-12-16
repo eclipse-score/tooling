@@ -126,5 +126,10 @@ Checks
 Rule reference
 --------------
 
+``unit_design`` accepts ``maturity = "release"`` (default) or
+``maturity = "development"``. At development maturity, PlantUML rejections
+produce an embedded error SVG, warning and SARIF finding instead of failing
+the docs build.
+
 - :bzl:obj:`unit_design`
 - :bzl:obj:`unit`

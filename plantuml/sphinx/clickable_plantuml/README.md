@@ -21,7 +21,7 @@ A diagram is drawn where its sources are, and linked where its URLs are known.
 
 | Stage | Knows | Produces |
 |---|---|---|
-| `architectural_design`, `unit_design` | the `.puml` and its includes | `x.puml.score.svg`, no links |
+| `architectural_design`, `unit_design`, `safety_analysis` | the `.puml` and its includes | `x.puml.score.svg`, no links |
 | `dependable_element` | which diagram refines which | `diagram_links.json` |
 | `clickable_plantuml` | the page of each diagram | the linked SVG |
 
@@ -64,9 +64,11 @@ The warnings are of type `clickable_plantuml.link`.
 
 ### Diagrams Sphinx draws itself
 
-Inline `.. uml::`, fault trees, requirement images, diagrams using `<img>`, `%date` or remote
-includes, output formats other than `svg_obj` and a replaced `plantuml` command use no
-prerendered SVG. `sphinxcontrib-plantuml` draws them, and the links go into their source.
+Inline `.. uml::`, requirement images, diagrams using `<img>`, `%date` or remote includes, output
+formats other than `svg_obj` and a replaced `plantuml` command use no prerendered SVG.
+`sphinxcontrib-plantuml` draws them, and the links go into their source. A rejected diagram at
+`development` maturity embeds PlantUML's error SVG; its finding is collected through Bazel's
+`sarif` output group.
 
 ## How It Works
 

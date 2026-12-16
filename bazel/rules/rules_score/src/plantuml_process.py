@@ -24,8 +24,9 @@ from typing import IO
 _DELIMITER = b"@@score-plantuml-end@@"
 _TIMEOUT_SECONDS = 600  # only catches a hang
 _TAIL = len(_DELIMITER) + 8  # the delimiter and the line break after it
-# A rejected diagram or an uncaught exception; PlantUML also writes `!log` and JVM notes to stderr.
-_FAILURE = re.compile(r"^ERROR\s*$|^Exception in thread |^[\w$]+(?:\.[\w$]+)+(?:Exception|Error)\b", re.MULTILINE)
+# PlantUML also writes `!log` and JVM notes to stderr.
+_REJECTED = re.compile(r"^ERROR\s*$", re.MULTILINE)
+_CRASHED = re.compile(r"^Exception in thread |^[\w$]+(?:\.[\w$]+)+(?:Exception|Error)\b", re.MULTILINE)
 # Both depend on the `-filename` of a run of its own.
 _NEEDS_OWN_RUN = re.compile(r"%filename|%dirpath")
 _READS_FILES = re.compile(r"!include|!import|!theme|%load_json|%file_exists")
@@ -49,6 +50,39 @@ def pipe_input(uml: str) -> str | None:
     return uml[: end.end()] + "\n"
 
 
+_REJECTION_BLOCK = re.compile(r"^ERROR\s*\n\d+\n(?:.*\n)*?Error line \d+ in [^\n]*(?:\n|\Z)", re.MULTILINE)
+
+
+def _parse_rejection(messages: str, start_line: int) -> tuple[int | None, str]:
+    """Parse PlantUML's ERROR block into a source line and message.
+
+    PlantUML counts the line of the error from its `@start` line, which is line *start_line* of the
+    source, or 0 where the source was wrapped in one.
+    """
+    lines = messages.splitlines()
+    for index, line in enumerate(lines):
+        if not _REJECTED.fullmatch(line):
+            continue
+        try:
+            plantuml_line = int(lines[index + 1])
+        except (IndexError, ValueError):
+            return None, messages
+        trailer = next(
+            (i for i in range(index + 2, len(lines)) if lines[i].startswith("Error line ")),
+            len(lines),
+        )
+        message = "\n".join(lines[index + 2 : trailer]).strip()
+        if not message:
+            return None, messages
+        return start_line + plantuml_line, message
+    return None, messages
+
+
+def without_rejection(messages: str) -> str:
+    """Return *messages* without PlantUML's ERROR block."""
+    return _REJECTION_BLOCK.sub("", messages).strip()
+
+
 class PlantumlPipe:
     """Draws one diagram after the other with one JVM, restarted where `!include` needs another directory."""
 
@@ -60,8 +94,10 @@ class PlantumlPipe:
         self.messages = ""
         """What PlantUML wrote to stderr for the last diagram."""
 
-    def render(self, uml: str, cwd: str) -> bytes | None:
-        """Return the SVG of *uml*, which `pipe_input` accepts, or None if it failed."""
+    def render(self, uml: str, cwd: str) -> tuple[bytes, tuple[int | None, str] | None] | None:
+        """Return the SVG and optional rejection for *uml*, or None if PlantUML crashed."""
+        start = _START.search(uml)
+        start_line = uml.count("\n", 0, start.start()) + 1 if start else 0
         data = pipe_input(uml)
         assert data is not None
         if self._process is not None and _READS_FILES.search(uml) and cwd != self._cwd:
@@ -76,7 +112,10 @@ class PlantumlPipe:
             self.close()
             return None
         self.messages = self._take_stderr()
-        return None if _FAILURE.search(self.messages) else svg
+        if _CRASHED.search(self.messages):
+            return None
+        rejection = _parse_rejection(self.messages, start_line) if _REJECTED.search(self.messages) else None
+        return svg, rejection
 
     def close(self) -> None:
         if self._process is None:

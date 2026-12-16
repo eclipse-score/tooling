@@ -30,11 +30,14 @@ Diagram Actions
 ---------------
 
 ``DiagramRender``
-   One per view of ``architectural_design`` and ``unit_design``. Draws each ``.puml`` with the
-   hermetic PlantUML and Graphviz. Its inputs are the diagrams and includes of the view (of the
-   whole design for ``unit_design``, whose views share one layout), so only a changed diagram,
-   include or tool redraws it. It resolves ``!include`` in a tree laid out as the docs tree.
-   ``clickable_plantuml`` links the SVG in the Sphinx action.
+   One per view of ``architectural_design`` and ``unit_design``, and one for the FTA diagrams of
+   ``safety_analysis``. Draws each ``.puml`` with hermetic PlantUML and Graphviz. Its inputs are
+   the diagrams and includes of the view (of the whole design for ``unit_design``, whose views
+   share one layout), so only a changed diagram, include or tool redraws it. It resolves
+   ``!include`` in a tree laid out as the docs tree. ``clickable_plantuml`` embeds the SVG in the
+   Sphinx action. For an FTA the assembler first writes a copy with the ``url of`` links
+   and the action draws that copy. A rejected diagram fails at ``release`` maturity; at ``development`` maturity
+   PlantUML's error SVG is embedded and the warning is recorded in SARIF.
 
 Design Rationale
 ----------------

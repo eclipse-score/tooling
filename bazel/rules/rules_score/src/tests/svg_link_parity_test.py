@@ -116,7 +116,8 @@ class TestParity(unittest.TestCase):
         """The SVG of *uml*, or None where PlantUML rejects it."""
         if pipe_input(uml) is None:
             return None
-        return cls.pipe.render(uml, os.path.dirname(path) or tempfile.gettempdir())
+        result = cls.pipe.render(uml, os.path.dirname(path) or tempfile.gettempdir())
+        return None if result is None or result[1] is not None else result[0]
 
     def _fresh(self, svg: bytes) -> ET.Element:
         root = ET.fromstring(svg)

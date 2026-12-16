@@ -58,6 +58,11 @@ See :doc:`../dependability_analysis` for the overall workflow and
 
       Generated ``RootCause`` records linked to their failure modes, ready to
       be assessed. ``bazel test`` checks every link down to the root causes.
+      The docs page embeds each diagram with ``.. uml:: <name>``, drawn with its links
+      by a build action. A rejected diagram fails the docs build; at ``development``
+      maturity PlantUML's error SVG is embedded and the finding is in the ``sarif``
+      output group. A diagram that only Sphinx can draw (``<img>``, ``%date``, several
+      ``@startuml``) is drawn there from its source, without links.
 
 A SCORE language on top of PlantUML
 -----------------------------------

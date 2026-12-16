@@ -480,17 +480,15 @@ def _diagram_links(obj_map: dict, fta_package: str, diagram: str, trees: list[_F
     return [f"url of {alias} is [[#{anchor}{{{tip}}}]]" for alias, (anchor, tip) in links.items()]
 
 
-def _with_links(source: str, links: list[str]) -> str | None:
-    """*source* with *links* added before its closing ``@enduml``, or None without one."""
+def _linked_source(source: str, links: list[str]) -> str:
+    """*source* with *links* added before its closing ``@enduml``; unchanged without links or ``@enduml``."""
     end = source.rfind("@enduml")
-    if end < 0:
-        return None
+    if end < 0 or not links:
+        return source
     return source[:end] + "\n".join(links) + "\n" + source[end:]
 
 
-def _render_diagram(
-    obj_map: dict, fta_package: str, diagram: str, trees: list[_FaultTree], source: str | None = None
-) -> str:
+def _render_diagram(obj_map: dict, diagram: str, trees: list[_FaultTree]) -> str:
     """Failure modes and transfers of *diagram* followed by the diagram itself."""
     own = [tree for tree in trees if tree.diagram == diagram]
     failure_modes = dict.fromkeys(fm for tree in own for fm in tree.failure_modes)
@@ -500,30 +498,17 @@ def _render_diagram(
         parts.append("Failure modes: " + ", ".join(_fm_ref(obj_map, fm) for fm in failure_modes))
     if transfers:
         parts.append("Transfers into: " + ", ".join(_fm_ref(obj_map, target) for target in transfers))
-    links = _diagram_links(obj_map, fta_package, diagram, trees)
-    # The source is embedded (an ``!include`` of the staged symlink is refused by PlantUML);
-    # Sphinx resolves each ``[[#anchor]]`` to this page.
-    linked = _with_links(source, links) if source is not None and links else None
-    if linked is not None:
-        parts.append(_Directive("uml", body=[linked]).render())
-    else:
-        parts.append(_Directive("uml", diagram).render())
+    parts.append(_Directive("uml", diagram).render())
     return "\n\n".join(parts)
 
 
-def _render_fault_trees(
-    obj_map: dict,
-    fta_package: str,
-    diagrams: dict[str, str],
-    trees: list[_FaultTree],
-    sources: dict[str, str],
-) -> str:
+def _render_fault_trees(obj_map: dict, diagrams: dict[str, str], trees: list[_FaultTree]) -> str:
     if not diagrams:
         return ""
     parts = [_heading(_FAULT_TREES_TITLE, "-")]
     for diagram, anchor in diagrams.items():
         label = f".. _{anchor}:"
-        body = _render_diagram(obj_map, fta_package, diagram, trees, sources.get(diagram))
+        body = _render_diagram(obj_map, diagram, trees)
         parts.append(f"{label}\n\n{_heading(diagram, '~')}\n{body}\n")
     return "\n".join(parts)
 
@@ -543,10 +528,8 @@ def _build_body(
     diagram_names: list[str],
     metadata: str = "",
     trees: list[_FaultTree] | None = None,
-    diagram_sources: dict[str, str] | None = None,
 ) -> str:
     trees = trees or []
-    diagram_sources = diagram_sources or {}
     obj_map = renderer.objects_by_fqn()
     fm_fqns = [fqn for fqn, obj in obj_map.items() if obj.n_typ.name == "FailureMode"]
     diagrams = {name: _diagram_anchor(fta_package, name) for name in sorted(set(diagram_names))}
@@ -570,10 +553,20 @@ def _build_body(
         _heading(title, "="),
         _render_overview(obj_map, fm_fqns),
         _render_failure_modes(renderer, obj_map, fm_fqns, diagrams, assessments, trees),
-        _render_fault_trees(obj_map, fta_package, diagrams, trees, diagram_sources),
+        _render_fault_trees(obj_map, diagrams, trees),
         _render_measures(renderer, obj_map, measure_fqns, set(measure_fqns) - listed),
     ]
     return "\n".join(s for s in sections if s)
+
+
+def _write_linked_diagrams(
+    renderer: TRLCRST, fta_package: str, trees: list[_FaultTree], sources: dict[str, str], directory: str
+) -> None:
+    """Write each diagram of *sources* with its links to *directory*, under its basename; the page links them."""
+    obj_map = renderer.objects_by_fqn()
+    for name, source in sources.items():
+        linked = _linked_source(source, _diagram_links(obj_map, fta_package, name, trees))
+        Path(directory, name).write_text(linked, encoding="utf-8")
 
 
 def main() -> None:
@@ -605,7 +598,12 @@ def main() -> None:
         "--diagrams",
         nargs="*",
         default=[],
-        help="The fault-tree .puml diagrams; each is shown once, linked to this page, under its basename.",
+        help="The fault-tree .puml diagrams; each is shown once, under its basename.",
+    )
+    parser.add_argument(
+        "--linked-diagrams-dir",
+        dest="linked_diagrams_dir",
+        help="Directory to write each diagram to, under its basename, with the links to this page it draws.",
     )
     parser.add_argument("--failuremodes", nargs="*", default=[], help="FailureMode .trlc files.")
     parser.add_argument(
@@ -651,9 +649,9 @@ def main() -> None:
         logger.error("Cannot read fault trees or diagrams: %s", exc)
         sys.exit(1)
 
-    body = _build_body(
-        renderer, args.title, args.fta_package, list(diagram_sources), args.metadata, trees, diagram_sources
-    )
+    body = _build_body(renderer, args.title, args.fta_package, list(diagram_sources), args.metadata, trees)
+    if args.linked_diagrams_dir:
+        _write_linked_diagrams(renderer, args.fta_package, trees, diagram_sources, args.linked_diagrams_dir)
 
     with open(args.template, encoding="utf-8", newline="") as fh:
         template = fh.read()

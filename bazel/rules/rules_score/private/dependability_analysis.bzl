@@ -99,6 +99,7 @@ def _dependability_analysis_impl(ctx):
     analysis_docs = []
     lobster_files = {}  # canonical name → list of Files, merged from all sub-analyses
     aou_targets = []
+    safety_analyses = []
 
     # -------------------------------------------------------------------------
     # Collect from safety_analysis targets
@@ -109,6 +110,7 @@ def _dependability_analysis_impl(ctx):
         if SafetyAnalysisInfo in sa:
             _collect_safety_analysis(sa, analysis_docs, lobster_files)
             aou_targets.extend(sa[SafetyAnalysisInfo].aou_targets)
+            safety_analyses.append(struct(label = sa.label, maturity = sa[SafetyAnalysisInfo].maturity))
         else:
             # buildifier: disable=print
             print("{}: a safety_analysis target providing only AnalysisInfo is deprecated; use the safety_analysis rule. It will be removed in 4.0.0.".format(sa.label))
@@ -165,6 +167,7 @@ def _dependability_analysis_impl(ctx):
             name = ctx.label.name,
             lobster_files = lobster_files,
             aou_targets = aou_targets,
+            safety_analyses = safety_analyses,
             maturity = ctx.attr.maturity,
         ),
         docs.info,

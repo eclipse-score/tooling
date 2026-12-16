@@ -21,6 +21,7 @@ load(
     "FaultTreesInfo",
     "SafetyAnalysisInfo",
     "SafetyAnalysisProviderInfo",
+    "SphinxSourcesInfo",
 )
 load(
     "@score_tooling//bazel/rules/rules_score:rules_score.bzl",
@@ -33,7 +34,7 @@ load(
     "safety_analysis",
 )
 load("@trlc//:trlc.bzl", "trlc_specification")
-load("//lib:analysis.bzl", "argv_of", "expect_failure_message", "file_content", "file_write_json", "inputs_of", "lobster_levels", "lobster_sources", "verdict_argv", "verdict_steps")
+load("//lib:analysis.bzl", "argv_of", "doc_dests", "expect_failure_message", "file_content", "file_write_json", "inputs_of", "lobster_levels", "lobster_sources", "outputs_of", "verdict_argv", "verdict_steps")
 
 _ASSEMBLER = "Action"
 _FM_SRC = Label("//:fixtures/aou_root_cause/failure_modes.trlc")
@@ -184,7 +185,10 @@ def _srcs_impl(env, target):
     fta_argv = argv_of(env, target, "Action", "fta_events.trlc")
     env.expect.that_collection(_basenames(_flag_values(fta_argv, "--source-name"))).contains_exactly(["fta.puml"])
     env.expect.that_collection(_flag_values(fta_argv, "--source-name")[0].split("/")).not_contains("bazel-out")
-    env.expect.that_collection([f.basename for f in target[OutputGroupInfo].sarif.to_list()]).contains_exactly(["fta_events.sarif"])
+    env.expect.that_collection([f.basename for f in target[OutputGroupInfo].sarif.to_list()]).contains_exactly(
+        ["fta_events.sarif", "fault_trees_render.sarif"],
+    )
+    env.expect.that_bool(file_write_json(env, target, "fault_trees.json")["warn_only"]).equals(False)
 
     config = file_write_json(env, target, "safety_analysis_check.json")
     env.expect.that_collection(config.keys()).contains_exactly(["failure_modes", "assessments", "measures", "fta_events"])
@@ -194,6 +198,52 @@ def _srcs_impl(env, target):
 def _srcs_test(name):
     _srcs_helper(name)
     analysis_test(name = name, impl = _srcs_impl, target = ":" + name + "_sa")
+
+def _fta_drawn_impl(env, target):
+    actions = [action for action in target.actions if action.mnemonic == "DiagramRender"]
+    env.expect.that_collection(actions).has_size(1)
+    env.expect.that_collection(
+        [file.basename for file in outputs_of(env, target, "DiagramRender", "fta.puml.score.svg")],
+    ).contains("fta.puml.score.svg")
+
+    # The SVG is of the copy the assembler writes with the links; findings name the authored diagram.
+    spec = file_write_json(env, target, "fault_trees.json")["diagrams"][0]
+    env.expect.that_str(spec["source"]).contains("/linked/fta.puml")
+    env.expect.that_bool("/linked/" in spec["origin"]).equals(False)
+    env.expect.that_str(spec["origin"]).contains("fta.puml")
+    env.expect.that_collection(
+        [file.basename for file in outputs_of(env, target, _ASSEMBLER, "safety_analysis.rst")],
+    ).contains("fta.puml")
+    inputs = inputs_of(env, target, "DiagramRender", "fta.puml.score.svg")
+    env.expect.that_collection([file.basename for file in inputs]).contains_at_least(
+        ["fta.puml", "fta_metamodel.puml"],
+    )
+    env.expect.that_collection(
+        [file.basename for file in target[OutputGroupInfo].score_svg.to_list()],
+    ).contains_exactly(["fta.puml.score.svg"])
+
+    destinations = doc_dests(target[SphinxSourcesInfo])
+    diagrams = [destination for destination in destinations if destination.endswith(".puml")]
+    env.expect.that_collection(destinations).contains_at_least(
+        [diagram + ".score.svg" for diagram in diagrams],
+    )
+    env.expect.that_collection(
+        [file.basename for file in target[DefaultInfo].files.to_list() if file.basename.endswith(".score.svg")],
+    ).contains_exactly([])
+
+def _fta_drawn_test(name):
+    _srcs_helper(name)
+    analysis_test(name = name, impl = _fta_drawn_impl, target = ":" + name + "_sa")
+
+def _fta_drawn_legacy_test(name):
+    trees = _fixture_fault_trees(name)
+    util.helper_target(
+        safety_analysis,
+        name = name + "_sa",
+        failure_modes = [trees.failure_modes],
+        fault_trees = trees.fault_trees,
+    )
+    analysis_test(name = name, impl = _fta_drawn_impl, target = ":" + name + "_sa")
 
 def _srcs_default_package_impl(env, target):
     expected = "{}__{}_fta".format(target.label.package.replace("/", "_"), target.label.name)
@@ -270,6 +320,7 @@ def _sa_verdict_development_impl(env, target):
     env.expect.that_collection(verdict_argv(env, target, "trlc_check_runner")).contains("--warn-only")
     script = file_content(env, target, target.label.name + "_verdict_test")
     env.expect.that_str(script).contains("fault-tree diagram check failed (maturity=development)")
+    env.expect.that_bool(file_write_json(env, target, "fault_trees.json")["warn_only"]).equals(True)
 
 def _sa_verdict_development_test(name):
     util.helper_target(failure_modes, name = name + "_failure_modes", srcs = [_FM_SRC])
@@ -377,6 +428,8 @@ def safety_analysis_test_suite(name):
             _measure_spec_is_merged_test,
             _fta_default_package_test,
             _srcs_test,
+            _fta_drawn_test,
+            _fta_drawn_legacy_test,
             _srcs_default_package_test,
             _measure_file_shared_test,
             _srcs_and_fault_trees_test,

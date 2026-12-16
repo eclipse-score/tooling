@@ -272,7 +272,10 @@ def _architectural_design_impl(ctx):
         # Sources and generated pages share the directory of their view, so
         # `.. uml::`, `.. include::` and toctree references between them resolve.
         docs_assets.extend([("{}/{}".format(view_name, path), source_file) for source_file, path in staged])
-        for path, svg in draw_diagrams(ctx, view_name, staged):
+        rendered = draw_diagrams(ctx, view_name, staged, maturity = ctx.attr.maturity)
+        if rendered.sarif:
+            sarif_files.append(rendered.sarif)
+        for path, svg in rendered.drawn:
             docs_assets.append(("{}/{}".format(view_name, path), svg))
             score_svgs.append(svg)
         icon, summary = ARCH_VIEW_CARDS[view_name]

@@ -334,6 +334,38 @@ def _development_unit_development_test(name):
     )
     analysis_test(name = name, impl = _development_unit_development_impl, target = subject)
 
+def _development_unit_design_release_impl(env, target):
+    design_name = _fixture_label(target, "_de_index", "_unit_design").name
+    _expect_single_finding(env, target, ["Unit design '", design_name + "' has maturity = \"development\" inside release"])
+
+def _development_unit_design_release_test(name):
+    unit_target = fixture_unit(name + "_unit", design_maturity = "development")
+    subject = fixture_dependable_element(
+        name + "_de",
+        components = [fixture_component(name + "_component", components = [unit_target])],
+    )
+    analysis_test(name = name, impl = _development_unit_design_release_impl, target = subject)
+
+def _development_unit_design_development_test(name):
+    unit_target = fixture_unit(name + "_unit", design_maturity = "development")
+    subject = fixture_dependable_element(
+        name + "_de",
+        maturity = "development",
+        components = [fixture_component(name + "_component", components = [unit_target])],
+    )
+    analysis_test(name = name, impl = _development_unit_design_development_impl, target = subject)
+
+def _development_unit_design_development_impl(env, target):
+    env.expect.that_collection(_findings(env, target)).contains_exactly([])
+
+def _development_safety_analysis_release_impl(env, target):
+    analysis_name = _fixture_label(target, "_de_index", "_sa").name
+    _expect_single_finding(env, target, ["Safety analysis '", analysis_name + "' has maturity = \"development\" inside release"])
+
+def _development_safety_analysis_release_test(name):
+    subject = _element(name + "_de", dependability_analysis = [_aou_analysis(name, maturity = "development")])
+    analysis_test(name = name, impl = _development_safety_analysis_release_impl, target = subject)
+
 def _development_component_release_impl(env, target):
     component_name = _fixture_label(target, "_de_index", "_component").name
     _expect_single_finding(env, target, ["Component '", component_name + "' has maturity"])
@@ -638,7 +670,7 @@ def _element(name, dependability_analysis, maturity = "release", **kwargs):
     )
     return ":" + name + "_index"
 
-def _aou_analysis(name, aou_measure = True, assessments = False):
+def _aou_analysis(name, aou_measure = True, assessments = False, maturity = "release"):
     """dependability_analysis whose safety analysis has the AoU `<name>_aous` as measure."""
     util.helper_target(assumptions_of_use, name = name + "_aous", srcs = [_AOU_SRC])
     util.helper_target(fault_trees, name = name + "_fault_trees")
@@ -648,6 +680,7 @@ def _aou_analysis(name, aou_measure = True, assessments = False):
         fault_trees = ":" + name + "_fault_trees",
         safety_measures = [":" + name + "_aous"] if aou_measure else [],
         assessments = [_ASSESSMENTS_SRC] if assessments else [],
+        maturity = maturity,
     )
     util.helper_target(dependability_analysis, name = name + "_da", safety_analysis = [":" + name + "_sa"])
     return ":" + name + "_da"
@@ -1394,6 +1427,9 @@ def dependable_element_test_suite(name):
             _development_unit_development_test,
             _development_design_release_test,
             _development_design_development_test,
+            _development_unit_design_release_test,
+            _development_unit_design_development_test,
+            _development_safety_analysis_release_test,
             _development_component_release_test,
             _development_dependency_release_test,
             _verbosity_test,

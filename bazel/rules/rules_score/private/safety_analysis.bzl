@@ -55,7 +55,9 @@ Pipeline of ``safety_analysis``:
      overview table, the root-cause cards and the fault-tree diagrams into
      ``safety_analysis.rst``. It does not judge consistency.
      Each source diagram is staged (symlinked) alongside ``safety_analysis.rst``,
-     unmodified, so ``.. uml:: <basename>`` resolves in the Sphinx tree.
+     unmodified, so ``.. uml:: <basename>`` resolves in the Sphinx tree. It also writes
+     each diagram with ``url of`` links to the cards of the page; a ``DiagramRender`` action
+     draws that copy to ``<basename>.puml.score.svg``, which Sphinx embeds.
   3. **Lobster** (``lobster-trlc``) – root cause assessment traceability,
      driven by real TRLC references (``root_causes``, ``measures``) rather than
      alias-name matching.
@@ -78,6 +80,7 @@ one of its operations needs a failure mode.
 load("@lobster//:lobster.bzl", "subrule_lobster_html_report", "subrule_lobster_report", "subrule_lobster_trlc")
 load("@trlc//:trlc.bzl", "TrlcProviderInfo")
 load("//bazel/rules/rules_score:providers.bzl", "AnalysisInfo", "AssumedSystemRequirementsInfo", "AssumptionsOfUseInfo", "ComponentRequirementsInfo", "FailureModesInfo", "FaultTreesInfo", "SafetyAnalysisInfo", "SafetyAnalysisProviderInfo")
+load("//bazel/rules/rules_score/private:diagram_svgs.bzl", "DIAGRAM_RENDER_ATTRS", "draw_diagrams")
 load("//bazel/rules/rules_score/private:docs_layout.bzl", "doc_path")
 load("//bazel/rules/rules_score/private:docs_tree.bzl", "assets_by_path", "docs_tree")
 load("//bazel/rules/rules_score/private:lobster_config.bzl", "LOBSTER_RELOCATE_ATTR", "MERGE_LOBSTER_ITEMS_ATTR", "lobster_level", "merge_lobster_files", "relocate_lobster")
@@ -321,6 +324,12 @@ def _safety_analysis_impl(ctx):
         ft_deps = depset()
         ft_spec = depset()
 
+    # The page shows each diagram under its basename; the drawn SVG is of the copy with its links.
+    linked = {
+        diagram.basename: ctx.actions.declare_file("{}/linked/{}".format(ctx.label.name, diagram.basename))
+        for diagram in diagrams
+    }
+
     fm_infos = [fm[TrlcProviderInfo] for fm in ctx.attr.failure_modes]
     failuremode_files = depset(transitive = [info.reqs for info in fm_infos]).to_list()
     failuremode_file_set = {f: True for f in failuremode_files}
@@ -361,6 +370,8 @@ def _safety_analysis_impl(ctx):
     args.add("--fta-events", fta_events_trlc.path)
     args.add("--fault-trees", fault_trees_json.path)
     args.add_all("--diagrams", diagrams)
+    if linked:
+        args.add("--linked-diagrams-dir", linked.values()[0].dirname)
     args.add("--log-level", get_log_level(ctx))
     if failuremode_files:
         args.add("--failuremodes")
@@ -377,10 +388,18 @@ def _safety_analysis_impl(ctx):
         args.add_all(dep_files)
     ctx.actions.run(
         inputs = depset([ctx.file._template, fault_trees_json] + diagrams, transitive = [all_trlc]),
-        outputs = [safety_analysis_rst],
+        outputs = [safety_analysis_rst] + linked.values(),
         executable = ctx.executable._safety_analysis_assembler,
         arguments = [args],
         progress_message = "Assembling safety-analysis page for %s" % ctx.label.name,
+    )
+
+    rendered = draw_diagrams(
+        ctx,
+        "fault_trees",
+        [(file, name) for name, file in linked.items()],
+        maturity = ctx.attr.maturity,
+        origins = {diagram.basename: diagram for diagram in diagrams},
     )
 
     # 2. Lobster traceability: failure modes (merged over the failure_modes
@@ -464,13 +483,15 @@ def _safety_analysis_impl(ctx):
     test_inputs.append(traceability.report)
     verdict = verdict_test(ctx, steps = steps, inputs = test_inputs)
 
-    # A diagram without links is embedded with ``.. uml:: <basename>``, so the diagrams lie beside the page.
+    # The page embeds each diagram with ``.. uml:: <basename>``, so the diagrams lie beside the page.
     docs = docs_tree(
         ctx,
         "safety_analysis",
         assets = assets_by_path(
             ctx.label,
-            [("safety_analysis.rst", safety_analysis_rst)] + [(diagram.basename, diagram) for diagram in diagrams],
+            [("safety_analysis.rst", safety_analysis_rst)] +
+            [(diagram.basename, diagram) for diagram in diagrams] +
+            rendered.drawn,
         ),
         entries = [doc_path("safety_analysis", ctx.label, "safety_analysis")],
     )
@@ -484,7 +505,10 @@ def _safety_analysis_impl(ctx):
             files = depset([docs.outputs[diagram.basename] for diagram in diagrams] + [safety_analysis_rst, traceability.report, traceability.html_report] + lobster_files.values()),
             runfiles = verdict.runfiles,
         ),
-        OutputGroupInfo(sarif = depset([sarif] if sarif else [])),
+        OutputGroupInfo(
+            sarif = depset(([sarif] if sarif else []) + ([rendered.sarif] if rendered.sarif else [])),
+            score_svg = depset([svg for _, svg in rendered.drawn]),
+        ),
         AnalysisInfo(
             name = ctx.label.name,
             lobster_files = lobster_files,
@@ -496,6 +520,7 @@ def _safety_analysis_impl(ctx):
             assessment_lobster = _single("assessments.lobster"),
             aou_targets = aou_targets,
             rst = safety_analysis_rst,
+            maturity = ctx.attr.maturity,
         ),
         SafetyAnalysisProviderInfo(aou_targets = aou_targets),
         docs.info,
@@ -607,7 +632,8 @@ _safety_analysis_test = rule(
                       "Defaults to the S-CORE requirements model.",
             ),
             "maturity": maturity_attr(
-                doc = "'release' (default) fails `bazel test` on diagram, consistency or traceability findings; 'development' emits a warning and continues.",
+                doc = "'release' (default) fails `bazel test` on diagram, consistency or traceability findings and the docs build on PlantUML rejections; " +
+                      "'development' emits warnings, embeds PlantUML error SVGs and reports render findings as SARIF.",
             ),
             "_sa_assessments_lobster_config": attr.label(
                 default = Label("//bazel/rules/rules_score/lobster/config:sa_assessments_config"),
@@ -665,7 +691,13 @@ _safety_analysis_test = rule(
                 doc = "RST template for the safety-analysis page (single ``{body}`` placeholder).",
             ),
         },
-        **(VERBOSITY_ATTR | MERGE_LOBSTER_ITEMS_ATTR | LOBSTER_RELOCATE_ATTR | LOBSTER_CI_ATTR)
+        **(
+            VERBOSITY_ATTR |
+            MERGE_LOBSTER_ITEMS_ATTR |
+            LOBSTER_RELOCATE_ATTR |
+            LOBSTER_CI_ATTR |
+            DIAGRAM_RENDER_ATTRS
+        )
     ),
     subrules = [subrule_lobster_trlc, subrule_lobster_report, subrule_lobster_html_report],
     test = True,

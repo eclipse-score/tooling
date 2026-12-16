@@ -32,6 +32,7 @@ load(
     "filesets_below_common_directory",
     "find_common_directory",
 )
+load("//bazel/rules/rules_score/private:maturity.bzl", "maturity_attr")
 load("//bazel/rules/rules_score/private:puml_parser.bzl", "disambiguated_stems", "run_puml_parser")
 load("//bazel/rules/rules_score/private:tags.bzl", "rules_score_tags")
 load("//bazel/rules/rules_score/private:verbosity.bzl", "VERBOSITY_ATTR")
@@ -92,7 +93,10 @@ def _unit_design_impl(ctx):
     drawn = []
     for view, files in [("static", ctx.files.static), ("dynamic", ctx.files.dynamic)]:
         staged = [(f, compute_relative_path(f, common_dir)) for f in files]
-        drawn.extend(draw_diagrams(ctx, view, staged, context))
+        rendered = draw_diagrams(ctx, view, staged, context, maturity = ctx.attr.maturity)
+        drawn.extend(rendered.drawn)
+        if rendered.sarif:
+            sarif.append(rendered.sarif)
 
     return [
         DefaultInfo(files = all_source_files),
@@ -101,6 +105,7 @@ def _unit_design_impl(ctx):
             static = static_fbs,
             dynamic = dynamic_fbs,
             name = ctx.label.name,
+            maturity = ctx.attr.maturity,
         ),
         # No pages of its own: the unit places these files beside its page.
         SphinxSourcesInfo(
@@ -140,6 +145,10 @@ _unit_design = rule(
                   "a scenario references but does not declare resolves to the " +
                   "declaration in a shared cast file of the view.",
         ),
+        maturity = maturity_attr(
+            doc = "'release' (default) fails the docs build on diagrams PlantUML rejects; " +
+                  "'development' embeds the error SVG, warns and reports SARIF.",
+        ),
         _puml_parser = attr.label(
             default = Label("//plantuml/parser:parser"),
             executable = True,
@@ -158,6 +167,7 @@ def unit_design(
         name,
         static = [],
         dynamic = [],
+        maturity = "release",
         **kwargs):
     """Define unit design following S-CORE process guidelines.
 
@@ -199,6 +209,8 @@ def unit_design(
         dynamic: {type}`list[label]` Optional list of labels to diagram files (.puml,
             .svg) or documentation files (.rst, .md) containing dynamic
             design views such as sequence diagrams.
+        maturity: {type}`str` ``"release"`` (default) fails the docs build on PlantUML
+            rejections; ``"development"`` embeds the error SVG and reports a warning and SARIF.
         **kwargs: {type}`dict` Common Bazel attributes, including `visibility` and `tags`.
     """
     kwargs["tags"] = rules_score_tags(kwargs.get("tags"))
@@ -207,5 +219,6 @@ def unit_design(
         name = name,
         static = static,
         dynamic = dynamic,
+        maturity = maturity,
         **kwargs
     )
