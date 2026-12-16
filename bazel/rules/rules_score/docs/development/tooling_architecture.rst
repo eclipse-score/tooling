@@ -208,8 +208,10 @@ are rendered under :doc:`../reference/tools/index`.
      - Renders the *Tests* section of the unit page: one collapsed dropdown per
        test case (traced requirements, Given/When/Then, test specification),
        read from the unit's ``gtest.lobster`` with the reader of the test case
-       coverage. The page shows what the tests verify, not whether they pass;
-       that is the result of ``bazel test``. The requirement IDs are plain
+       coverage. Instances of a parameterized or typed test that verify the
+       same share one dropdown with their count. The page shows what the
+       tests verify, not whether they pass; that is the result of
+       ``bazel test``. The requirement IDs are plain
        text, as a test case may trace to a requirement outside the
        documentation build.
    * - **Lobster**

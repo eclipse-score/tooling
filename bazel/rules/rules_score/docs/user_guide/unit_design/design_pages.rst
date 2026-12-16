@@ -49,7 +49,10 @@ wrappers can refer to them.
 *Implementation* shows each implementation target with its language, its source
 files and its headers, the ``hdrs`` and ``textual_hdrs`` of a ``cc_library``,
 as a list of paths. *Tests* lists the test cases of the unit, each as a collapsed dropdown: the requirements
-the test case traces to, and its Given/When/Then and test specification. The
+the test case traces to, and its Given/When/Then and test specification. The instances of a
+parameterized or typed test (``Prefix/Suite:Test/*``) share one dropdown with their count if
+all of them verify the same; if one differs, all are listed one by one. The instance names of a
+shared dropdown are not searchable. The
 list is generated from the same ``gtest.lobster`` as the traceability report. It shows
 no results, because the page is built from a run of the test executables
 during the build; ``bazel test`` on the test targets tells whether they pass.

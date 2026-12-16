@@ -128,6 +128,81 @@ class RenderTest(unittest.TestCase):
         self.assertEqual(page.render([]), "No test cases.\n")
 
 
+def _render_items(items: list[dict]) -> str:
+    with tempfile.TemporaryDirectory() as directory:
+        return page.render(read_gtest_lobster(_write(directory, items), traced_only=False))
+
+
+class InstancesTest(unittest.TestCase):
+    _GWT = ":Given: g\n:When: w\n:Then: t"
+
+    def test_parameterized_instances_that_verify_the_same_share_one_dropdown(self):
+        text = _render_items([_item(f"Small/Pool:Spec/{i}", ["Comp.REQ_1"], self._GWT) for i in range(3)])
+        self.assertEqual(text.count(".. dropdown::"), 1)
+        self.assertIn(
+            ".. dropdown:: ``Small/Pool:Spec/*``\n"
+            "   :icon: beaker\n"
+            "\n"
+            "   **Instances:** 3\n"
+            "\n"
+            "   **Requirements:** ``Comp.REQ_1``\n",
+            text,
+        )
+
+    def test_typed_instances_share_one_dropdown(self):
+        text = _render_items([_item(f"Pool/{i}:Spec", ["Comp.REQ_1"], self._GWT) for i in range(2)])
+        self.assertIn(".. dropdown:: ``Pool/*:Spec``\n   :icon: beaker\n\n   **Instances:** 2\n", text)
+
+    def test_instances_that_verify_differently_are_listed_one_by_one(self):
+        text = _render_items(
+            [_item("Small/Pool:Spec/0", ["Comp.REQ_1"], self._GWT), _item("Small/Pool:Spec/1", [], self._GWT)]
+        )
+        self.assertIn(".. dropdown:: ``Small/Pool:Spec/0``", text)
+        self.assertIn(".. dropdown:: ``Small/Pool:Spec/1``", text)
+        self.assertNotIn("Instances", text)
+
+    def test_instances_with_different_given_when_then_or_specification_are_listed_one_by_one(self):
+        for first, second in (
+            (":Given: a\n:When: w\n:Then: t", ":Given: b\n:When: w\n:Then: t"),
+            (":Test-spec: //unit:spec_a", ":Test-spec: //unit:spec_b"),
+        ):
+            with self.subTest(first=first):
+                text = _render_items(
+                    [
+                        _item("Small/Pool:Spec/0", ["Comp.REQ_1"], first),
+                        _item("Small/Pool:Spec/1", ["Comp.REQ_1"], second),
+                    ]
+                )
+                self.assertEqual(text.count(".. dropdown::"), 2)
+                self.assertNotIn("Instances", text)
+
+    def test_instances_tracing_the_same_requirements_in_another_order_share_one_dropdown(self):
+        text = _render_items(
+            [
+                _item("Small/Pool:Spec/0", ["Comp.REQ_1", "Comp.REQ_2"], self._GWT),
+                _item("Small/Pool:Spec/1", ["Comp.REQ_2", "Comp.REQ_1"], self._GWT),
+            ]
+        )
+        self.assertEqual(text.count(".. dropdown::"), 1)
+
+    def test_typed_instances_with_a_custom_name_are_plain_tests(self):
+        text = _render_items([_item(f"Pool/{name}:Spec", ["Comp.REQ_1"], self._GWT) for name in ("int", "float")])
+        self.assertEqual(text.count(".. dropdown::"), 2)
+        self.assertNotIn("Instances", text)
+
+    def test_single_instance_is_listed_by_its_name(self):
+        text = _render_items([_item("Small/Pool:Spec/0", ["Comp.REQ_1"], self._GWT)])
+        self.assertIn(".. dropdown:: ``Small/Pool:Spec/0``", text)
+        self.assertNotIn("Instances", text)
+
+    def test_each_instantiation_of_a_suite_has_its_own_dropdown(self):
+        items = [_item(f"{prefix}/Pool:Spec/{i}", [], self._GWT) for prefix in ("Small", "Log") for i in range(2)]
+        text = _render_items(items)
+        self.assertIn(".. dropdown:: ``Log/Pool:Spec/*``", text)
+        self.assertIn(".. dropdown:: ``Small/Pool:Spec/*``", text)
+        self.assertEqual(text.count(".. dropdown::"), 2)
+
+
 class MainTest(unittest.TestCase):
     @staticmethod
     def _run(*args: str) -> subprocess.CompletedProcess:
