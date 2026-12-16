@@ -21,7 +21,7 @@ Step 3 — Unit Design
    .. grid-item-card:: :octicon:`pencil;1em` What we do
 
       Describe the unit as a class diagram, implement it in C++ and declare the
-      ``unit`` with ``implementation`` and ``scope``.
+      ``unit`` with ``implementation`` and ``additional_scope_targets``.
 
    .. grid-item-card:: :octicon:`light-bulb;1em` Why do we do it
 
@@ -78,10 +78,9 @@ Step 3 — Unit Design
          :start-after: # tutorial: unit
          :end-before: # tutorial: component
 
-``scope`` lists code the unit certifies without naming it as ``implementation``,
-here the header ``my_unit_hdr``. Without it the :ref:`scope check
-<unit-certified-scope>` fails the dependable-element test, because ``MyUnit``
-depends on code that no scope covers.
+``implementation`` targets are certified implicitly. ``additional_scope_targets``
+certifies ``my_unit_hdr``, a dependency of ``my_unit_lib``. Without it the
+:ref:`scope check <unit-certified-scope>` fails the dependable-element test.
 
 .. hint::
 

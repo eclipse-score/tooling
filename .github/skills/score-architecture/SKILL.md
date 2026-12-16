@@ -570,7 +570,6 @@ unit(
     name           = "unit_1",
     unit_design    = ["//unit_1/docs:unit_design"],
     implementation = [":unit_1_lib"],            # cc_library/cc_binary/rust_library/...
-    scope          = ["//unit_1:unit_1_lib"],    # extra targets in the certified package tree
     tests          = [":unit_1_test"],
     visibility     = ["//visibility:public"],
 )
@@ -588,6 +587,10 @@ cc_test(
     deps = [":unit_1_lib", "@googletest//:gtest_main"],
 )
 ```
+
+`implementation` targets are certified implicitly. Declare other targets in their transitive closure with
+`additional_scope_targets = ["//pkg:lib"]` (exact targets, resolved as deps) or `additional_scope_packages = ["//pkg/..."]`
+(`//pkg` = one package, `//pkg/...` = package tree, optional `@repo` prefix). `scope` is deprecated and will be removed in 4.0.0.
 
 ### `component`
 
@@ -669,7 +672,7 @@ Additional element-level checks (see [Concepts and checks](https://eclipse-score
 
 | Check | Rule | Effect |
 |-------|------|--------|
-| **Certified scope** | every target reached via `unit.implementation` must lie in the package tree declared by the element's `unit`/`component` targets | non-certified external deps fail the dependable-element verdict test |
+| **Certified scope** | every target reached via `unit.implementation` must be covered by a certified target, package or package subtree | uncertified deps fail the dependable-element verdict test |
 | **Integrity level** | a `dependable_element` must not `deps` on one with a lower `integrity_level` (D > C > B > A) | violation fails the dependable-element verdict test |
 
 > **Only `bazel_component` is case-insensitive** — every other validator matches names

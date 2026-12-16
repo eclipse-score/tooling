@@ -160,7 +160,7 @@ the tests and the certified scope:
    * - ``tests``
      - The test targets that verify the implementation, see
        :doc:`../verification`.
-   * - ``scope``
+   * - ``additional_scope_targets``, ``additional_scope_packages``
      - Further code the implementation depends on, see
        :doc:`certified_scope`.
    * - ``design_name``

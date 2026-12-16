@@ -64,7 +64,8 @@ Glossary
 
    Certified Scope
       Set of Bazel targets declared as part of the certified implementation
-      through ``unit.scope`` and ``implementation``.
+      through ``implementation``, ``additional_scope_targets`` and
+      ``additional_scope_packages``.
 
    Public API
       Interfaces the SEooC offers to its users, modelled in a class diagram.

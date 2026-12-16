@@ -99,7 +99,7 @@ _VARIANT = select({
 
 unit(
     name = "abc",
-    scope = ["//:__pkg__"],
+    additional_scope_packages = ["//"],
     tests = [],
     unit_design = [],
     implementation = [
