@@ -10,3 +10,4 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 # *******************************************************************************
+"""Render LOBSTER traceability reports for Sphinx."""

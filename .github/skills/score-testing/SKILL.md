@@ -77,6 +77,8 @@ as a **Given-When-Then** description right next to the code, then rendered in th
 report together with the test results and coverage. For complex or higher-order tests, a test case
 can instead reference a formal RST test specification (see
 [Formal Test Specification](#formal-test-specification-rst)).
+Instances of a parameterized or typed GoogleTest with identical report details share one dropdown
+with their count; every instance keeps its anchor.
 
 ---
 

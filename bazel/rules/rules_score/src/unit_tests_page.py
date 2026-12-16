@@ -30,6 +30,8 @@ import logging
 import sys
 from pathlib import Path
 
+from lobster_rst_report.gtest_instances import fold
+
 from test_case_coverage.compute_lock import TestRecord
 from test_case_coverage.read_gtest_lobster import read_gtest_lobster
 
@@ -51,47 +53,9 @@ def _literal(text: str) -> str:
     return "``{}``".format(" ".join(text.split()).replace("`", "'"))
 
 
-def _instance_name(uid: str) -> str | None:
-    """Return the name shared by the instances of a parameterized or typed test, or None for a plain test.
-
-    gtest names an instance ``Prefix/Suite:Test/<param>`` (value-parameterized) or
-    ``Suite/<index>:Test`` (typed); plain suite and test names cannot contain ``/``.
-    """
-    suite, separator, test = uid.partition(":")
-    if not separator:
-        return None
-    suite_parts = suite.split("/")
-    is_typed = len(suite_parts) > 1 and suite_parts[-1].isdigit()
-    if is_typed:
-        suite = "/".join(suite_parts[:-1] + ["*"])
-    if "/" in test:
-        test = test.split("/", 1)[0] + "/*"
-    elif not is_typed:
-        return None
-    return f"{suite}:{test}"
-
-
 def _verification(record: TestRecord) -> tuple[tuple[str, ...], str, str, str, str]:
     """Return everything a dropdown shows besides the name."""
     return (tuple(sorted(record.lobster_traces)), record.given, record.when, record.then, record.spec_ref)
-
-
-def _cases(records: list[TestRecord]) -> list[tuple[str, TestRecord, int]]:
-    """Return the dropdowns as (name, record, instance count), ordered by name."""
-    cases: list[tuple[str, TestRecord, int]] = []
-    instances: dict[str, list[TestRecord]] = {}
-    for record in records:
-        name = _instance_name(record.uid)
-        if name is None:
-            cases.append((record.uid, record, 1))
-        else:
-            instances.setdefault(name, []).append(record)
-    for name, members in instances.items():
-        if len(members) > 1 and len({_verification(member) for member in members}) == 1:
-            cases.append((name, members[0], len(members)))
-        else:
-            cases.extend((member.uid, member, 1) for member in members)
-    return sorted(cases, key=lambda case: case[0])
 
 
 def _case(name: str, record: TestRecord, count: int) -> list[str]:
@@ -118,8 +82,8 @@ def render(records: list[TestRecord]) -> str:
     if not records:
         return "No test cases.\n"
 
-    cases = [_case(*case) for case in _cases(records)]
-    return "\n\n".join("\n".join(case) for case in cases) + "\n"
+    cases = sorted(fold(records, uid=lambda record: record.uid, fingerprint=_verification), key=lambda case: case.name)
+    return "\n\n".join("\n".join(_case(case.name, case.representative, len(case.members))) for case in cases) + "\n"
 
 
 def main() -> None:

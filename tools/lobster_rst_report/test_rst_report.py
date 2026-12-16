@@ -11,6 +11,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # *******************************************************************************
 
+import io
 import os
 import subprocess
 import sys
@@ -31,6 +32,8 @@ from lobster_rst_report._renderers import (
     SummaryGridBuilder,
 )
 from lobster_rst_report.rst_report import stamped_source_root, write_rst, write_rst_pages
+from sphinx.application import Sphinx
+from sphinx.util.docutils import docutils_namespace
 
 _LIST_TABLE = """.. list-table::
    :header-rows: 1
@@ -420,6 +423,176 @@ class LevelPageTest(unittest.TestCase):
         page = write_rst_pages(_report(item))["system_requirements.rst"]
         self.assertLess(page.index("lobster-level-summary"), page.index(".. dropdown::"))
         self.assertNotIn("**Coverage:**", page)
+
+
+def make_activity(name, *, level="Unit Test", status=Tracing_Status.OK, framework="GoogleTest") -> Activity:
+    """Build an activity whose tag is unique within its level."""
+    item = Activity(
+        tag=Tracing_Tag(level.replace(" ", "-"), name),
+        location=Void_Reference(),
+        framework=framework,
+        kind="test",
+        text=":Given: a pool\n:Then: allocation succeeds",
+    )
+    item.set_level(level)
+    item.tracing_status = status
+    return item
+
+
+class ParameterizedTests(unittest.TestCase):
+    """Check folding at render time without changing instance-level evidence."""
+
+    def test_identical_instances_share_dropdown_and_keep_every_item_label(self):
+        """All deep links precede the shared dropdown."""
+        req = _item("System Requirements", "Allocation")
+        tests = [make_activity(f"Small/Pool:Spec/{i}") for i in range(3)]
+        for test in tests:
+            test.ref_up = [req.tag]
+
+        page = write_rst_pages(_report(req, *tests))["unit_test.rst"]
+
+        self.assertEqual(page.count(".. dropdown::"), 1)
+        dropdown = page.index(".. dropdown:: :bdg-success-line:`OK` Small/Pool:Spec/\\*")
+        for test in tests:
+            label = f".. _{ItemNaming.item_label(test)}:"
+            self.assertLess(page.index(label), dropdown)
+            self.assertEqual(page.count(label), 1)
+        self.assertIn("   **Instances:** 3\n\n   .. pull-quote::", page)
+        self.assertIn(":bdg-muted-line:`3 of 3 OK`", page)
+
+    def test_different_card_evidence_keeps_instances_separate(self):
+        """Each displayed field can prevent folding."""
+        req = _item("System Requirements", "Allocation")
+        for field, value in (
+            ("tracing_status", Tracing_Status.OK),
+            ("ref_up", [req.tag]),
+            ("ref_down", [req.tag]),
+            ("text", ":Given: no capacity\n:Then: allocation fails"),
+            ("messages", ["missing up reference"]),
+            ("location", File_Reference("pool.cc", 1)),
+            ("kind", "integration test"),
+            ("just_up", ["external verification"]),
+        ):
+            with self.subTest(field=field):
+                first = make_activity("Small/Pool:Spec/0", status=Tracing_Status.JUSTIFIED)
+                second = make_activity("Small/Pool:Spec/1", status=Tracing_Status.JUSTIFIED)
+                setattr(second, field, value)
+
+                page = write_rst_pages(_report(req, first, second))["unit_test.rst"]
+
+                self.assertEqual(page.count(".. dropdown::"), 2)
+                self.assertNotIn("**Instances:**", page)
+
+    def test_missing_instances_share_one_open_dropdown_and_issue_row(self):
+        """Presentation folds issues but summary counts stay per instance."""
+        tests = [make_activity(f"Small/Pool:Spec/{i}", status=Tracing_Status.MISSING) for i in range(3)]
+        for test in tests:
+            test.messages = ["missing up reference"]
+
+        pages = write_rst_pages(_report(*tests))
+
+        page = pages["unit_test.rst"]
+        self.assertEqual(page.count(".. dropdown::"), 1)
+        self.assertEqual(page.count("   :open:"), 1)
+        self.assertIn("Issues (3)", page)
+        self.assertIn(":bdg-muted-line:`0 of 3 OK` :bdg-danger:`3 issues`", page)
+        issues = pages["issues.rst"]
+        self.assertEqual(issues.count("   * - :bdg-danger-line:`MISSING`"), 1)
+        self.assertIn(
+            f":ref:`Small/Pool:Spec/\\* <{ItemNaming.item_label(tests[0])}>` (3 instances)",
+            issues,
+        )
+        self.assertIn("     - no upward trace", issues)
+
+    def test_family_with_mixed_status_folds_each_status_separately(self):
+        """Issue and OK instances split into separate dropdowns, each with its own count and anchors."""
+        ok = [make_activity(f"Small/Pool:Spec/{i}") for i in range(3)]
+        missing = [make_activity(f"Small/Pool:Spec/{i}", status=Tracing_Status.MISSING) for i in (3, 4)]
+        for test in missing:
+            test.messages = ["missing up reference"]
+
+        page = write_rst_pages(_report(*ok, *missing))["unit_test.rst"]
+
+        self.assertEqual(page.count(".. dropdown::"), 2)
+        self.assertIn("   **Instances:** 3\n", page)
+        self.assertIn("   **Instances:** 2\n", page)
+        for test in (*ok, *missing):
+            self.assertEqual(page.count(f".. _{ItemNaming.item_label(test)}:"), 1)
+
+    def test_typed_instances_fold_but_other_frameworks_and_kinds_do_not(self):
+        """Slashes alone do not make an item a GoogleTest instance."""
+        tests = [make_activity(f"Pool/{i}:Spec") for i in range(2)]
+        other_activities = [make_activity(f"Other/{i}:Spec", framework="Other") for i in range(2)]
+        reqs = [_item("Unit Test", f"Req/{i}:Spec", framework="GoogleTest") for i in range(2)]
+
+        page = write_rst_pages(_report(*tests, *other_activities, *reqs))["unit_test.rst"]
+
+        self.assertIn("Pool/\\*:Spec", page)
+        self.assertEqual(page.count(".. dropdown::"), 5)
+        self.assertEqual(page.count("**Instances:**"), 1)
+
+    def test_requirement_refs_fold_by_family_and_level_not_by_card_body(self):
+        """A grouped link still identifies the level when two levels share a family name."""
+        req = _item("System Requirements", "Allocation")
+        tests = [
+            make_activity("Small/Pool:Spec/0"),
+            make_activity("Small/Pool:Spec/1", status=Tracing_Status.MISSING),
+            make_activity("Small/Pool:Spec/2"),
+        ]
+        integration = make_activity("Small/Pool:Spec/0", level="Integration Test")
+        plain = make_activity("Pool:Other")
+        req.ref_down = [
+            integration.tag,
+            tests[2].tag,
+            plain.tag,
+            tests[0].tag,
+            tests[1].tag,
+            Tracing_Tag("req", "Lost"),
+        ]
+        levels = ("System Requirements", "Unit Test", "Integration Test")
+        report = _report(req, *tests, integration, plain, levels=levels)
+
+        page = write_rst_pages(report)["system_requirements.rst"]
+
+        self.assertEqual(page.count("3 instances"), 1)
+        self.assertIn(
+            f":ref:`Small/Pool:Spec/\\* <{ItemNaming.item_label(tests[1])}>` (3 instances, 1 with issues)", page
+        )
+        self.assertIn(f":ref:`Pool:Other <{ItemNaming.item_label(plain)}>`", page)
+        self.assertIn(f":ref:`Small/Pool:Spec/0 <{ItemNaming.item_label(integration)}>`", page)
+        self.assertIn(":bdg-warning-line:`Unresolved` :literal:`req Lost`", page)
+        for test in (tests[0], tests[2]):
+            self.assertNotIn(ItemNaming.item_label(test), page)
+
+    def test_sphinx_resolves_all_folded_labels_on_the_original_page(self):
+        """Exercise both inline and batched anchors in the real Sphinx builder."""
+        req = _item("System Requirements", "Allocation")
+        small = [make_activity(f"Small/Pool:Spec/{i}") for i in range(3)]
+        large = [make_activity(f"Large/Pool:Spec/{i}") for i in range(130)]
+        tests = [*small, *large]
+        req.ref_down = [test.tag for test in tests]
+        labels = [ItemNaming.item_label(test) for test in tests]
+        pages = write_rst_pages(_report(req, *tests))
+        pages["system_requirements.rst"] += "\n" + "\n\n".join(f":ref:`instance <{label}>`" for label in labels) + "\n"
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "conf.py").write_text('extensions = ["sphinx_design"]\n', encoding="utf-8")
+            for name, text in pages.items():
+                (root / name).write_text(text, encoding="utf-8")
+            output = root / "html"
+            warnings = io.StringIO()
+            with docutils_namespace():
+                app = Sphinx(root, root, output, root / "doctrees", "html", status=None, warning=warnings)
+                app.build()
+
+            label_warnings = [line for line in warnings.getvalue().splitlines() if "lobster-item-" in line]
+            self.assertEqual(label_warnings, [])
+            source = (output / "system_requirements.html").read_text(encoding="utf-8")
+            target = (output / "unit_test.html").read_text(encoding="utf-8")
+            for label in labels:
+                self.assertIn(f'href="unit_test.html#{label}"', source)
+                self.assertIn(f'id="{label}"', target)
 
 
 class OverviewTest(unittest.TestCase):

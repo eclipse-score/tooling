@@ -136,7 +136,10 @@ py_binary(
     imports = ["src"],
     main = "src/unit_tests_page.py",
     visibility = ["//visibility:public"],
-    deps = ["//bazel/rules/rules_score/src/test_case_coverage:read_gtest_lobster"],
+    deps = [
+        "//bazel/rules/rules_score/src/test_case_coverage:read_gtest_lobster",
+        "//tools/lobster_rst_report:gtest_instances",
+    ],
 )
 
 # TRLC plugin checks: modules defining check(symbols, mh), run by trlc_check_runner when named with --check
