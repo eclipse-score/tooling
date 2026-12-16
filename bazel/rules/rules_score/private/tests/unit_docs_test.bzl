@@ -41,22 +41,22 @@ Implementation
 
 :bdg-primary:`C++`
 
-**Sources**
+.. dropdown:: Sources (2)
 
-- ``pkg/lib.cc``
-- ``other+/gen.cc``
+   - ``pkg/lib.cc``
+   - ``other+/gen.cc``
 
-**Headers**
+.. dropdown:: Headers (1)
 
-- ``pkg/lib.h``
+   - ``pkg/lib.h``
 
 .. rubric:: ``//pkg:crate``
 
 :bdg-primary:`Rust`
 
-**Sources**
+.. dropdown:: Sources (1)
 
-- ``pkg/lib.rs``
+   - ``pkg/lib.rs``
 
 Tests
 -----

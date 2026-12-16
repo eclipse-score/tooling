@@ -223,15 +223,20 @@ are rendered under :doc:`../reference/tools/index`.
        documentation build.
    * - **Lobster**
      - ``@lobster//`` : ``lobster-trlc``, ``lobster-report``,
-       ``lobster-ci-report``, ``lobster-html-report``, ``gtest_report``,
-       ``lobster-rst-report``
+       ``lobster-ci-report``, ``lobster-html-report``, ``gtest_report``
      - ``*_requirements``, ``failure_modes``, ``safety_analysis``, ``unit``, ``dependability_analysis``,
        ``dependable_element``
      - The traceability backbone. ``lobster-trlc`` extracts ``.lobster`` items
        from TRLC; ``gtest_report`` turns test results into ``.lobster``;
        ``lobster-report`` aggregates against a generated config;
-       ``lobster-ci-report`` is the **pass/fail gate**; the ``html``/``rst``
-       variants render the report into the documentation.
+       ``lobster-ci-report`` is the **pass/fail gate** and
+       ``lobster-html-report`` renders a standalone report.
+   * - **lobster-rst-report**
+     - ``//tools/lobster_rst_report:lobster-rst-report``
+     - ``dependable_element``, ``lobster_report_rst``
+     - Renders the traceability report for Sphinx. Shares GoogleTest instance
+       grouping with ``unit_tests_page`` and preserves every item's anchor
+       and coverage counts.
    * - **Architecture Verifier**
      - ``//validation/core:validation_cli``
      - ``dependable_element`` test target

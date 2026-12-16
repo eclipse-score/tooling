@@ -30,24 +30,29 @@ Module-level helpers
 --------------------
 * :data:`_KIND_ORDER`     -- canonical display order for level kinds
 * :func:`_build_page_map` -- ``{level_name: page_stem}`` mapping
+* :func:`_fold_gtests`    -- groups identical GoogleTest instances of one level
+* :func:`_card_fingerprint` -- display fields that must agree for instances to share a dropdown
 """
 
 from collections import Counter
-from typing import Callable, Dict, List, Tuple
+from collections.abc import Callable, Iterable
 
-from lobster.common.report import Report
-from lobster.common.items import Tracing_Status, Item, Requirement, Activity
+from lobster.common.items import Activity, Item, Requirement, Tracing_Status
 from lobster.common.location import Void_Reference
+from lobster.common.report import Report
 
-from ._helpers import RstUtils, ItemNaming, TracingClassifier, PolicyDiagramBuilder
+from ._helpers import ItemNaming, RstUtils, TracingClassifier
+from .gtest_instances import Fold, fold
 
-
-#: Canonical display order: list of ``(kind_value, section_title)`` pairs.
 #: Page stems and cross-reference labels of the issues and the tracing policy in multi-page and single-page output.
 ISSUES_PAGE = "issues"
 ISSUES_LABEL = "lobster-issues"
 POLICY_PAGE = "tracing_policy"
 
+#: Item anchors emitted directly before a dropdown; larger families are split into containers of this size.
+_ANCHORS_PER_CONTAINER = 64
+
+#: Canonical display order: list of ``(kind_value, section_title)`` pairs.
 _KIND_ORDER = [
     ("requirements", "Requirements and Specification"),
     ("implementation", "Implementation"),
@@ -55,7 +60,7 @@ _KIND_ORDER = [
 ]
 
 
-def _build_page_map(report: Report) -> Dict[str, str]:
+def _build_page_map(report: Report) -> dict[str, str]:
     """Build a mapping from level name to filesystem-safe page stem.
 
     A stem already taken, by another level or by one of the report's own pages,
@@ -69,7 +74,7 @@ def _build_page_map(report: Report) -> Dict[str, str]:
         unique, filesystem-safe string without a file extension.
     """
     taken = {"index", ISSUES_PAGE, POLICY_PAGE}
-    page_map: Dict[str, str] = {}
+    page_map: dict[str, str] = {}
     for level_name in report.config:
         base = stem = ItemNaming.level_page_name(level_name)
         suffix = 0
@@ -81,8 +86,75 @@ def _build_page_map(report: Report) -> Dict[str, str]:
     return page_map
 
 
+def _item_level(item: Item) -> str:
+    level = item.level
+    if level is None:
+        raise ValueError(f"Report item {item.tag.key()} has no tracing level")
+    return level
+
+
+def _fold_gtests(items: Iterable[Item], fingerprint: Callable[[Item], object]) -> list[Fold[Item]]:
+    tests: dict[str, list[Item]] = {}
+    groups: list[Fold[Item]] = []
+    for item in items:
+        if isinstance(item, Activity) and item.framework == "GoogleTest":
+            tests.setdefault(_item_level(item), []).append(item)
+        else:
+            groups.append(Fold(item.name, item, (item,)))
+    for level_tests in tests.values():
+        groups.extend(fold(level_tests, uid=lambda item: item.name, fingerprint=fingerprint))
+    return groups
+
+
+def _card_fingerprint(item: Item) -> tuple:
+    """Return the display fields that must agree before sharing a dropdown."""
+    return (
+        item.tracing_status,
+        sorted(ref.key() for ref in item.ref_down),
+        sorted(ref.key() for ref in item.ref_up),
+        TracingClassifier.categorize(item.messages),
+        item.text,
+        item.just_global + item.just_up + item.just_down,
+        item.location.to_json(),
+        ItemNaming.item_kind_str(item),
+    )
+
+
+def _status_name(item: Item) -> str:
+    return item.tracing_status.name if item.tracing_status else "UNKNOWN"
+
+
+def _item_ref(group: Fold[Item]) -> str:
+    """Return a link to the group; it targets the first member with issues, else the representative."""
+    count = len(group.members)
+    flagged = [member for member in group.members if not TracingClassifier.is_ok(member)]
+    target = flagged[0] if flagged else group.representative
+    if count == 1:
+        suffix = ""
+    elif flagged and len(flagged) < count:
+        suffix = f" ({count} instances, {len(flagged)} with issues)"
+    else:
+        suffix = f" ({count} instances)"
+    return f":ref:`{RstUtils.escape(group.name)} <{ItemNaming.item_label(target)}>`{suffix}"
+
+
+def _item_targets(group: Fold[Item]) -> list[str]:
+    labels = [f".. _{ItemNaming.item_label(member)}:" for member in group.members]
+    if len(labels) <= _ANCHORS_PER_CONTAINER:
+        return [*labels, ""]
+
+    # Large families use anchor-only containers to bound docutils' sibling scans and target propagation; the
+    # trailing empty comment keeps the last targets from propagating out of their container.
+    out = []
+    for start in range(0, len(labels), _ANCHORS_PER_CONTAINER):
+        out += [".. container::", ""]
+        out += [f"   {label}" for label in labels[start : start + _ANCHORS_PER_CONTAINER]]
+        out += ["", "   ..", ""]
+    return out
+
+
 class ItemCardBuilder:
-    """Build a sphinx-design dropdown for a single LOBSTER tracing item.
+    """Build a sphinx-design dropdown for a LOBSTER item or a group of instances.
 
     * **Title** -- status badge, item name and kind badge; ``:class-title:`` carries
       the status colour and ``:class-container:`` the ``lobster-*`` hooks a site
@@ -95,16 +167,16 @@ class ItemCardBuilder:
         lines = ItemCardBuilder(item, report, source_root).build()
     """
 
-    def __init__(self, item: Item, report: Report, source_root: str = ""):
+    def __init__(self, item: Item | Fold[Item], report: Report, source_root: str = ""):
         """Initialise the builder.
 
         Args:
-            item: The LOBSTER item to render.
+            item: The LOBSTER item or group of instances to render.
             report: The full report, needed to resolve cross-references.
             source_root: Optional URL prefix prepended to plain file-reference
                 paths (see :meth:`ItemNaming.location_link`).
         """
-        self._item = item
+        self._group: Fold[Item] = Fold(item.name, item, (item,)) if isinstance(item, Item) else item
         self._report = report
         self._source_root = source_root
 
@@ -117,23 +189,24 @@ class ItemCardBuilder:
         Returns:
             A list of RST lines ending with a blank string.
         """
-        item = self._item
+        group = self._group
+        item = group.representative
         e = RstUtils.escape
-        status = item.tracing_status.name if item.tracing_status else "UNKNOWN"
+        status = _status_name(item)
         down_msgs, up_msgs, gen_msgs = TracingClassifier.categorize(item.messages)
         badge = TracingClassifier.status_badge(status)
-        title = f"{badge} {e(item.name)} :bdg-muted-line:`{e(ItemNaming.item_kind_str(item))}`"
+        title = f"{badge} {e(group.name)} :bdg-muted-line:`{e(ItemNaming.item_kind_str(item))}`"
 
         # lobster-trace: rst_req.RST_Report_Item_Details
         # lobster-trace: UseCases.Colored_Findings
-        out = [f".. _{ItemNaming.item_label(item)}:", "", f".. dropdown:: {title}"]
+        out = [*_item_targets(group), f".. dropdown:: {title}"]
         if not TracingClassifier.is_ok(item):
             out.append("   :open:")
         out.append(f"   :class-container: {TracingClassifier.card_container_class(status)}")
         out.append(f"   :class-title: {TracingClassifier.card_header_class(status)}")
         out.append("")
 
-        body: List[str] = []
+        body = [f"**Instances:** {len(group.members)}", ""] if len(group.members) > 1 else []
 
         # Description / specification text
         if isinstance(item, (Requirement, Activity)) and item.text:
@@ -194,7 +267,7 @@ class ItemCardBuilder:
         ]
 
     def _grouped_refs(self, refs) -> list:
-        """Resolve tracing references to one bullet per target, led by its level badge.
+        """Resolve tracing references to one bullet per target or group, led by its level badge.
 
         Known items are ``:ref:`` links; the levels follow the policy and the
         names are sorted within a level. Unresolvable references fall back to a
@@ -208,7 +281,7 @@ class ItemCardBuilder:
         """
         e = RstUtils.escape
         order = {name: index for index, name in enumerate(self._report.config)}
-        targets: Dict[str, Item] = {}
+        targets: dict[str, Item] = {}
         unresolved = set()
         for ref in refs:
             key = ref.key()
@@ -218,9 +291,14 @@ class ItemCardBuilder:
             else:
                 targets[key] = ref_item
 
+        def by_level_and_name(group: Fold[Item]) -> tuple[int, str, str]:
+            level = _item_level(group.representative)
+            return (order.get(level, len(order)), level, group.name)
+
+        groups = _fold_gtests(sorted(targets.values(), key=lambda item: item.name), fingerprint=lambda _: None)
         lines = [
-            f"* :bdg-muted-line:`{e(it.level)}` :ref:`{e(it.name)} <{ItemNaming.item_label(it)}>`"
-            for it in sorted(targets.values(), key=lambda it: (order.get(it.level, len(order)), it.level, it.name))
+            f"* :bdg-muted-line:`{e(_item_level(group.representative))}` {_item_ref(group)}"
+            for group in sorted(groups, key=by_level_and_name)
         ]
         lines += [f"* :bdg-warning-line:`Unresolved` :literal:`{e(key)}`" for key in sorted(unresolved)]
         return lines
@@ -285,19 +363,19 @@ class LevelSectionBuilder:
             A list of RST lines.
         """
 
-        def order(item):
-            return (item.location.sorting_key(), item.name)
+        def order(group: Fold[Item]) -> tuple:
+            return (group.representative.location.sorting_key(), group.name)
 
-        issue_items = sorted((it for it in self._items if not TracingClassifier.is_ok(it)), key=order)
-        ok_items = sorted((it for it in self._items if TracingClassifier.is_ok(it)), key=order)
+        issue_items = [it for it in self._items if not TracingClassifier.is_ok(it)]
+        ok_items = [it for it in self._items if TracingClassifier.is_ok(it)]
 
         out = []
         for group, title in ((issue_items, "Issues"), (ok_items, "OK")):
             if group and issue_items:
                 out += [".. rst-class:: lobster-group", ""]
                 out += RstUtils.heading(f"{title} ({len(group)})", self._heading_char) + [""]
-            for it in group:
-                out += ItemCardBuilder(it, self._report, self._source_root).build()
+            for card in sorted(_fold_gtests(group, _card_fingerprint), key=order):
+                out += ItemCardBuilder(card, self._report, self._source_root).build()
 
         if not out:
             out += ["No items recorded at this level.", ""]
@@ -324,7 +402,7 @@ class SummaryGridBuilder:
         """
         self._report = report
 
-    def build(self, issues_link: Tuple[str, str]) -> list:
+    def build(self, issues_link: tuple[str, str]) -> list:
         """Return RST lines for the card grid, ending with a blank string.
 
         Args:
@@ -452,7 +530,7 @@ class CoverageGridBuilder:
 class IssuesListBuilder:
     """Build the table of the items with issues.
 
-    One row per item: status badge, item, level and its problems, each with a
+    One row per item or group: status badge, item, level and its problems, each with a
     cross-reference to the item's dropdown or level.
 
     Usage::
@@ -482,11 +560,16 @@ class IssuesListBuilder:
         # lobster-trace: rst_req.RST_Report_Issues_List
         # lobster-trace: UseCases.List_Findings
         order = {name: index for index, name in enumerate(self._report.config)}
-        items = sorted(
-            (it for it in self._report.items.values() if not TracingClassifier.is_ok(it)),
-            key=lambda it: (order.get(it.level, len(order)), it.location.sorting_key(), it.name),
+
+        def by_level_location_and_name(group: Fold[Item]) -> tuple:
+            item = group.representative
+            return (order.get(_item_level(item), len(order)), item.location.sorting_key(), group.name)
+
+        issues = (it for it in self._report.items.values() if not TracingClassifier.is_ok(it))
+        groups = sorted(
+            _fold_gtests(issues, lambda item: (_card_fingerprint(item), item.messages)), key=by_level_location_and_name
         )
-        if not items:
+        if not groups:
             return ["No traceability issues found."]
 
         lines = [
@@ -500,11 +583,12 @@ class IssuesListBuilder:
             "     - Level",
             "     - Problem",
         ]
-        for item in items:
+        for group in groups:
+            item = group.representative
             tags = [TracingClassifier.issue_tag(message) for message in item.messages] or ["see item"]
-            lines.append(f"   * - {TracingClassifier.status_badge(item.tracing_status.name)}")
-            lines.append(f"     - :ref:`{RstUtils.escape(item.name)} <{ItemNaming.item_label(item)}>`")
-            lines.append(f"     - {level_ref_fn(item.level)}")
+            lines.append(f"   * - {TracingClassifier.status_badge(_status_name(item))}")
+            lines.append(f"     - {_item_ref(group)}")
+            lines.append(f"     - {level_ref_fn(_item_level(item))}")
             if len(tags) == 1:
                 lines.append(f"     - {tags[0]}")
             else:

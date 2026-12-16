@@ -134,6 +134,9 @@ The ``dependable_element`` build renders the report below
 items it traces and names its source. Traceability completeness is not verification success: a passed
 review or test is a separate result, see :doc:`running`.
 
+Instances of a parameterized or typed GoogleTest with identical report details
+share one dropdown with their count; every instance keeps its anchor.
+
 Source links
 ~~~~~~~~~~~~
 

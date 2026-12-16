@@ -37,8 +37,11 @@ def _render_implementation(impl):
     ]
     for title, files in [("Sources", impl.sources), ("Headers", impl.headers)]:
         if files:
-            blocks.append(["**{}**".format(title)])
-            blocks.append(rst.bullet_list([rst.literal(path) for path in files]))
+            blocks.append(rst.directive(
+                "dropdown",
+                "{} ({})".format(title, len(files)),
+                content = rst.bullet_list([rst.literal(path) for path in files]),
+            ))
     return blocks
 
 def render_unit_page(label, fragments, impls, tests_fragment, maturity):

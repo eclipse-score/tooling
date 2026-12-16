@@ -36,9 +36,18 @@ stamp_setting(
 )
 
 py_library(
-    name = "lobster_rst_report_lib",
+    name = "gtest_instances",
     srcs = [
         "__init__.py",
+        "gtest_instances.py",
+    ],
+    imports = [".."],
+    visibility = ["//bazel/rules/rules_score:__subpackages__"],
+)
+
+py_library(
+    name = "lobster_rst_report_lib",
+    srcs = [
         "_helpers.py",
         "_renderers.py",
         "rst_report.py",
@@ -46,6 +55,7 @@ py_library(
     imports = [".."],
     visibility = ["//bazel/rules/rules_score/src/test_case_coverage:__pkg__"],
     deps = [
+        ":gtest_instances",
         "@lobster//lobster/common",
         rules_score_requirement("docutils"),
     ],
@@ -66,5 +76,14 @@ py_test(
         ":lobster_rst_report_lib",
         "@lobster//lobster/common",
         rules_score_requirement("docutils"),
+        rules_score_requirement("sphinx"),
+        rules_score_requirement("sphinx_design"),
     ],
+)
+
+py_test(
+    name = "test_gtest_instances",
+    size = "small",
+    srcs = ["test_gtest_instances.py"],
+    deps = [":gtest_instances"],
 )
