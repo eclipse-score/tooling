@@ -368,6 +368,30 @@ class TestMergeHtmlDirs(unittest.TestCase):
         # The unrelated script body's example text is still left untouched.
         self.assertIn("var link = '<a href=\"dep_b/x.html\">';", content)
 
+    def test_protected_body_with_placeholder_text_is_restored_verbatim(self) -> None:
+        main = self.root / "main"
+        _write(main / "index.html", "<html></html>")
+
+        dep_a = self.root / "dep_a"
+        page = "<pre>first \x00PROTECTED_BLOCK_1\x00</pre><code>second</code>"
+        _write(dep_a / "page.html", page)
+
+        merge_html_dirs(self.output, main, [("dep_a", dep_a)])
+
+        self.assertEqual((self.output / "dep_a" / "page.html").read_text(), page)
+
+    def test_placeholder_text_with_unknown_index_is_kept(self) -> None:
+        main = self.root / "main"
+        _write(main / "index.html", "<html></html>")
+
+        dep_a = self.root / "dep_a"
+        page = "<p>\x00PROTECTED_BLOCK_7\x00</p><code>only block</code>"
+        _write(dep_a / "page.html", page)
+
+        merge_html_dirs(self.output, main, [("dep_a", dep_a)])
+
+        self.assertEqual((self.output / "dep_a" / "page.html").read_text(), page)
+
     def test_undecodable_dependency_page_is_copied_unchanged(self) -> None:
         """A dependency page that is not UTF-8 is copied as-is instead of aborting the merge."""
         main = self.root / "main"
