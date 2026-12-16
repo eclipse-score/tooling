@@ -31,7 +31,7 @@ load("//bazel/rules/rules_score/private:label_path.bzl", "label_path")
 load("//bazel/rules/rules_score/private:tags.bzl", "rules_score_tags")
 load("//bazel/rules/rules_score/private:verbosity.bzl", "VERBOSITY_ATTR", "get_log_level")
 
-_SPHINX_SERVE_MAIN_SRC = Label("@rules_python//sphinxdocs/private:sphinx_server.py")
+_SPHINX_SERVE_MAIN_SRC = Label("//bazel/rules/rules_score:src/sphinx_server.py")
 
 # Maps the //bazel/rules/rules_score:verbosity build setting (see
 # verbosity.bzl) to the sphinx-build CLI flags that achieve it. Lives here in

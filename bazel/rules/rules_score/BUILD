@@ -35,6 +35,7 @@ config_setting(
 
 exports_files([
     "src/bazel_sphinx_needs.py",
+    "src/sphinx_server.py",
     "templates/conf.template.py",
     "templates/safety_analysis.template.rst",
     # Deprecated, unused since the documentation layout rework; removed in 4.0.0.

@@ -235,6 +235,21 @@ pytest_test(
 )
 
 pytest_test(
+    name = "sphinx_server_test",
+    src = "sphinx_server_test.py",
+    data = [
+        "//bazel/rules/rules_score:rules_score_doc",
+        "//bazel/rules/rules_score:src/sphinx_server.py",
+    ],
+    env = {
+        "RULES_SCORE_SITE": "$(rlocationpath //bazel/rules/rules_score:rules_score_doc)",
+        "SPHINX_SERVER": "$(rlocationpath //bazel/rules/rules_score:src/sphinx_server.py)",
+    },
+    tags = ["manual"],
+    deps = ["@rules_python//python/runfiles"],
+)
+
+pytest_test(
     name = "score_theme_test",
     src = "score_theme_test.py",
     deps = [
@@ -312,6 +327,7 @@ test_suite(
     tests = [
         ":docs_site_test",
         ":generated_api_test",
+        ":sphinx_server_test",
         "//bazel/rules/rules_score:rules_score_api_build_test",
         "//bazel/rules/rules_score:sphinx_toolchain_api_build_test",
     ],

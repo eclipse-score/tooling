@@ -22,43 +22,75 @@ use_repo(tooling_provenance, "tooling_provenance")
 ###############################################################################
 # Core Dependencies
 ###############################################################################
-bazel_dep(name = "aspect_rules_py", version = "1.4.0")  # py_binary/py_library loads in cli_helper.bzl:13, cr_checker.bzl:16, defs.bzl:16, etc.
+# Used by: cli_helper, cr_checker, python_basics.
+bazel_dep(name = "aspect_rules_py", version = "1.4.0")
 
-# NOT a dev_dependency: third_party/format/macros.bzl (use_format_targets,
-# public consumer API) load()s @aspect_rules_lint//format:defs.bzl, which
-# must resolve from score_tooling's own repo mapping in CONSUMER builds too.
+# Used by: third_party/format, third_party/lint, python_basics, tools, .bazelrc.
+# Not a dev dependency: public formatting macros load it in consumer builds.
 bazel_dep(name = "aspect_rules_lint", version = "2.5.2")
-bazel_dep(name = "rules_multitool", version = "1.9.0")
-bazel_dep(name = "rules_java", version = "8.15.1")  # required for dash
+
+# Used by: tools/BUILD (actionlint toolchain).
+bazel_dep(name = "rules_multitool", version = "1.0.0")
+
+# Used by: dash and third_party/plantuml.
+bazel_dep(name = "rules_java", version = "8.14.0")
+
+# Used by: third_party/format (Starlark formatting).
 bazel_dep(name = "buildifier_prebuilt", version = "8.2.0.2")
 
 ## Rules Score
-bazel_dep(name = "rules_cc", version = "0.2.25")
-bazel_dep(name = "rules_python", version = "1.9.3")
+# Used by: validation/core, cpp/libclang, rules_score, coverage, api_surface, manual_analysis.
+bazel_dep(name = "rules_cc", version = "0.2.17")
+
+# Used by: Python tools, pip hubs, rules_score Sphinx docs.
+bazel_dep(name = "rules_python", version = "1.6.3")
+
+# Used by: rules_score, docs_runtime, api_surface (platform constraints).
 bazel_dep(name = "platforms", version = "1.0.0")
-bazel_dep(name = "rules_shell", version = "0.5.0")
+
+# Used by: rules_score, skills_sync, coverage, exec_in_sysroot, third_party/format, tools.
+bazel_dep(name = "rules_shell", version = "0.6.1")
+
+# Used by: plantuml, validation, cpp/libclang, tools, coverage, rules_score.
 bazel_dep(name = "rules_rust", version = "0.68.1-score")
+
+# Used by: third_party/format (Rust formatting policy).
 bazel_dep(name = "score_rust_policies", version = "0.0.2")
-bazel_dep(name = "bazel_skylib", version = "1.7.1")
+
+# Used by: rules_score, cpp/libclang, cr_checker, manual_analysis, python_basics, lobster_rst_report.
+bazel_dep(name = "bazel_skylib", version = "1.9.0")
+
+# Used by: tools/serialization, plantuml/parser, validation/core, cpp/libclang.
 bazel_dep(name = "flatbuffers", version = "25.9.23")
+
+# Used by: coverage (lcov/genhtml package).
 bazel_dep(name = "download_utils", version = "1.2.2")
+
+# Used by: rules_score, validation, manual_analysis (requirements).
 bazel_dep(name = "trlc", version = "4.0.0")
+
+# Used by: rules_score, lobster_bazel, manual_analysis, tools/lobster_rst_report.
 bazel_dep(name = "lobster", version = "1.1.2")
+
+# Used by: docs_runtime and tooling_sysroot apt repositories.
 bazel_dep(name = "rules_distroless", version = "0.8.0")
-bazel_dep(name = "googletest", version = "1.17.0.bcr.2")
 
-bazel_dep(name = "toolchains_llvm", version = "1.8.0", dev_dependency = True)  # Libclang Tooling
+# Used by: rules_score examples, discovered by root //... builds.
+bazel_dep(name = "googletest", version = "1.17.0.bcr.2", dev_dependency = True)
 
-bazel_dep(name = "rules_jvm_external", version = "6.10")  # PlantUML
+# Used by: cpp/libclang, coverage, api_surface, third_party/format (clang-format).
+bazel_dep(name = "toolchains_llvm", version = "1.8.0", dev_dependency = True)
 
-# flatbuffers depends on this transitively, but older grpc-java version
-# The main problem is that there the command `bazel mod deps` is broken, which
-# we want and need to support for dependant modules
+# Used by: third_party/plantuml (PlantUML Maven artifact).
+bazel_dep(name = "rules_jvm_external", version = "6.10")
+
+# Version pin: keeps flatbuffers' transitive grpc-java resolution compatible with `bazel mod deps`.
 bazel_dep(name = "grpc-java", version = "1.75.0.bcr.1")
 
 ###############################################################################
 # CC Toolchain
 ###############################################################################
+# Used by: .bazelrc GCC/QNX toolchain selections (development only).
 bazel_dep(name = "score_bazel_cpp_toolchains", version = "0.3.1", dev_dependency = True)
 
 score_gcc = use_extension("@score_bazel_cpp_toolchains//extensions:gcc.bzl", "gcc", dev_dependency = True)
@@ -350,7 +382,7 @@ deb(
 # no fork/override needed. Pinned to the Ubuntu 24.04 (noble) snapshot in each
 # manifest.yaml so the package closure is reproducible.
 ###############################################################################
-# bsdtar (used by //bazel/rules/exec_in_sysroot to extract sysroot archives).
+# Used by: bazel/rules/exec_in_sysroot (bsdtar toolchain).
 bazel_dep(name = "tar.bzl", version = "0.6.0")
 
 apt = use_extension("@rules_distroless//apt:extensions.bzl", "apt")
