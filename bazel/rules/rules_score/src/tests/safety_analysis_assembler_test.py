@@ -20,6 +20,7 @@ import sys
 import tempfile
 import types
 import unittest
+from pathlib import Path
 from typing import cast
 
 import safety_analysis_assembler as fa
@@ -363,22 +364,31 @@ class BuildBodyTest(unittest.TestCase):
         orphan = body.split(".. dropdown:: Lib.FM_Orphan\n")[1].split("Fault Trees\n-----------")[0]
         self.assertNotIn("Fault Tree", orphan)
 
-    def _fault_trees_section(self, objs, trees, sources=_DIAGRAM_SOURCES):
-        body = fa._build_body(_renderer(objs), "Title", "Lib", self.diagrams, trees=trees, diagram_sources=sources)
+    def _fault_trees_section(self, objs, trees):
+        body = fa._build_body(_renderer(objs), "Title", "Lib", self.diagrams, trees=trees)
         return body.split("Fault Trees\n-----------")[1]
 
-    def test_diagram_links_its_failure_mode_and_root_cause_to_the_page(self):
+    def _linked_diagram(self, objs, trees, source=_DIAGRAM_SOURCES["fta_a.puml"]):
+        with tempfile.TemporaryDirectory() as tmp:
+            fa._write_linked_diagrams(_renderer(objs), "Lib", trees, {"fta_a.puml": source}, tmp)
+            return Path(tmp, "fta_a.puml").read_text(encoding="utf-8")
+
+    def test_diagram_page_shows_its_failure_modes_and_the_diagram_by_name(self):
         section = self._fault_trees_section(_objs(), [_tree("fta_a.puml", ["Lib.FM_A"], ["RC_A"])])
         self.assertIn("Failure modes: :ref:`FM_A <safety-analysis-lib-fm-a>`", section)
-        self.assertIn(
-            "   @startuml\n   !include fta_metamodel.puml\n   $TopEvent(Lib.FM_A)\n   url of Lib.FM_A", section
+        self.assertIn(".. uml:: fta_a.puml", section)
+        self.assertNotIn("url of", section)
+
+    def test_linked_diagram_links_its_failure_mode_and_root_cause_to_the_page(self):
+        linked = self._linked_diagram(_objs(), [_tree("fta_a.puml", ["Lib.FM_A"], ["RC_A"])])
+        self.assertTrue(
+            linked.startswith("@startuml\n!include fta_metamodel.puml\n$TopEvent(Lib.FM_A)\nurl of Lib.FM_A")
         )
-        self.assertIn("   url of Lib.FM_A is [[#safety-analysis-lib-fm-a{Lib.FM_A}]]\n", section)
+        self.assertIn("url of Lib.FM_A is [[#safety-analysis-lib-fm-a{Lib.FM_A}]]\n", linked)
         self.assertIn(
-            "   url of RC_A is [[#safety-analysis-lib-fm-a-root-cause-lib-rc-a{Root cause A}]]\n   @enduml",
-            section,
+            "url of RC_A is [[#safety-analysis-lib-fm-a-root-cause-lib-rc-a{Root cause A}]]\n@enduml",
+            linked,
         )
-        self.assertNotIn(".. uml:: fta_a.puml", section)
 
     def test_root_cause_card_carries_the_label_the_diagram_links_to(self):
         body = fa._build_body(
@@ -398,36 +408,36 @@ class BuildBodyTest(unittest.TestCase):
                 "failure_modes": ["Lib.FM_Orphan", "Lib.FM_A"],
             },
         )
-        section = self._fault_trees_section(objs, [_tree("fta_a.puml", ["Lib.FM_Orphan", "Lib.FM_A"], ["RC_A"])])
+        trees = [_tree("fta_a.puml", ["Lib.FM_Orphan", "Lib.FM_A"], ["RC_A"])]
+        section = self._fault_trees_section(objs, trees)
         self.assertIn("Failure modes: :ref:`FM_Orphan <safety-analysis-lib-fm-orphan>`, :ref:`FM_A", section)
-        self.assertIn("url of fm.Lib.FM_Orphan is [[#safety-analysis-lib-fm-orphan{Lib.FM_Orphan}]]", section)
-        self.assertIn("url of fm.Lib.FM_A is [[#safety-analysis-lib-fm-a{Lib.FM_A}]]", section)
-        self.assertNotIn("url of Lib.FM_A is", section)
+        linked = self._linked_diagram(objs, trees)
+        self.assertIn("url of fm.Lib.FM_Orphan is [[#safety-analysis-lib-fm-orphan{Lib.FM_Orphan}]]", linked)
+        self.assertIn("url of fm.Lib.FM_A is [[#safety-analysis-lib-fm-a{Lib.FM_A}]]", linked)
+        self.assertNotIn("url of Lib.FM_A is", linked)
         # The root cause links to its card under the first failure mode of the tree.
-        self.assertIn("url of RC_A is [[#safety-analysis-lib-fm-orphan-root-cause-lib-rc-a{", section)
+        self.assertIn("url of RC_A is [[#safety-analysis-lib-fm-orphan-root-cause-lib-rc-a{", linked)
 
     def test_diagram_links_transfer_gate_to_the_target_failure_mode(self):
-        section = self._fault_trees_section(_objs(), [_tree("fta_a.puml", ["Lib.FM_Orphan"], [], ["Lib.FM_A"])])
+        trees = [_tree("fta_a.puml", ["Lib.FM_Orphan"], [], ["Lib.FM_A"])]
+        section = self._fault_trees_section(_objs(), trees)
         self.assertIn("Transfers into: :ref:`FM_A <safety-analysis-lib-fm-a>`", section)
-        self.assertIn("url of Lib.FM_A is [[#safety-analysis-lib-fm-a{Transfer into Lib.FM_A}]]", section)
+        linked = self._linked_diagram(_objs(), trees)
+        self.assertIn("url of Lib.FM_A is [[#safety-analysis-lib-fm-a{Transfer into Lib.FM_A}]]", linked)
 
     def test_diagram_links_only_elements_on_the_page(self):
         trees = [_tree("fta_a.puml", ["Lib.Unknown"], ["RC_Unknown"], ["Lib.Other"])]
         section = self._fault_trees_section(_objs(), trees)
         self.assertIn("Failure modes: ``Lib.Unknown``", section)
-        self.assertNotIn("url of", section)
-        self.assertIn(".. uml:: fta_a.puml", section)
+        self.assertEqual(self._linked_diagram(_objs(), trees), _DIAGRAM_SOURCES["fta_a.puml"])
 
-    def test_diagram_without_end_marker_is_embedded_as_is(self):
-        section = self._fault_trees_section(
-            _objs(), [_tree("fta_a.puml", ["Lib.FM_A"])], sources={"fta_a.puml": "@startuml\n"}
-        )
-        self.assertIn(".. uml:: fta_a.puml", section)
+    def test_diagram_without_end_marker_is_written_as_is(self):
+        linked = self._linked_diagram(_objs(), [_tree("fta_a.puml", ["Lib.FM_A"])], source="@startuml\n")
+        self.assertEqual(linked, "@startuml\n")
 
-    def test_diagram_without_tree_is_embedded_as_is(self):
-        section = self._fault_trees_section(_objs(), [])
-        self.assertIn(".. uml:: fta_a.puml", section)
-        self.assertNotIn("Failure modes:", section)
+    def test_diagram_without_tree_is_written_as_is(self):
+        self.assertIn(".. uml:: fta_a.puml", self._fault_trees_section(_objs(), []))
+        self.assertEqual(self._linked_diagram(_objs(), []), _DIAGRAM_SOURCES["fta_a.puml"])
 
     def test_tooltip_cannot_end_the_link(self):
         self.assertEqual(fa._tooltip("a {b}\n[c]]"), "a b c")
@@ -681,12 +691,16 @@ class MainIntegrationTest(unittest.TestCase):
             )
             template = self._write(tmp, "tmpl.rst", "{body}\n")
             out = os.path.join(tmp, "safety_analysis.rst")
+            linked_dir = os.path.join(tmp, "linked")
+            os.mkdir(linked_dir)
 
             self._run_main(
                 [
                     "safety_analysis_assembler",
                     "--output",
                     out,
+                    "--linked-diagrams-dir",
+                    linked_dir,
                     "--template",
                     template,
                     "--title",
@@ -725,9 +739,11 @@ class MainIntegrationTest(unittest.TestCase):
             self.assertIn(".. rubric:: Root Causes", rst)
             self.assertIn(".. grid-item-card:: Root cause A", rst)
             self.assertIn(".. _safety-analysis-testsafetyanalysis-fma-root-cause-testsafetyanalysis-rca:", rst)
-            self.assertIn("   !include fta_metamodel.puml\n   url of ", rst)
-            self.assertIn("url of TestSafetyAnalysis.FmA is [[#safety-analysis-testsafetyanalysis-fma{", rst)
-            self.assertIn("url of RcA is [[#safety-analysis-testsafetyanalysis-fma-root-cause-", rst)
+            self.assertIn(".. uml:: a.puml", rst)
+            linked = Path(linked_dir, "a.puml").read_text(encoding="utf-8")
+            self.assertIn("!include fta_metamodel.puml\nurl of ", linked)
+            self.assertIn("url of TestSafetyAnalysis.FmA is [[#safety-analysis-testsafetyanalysis-fma{", linked)
+            self.assertIn("url of RcA is [[#safety-analysis-testsafetyanalysis-fma-root-cause-", linked)
             self.assertIn("Safety Measures", rst)
             # Real rendered record content (proves TRLCRST actually parsed).
             self.assertIn("fm a description", rst)

@@ -75,9 +75,9 @@ def fixture_component_requirements(name, deps = []):
     )
     return ":" + name
 
-def fixture_unit(name, maturity = "release"):
+def fixture_unit(name, maturity = "release", design_maturity = "release"):
     """Empty unit with an empty unit_design."""
-    util.helper_target(unit_design, name = name + "_design")
+    util.helper_target(unit_design, name = name + "_design", maturity = design_maturity)
     util.helper_target(
         unit,
         name = name,

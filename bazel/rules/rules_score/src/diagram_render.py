@@ -14,7 +14,8 @@
 
 The files of the view are linked into a tree laid out as in the docs tree, so `!include`
 resolves as it does in Sphinx. A diagram that cannot be drawn ahead gets an empty SVG, and
-Sphinx draws it. One PlantUML rejects fails the action.
+Sphinx draws it. A diagram PlantUML rejects fails the action, or with `warn_only` keeps PlantUML's
+error SVG and is reported as a warning and in a SARIF file.
 """
 
 import argparse
@@ -28,7 +29,7 @@ import tempfile
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 
-from plantuml_process import PlantumlPipe, pipe_input
+from plantuml_process import PlantumlPipe, pipe_input, without_rejection
 from puml_source import link_ref_text
 from sphinx_conf_helpers import check_graphviz_dot, resolve_graphviz_dot, resolve_plantuml_command
 
@@ -75,16 +76,67 @@ def _link_tree(files: Mapping[str, str], tree: str) -> None:
         link.symlink_to(os.path.abspath(source))
 
 
-def render(diagrams: Sequence[Mapping[str, str]], files: Mapping[str, str], command: Sequence[str]) -> None:
+def _includes_tree_files(uml: str, path: str, files: Mapping[str, str]) -> bool:
+    """Whether *uml* at *path* of the docs tree includes a file of the tree, which may hold the error."""
+    directory = posixpath.dirname(path)
+    references = _INCLUDE_RE.findall(uml)
+    return any(posixpath.normpath(posixpath.join(directory, reference)) in files for reference in references)
+
+
+def _location(path: str, line: int | None) -> str:
+    return f"{path}:{line}" if line is not None else path
+
+
+def _sarif(rejections: Sequence[tuple[str, int | None, str]]) -> dict:
+    results = []
+    for path, line, message in rejections:
+        physical_location: dict = {"artifactLocation": {"uri": path}}
+        if line is not None:
+            physical_location["region"] = {"startLine": line}
+        results.append(
+            {
+                "ruleId": "plantuml.syntax",
+                "level": "warning",
+                "message": {"text": message},
+                "locations": [{"physicalLocation": physical_location}],
+            }
+        )
+    return {
+        "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
+        "version": "2.1.0",
+        "runs": [
+            {
+                "tool": {
+                    "driver": {
+                        "name": "PlantUML",
+                        "rules": [{"id": "plantuml.syntax", "shortDescription": {"text": "PlantUML syntax error"}}],
+                    },
+                },
+                "results": results,
+            }
+        ],
+    }
+
+
+def render(
+    diagrams: Sequence[Mapping[str, str]],
+    files: Mapping[str, str],
+    command: Sequence[str],
+    warn_only: bool = False,
+    sarif_path: str | None = None,
+) -> None:
     """Write the SVG of each diagram.
 
     Args:
-        diagrams: Per diagram the `path` in the docs tree, the `source` path of the file and the
-            `svg` output path.
+        diagrams: Per diagram the `path` in the docs tree, the `source` path of the file, the
+            `svg` output path and optionally the `origin`, the path findings name it by.
         files: Source path of each file a diagram may `!include`, by its path in the docs tree;
             holds the diagrams.
         command: PlantUML command with absolute paths.
+        warn_only: Whether PlantUML rejections are warnings rather than action failures.
+        sarif_path: Optional path to the declared SARIF output.
     """
+    rejections = []
     with tempfile.TemporaryDirectory() as tree:
         _link_tree(files, tree)
         pipe = PlantumlPipe(command)
@@ -93,26 +145,50 @@ def render(diagrams: Sequence[Mapping[str, str]], files: Mapping[str, str], comm
                 uml = prepare(_read(diagram["source"]))
                 svg = b""
                 if pipe_input(uml) is not None and not _drawn_by_sphinx(uml, diagram["path"], files, {diagram["path"]}):
-                    svg = pipe.render(uml, os.path.dirname(os.path.join(tree, diagram["path"])))
-                    if svg is None:
+                    result = pipe.render(uml, os.path.dirname(os.path.join(tree, diagram["path"])))
+                    if result is None:
                         raise SystemExit(f"{diagram['source']}: {pipe.messages}")
-                    if pipe.messages:
-                        print(f"{diagram['source']}: {pipe.messages}", file=sys.stderr)
+                    svg, rejection = result
+                    other_messages = pipe.messages
+                    if rejection is not None:
+                        line, message = rejection
+                        if line is not None and _includes_tree_files(uml, diagram["path"], files):
+                            # PlantUML does not name the file of the line.
+                            line, message = None, f"{message} (in the diagram or a file it includes)"
+                        origin = diagram.get("origin", diagram["path"])
+                        rejections.append((origin, line, message))
+                        if warn_only:
+                            print(f"WARNING: {_location(origin, line)}: {message}", file=sys.stderr)
+                        other_messages = without_rejection(pipe.messages)
+                    if other_messages:
+                        print(f"{diagram['source']}: {other_messages}", file=sys.stderr)
                 Path(diagram["svg"]).write_bytes(svg)
         finally:
             pipe.close()
+
+    if sarif_path is not None:
+        Path(sarif_path).write_text(json.dumps(_sarif(rejections), indent=2, sort_keys=True) + "\n", encoding="utf-8")
+
+    if rejections and not warn_only:
+        raise SystemExit("\n".join(f"{_location(path, line)}: {message}" for path, line, message in rejections))
 
 
 def main(argv: Sequence[str] | None = None) -> None:
     """Run render() on the spec file named in *argv*."""
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("spec", type=Path, help="JSON file: the `diagrams` and `files` of render()")
+    parser.add_argument("spec", type=Path, help="JSON file: the arguments of render()")
     spec = json.loads(parser.parse_args(argv).spec.read_text(encoding="utf-8"))
     dot = resolve_graphviz_dot()
     check_graphviz_dot(dot)
     command = shlex.split(resolve_plantuml_command(graphviz_dot_path=dot))
     # `-charset` as sphinxcontrib-plantuml calls it; no metadata, so no copy of the source.
-    render(spec["diagrams"], spec["files"], [*command, "-charset", "utf-8", "-nometadata"])
+    render(
+        spec["diagrams"],
+        spec["files"],
+        [*command, "-charset", "utf-8", "-nometadata"],
+        warn_only=spec.get("warn_only", False),
+        sarif_path=spec.get("sarif"),
+    )
 
 
 if __name__ == "__main__":

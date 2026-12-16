@@ -169,9 +169,12 @@ Get the diagrams without building the docs
    bazel build //path:my_design --output_groups=score_svg
 
 The SVGs lie in ``bazel-bin/path/my_design_svg/<view>/``. They carry no links, and an
-``arch-ref`` text in them looks linked without a target. A diagram PlantUML rejects fails
-this build. A diagram only Sphinx can draw (``<img>``, ``%date``, remote includes) has an
-empty SVG. ``unit_design`` has the same output group.
+``arch-ref`` text in them looks linked without a target. At ``release`` maturity, a diagram
+PlantUML rejects fails this build. At ``development`` maturity, PlantUML's error SVG is
+preserved and a ``plantuml.syntax`` finding is emitted. Collect it with
+``bazel build --output_groups=sarif //path:my_design``. A diagram only Sphinx can draw
+(``<img>``, ``%date``, remote includes) has an empty SVG. ``unit_design`` has the same output
+group and also supports the ``maturity`` attribute.
 
 PlantUML 1.2026.10 (``plantuml-asl``)
 -------------------------------------

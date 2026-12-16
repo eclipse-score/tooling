@@ -77,6 +77,21 @@ def write_structural_findings(ctx, hierarchy, certification):
         struct(kind = "component", label = component.label, maturity = component[ComponentInfo].maturity)
         for component in hierarchy.components
     ])
+    development_designs = {
+        design: True
+        for unit in hierarchy.units.values()
+        for design in unit[UnitInfo].development_designs
+    }
+    maturity_subjects.extend([
+        struct(kind = "unit design", label = design, maturity = "development")
+        for design in development_designs
+    ])
+    maturity_subjects.extend([
+        struct(kind = "safety analysis", label = analysis.label, maturity = analysis.maturity)
+        for da_target in ctx.attr.dependability_analysis
+        if DependabilityAnalysisInfo in da_target
+        for analysis in da_target[DependabilityAnalysisInfo].safety_analyses
+    ])
     maturity_subjects.extend([
         struct(kind = "architectural design", label = ad.label, maturity = ad[ArchitecturalDesignInfo].maturity)
         for ad in ctx.attr.architectural_design

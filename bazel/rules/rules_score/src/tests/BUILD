@@ -67,8 +67,14 @@ pytest_test(
 pytest_test(
     name = "diagram_render_test",
     src = "diagram_render_test.py",
-    data = ["//third_party/plantuml"],
-    env = {"PLANTUML_RLOCATIONS": "$(rlocationpaths //third_party/plantuml)"},
+    data = [
+        "//plantuml:fta_metamodel",
+        "//third_party/plantuml",
+    ],
+    env = {
+        "FTA_METAMODEL_RLOCATION": "$(rlocationpath //plantuml:fta_metamodel)",
+        "PLANTUML_RLOCATIONS": "$(rlocationpaths //third_party/plantuml)",
+    },
     deps = [
         "//bazel/rules/rules_score:diagram_render",
         "@rules_python//python/runfiles",

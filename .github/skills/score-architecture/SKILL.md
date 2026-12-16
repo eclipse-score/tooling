@@ -677,9 +677,10 @@ Additional element-level checks (see [Concepts and checks](https://eclipse-score
 > `<<component>>`/`<<unit>>` ids must not differ only in case, nor two ids of any other kind;
 > ids of different kinds may (unit `runtime` next to interface `Runtime` is fine).
 >
-> `maturity = "development"` turns findings into warnings for that target only; set it per
+> `maturity = "development"` turns findings into warnings for that target only; rejected diagrams
+> render as error SVGs and produce SARIF findings instead of failing the docs build. Set maturity per
 > `architectural_design`, `unit`, `component`, `safety_analysis` and `dependable_element`. A `release`
-> `dependable_element` rejects `development` units and architectural designs. Switch back
+> `dependable_element` rejects `development` units, architectural designs, unit designs and safety analyses. Switch back
 > to `"release"` before certification.
 
 ---

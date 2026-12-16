@@ -16,7 +16,7 @@ load("@rules_testing//lib:analysis_test.bzl", "analysis_test", "test_suite")
 load("@rules_testing//lib:util.bzl", "util")
 load("@score_tooling//bazel/rules/rules_score:providers.bzl", "ArchitecturalDesignInfo", "SphinxSourcesInfo")
 load("@score_tooling//bazel/rules/rules_score:rules_score.bzl", "architectural_design")
-load("//lib:analysis.bzl", "doc_dests", "expect_failure_message", "file_content", "flag_value", "inputs_of", "verdict_argv", "verdict_steps")
+load("//lib:analysis.bzl", "doc_dests", "expect_failure_message", "file_content", "file_write_json", "flag_value", "inputs_of", "verdict_argv", "verdict_steps")
 
 _MAIN_SEQ = Label("//artifacts/architectural_design:includes/dynamic/main_seq.puml")
 _FOREIGN_FRAGMENT = Label("//fixtures/includes/other_pkg:frag.iuml")
@@ -187,7 +187,7 @@ def _other_repo_staged_test(name):
 def _sarif_impl(env, target):
     env.expect.that_collection(
         [f.short_path.rpartition("/")[2] for f in target[OutputGroupInfo].sarif.to_list()],
-    ).contains_exactly(["static.sarif", "public_api.sarif"])
+    ).contains_exactly(["static.sarif", "public_api.sarif", "static_render.sarif", "public_api_render.sarif"])
 
 def _sarif_test(name):
     subject = _positive_design(
@@ -236,6 +236,7 @@ def _validation_verdict_test(name):
 def _development_maturity_impl(env, target):
     env.expect.that_str(target[ArchitecturalDesignInfo].maturity).equals("development")
     env.expect.that_collection(verdict_argv(env, target, "validation_cli")).contains("--warn-on-errors")
+    env.expect.that_bool(file_write_json(env, target, "static.json")["warn_only"]).equals(True)
 
 def _development_maturity_test(name):
     subject = _positive_design(name, static = ["authored/overview.puml"], maturity = "development")
@@ -334,6 +335,7 @@ def _drawn_diagrams_impl(env, target):
     env.expect.that_collection(
         [f.short_path.partition("_svg/")[2] for f in target[OutputGroupInfo].score_svg.to_list()],
     ).contains_exactly(["static/authored/overview.puml.score.svg", "dynamic/authored_override/overview.puml.score.svg"])
+    env.expect.that_bool(file_write_json(env, target, "static.json")["warn_only"]).equals(False)
 
     # Each SVG stands beside its diagram in the docs tree.
     staged = [dest.partition("/dynamic/")[2] for dest in doc_dests(target[SphinxSourcesInfo]) if "/dynamic/" in dest]

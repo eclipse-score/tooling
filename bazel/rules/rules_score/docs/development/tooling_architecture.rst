@@ -93,8 +93,13 @@ that map each file of the subtree to its path in the documentation tree
 (``private/docs_tree.bzl``). The ``dependable_element`` stages all subtrees and
 fails if two files claim one path. ``unit`` and ``component`` render their own
 pages; the ``dependable_element`` renders the section pages and the index.
-``architectural_design`` and ``unit_design`` place ``x.puml.score.svg``, the diagram drawn
-without links, beside each ``x.puml``; ``--output_groups=score_svg`` builds only those.
+``architectural_design``, ``unit_design`` and ``safety_analysis`` place
+``x.puml.score.svg``, the diagram drawn without links (for an FTA: with the links the
+assembler adds to a copy), beside each ``x.puml``;
+``--output_groups=score_svg`` builds only those. ``DiagramRender`` failures are
+fatal at ``release`` maturity; at ``development`` maturity PlantUML's error SVG
+is embedded and a ``plantuml.syntax`` finding is written to the ``sarif`` output
+group, including when the SVG action is served from cache.
 ``srcs``, ``deps`` and ``aux_srcs`` are deprecated and removed in 4.0.0. Until then
 ``aux_srcs`` holds the document files that have no toctree entry, and ``srcs`` the
 other own files. The exported templates ``dependable_element_index``,
@@ -167,9 +172,11 @@ are rendered under :doc:`../reference/tools/index`.
        diagrams; see ``--api-output-file``).  Rejects syntactically invalid diagrams with a non-zero exit code.
    * - **diagram_render**
      - ``//bazel/rules/rules_score:diagram_render`` (Python, hermetic PlantUML and Graphviz)
-     - ``architectural_design``, ``unit_design``
+     - ``architectural_design``, ``unit_design``, ``safety_analysis``
      - Draws each ``.puml`` to ``<diagram>.puml.score.svg`` without links (``DiagramRender``);
-       ``clickable_plantuml`` links it in the Sphinx build. Fails on a diagram PlantUML rejects.
+       ``clickable_plantuml`` embeds it in the Sphinx build. At ``release`` maturity, rejected
+       diagrams fail the docs action; at ``development``, PlantUML's error SVG is embedded and
+       the rejection is reported as a warning and in the ``sarif`` output group.
    * - **puml_cli (FTA mode)**
      - ``//plantuml/parser/puml_cli`` ``--fta-output-dir`` (Rust; FTA model in
        the ``puml_fta`` crate)
@@ -588,7 +595,8 @@ nested components; their unit test items are merged with
 
 ``SphinxSourcesInfo`` of ``safety_analysis`` holds ``safety_analysis.rst``, its
 only toctree entry, and beside it the authored ``fta_*.puml`` diagrams that the
-page embeds with ``.. uml::``. The metamodel resolves via PlantUML's global
+page embeds with ``.. uml:: <name>``; ``clickable_plantuml`` swaps in the SVG drawn from the
+linked copy that ``safety_analysis_assembler`` writes (``--linked-diagrams-dir``). The metamodel resolves via PlantUML's global
 include path.
 
 ``SafetyAnalysisInfo`` carries the typed lobster files (failure modes, root
