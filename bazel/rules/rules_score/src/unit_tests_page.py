@@ -16,6 +16,11 @@ The tests are read from the gtest.lobster of the unit (the output of lobster-gte
 test case is a collapsed dropdown with the requirements it traces to (``lobster-tracing``)
 and how it verifies them (Given/When/Then, or the ``test-spec`` it implements). It shows no
 results: the page documents what the tests verify, ``bazel test`` tells whether they pass.
+
+The instances of a parameterized or typed test share one dropdown with their count, e.g.
+``Prefix/Suite:Test/*``, if all of them verify the same; if one differs, all are listed one by
+one. Typed tests are recognised by the numeric index of gtest's default instance names
+(``Suite/0``); a custom name generator makes them plain tests.
 """
 
 from __future__ import annotations
@@ -46,10 +51,54 @@ def _literal(text: str) -> str:
     return "``{}``".format(" ".join(text.split()).replace("`", "'"))
 
 
-def _case(record: TestRecord) -> list[str]:
+def _instance_name(uid: str) -> str | None:
+    """Return the name shared by the instances of a parameterized or typed test, or None for a plain test.
+
+    gtest names an instance ``Prefix/Suite:Test/<param>`` (value-parameterized) or
+    ``Suite/<index>:Test`` (typed); plain suite and test names cannot contain ``/``.
+    """
+    suite, separator, test = uid.partition(":")
+    if not separator:
+        return None
+    suite_parts = suite.split("/")
+    is_typed = len(suite_parts) > 1 and suite_parts[-1].isdigit()
+    if is_typed:
+        suite = "/".join(suite_parts[:-1] + ["*"])
+    if "/" in test:
+        test = test.split("/", 1)[0] + "/*"
+    elif not is_typed:
+        return None
+    return f"{suite}:{test}"
+
+
+def _verification(record: TestRecord) -> tuple[tuple[str, ...], str, str, str, str]:
+    """Return everything a dropdown shows besides the name."""
+    return (tuple(sorted(record.lobster_traces)), record.given, record.when, record.then, record.spec_ref)
+
+
+def _cases(records: list[TestRecord]) -> list[tuple[str, TestRecord, int]]:
+    """Return the dropdowns as (name, record, instance count), ordered by name."""
+    cases: list[tuple[str, TestRecord, int]] = []
+    instances: dict[str, list[TestRecord]] = {}
+    for record in records:
+        name = _instance_name(record.uid)
+        if name is None:
+            cases.append((record.uid, record, 1))
+        else:
+            instances.setdefault(name, []).append(record)
+    for name, members in instances.items():
+        if len(members) > 1 and len({_verification(member) for member in members}) == 1:
+            cases.append((name, members[0], len(members)))
+        else:
+            cases.extend((member.uid, member, 1) for member in members)
+    return sorted(cases, key=lambda case: case[0])
+
+
+def _case(name: str, record: TestRecord, count: int) -> list[str]:
     """Return the lines of the dropdown of a test case; a case without any verification lists none."""
     requirements = ", ".join(_literal(requirement) for requirement in record.lobster_traces) or "\u2014"
-    paragraphs = [f"**Requirements:** {requirements}"]
+    paragraphs = [f"**Instances:** {count}"] if count > 1 else []
+    paragraphs.append(f"**Requirements:** {requirements}")
     paragraphs.extend(
         f"**{title}:** {_escape(text)}"
         for title, text in (("Given", record.given), ("When", record.when), ("Then", record.then))
@@ -58,7 +107,7 @@ def _case(record: TestRecord) -> list[str]:
     if record.spec_ref:
         paragraphs.append(f"**Specification:** {_literal(record.spec_ref)}")
 
-    lines = [f".. dropdown:: {_literal(record.uid)}", _INDENT + ":icon: beaker"]
+    lines = [f".. dropdown:: {_literal(name)}", _INDENT + ":icon: beaker"]
     for paragraph in paragraphs:
         lines.extend(["", _INDENT + paragraph])
     return lines
@@ -69,7 +118,7 @@ def render(records: list[TestRecord]) -> str:
     if not records:
         return "No test cases.\n"
 
-    cases = [_case(record) for record in sorted(records, key=lambda record: record.uid)]
+    cases = [_case(*case) for case in _cases(records)]
     return "\n\n".join("\n".join(case) for case in cases) + "\n"
 
 

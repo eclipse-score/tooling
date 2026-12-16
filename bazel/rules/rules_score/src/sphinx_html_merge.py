@@ -65,6 +65,7 @@ _PROTECTED_BLOCK_PATTERN = re.compile(
     re.IGNORECASE | re.DOTALL,
 )
 _PROTECTED_PLACEHOLDER = "\x00PROTECTED_BLOCK_{}\x00"
+_PROTECTED_PLACEHOLDER_PATTERN = re.compile("\x00PROTECTED_BLOCK_(\\d+)\x00")
 
 
 def _protect_blocks(content):
@@ -86,9 +87,13 @@ def _protect_blocks(content):
 
 
 def _restore_blocks(content, blocks):
-    for i, block in enumerate(blocks):
-        content = content.replace(_PROTECTED_PLACEHOLDER.format(i), block)
-    return content
+    """Put the bodies stashed by _protect_blocks() back in one pass; restored text is not scanned again."""
+
+    def _restore(match):
+        index = int(match.group(1))
+        return blocks[index] if index < len(blocks) else match.group(0)
+
+    return _PROTECTED_PLACEHOLDER_PATTERN.sub(_restore, content)
 
 
 # Sphinx build-cache artifacts that must never reach the published site.
