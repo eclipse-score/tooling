@@ -250,7 +250,11 @@ def certified_scope_index_test_suite(name):
     )
 
 def certified_scope_selector_test_suite(name):
-    """Defines loading-phase tests for package selector translation."""
+    """Defines loading-phase tests for package selector translation.
+
+    Args:
+        name: Prefix for generated test names.
+    """
     env = loadingtest.make(name)
     expected = {
         "//": "//:__pkg__",
