@@ -693,15 +693,18 @@ class TestTemplateConstructors(unittest.TestCase):
             using Base::Base;
         };
         using DerivedAlias = Derived;
+        using BaseAlias = Base;
         }
         """
         result = _extract_source(source)
         symbols = get_symbols(result)
         direct = [symbol for symbol in symbols if symbol["qualified_name"] == "test::Derived::Derived"]
         aliased = [symbol for symbol in symbols if symbol["qualified_name"] == "test::DerivedAlias::DerivedAlias"]
+        base_aliased = [symbol for symbol in symbols if symbol["qualified_name"] == "test::BaseAlias::BaseAlias"]
 
         self.assertEqual(len(direct), 4)
-        self.assertEqual(len(aliased), 3)
+        self.assertEqual(len(aliased), 4)
+        self.assertTrue(any(symbol["kind"] == "protected_constructor" for symbol in base_aliased))
         self.assertTrue(any("void (int)" in symbol["signature"] for symbol in direct))
         self.assertTrue(
             any("explicit" in symbol["signature"] and "void (double)" in symbol["signature"] for symbol in direct)
@@ -711,7 +714,7 @@ class TestTemplateConstructors(unittest.TestCase):
         self.assertFalse(any("bool" in symbol["signature"] for symbol in direct))
         self.assertTrue(any(symbol["kind"] == "protected_constructor" for symbol in direct))
         self.assertTrue(all(symbol["name"] == "DerivedAlias" for symbol in aliased))
-        self.assertFalse(any(symbol["kind"].startswith("protected_") for symbol in aliased))
+        self.assertTrue(any(symbol["kind"] == "protected_constructor" for symbol in aliased))
         self.assertFalse(any("::Base" in symbol["qualified_name"] for symbol in aliased))
 
     def test_explicit_and_explicit_condition_are_in_signatures(self):

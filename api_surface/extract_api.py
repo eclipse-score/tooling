@@ -1022,8 +1022,9 @@ def extract_from_ast(
         class_node: dict,
         visited: Optional[set] = None,
         include_constructors: bool = True,
-    ) -> list[dict]:
-        """Get all public method/constructor/destructor members, including inherited ones."""
+        include_protected: bool = True,
+    ) -> list[tuple[dict, str]]:
+        """Get public members and optionally protected members of the aliased class."""
         if visited is None:
             visited = set()
         node_id = id(class_node)
@@ -1031,7 +1032,7 @@ def extract_from_ast(
             return []
         visited.add(node_id)
 
-        members = []
+        members: list[tuple[dict, str]] = []
         member_access = "private" if class_node.get("tagUsed") == "class" else "public"
 
         for child in class_node.get("inner", []):
@@ -1040,7 +1041,7 @@ def extract_from_ast(
                 member_access = child.get("access", member_access)
                 continue
 
-            if member_access != "public":
+            if member_access != "public" and not (include_protected and member_access == "protected"):
                 continue
             if child.get("isImplicit"):
                 continue
@@ -1067,7 +1068,7 @@ def extract_from_ast(
                 "FunctionTemplateDecl",
                 "FieldDecl",
             ):
-                members.append(child)
+                members.append((child, member_access))
 
         # Walk public base classes and include their public members
         for base in class_node.get("bases", []):
@@ -1076,7 +1077,9 @@ def extract_from_ast(
             base_type = base.get("type", {}).get("qualType", "")
             base_node = _resolve_class_node(base_type)
             if base_node:
-                members.extend(_get_public_members(base_node, visited, include_constructors=False))
+                members.extend(
+                    _get_public_members(base_node, visited, include_constructors=False, include_protected=False)
+                )
 
         return members
 
@@ -1190,7 +1193,7 @@ def extract_from_ast(
 
         # Extract public members (including inherited)
         public_members = _get_public_members(class_node)
-        for child in public_members:
+        for child, member_access in public_members:
             child_kind = child.get("kind", "")
             child_name = child.get("name", "")
 
@@ -1220,6 +1223,8 @@ def extract_from_ast(
                 "FunctionTemplateDecl": "template_function",
                 "FieldDecl": "field",
             }.get(child_kind, "method")
+            if member_access == "protected":
+                kind_str = "protected_" + kind_str
 
             base_sig = f"{member_name} : {type_info}" if type_info else member_name
             followed_members.append(
@@ -1244,8 +1249,6 @@ def extract_from_ast(
             )
 
         for shadow, target, constructor, access in _get_inherited_constructors(class_node):
-            if access != "public":
-                continue
             add_inherited_constructor(
                 shadow,
                 target,
