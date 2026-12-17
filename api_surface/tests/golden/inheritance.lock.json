@@ -32,6 +32,12 @@
       "qualified_name": "test::Circle::radius",
       "kind": "method",
       "signature": "radius : double () const"
+    },
+    {
+      "name": "setDirty",
+      "qualified_name": "test::Circle::setDirty",
+      "kind": "protected_method",
+      "signature": "setDirty : void ()"
     }
   ],
   "version": "1"

@@ -1022,9 +1022,8 @@ def extract_from_ast(
         class_node: dict,
         visited: Optional[set] = None,
         include_constructors: bool = True,
-        include_protected: bool = True,
     ) -> list[tuple[dict, str]]:
-        """Get public members and optionally protected members of the aliased class."""
+        """Get public/protected members, including those inherited via public bases."""
         if visited is None:
             visited = set()
         node_id = id(class_node)
@@ -1041,7 +1040,7 @@ def extract_from_ast(
                 member_access = child.get("access", member_access)
                 continue
 
-            if member_access != "public" and not (include_protected and member_access == "protected"):
+            if member_access not in ("public", "protected"):
                 continue
             if child.get("isImplicit"):
                 continue
@@ -1077,9 +1076,7 @@ def extract_from_ast(
             base_type = base.get("type", {}).get("qualType", "")
             base_node = _resolve_class_node(base_type)
             if base_node:
-                members.extend(
-                    _get_public_members(base_node, visited, include_constructors=False, include_protected=False)
-                )
+                members.extend(_get_public_members(base_node, visited, include_constructors=False))
 
         return members
 

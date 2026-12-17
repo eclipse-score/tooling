@@ -283,10 +283,10 @@ class TestInheritance(unittest.TestCase):
         self.assertIn("test::Circle::area", qnames)
         self.assertIn("test::Circle::perimeter", qnames)
 
-    def test_protected_base_members_excluded(self):
-        """Protected members from base class are NOT in public API."""
-        names = symbol_names(self.symbols)
-        self.assertNotIn("setDirty", names)
+    def test_protected_base_members_exposed(self):
+        symbol = find_symbol(self.symbols, "test::Circle::setDirty")
+        self.assertIsNotNone(symbol)
+        self.assertEqual(symbol["kind"], "protected_method")
 
     def test_private_base_members_excluded(self):
         """Private members from base class are NOT in public API."""
