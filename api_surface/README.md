@@ -130,6 +130,7 @@ headers, including every documented/undocumented entry and duplicate (order and 
 label metadata are not API shape). No golden regeneration is required for backend parity.
 The pure-Python binding lock is shared by Python 3.11/3.12; update it with
 `bazel run //api_surface:requirements.update` and run `bazel mod deps` after dependency changes.
+The package-local generator preserves the copyright/SPDX header during update and drift checking.
 
 ### Restricting the check to some build configurations
 
