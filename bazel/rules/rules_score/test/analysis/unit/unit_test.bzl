@@ -33,6 +33,7 @@ load("@score_tooling//bazel/rules/rules_score/private:docs_layout.bzl", "doc_dir
 
 # buildifier: disable=bzl-visibility
 load("@score_tooling//bazel/rules/rules_score/private:unit_docs.bzl", "render_unit_page")
+load("@score_tooling//cpp/libclang:cpp_parser.bzl", "cpp_parser_outputs_aspect")
 load("//lib:analysis.bzl", "argv_of", "doc_dests", "file_content", "find_action", "flag_value", "inputs_of", "outputs_of", "verdict_argv")
 
 _UNIT_DESIGN_RST = Label("//lib:fixtures/unit_same_puml/unit_a/design.rst")
@@ -54,6 +55,9 @@ def _fixture(target, suffix):
 def _output_prefix(target, dep):
     return "{}_{}_{}".format(target.label.name, dep.package.replace("/", "_"), dep.name)
 
+def _parse_output(lib, mode):
+    return "{}_cpp_parser_{}_class_diagram.fbs.bin".format(lib.name, mode)
+
 def _full_unit(name, **kwargs):
     """Unit with a parsed cc_library, a cc_test and a unit_design; returns `<name>_unit`."""
     util.helper_target(cc_library, name = name + "_lib", srcs = [_LIB_SRC])
@@ -73,7 +77,7 @@ def _expected_outputs(target):
     lib = _fixture(target, "_lib")
     test = _fixture(target, "_test")
     return struct(
-        class_fbs = _output_prefix(target, lib) + "_class_diagram.fbs.bin",
+        class_fbs = _parse_output(lib, "strict"),
         xml = _output_prefix(target, test) + "_gtest_report_test.xml",
         validation_executable = target.label.name + "_verdict_test",
     )
@@ -111,7 +115,6 @@ def _provider_impl(env, target):
     env.expect.that_str(flag_value(argv, "--profile")).equals("unit")
     env.expect.that_str(flag_value(argv, "--inputs")).contains("validation_inputs.json")
     env.expect.that_collection(argv).contains_none_of(["--warn-on-errors"])
-    env.expect.that_collection(argv_of(env, target, "CppAnalyze")).contains_none_of(["--allow-parse-errors"])
 
 def _provider_test(name):
     analysis_test(name = name, impl = _provider_impl, target = _full_unit(name))
@@ -336,7 +339,9 @@ def _test_specs_test(name):
 def _development_maturity_impl(env, target):
     env.expect.that_str(target[UnitInfo].maturity).equals("development")
     env.expect.that_collection(verdict_argv(env, target, "validation_cli")).contains("--warn-on-errors")
-    env.expect.that_collection(argv_of(env, target, "CppAnalyze")).contains("--allow-parse-errors")
+    env.expect.that_collection(_basenames(target[UnitInfo].implementation_class_fbs)).contains_exactly(
+        [_parse_output(_fixture(target, "_lib"), "lenient")],
+    )
 
 def _development_maturity_test(name):
     analysis_test(
@@ -348,13 +353,70 @@ def _development_maturity_test(name):
 def _allow_parse_errors_impl(env, target):
     env.expect.that_str(target[UnitInfo].maturity).equals("release")
     env.expect.that_collection(verdict_argv(env, target, "validation_cli")).contains_none_of(["--warn-on-errors"])
-    env.expect.that_collection(argv_of(env, target, "CppAnalyze")).contains("--allow-parse-errors")
+    env.expect.that_collection(_basenames(target[UnitInfo].implementation_class_fbs)).contains_exactly(
+        [_parse_output(_fixture(target, "_lib"), "lenient")],
+    )
 
 def _allow_parse_errors_test(name):
     analysis_test(
         name = name,
         impl = _allow_parse_errors_impl,
         target = _full_unit(name, maturity = "release", allow_parse_errors = True),
+    )
+
+def _shared_parse_impl(env, targets):
+    paths = {
+        key: [f.path for f in unit[UnitInfo].implementation_class_fbs.to_list()]
+        for key, unit in {
+            "strict_a": targets.strict_a,
+            "strict_b": targets.strict_b,
+            "lenient": targets.lenient,
+        }.items()
+    }
+    env.expect.that_collection(paths["strict_a"]).has_size(1)
+    env.expect.that_collection(paths["strict_b"]).contains_exactly(paths["strict_a"])
+    env.expect.that_collection(paths["lenient"]).has_size(1)
+    env.expect.that_collection(paths["lenient"]).contains_none_of(paths["strict_a"])
+
+def _shared_parse_test(name):
+    util.helper_target(cc_library, name = name + "_lib", srcs = [_LIB_SRC])
+    for suffix, kwargs in [
+        ("strict_a", {}),
+        ("strict_b", {}),
+        ("lenient", {"allow_parse_errors": True}),
+    ]:
+        util.helper_target(
+            unit,
+            name = "{}_{}".format(name, suffix),
+            unit_design = [],
+            implementation = [":" + name + "_lib"],
+            tests = [],
+            **kwargs
+        )
+    analysis_test(
+        name = name,
+        impl = _shared_parse_impl,
+        targets = {
+            "lenient": ":" + name + "_lenient",
+            "strict_a": ":" + name + "_strict_a",
+            "strict_b": ":" + name + "_strict_b",
+        },
+    )
+
+def _parser_actions_impl(env, target):
+    strict = argv_of(env, target, "CppAnalyze", _parse_output(target.label, "strict"))
+    lenient = argv_of(env, target, "CppAnalyze", _parse_output(target.label, "lenient"))
+    env.expect.that_collection(strict).contains("--class-fbs-output")
+    env.expect.that_collection(strict).contains_none_of(["--allow-parse-errors"])
+    env.expect.that_collection(lenient).contains("--allow-parse-errors")
+
+def _parser_actions_test(name):
+    util.helper_target(cc_library, name = name + "_lib", srcs = [_LIB_SRC])
+    analysis_test(
+        name = name,
+        impl = _parser_actions_impl,
+        target = ":" + name + "_lib",
+        extra_target_under_test_aspects = [cpp_parser_outputs_aspect],
     )
 
 def _deprecated_testonly_impl(env, target):
@@ -430,6 +492,8 @@ def unit_test_suite(name):
             _unit_design_drawn_test,
             _development_maturity_test,
             _allow_parse_errors_test,
+            _shared_parse_test,
+            _parser_actions_test,
             _deprecated_testonly_test,
         ],
     )

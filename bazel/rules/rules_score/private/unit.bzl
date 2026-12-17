@@ -19,7 +19,6 @@ following S-CORE process guidelines. A unit is the smallest testable
 software element with associated design, implementation, and tests.
 """
 
-load("@bazel_skylib//rules:common_settings.bzl", "BuildSettingInfo")
 load("@lobster//:lobster.bzl", "subrule_gtest_report", "subrule_lobster_gtest")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("@rules_rust//rust:defs.bzl", "rust_common")
@@ -29,31 +28,13 @@ load("//bazel/rules/rules_score/private:docs_tree.bzl", "docs_of", "fileset_dest
 load("//bazel/rules/rules_score/private:lobster_report.bzl", "build_gtest_lobster")
 load("//bazel/rules/rules_score/private:tags.bzl", "rules_score_tags")
 load("//bazel/rules/rules_score/private:unit_docs.bzl", "unit_docs")
-load("//cpp/libclang:cpp_parser.bzl", "SourceFilesInfo", "cpp_parser_action_internal_attrs", "cpp_parser_action_toolchains", "cpp_parser_target_aspects", "has_cpp_parser_inputs", "run_cpp_parser_action")
+load("//cpp/libclang:cpp_parser.bzl", "CppParserOutputsInfo", "SourceFilesInfo", "cpp_parser_outputs_aspect", "cpp_parser_target_aspects")
 load(":cc_dependency_aspect.bzl", "cc_dependencies_aspect")
 load(":certified_scope.bzl", "package_scope_label")
 load(":label_path.bzl", "repo_relative_label")
 load(":maturity.bzl", "is_development", "maturity_attr")
 load(":validation.bzl", "PROFILES", "VALIDATION_TEST_ATTRS", "run_validation_test")
 load(":verbosity.bzl", "VERBOSITY_ATTR", "get_log_level")
-
-def _run_implementation_cpp_parser(ctx, impl, output_prefix):
-    return run_cpp_parser_action(
-        ctx,
-        target = impl,
-        output_prefix = output_prefix,
-        tool = ctx.attr._tool,
-        log_level = ctx.attr._log_level[BuildSettingInfo].value,
-        # "development" maturity already downgrades validation findings to
-        # warnings; extend the same leniency to the parser itself so a
-        # broken #include doesn't hard-fail the unit before validation even
-        # runs. "release" units default to strict (clang's own error-recovery
-        # placeholder types, e.g. an unresolved field type reported as
-        # `int`, must not be silently accepted), but can opt in per-unit via
-        # `allow_parse_errors` without downgrading maturity everywhere else
-        # (validation findings still stay errors).
-        allow_parse_errors = ctx.attr.allow_parse_errors or is_development(ctx.attr.maturity),
-    )
 
 def _target_output_prefix(ctx, target):
     package_name = target.label.package.replace("/", "_")
@@ -153,12 +134,13 @@ def _unit_impl(ctx):
         if CcDependencyInfo in impl:
             collected_dependent_labels.append(impl[CcDependencyInfo].dependencies)
 
-        if not has_cpp_parser_inputs(impl):
+        if CppParserOutputsInfo not in impl:
             continue
 
-        output_prefix = _target_output_prefix(ctx, impl)
-        parser_outputs = _run_implementation_cpp_parser(ctx, impl, output_prefix)
-        implementation_class_fbs.append(parser_outputs.class_fbs)
+        # Development maturity or `allow_parse_errors` tolerates parse errors.
+        parser_outputs = impl[CppParserOutputsInfo]
+        lenient = ctx.attr.allow_parse_errors or is_development(ctx.attr.maturity)
+        implementation_class_fbs.append(parser_outputs.lenient if lenient else parser_outputs.strict)
 
     # Run each test executable via subrule_gtest_report and collect the XML outputs
     xml_files = []
@@ -242,7 +224,7 @@ _unit_attrs = {
     "implementation": attr.label_list(
         default = [],
         providers = [[CcInfo], [rust_common.crate_info]],
-        aspects = [cc_dependencies_aspect] + cpp_parser_target_aspects(),
+        aspects = [cc_dependencies_aspect] + cpp_parser_target_aspects() + [cpp_parser_outputs_aspect],
         doc = "Implementation targets (cc_library, cc_binary, rust_library, rust_binary, etc.).",
     ),
     "additional_scope_targets": attr.label_list(
@@ -273,7 +255,6 @@ _unit_attrs = {
     ),
 }
 
-_unit_attrs.update(cpp_parser_action_internal_attrs())
 _unit_attrs.update(VALIDATION_TEST_ATTRS)
 _unit_attrs.update(VERBOSITY_ATTR)
 _unit_attrs["_unit_tests_page"] = attr.label(
@@ -288,7 +269,6 @@ _unit_test = rule(
     doc = "Defines a software unit with design, implementation, and tests for S-CORE process compliance",
     subrules = [subrule_gtest_report, subrule_lobster_gtest],
     attrs = _unit_attrs,
-    toolchains = cpp_parser_action_toolchains(),
     fragments = ["cpp"],
     test = True,
 )

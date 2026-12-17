@@ -155,6 +155,14 @@ Expected result:
 - When `emit_debug_json = True`, the parser also writes:
   - `bazel-bin/cpp/libclang/cpp_parser_include_3rdparty_debug.json`
 
+## Share a parse between rules
+
+A rule that consumes the class model of a C++ target can request it through `cpp_parser_outputs_aspect`
+(next to `cpp_parser_target_aspects()`) and read `CppParserOutputsInfo.strict` / `.lenient` from the dependency.
+The aspect parses each target once, however many rules consume it. `strict` fails on parse errors, `lenient`
+tolerates them. Only the requested parse runs. The rule must declare no extra toolchains; the aspect resolves
+`cpp_parser_action_toolchains()` itself.
+
 ## Structured type names
 
 Debug JSON preserves source spelling in `raw_text`. A supported type also has an

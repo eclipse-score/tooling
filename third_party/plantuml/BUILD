@@ -15,6 +15,11 @@ load("@rules_java//java:defs.bzl", "java_binary")
 
 java_binary(
     name = "plantuml",
+    jvm_flags = [
+        # Bursty JVM: C1 only and serial GC give the same wall time with far less CPU and memory.
+        "-XX:TieredStopAtLevel=1",
+        "-XX:+UseSerialGC",
+    ],
     main_class = "net.sourceforge.plantuml.Run",
     visibility = ["//visibility:public"],
     runtime_deps = [

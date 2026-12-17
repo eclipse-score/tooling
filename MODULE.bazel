@@ -238,6 +238,13 @@ crate.annotation(
         "clang_7_0",  # Entity::is_invalid_declaration()
     ],
 )
+
+# Skips the `cargo_toml_variable_extractor` build (url/idna/icu) on the tool bootstrap path.
+# Crates then see empty CARGO_PKG_{AUTHORS,DESCRIPTION,HOMEPAGE} and no other CARGO_PKG_* variables.
+crate.render_config(
+    generate_cargo_toml_env_vars = False,
+    repositories = ["crates_score_tooling"],
+)
 crate.from_specs(
     name = "crates_score_tooling",
     cargo_lockfile = "//:Cargo.lock",

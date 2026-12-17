@@ -297,6 +297,110 @@ def _get_hermetic_parser_flags(ctx, cc_toolchain, user_compile_flags, source_fil
     flags = _strip_source_file_flag(flags, source_file)
     return flags + isystem_flags
 
+def _prepare_cpp_parser_action(ctx, target, extra_args):
+    """Derive the parser flags and inputs of a target; shared by every action registered for it."""
+
+    libclang_info = ctx.toolchains[LIBCLANG_TOOLCHAIN_TYPE].libclang_info
+    libclang = libclang_info.libclang
+    cc_toolchain = libclang_info.cc_toolchain
+
+    target_compilation_flags_list = target[CompilationFlagsInfo].flags.to_list()
+
+    target_source_files_info = target[SourceFilesInfo]
+    target_source_files_list = target_source_files_info.files.to_list()
+
+    if not target_source_files_list:
+        fail("run_cpp_parser_action requires a target with non-empty parse " +
+             "inputs (caller must check has_cpp_parser_inputs() first): %s" % target.label)
+
+    parser_extra_args = _get_hermetic_parser_flags(
+        ctx,
+        cc_toolchain,
+        target_compilation_flags_list + extra_args,
+        target_source_files_list[0].path,
+    )
+
+    args = []
+
+    # Sources of a target from a dependency module live under external/<repo>; keep them in scope.
+    if target.label.workspace_root:
+        args += ["--source-root", target.label.workspace_root]
+
+    for ea in parser_extra_args:
+        args += ["--extra-arg", ea]
+
+    args += ["--input"] + [file.path for file in target_source_files_list]
+
+    return struct(
+        args = args,
+        inputs = depset(
+            [libclang],
+            transitive = [target_source_files_info.inputs, cc_toolchain.all_files],
+        ),
+        libclang = libclang,
+    )
+
+def _register_cpp_parser_action(
+        ctx,
+        prepared,
+        *,
+        output_prefix,
+        tool,
+        log_level,
+        emit_debug_json,
+        allow_parse_errors):
+    class_fbs_output = ctx.actions.declare_file(
+        "{}_{}".format(output_prefix, "class_diagram.fbs.bin"),
+    )
+
+    debug_json_output = None
+    if emit_debug_json:
+        debug_json_output = ctx.actions.declare_file(
+            "{}_{}".format(output_prefix, "debug.json"),
+        )
+
+    tool_files_to_run = tool[DefaultInfo].files_to_run
+
+    args = []
+    args += [
+        "--class-fbs-output",
+        class_fbs_output.path,
+    ]
+
+    if debug_json_output:
+        args += [
+            "--debug-json-output",
+            debug_json_output.path,
+        ]
+
+    if allow_parse_errors:
+        args.append("--allow-parse-errors")
+
+    args += prepared.args
+
+    outputs = [class_fbs_output]
+    if debug_json_output:
+        outputs.append(debug_json_output)
+
+    ctx.actions.run(
+        inputs = prepared.inputs,
+        outputs = outputs,
+        executable = tool_files_to_run.executable,
+        tools = [tool_files_to_run],
+        arguments = args,
+        env = {
+            "LIBCLANG_PATH": prepared.libclang.dirname,
+            "LIBCLANG_LOG": log_level,
+        },
+        mnemonic = "CppAnalyze",
+        progress_message = "Running C++ AST analysis: %s" % ctx.label,
+    )
+
+    return struct(
+        class_fbs = class_fbs_output,
+        debug_json = debug_json_output,
+    )
+
 def run_cpp_parser_action(
         ctx,
         *,
@@ -337,87 +441,14 @@ def run_cpp_parser_action(
         Struct containing the class diagram FlatBuffer and optional debug JSON.
     """
 
-    libclang_info = ctx.toolchains[LIBCLANG_TOOLCHAIN_TYPE].libclang_info
-    libclang = libclang_info.libclang
-    cc_toolchain = libclang_info.cc_toolchain
-
-    class_fbs_output = ctx.actions.declare_file(
-        "{}_{}".format(output_prefix, "class_diagram.fbs.bin"),
-    )
-
-    debug_json_output = None
-    if emit_debug_json:
-        debug_json_output = ctx.actions.declare_file(
-            "{}_{}".format(output_prefix, "debug.json"),
-        )
-
-    tool_files_to_run = tool[DefaultInfo].files_to_run
-
-    args = []
-    args += [
-        "--class-fbs-output",
-        class_fbs_output.path,
-    ]
-
-    if debug_json_output:
-        args += [
-            "--debug-json-output",
-            debug_json_output.path,
-        ]
-
-    if allow_parse_errors:
-        args.append("--allow-parse-errors")
-
-    # Sources of a target from a dependency module live under external/<repo>; keep them in scope.
-    if target.label.workspace_root:
-        args += ["--source-root", target.label.workspace_root]
-
-    target_compilation_flags_list = target[CompilationFlagsInfo].flags.to_list()
-
-    target_source_files_info = target[SourceFilesInfo]
-    target_source_files_list = target_source_files_info.files.to_list()
-    target_source_inputs_list = target_source_files_info.inputs.to_list()
-
-    if not target_source_files_list:
-        fail("run_cpp_parser_action requires a target with non-empty parse " +
-             "inputs (caller must check has_cpp_parser_inputs() first): %s" % target.label)
-
-    parser_extra_args = _get_hermetic_parser_flags(
+    return _register_cpp_parser_action(
         ctx,
-        cc_toolchain,
-        target_compilation_flags_list + extra_args,
-        target_source_files_list[0].path,
-    )
-    for ea in parser_extra_args:
-        args += ["--extra-arg", ea]
-
-    args += ["--input"] + [file.path for file in target_source_files_list]
-
-    inputs = [
-        libclang,
-    ] + target_source_inputs_list + cc_toolchain.all_files.to_list()
-
-    outputs = [class_fbs_output]
-    if debug_json_output:
-        outputs.append(debug_json_output)
-
-    ctx.actions.run(
-        inputs = inputs,
-        outputs = outputs,
-        executable = tool_files_to_run.executable,
-        tools = [tool_files_to_run],
-        arguments = args,
-        env = {
-            "LIBCLANG_PATH": libclang.dirname,
-            "LIBCLANG_LOG": log_level,
-        },
-        mnemonic = "CppAnalyze",
-        progress_message = "Running C++ AST analysis: %s" % ctx.label,
-    )
-
-    return struct(
-        class_fbs = class_fbs_output,
-        debug_json = debug_json_output,
+        _prepare_cpp_parser_action(ctx, target, extra_args),
+        output_prefix = output_prefix,
+        tool = tool,
+        log_level = log_level,
+        emit_debug_json = emit_debug_json,
+        allow_parse_errors = allow_parse_errors,
     )
 
 # cpp_parser rule
@@ -451,6 +482,43 @@ def _cpp_parser_impl(ctx):
             debug_json = outputs.debug_json,
         ),
     ]
+
+CppParserOutputsInfo = provider(
+    doc = "Class diagram FlatBuffers of a target, shared by every rule that consumes the target.",
+    fields = {
+        "strict": "Output of the parse that fails on parse errors.",
+        "lenient": "Output of the parse that tolerates parse errors.",
+    },
+)
+
+def _cpp_parser_outputs_aspect_impl(target, ctx):
+    if not has_cpp_parser_inputs(target):
+        return []
+
+    prepared = _prepare_cpp_parser_action(ctx, target, [])
+    outputs = {}
+    for mode in ["strict", "lenient"]:
+        outputs[mode] = _register_cpp_parser_action(
+            ctx,
+            prepared,
+            output_prefix = "{}_cpp_parser_{}".format(target.label.name, mode),
+            tool = ctx.attr._tool,
+            log_level = ctx.attr._log_level[BuildSettingInfo].value,
+            emit_debug_json = False,
+            allow_parse_errors = mode == "lenient",
+        ).class_fbs
+    return [CppParserOutputsInfo(**outputs)]
+
+# Both parses are registered; only the ones a consumer requests are executed.
+cpp_parser_outputs_aspect = aspect(
+    implementation = _cpp_parser_outputs_aspect_impl,
+    attr_aspects = [],
+    attrs = cpp_parser_action_internal_attrs(),
+    requires = [cc_sources_aspect, compilation_flags_aspect],
+    toolchains = cpp_parser_action_toolchains(),
+    fragments = ["cpp"],
+    doc = "Parses a C++ target once, however many rules consume it.",
+)
 
 _cpp_parser_attrs = {
     "target": attr.label(
