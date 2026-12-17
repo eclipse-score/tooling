@@ -24,6 +24,6 @@ Instances that differ stay in separate dropdowns, so one family can appear as
 several groups, for example one for its OK and one for its MISSING instances.
 The issues table groups identical rows. A trace list shows one link per test
 family and level; it targets the first instance with issues and states how many
-have them. Every instance keeps its original anchor. LOBSTER evidence,
-coverage, verdicts and the counts in section headings and badges stay per
-instance.
+have them. Every instance keeps an anchor: a Sphinx label if a link targets it,
+else an HTML id. LOBSTER evidence, coverage, verdicts and the counts in section
+headings and badges stay per instance.

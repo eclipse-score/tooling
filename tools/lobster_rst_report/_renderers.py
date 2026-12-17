@@ -32,8 +32,10 @@ Module-level helpers
 * :func:`_build_page_map` -- ``{level_name: page_stem}`` mapping
 * :func:`_fold_gtests`    -- groups identical GoogleTest instances of one level
 * :func:`_card_fingerprint` -- display fields that must agree for instances to share a dropdown
+* :func:`resolve_item_anchors` -- expands the instance anchors of rendered pages
 """
 
+import re
 from collections import Counter
 from collections.abc import Callable, Iterable
 
@@ -49,8 +51,10 @@ ISSUES_PAGE = "issues"
 ISSUES_LABEL = "lobster-issues"
 POLICY_PAGE = "tracing_policy"
 
-#: Item anchors emitted directly before a dropdown; larger families are split into containers of this size.
-_ANCHORS_PER_CONTAINER = 64
+#: Comment line before a dropdown that lists the labels of its members, until :func:`resolve_item_anchors`.
+_ANCHOR_MARKER = ".. lobster-anchors: "
+_ANCHOR_MARKER_LINE = re.compile(r"^\.\. lobster-anchors: (.*)$", re.MULTILINE)
+_LINKED_LABEL = re.compile(r"<(lobster-item-[0-9a-f]+)>")
 
 #: Canonical display order: list of ``(kind_value, section_title)`` pairs.
 _KIND_ORDER = [
@@ -139,18 +143,35 @@ def _item_ref(group: Fold[Item]) -> str:
 
 
 def _item_targets(group: Fold[Item]) -> list[str]:
-    labels = [f".. _{ItemNaming.item_label(member)}:" for member in group.members]
-    if len(labels) <= _ANCHORS_PER_CONTAINER:
-        return [*labels, ""]
+    """Return the marker for the anchors of every member; :func:`resolve_item_anchors` expands it."""
+    return [_ANCHOR_MARKER + " ".join(ItemNaming.item_label(member) for member in group.members), ""]
 
-    # Large families use anchor-only containers to bound docutils' sibling scans and target propagation; the
-    # trailing empty comment keeps the last targets from propagating out of their container.
-    out = []
-    for start in range(0, len(labels), _ANCHORS_PER_CONTAINER):
-        out += [".. container::", ""]
-        out += [f"   {label}" for label in labels[start : start + _ANCHORS_PER_CONTAINER]]
-        out += ["", "   ..", ""]
-    return out
+
+def resolve_item_anchors(pages: dict[str, str]) -> dict[str, str]:
+    """Expand the anchor markers of rendered *pages*.
+
+    A member that some ``:ref:`` of the pages links to gets a Sphinx label. Every other member gets a plain HTML
+    id, which is much cheaper for large instance families.
+
+    Raises:
+        ValueError: A marker is left, for example because it is indented, so its members would get no anchor.
+    """
+    referenced = {label for text in pages.values() for label in _LINKED_LABEL.findall(text)}
+
+    def expand(match: re.Match) -> str:
+        labels = match.group(1).split()
+        plain = [label for label in labels if label not in referenced]
+        out = []
+        if plain:
+            out += [".. raw:: html", "", "   " + "".join(f'<span id="{label}"></span>' for label in plain), ""]
+        out += [f".. _{label}:" for label in labels if label in referenced]
+        return "\n".join(out)
+
+    resolved = {name: _ANCHOR_MARKER_LINE.sub(expand, text) for name, text in pages.items()}
+    for name, text in resolved.items():
+        if _ANCHOR_MARKER in text:
+            raise ValueError(f"Unresolved item anchor marker in page {name!r}")
+    return resolved
 
 
 class ItemCardBuilder:
@@ -165,6 +186,8 @@ class ItemCardBuilder:
     Usage::
 
         lines = ItemCardBuilder(item, report, source_root).build()
+
+    The lines start with an anchor marker; pass the pages through :func:`resolve_item_anchors` before they are written.
     """
 
     def __init__(self, item: Item | Fold[Item], report: Report, source_root: str = ""):
