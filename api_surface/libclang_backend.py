@@ -135,7 +135,7 @@ def _source_location(cursor):
 def _function_metadata(cursor, node, prefix):
     printed = _pretty(cursor)
     name = re.search(r"(?<!\w)" + re.escape(cursor.spelling) + r"(?=\s*[(<={;])", printed)
-    printed_prefix = printed[:name.start()] if name else ""
+    printed_prefix = printed[: name.start()] if name else ""
     node["constexpr"] = bool(re.search(r"\bconstexpr\b", prefix + " " + printed_prefix))
     node["explicit_specifier"] = _explicit(prefix) or _explicit(printed_prefix)
     if cursor.kind.name in FUNCTION_KINDS:

@@ -13,11 +13,20 @@
 
 load("@pip_api_surface//:requirements.bzl", "requirement")
 load("@rules_python//python:defs.bzl", "py_binary", "py_library")
+load("@rules_python//python:pip.bzl", "compile_pip_requirements")
 
 exports_files([
     "api_surface.bzl",
     "requirements.txt",
 ])
+
+compile_pip_requirements(
+    name = "requirements",
+    src = "requirements.in",
+    python_version = "3.12",
+    requirements_txt = "requirements.txt",
+    tags = ["manual"],
+)
 
 py_library(
     name = "extract_api_lib",

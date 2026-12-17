@@ -16,11 +16,9 @@
 
 Unlike test_api_extraction_validation.py (which reads API-surface JSON that Bazel
 has already generated and only asserts on its contents), this module exercises the
-*whole* pipeline end to end for every case: it invokes clang to produce an AST dump
-and then feeds that dump to extract_api.py, asserting on the freshly extracted API
-surface. Running standalone (`python test_extract_api.py`) it uses a system clang++;
-under Bazel (`bazel test //api_surface/tests:extract_api_test`) it uses the
-hermetic LLVM toolchain via the CLANG_PATH environment variable.
+*whole* pipeline end to end for every case: in-process libclang parsing followed by
+semantic extraction, using production hermetic LLVM toolchain flags. Run with
+`bazel test //api_surface/tests:extract_api_test`; no system clang is used.
 
 Positive scenarios (one class each):
   1. Basic class: public methods extracted, private members excluded

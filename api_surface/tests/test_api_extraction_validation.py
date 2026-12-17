@@ -15,7 +15,7 @@
 """Validation tests for extract_api.py covering scenarios from astgard test suite.
 
 These tests run as a Bazel py_test that reads the generated API surface JSON files
-(produced by the api_surface_gen rule using clang from the LLVM toolchain).
+(produced by the api_surface_gen rule using in-process libclang).
 
 Test scenarios (inspired by an internal astgard test suite):
   1. Basic class: public methods extracted, private members excluded

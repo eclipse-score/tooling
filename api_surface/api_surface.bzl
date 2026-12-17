@@ -13,13 +13,12 @@
 
 """Bazel rules for C++ API surface stability checking.
 
-Uses clang AST dump for robust C++ parsing. Handles preprocessor directives,
+Uses in-process libclang for robust C++ parsing. Handles preprocessor directives,
 macros, templates, and conditional compilation correctly.
 
 Architecture:
-  1. A build action runs clang -ast-dump=json on the headers (in the proper Bazel
-     sandbox where all include paths are valid)
-  2. A Python script parses the AST and produces the API surface JSON
+  1. One hermetic build action parses headers with libclang
+  2. Native declarations feed the Python semantic API policy, producing JSON
   3. A test rule compares the generated API surface against the committed lock file
 
 Provides:
@@ -71,23 +70,8 @@ def _is_under_any_package(path, packages):
             return True
     return False
 
-def _get_hermetic_clang_command(ctx, include_args, source_file):
-    """Derive the clang binary and built-in flags from the registered LLVM cc_toolchain.
-
-    Reuses the exact compiler tool and hermetic flags (target triple,
-    resource-dir, sysroot, stdlib, ...) that a normal C++ compile with the
-    project's LLVM toolchain would use, instead of invoking a raw clang
-    binary with hand-picked include paths. This avoids depending on any
-    system-installed clang/libclang/libstdc++.
-
-    Uses the toolchain's dedicated "c++-header-parsing" action_config
-    (ACTION_NAMES.cpp_header_parsing) rather than "c++-compile". This is the
-    same action Bazel's built-in `parse_headers` feature uses to syntax-check
-    a header standalone: its flag set is -fsyntax-only-style by construction
-    and never contains object-file flags (-c, -o, -MF/-MD, -frandom-seed=,
-    ...), so there is no need to hand-filter a compile command line to make
-    it AST-dump-only.
-    """
+def _get_hermetic_parser_flags(ctx, include_args, source_file):
+    """Derive header-parsing flags and inputs, as in cpp/libclang's parser."""
     cc_toolchain = ctx.attr.cc_toolchain[cc_common.CcToolchainInfo]
     feature_configuration = cc_common.configure_features(
         ctx = ctx,
@@ -102,10 +86,6 @@ def _get_hermetic_clang_command(ctx, include_args, source_file):
         user_compile_flags = include_args,
         use_pic = True,
     )
-    compiler_path = cc_common.get_tool_for_action(
-        feature_configuration = feature_configuration,
-        action_name = ACTION_NAMES.cpp_header_parsing,
-    )
     flags = cc_common.get_memory_inefficient_command_line(
         feature_configuration = feature_configuration,
         action_name = ACTION_NAMES.cpp_header_parsing,
@@ -114,7 +94,9 @@ def _get_hermetic_clang_command(ctx, include_args, source_file):
 
     # libclang receives the source separately, as does cpp/libclang's parser.
     flags = [flag for flag in flags if flag != source_file and flag != "-c"]
-    return compiler_path, flags, cc_toolchain.all_files.to_list()
+    for include_dir in cc_toolchain.built_in_include_directories:
+        flags.extend(["-isystem", include_dir])
+    return flags, cc_toolchain.all_files.to_list()
 
 _ApiSurfaceHeadersInfo = provider(
     doc = "Aggregated header sets for API surface extraction.",
@@ -155,7 +137,7 @@ _collect_api_surface_headers_aspect = aspect(
 )
 
 def _api_surface_gen_impl(ctx):
-    """Generate current API surface JSON from headers using clang."""
+    """Generate current API surface JSON from headers using libclang."""
 
     # Collect info from deps
     include_args = []
@@ -200,7 +182,7 @@ def _api_surface_gen_impl(ctx):
         content = includes_content,
     )
 
-    _, hermetic_flags, toolchain_files = _get_hermetic_clang_command(
+    hermetic_flags, toolchain_files = _get_hermetic_parser_flags(
         ctx,
         include_args,
         combined_header.path,
@@ -261,7 +243,7 @@ _api_surface_gen = rule(
             mandatory = True,
             cfg = "exec",
             providers = [cc_common.CcToolchainInfo],
-            doc = "Hermetic LLVM cc_toolchain used to derive the clang binary and built-in flags.",
+            doc = "Hermetic LLVM cc_toolchain supplying parser flags and inputs.",
         ),
         "libclang": attr.label(
             mandatory = True,
@@ -274,7 +256,7 @@ _api_surface_gen = rule(
 )
 
 def _libclang_test_config_impl(ctx):
-    _, flags, files = _get_hermetic_clang_command(ctx, [], ctx.file.source.path)
+    flags, files = _get_hermetic_parser_flags(ctx, [], ctx.file.source.path)
     output = ctx.actions.declare_file(ctx.label.name + ".json")
     ctx.actions.write(output, json.encode(flags))
     return [DefaultInfo(files = depset([output]), runfiles = ctx.runfiles(files = files))]
@@ -425,7 +407,7 @@ def api_surface_test(name, lock_file, target, check_docs = True, cc_toolchain = 
     Also creates an implicit `<name>.update` runnable target that regenerates
     the lock file (run with `bazel run`).
 
-    Uses clang to parse headers and compare against a committed lock file.
+    Uses libclang to parse headers and compare against a committed lock file.
     The C++ standard used for parsing comes from the registered LLVM
     cc_toolchain (its cxx_standard), the same one used for regular compiles.
 
@@ -434,7 +416,7 @@ def api_surface_test(name, lock_file, target, check_docs = True, cc_toolchain = 
         lock_file: Committed JSON lock file label (must be in the current package).
         target: cc_library target whose transitive direct public headers define the public API.
         check_docs: If True, also check all public symbols have \\api docs.
-        cc_toolchain: Hermetic LLVM cc_toolchain label used to run clang. Defaults to
+        cc_toolchain: Hermetic LLVM cc_toolchain label supplying parser flags. Defaults to
             `@llvm_toolchain//:cc-clang-x86_64-linux`, resolved in the calling repository.
         libclang: LLVM 19 shared library matching cc_toolchain, resolved in the calling repository.
         tags: Additional tags for the test target.
