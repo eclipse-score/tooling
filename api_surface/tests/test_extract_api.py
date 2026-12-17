@@ -504,9 +504,14 @@ class TestCliModes(unittest.TestCase):
             CE int limit = 10;
         """)
         symbols = get_symbols(result)
-        self.assertEqual(find_symbol(symbols, "Value::Value")["signature"], "explicit(false) Value : void (int)")
-        self.assertEqual(find_symbol(symbols, "Value::get")["signature"], "constexpr get : int () const")
-        self.assertEqual(find_symbol(symbols, "limit")["signature"], "constexpr limit : const int")
+        for name, signature in (
+            ("Value::Value", "explicit(false) Value : void (int)"),
+            ("Value::get", "constexpr get : int () const"),
+            ("limit", "constexpr limit : const int"),
+        ):
+            symbol = find_symbol(symbols, name)
+            assert symbol is not None
+            self.assertEqual(symbol["signature"], signature)
 
     def test_alias_chains_resolve_the_semantic_target(self):
         """Canonical types avoid same-name classes and intermediate aliases."""

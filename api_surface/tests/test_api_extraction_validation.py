@@ -99,6 +99,7 @@ class TestBuildActionGoldens(unittest.TestCase):
     """Compare every schema entry and documentation partition, including duplicates."""
 
     def test_all_goldens(self):
+        """The direct build action preserves every golden schema entry."""
         goldens = sorted((Path(__file__).parent / "golden").glob("*.lock.json"))
         self.assertTrue(goldens)
         for path in goldens:
