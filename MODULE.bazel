@@ -25,6 +25,9 @@ use_repo(tooling_provenance, "tooling_provenance")
 # Used by: cli_helper, cr_checker, python_basics.
 bazel_dep(name = "aspect_rules_py", version = "1.4.0")
 
+# Used by: sysmlv2 (library directory staging).
+bazel_dep(name = "aspect_bazel_lib", version = "2.22.0")
+
 # Used by: third_party/format, third_party/lint, python_basics, tools, .bazelrc.
 # Not a dev dependency: public formatting macros load it in consumer builds.
 bazel_dep(name = "aspect_rules_lint", version = "2.5.2")
@@ -367,9 +370,24 @@ multitool.hub(
     hub_name = "actionlint_hub",
     lockfile = "tools/actionlint.lock.json",
 )
-use_repo(multitool, "actionlint_hub", "multitool")
+multitool.hub(
+    hub_name = "sysmlv2_hub",
+    lockfile = "sysmlv2/sysmlv2.lock.json",
+)
+use_repo(multitool, "actionlint_hub", "multitool", "sysmlv2_hub")
 
 register_toolchains("@actionlint_hub//toolchains:all")
+
+register_toolchains("@sysmlv2_hub//toolchains:all")
+
+###############################################################################
+# SysML v2 / KerML standard libraries (official 2026-10 release)
+###############################################################################
+sysmlv2_stdlib = use_repo_rule("//sysmlv2:stdlib.bzl", "sysmlv2_stdlib")
+
+sysmlv2_stdlib(
+    name = "sysmlv2_stdlib",
+)
 
 ###############################################################################
 # lcov deb package (provides genhtml + lcov for combined coverage reports)

@@ -176,6 +176,7 @@ same header in the other form the language allows. No second template is needed.
 | Extensions | Accepted forms |
 | --- | --- |
 | `c`, `cpp`, `h`, `hpp`, `rs`, `trlc`, `rsl` | `/* */` block and `//` line |
+| `sysml`, `kerml` | `//` line only; copyright text must not become a model element |
 | all other extensions | only the form used by the template |
 
 The header text, the copyright line and the SPDX identifier must still match the template.

@@ -38,6 +38,7 @@ See the individual README files for detailed usage instructions and configuratio
 | **lint** | Python lint aspects (ruff, ty) | [README](third_party/lint/README.md) |
 | **python_basics** | Python development utilities and testing | [README](python_basics/README.md) |
 | **starpls** | Starlark language server support | [README](starpls/README.md) |
+| **sysmlv2** | Pinned SysML v2 CLI and standard model libraries | [README](sysmlv2/README.md) |
 | **tools** | Formatters & Linters | [README](tools/README.md) |
 | **coverage** | Unified LLVM source-based coverage (C++ + Rust) | [README](coverage/README.md) |
 
