@@ -64,12 +64,6 @@ def _to_list(value):
         return value.to_list()
     return value
 
-def _is_under_any_package(path, packages):
-    for package in packages:
-        if path.startswith(package + "/"):
-            return True
-    return False
-
 def _get_hermetic_parser_flags(ctx, include_args, source_file):
     """Derive header-parsing flags and inputs, as in cpp/libclang's parser."""
     cc_toolchain = ctx.attr.cc_toolchain[cc_common.CcToolchainInfo]
@@ -101,6 +95,7 @@ def _get_hermetic_parser_flags(ctx, include_args, source_file):
 _ApiSurfaceHeadersInfo = provider(
     doc = "Aggregated header sets for API surface extraction.",
     fields = {
+        "direct_public_headers": "depset(File) of headers directly owned by this target",
         "public_headers": "depset(File) of transitive direct public headers",
         "all_headers": "depset(File) of transitive compilation headers",
     },
@@ -126,6 +121,7 @@ def _collect_api_surface_headers_aspect_impl(target, ctx):
 
     return [
         _ApiSurfaceHeadersInfo(
+            direct_public_headers = depset(public_direct),
             public_headers = depset(public_direct, transitive = public_transitive),
             all_headers = depset(all_direct, transitive = all_transitive),
         ),
@@ -143,7 +139,6 @@ def _api_surface_gen_impl(ctx):
     include_args = []
     all_headers_by_path = {}
     target_hdrs_by_path = {}
-    root_dep_packages = [dep.label.package for dep in ctx.attr.deps]
 
     for dep in ctx.attr.deps:
         if CcInfo in dep:
@@ -159,9 +154,8 @@ def _api_surface_gen_impl(ctx):
         if _ApiSurfaceHeadersInfo in dep:
             for header in dep[_ApiSurfaceHeadersInfo].all_headers.to_list():
                 all_headers_by_path[header.path] = header
-            for header in dep[_ApiSurfaceHeadersInfo].public_headers.to_list():
-                if _is_under_any_package(header.path, root_dep_packages):
-                    target_hdrs_by_path[header.path] = header
+            for header in dep[_ApiSurfaceHeadersInfo].direct_public_headers.to_list():
+                target_hdrs_by_path[header.path] = header
 
     target_hdrs = [target_hdrs_by_path[path] for path in sorted(target_hdrs_by_path.keys())]
     all_headers = [all_headers_by_path[path] for path in sorted(all_headers_by_path.keys())]
@@ -228,7 +222,7 @@ _api_surface_gen = rule(
         "deps": attr.label_list(
             providers = [CcInfo],
             aspects = [_collect_api_surface_headers_aspect],
-            doc = "cc_library targets whose transitive direct public headers define the public API surface.",
+            doc = "cc_library targets whose directly owned public headers define the public API surface.",
         ),
         "target_label": attr.string(
             default = "",

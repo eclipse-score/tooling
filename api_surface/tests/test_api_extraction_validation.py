@@ -395,7 +395,7 @@ class TestLockFileFormat(unittest.TestCase):
 
 
 class TestResultTypeRegression(unittest.TestCase):
-    """Regression: result type signatures resolve from transitive public headers."""
+    """Track target declarations without importing unrelated dependency API."""
 
     @classmethod
     def setUpClass(cls):
@@ -409,10 +409,16 @@ class TestResultTypeRegression(unittest.TestCase):
         self.assertIn("support::Result<support::Widget>", signature)
         self.assertNotIn(" : int ", signature)
 
-    def test_transitive_public_types_are_resolved(self):
+    def test_dependency_types_remain_in_signatures_without_importing_their_api(self):
         qnames = qualified_names(self.symbols)
-        self.assertIn("test::support::Result", qnames)
-        self.assertIn("test::support::Widget", qnames)
+        symbol = find_symbol(self.symbols, "test::ResultFactory::CreateWidget")
+        self.assertIsNotNone(symbol, "Missing symbol: test::ResultFactory::CreateWidget")
+        signature = symbol["signature"]
+        self.assertIn("support::Result<support::Widget>", signature)
+        self.assertNotIn("test::support::Result", qnames)
+        self.assertNotIn("test::support::Widget", qnames)
+        self.assertNotIn("leak::TransitiveLeak", qnames)
+        self.assertEqual(len(self.symbols), 2)
 
     def test_lock_file_scope_stays_reasonable(self):
         self.assertLess(len(self.symbols), 50)

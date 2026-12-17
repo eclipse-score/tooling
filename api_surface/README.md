@@ -91,7 +91,7 @@ and commit it.
 
 | Attribute       | Type     | Description                                                  |
 |-----------------|----------|--------------------------------------------------------------|
-| `target`        | label    | cc_library target whose transitive direct public headers form the API |
+| `target`        | label    | cc_library target whose directly owned public headers form the API |
 | `lock_file`     | label    | The committed JSON lock file to compare against (in the current package) |
 | `check_docs`    | bool     | If true (default), fail when public symbols lack `\api` documentation  |
 | `cc_toolchain`  | label    | Hermetic LLVM `cc_toolchain` supplying parser flags. Default: `@llvm_toolchain//:cc-clang-x86_64-linux` (resolved in the calling repository) |
@@ -101,9 +101,11 @@ and commit it.
 The C++ standard and all built-in compiler flags (target, sysroot, standard library)
 come from this toolchain's `c++-header-parsing` action, so no system clang is needed.
 Both the toolchain and libclang use the execution configuration. The shared library,
-all toolchain files and transitive headers are action inputs; no host compiler,
-AST-dump subprocess or intermediate AST file is used. Parse errors (including missing
-headers) fail extraction instead of generating a partial lock file.
+all toolchain files and transitive headers are action inputs; declarations from
+dependency headers remain in signatures when referenced but are not added as
+target-owned API symbols. Their APIs should be checked against their own lock files.
+No host compiler, AST-dump subprocess or intermediate AST file is used. Parse errors
+(including missing headers) fail extraction instead of generating a partial lock file.
 
 ### Backend and policy
 
