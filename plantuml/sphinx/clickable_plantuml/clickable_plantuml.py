@@ -42,7 +42,7 @@ import os
 import posixpath
 import re
 import urllib.parse
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from pathlib import Path, PurePosixPath
 from typing import Any
 
@@ -517,16 +517,41 @@ def _compute_workspace_offset(srcdir: str, source_keys: set[str]) -> str:
     return srcdir_posix[: -(len(best_parent) + 1)]
 
 
-def _has_path_suffix(path_value: str, suffix_value: str) -> bool:
-    """Return whether *suffix_value*'s path components are a tail of *path_value*'s."""
-    path_parts = PurePosixPath(path_value).parts
-    suffix_parts = PurePosixPath(suffix_value).parts
-    if len(path_parts) < len(suffix_parts):
-        return False
-    return path_parts[-len(suffix_parts) :] == suffix_parts
+def _is_tail(shorter: tuple[str, ...], longer: tuple[str, ...]) -> bool:
+    return len(longer) >= len(shorter) and longer[len(longer) - len(shorter) :] == shorter
 
 
-def _unique_suffix_source_key(path_value: str, source_keys: set[str]) -> str | None:
+class _SourceKeyIndex:
+    """Source keys with their staged path parts, by the last part: a suffix match needs the same one."""
+
+    def __init__(self, source_keys: Collection[str]) -> None:
+        self.source_keys = source_keys
+        self._by_name: dict[str, list[tuple[str, tuple[str, ...]]]] = {}
+        for key in source_keys:
+            parts = PurePosixPath(_staged_path(key)).parts
+            if parts:
+                self._by_name.setdefault(parts[-1], []).append((key, parts))
+
+    def matches(self, path_parts: tuple[str, ...]) -> list[tuple[str, tuple[str, ...]]]:
+        """Return the keys whose staged path is a tail of *path_parts* or has it as a tail."""
+        if not path_parts:
+            return []
+        candidates = self._by_name.get(path_parts[-1], [])
+        return [entry for entry in candidates if _is_tail(entry[1], path_parts) or _is_tail(path_parts, entry[1])]
+
+
+_source_key_index: _SourceKeyIndex | None = None
+
+
+def _index_of(source_keys: Collection[str]) -> _SourceKeyIndex:
+    """Return the index of *source_keys*; the last one is kept, as a build uses a single collection."""
+    global _source_key_index
+    if _source_key_index is None or _source_key_index.source_keys is not source_keys:
+        _source_key_index = _SourceKeyIndex(source_keys)
+    return _source_key_index
+
+
+def _unique_suffix_source_key(path_value: str, source_keys: Collection[str]) -> str | None:
     """Return the single canonical source key that is a path-suffix match, or ``None``.
 
     Used only as a safe fallback for symlinked/absolute staging layouts where
@@ -543,15 +568,11 @@ def _unique_suffix_source_key(path_value: str, source_keys: set[str]) -> str | N
     canonical_path = _normalize_source_path(path_value)
     if canonical_path in source_keys:
         return canonical_path
-    matches = [
-        (key, _staged_path(key))
-        for key in source_keys
-        if _has_path_suffix(canonical_path, _staged_path(key)) or _has_path_suffix(_staged_path(key), canonical_path)
-    ]
+    matches = _index_of(source_keys).matches(PurePosixPath(canonical_path).parts)
     if not matches:
         return None
-    longest = max(len(PurePosixPath(staged).parts) for _, staged in matches)
-    best = [key for key, staged in matches if len(PurePosixPath(staged).parts) == longest]
+    longest = max(len(parts) for _, parts in matches)
+    best = [key for key, parts in matches if len(parts) == longest]
     if len(best) == 1:
         return best[0]
     return None
@@ -651,6 +672,7 @@ def on_builder_inited(app: Sphinx) -> None:
     setattr(app.env, _ENV_CALL_LINKS, call_links)
     setattr(app.env, _ENV_REF_LINKS, ref_links)
     setattr(app.env, _ENV_SOURCE_KEYS, source_keys)
+    _index_of(source_keys)  # built here, so forked readers inherit it
     setattr(app.env, _ENV_UNLINKED_NODE_COUNTS_BY_DOC, {})
 
 
