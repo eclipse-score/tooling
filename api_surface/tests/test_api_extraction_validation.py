@@ -466,6 +466,34 @@ class TestMultiInheritance(unittest.TestCase):
     def test_protected_base_excluded(self):
         self.assertNotIn("track", symbol_names(self.symbols))
 
+    def test_direct_class_flattens_accessible_base_members(self):
+        qnames = qualified_names(self.symbols)
+        self.assertIn("test::Direct::inheritedPublic", qnames)
+        protected = find_symbol(self.symbols, "test::Direct::inheritedProtected")
+        self.assertIsNotNone(protected)
+        self.assertEqual(protected["kind"], "protected_method")
+        self.assertNotIn("test::Direct::privateBaseMember", qnames)
+
+    def test_derived_declarations_hide_or_override_base_members(self):
+        qnames = qualified_names(self.symbols)
+        self.assertIn("test::Direct::overridden", qnames)
+        self.assertNotIn("test::Direct::hiddenByPrivate", qnames)
+        overloads = [symbol for symbol in self.symbols if symbol["qualified_name"] == "test::Direct::overloaded"]
+        self.assertEqual(len(overloads), 1)
+        self.assertIn("double", overloads[0]["signature"])
+        self.assertNotIn("int", overloads[0]["signature"])
+
+    def test_final_and_non_public_inheritance_access_is_respected(self):
+        qnames = qualified_names(self.symbols)
+        self.assertIn("test::FinalDirect::inheritedPublic", qnames)
+        self.assertNotIn("test::FinalDirect::inheritedProtected", qnames)
+        self.assertNotIn("test::ProtectedDerived::inheritedPublic", qnames)
+        self.assertNotIn("test::ProtectedDerived::inheritedProtected", qnames)
+
+    def test_identical_members_from_multiple_bases_are_emitted_once(self):
+        matches = [symbol for symbol in self.symbols if symbol["qualified_name"] == "test::MultipleDerived::duplicate"]
+        self.assertEqual(len(matches), 1)
+
 
 class TestRefQualifiers(unittest.TestCase):
     """Ref-qualified (& / &&) member overloads are distinct API symbols."""

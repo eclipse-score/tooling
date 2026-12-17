@@ -46,6 +46,33 @@ class Trackable
     void track() const;
 };
 
+class DirectBase
+{
+  public:
+    void inheritedPublic();
+    virtual void overridden();
+    void overloaded(int);
+    void hiddenByPrivate();
+
+  protected:
+    void inheritedProtected();
+
+  private:
+    void privateBaseMember();
+};
+
+class DuplicateLeft
+{
+  public:
+    void duplicate();
+};
+
+class DuplicateRight
+{
+  public:
+    void duplicate();
+};
+
 // Multiple inheritance: two public bases contribute to the API surface,
 // a private base and a protected base do NOT.
 class Widget : public Drawable, public Serializable, private Loggable, protected Trackable
@@ -59,6 +86,37 @@ class Widget : public Drawable, public Serializable, private Loggable, protected
 };
 
 }  // namespace impl
+
+/// \brief A directly exposed derived class.
+/// \api
+class Direct : public impl::DirectBase
+{
+  public:
+    void own();
+    void overridden() override;
+    void overloaded(double);
+
+  private:
+    void hiddenByPrivate();
+};
+
+/// \brief A final class exposes no inherited protected members.
+/// \api
+class FinalDirect final : public impl::DirectBase
+{
+};
+
+/// \brief Protected inheritance does not expose base members.
+/// \api
+class ProtectedDerived : protected impl::DirectBase
+{
+};
+
+/// \brief Repeated inherited declarations are represented once.
+/// \api
+class MultipleDerived : public impl::DuplicateLeft, public impl::DuplicateRight
+{
+};
 
 /// \brief A widget exposed via alias; inherits from multiple public bases.
 /// \api

@@ -2,6 +2,30 @@
   "target": "//api_surface/tests:multi_inheritance_lib",
   "symbols": [
     {
+      "name": "Direct",
+      "qualified_name": "test::Direct",
+      "kind": "class",
+      "signature": "class Direct"
+    },
+    {
+      "name": "FinalDirect",
+      "qualified_name": "test::FinalDirect",
+      "kind": "class",
+      "signature": "class FinalDirect"
+    },
+    {
+      "name": "ProtectedDerived",
+      "qualified_name": "test::ProtectedDerived",
+      "kind": "class",
+      "signature": "class ProtectedDerived"
+    },
+    {
+      "name": "MultipleDerived",
+      "qualified_name": "test::MultipleDerived",
+      "kind": "class",
+      "signature": "class MultipleDerived"
+    },
+    {
       "name": "Widget",
       "qualified_name": "test::Widget",
       "kind": "type_alias",
@@ -9,6 +33,66 @@
     }
   ],
   "undocumented_symbols": [
+    {
+      "name": "inheritedProtected",
+      "qualified_name": "test::Direct::inheritedProtected",
+      "kind": "protected_method",
+      "signature": "inheritedProtected : void ()"
+    },
+    {
+      "name": "inheritedPublic",
+      "qualified_name": "test::Direct::inheritedPublic",
+      "kind": "method",
+      "signature": "inheritedPublic : void ()"
+    },
+    {
+      "name": "own",
+      "qualified_name": "test::Direct::own",
+      "kind": "method",
+      "signature": "own : void ()"
+    },
+    {
+      "name": "overridden",
+      "qualified_name": "test::Direct::overridden",
+      "kind": "method",
+      "signature": "overridden : void ()"
+    },
+    {
+      "name": "overloaded",
+      "qualified_name": "test::Direct::overloaded",
+      "kind": "method",
+      "signature": "overloaded : void (double)"
+    },
+    {
+      "name": "hiddenByPrivate",
+      "qualified_name": "test::FinalDirect::hiddenByPrivate",
+      "kind": "method",
+      "signature": "hiddenByPrivate : void ()"
+    },
+    {
+      "name": "inheritedPublic",
+      "qualified_name": "test::FinalDirect::inheritedPublic",
+      "kind": "method",
+      "signature": "inheritedPublic : void ()"
+    },
+    {
+      "name": "overloaded",
+      "qualified_name": "test::FinalDirect::overloaded",
+      "kind": "method",
+      "signature": "overloaded : void (int)"
+    },
+    {
+      "name": "overridden",
+      "qualified_name": "test::FinalDirect::overridden",
+      "kind": "method",
+      "signature": "overridden : void ()"
+    },
+    {
+      "name": "duplicate",
+      "qualified_name": "test::MultipleDerived::duplicate",
+      "kind": "method",
+      "signature": "duplicate : void ()"
+    },
     {
       "name": "Widget",
       "qualified_name": "test::Widget::Widget",
