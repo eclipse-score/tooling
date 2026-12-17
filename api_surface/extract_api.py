@@ -162,22 +162,33 @@ def takes_type(func: dict, type_name: str) -> bool:
     )
 
 
-def function_signature(node: dict, extern_c: bool = False) -> str:
+def function_template_declaration(node: dict) -> Optional[dict]:
+    """Return the function declaration wrapped by a function template."""
+    if node.get("kind") != "FunctionTemplateDecl":
+        return node
+    return next(
+        (
+            child
+            for child in node.get("inner", [])
+            if child.get("kind") in ("FunctionDecl", "CXXMethodDecl", "CXXConstructorDecl")
+        ),
+        None,
+    )
+
+
+def function_template_is_deleted(node: dict) -> bool:
+    """Whether a function template's declaration is explicitly deleted."""
+    declaration = function_template_declaration(node)
+    return bool(declaration and declaration.get("explicitlyDeleted"))
+
+
+def function_signature(node: dict, extern_c: bool = False, explicit_specifier: str = "") -> str:
     """Signature of a FunctionDecl or FunctionTemplateDecl in the lock-file format."""
     name = node.get("name", "")
-    target = node
-    if node.get("kind") == "FunctionTemplateDecl":
-        target = next(
-            (
-                c
-                for c in node.get("inner", [])
-                if c.get("kind") in ("FunctionDecl", "CXXMethodDecl", "CXXConstructorDecl")
-            ),
-            node,
-        )
+    target = function_template_declaration(node) or node
     type_info = target.get("type", {}).get("qualType", "")
     base_sig = f"{name} : {type_info}" if type_info else name
-    return enrich_signature(base_sig, target, extern_c)
+    return enrich_signature(base_sig, target, extern_c, explicit_specifier)
 
 
 # Map clang attribute node kinds to their C++ standard attribute spelling.
@@ -214,14 +225,21 @@ def extract_attributes(node: dict) -> list[str]:
     return attrs
 
 
-def enrich_signature(base_signature: str, node: dict, extern_c: bool = False) -> str:
+def enrich_signature(
+    base_signature: str,
+    node: dict,
+    extern_c: bool = False,
+    explicit_specifier: str = "",
+) -> str:
     """Add API-relevant qualifiers to a signature.
 
     Captures properties that are part of the public contract but are not part of
-    the plain clang qualType: ``constexpr``, ``extern`` storage, ``extern "C"``
-    linkage, and C++ standard attributes ([[nodiscard]], [[deprecated]], ...).
+    the plain clang qualType: explicit-specifiers, ``constexpr``, ``extern``
+    storage, ``extern "C"`` linkage, and C++ standard attributes.
     """
     prefixes: list[str] = []
+    if explicit_specifier:
+        prefixes.append(explicit_specifier)
     if extern_c:
         prefixes.append('extern "C"')
     if node.get("storageClass") == "extern":
@@ -388,6 +406,81 @@ def extract_from_ast(
 
     # Pre-compute file ownership for all nodes
     file_map = build_file_map(ast_root)
+    node_map: dict[str, dict] = {}
+    source_cache: dict[str, bytes] = {}
+
+    def index_nodes(node: dict):
+        node_id = node.get("id")
+        if node_id:
+            node_map[node_id] = node
+        for child in node.get("inner", []):
+            index_nodes(child)
+
+    index_nodes(ast_root)
+
+    constructor_access: dict[str, str] = {}
+
+    def index_constructor_access(node: dict):
+        if node.get("kind") == "CXXRecordDecl":
+            access = "private" if node.get("tagUsed") == "class" else "public"
+            for child in node.get("inner", []):
+                if child.get("kind") == "AccessSpecDecl":
+                    access = child.get("access", access)
+                    continue
+                declaration = function_template_declaration(child)
+                if declaration and declaration.get("kind") == "CXXConstructorDecl":
+                    for declaration_node in (child, declaration):
+                        if declaration_node.get("id"):
+                            constructor_access[declaration_node["id"]] = access
+                index_constructor_access(child)
+            return
+        for child in node.get("inner", []):
+            index_constructor_access(child)
+
+    index_constructor_access(ast_root)
+
+    def get_node_source(node: dict) -> bytes:
+        path = file_map.get(node.get("id", ""), "")
+        if not path:
+            return b""
+        if path not in source_cache:
+            try:
+                with open(path, "rb") as source_file:
+                    source_cache[path] = source_file.read()
+            except OSError:
+                source_cache[path] = b""
+        return source_cache[path]
+
+    def get_explicit_specifier(node: dict) -> str:
+        """Recover the explicit-specifier omitted from Clang's JSON AST."""
+        begin = node.get("range", {}).get("begin", {})
+        location = node.get("loc", {})
+        if "expansionLoc" in begin:
+            begin = begin["expansionLoc"]
+        if "expansionLoc" in location:
+            location = location["expansionLoc"]
+        start = begin.get("offset")
+        end = location.get("offset")
+        if start is None or end is None or end < start:
+            return ""
+        declaration_prefix = get_node_source(node)[start:end].decode("utf-8", errors="replace")
+        declaration_prefix = re.sub(r"/\*.*?\*/|//[^\n]*", " ", declaration_prefix, flags=re.DOTALL)
+        match = re.search(r"\bexplicit\b", declaration_prefix)
+        if not match:
+            return ""
+        suffix = declaration_prefix[match.end() :].lstrip()
+        if not suffix.startswith("("):
+            return "explicit"
+        depth = 0
+        for index, character in enumerate(suffix):
+            if character == "(":
+                depth += 1
+            elif character == ")":
+                depth -= 1
+                if depth == 0:
+                    condition = " ".join(suffix[1:index].split())
+                    return f"explicit({condition})"
+        return "explicit"
 
     # Pre-compute the set of qualified names that have a complete class/struct
     # definition, so forward declarations of already-defined types are not
@@ -631,22 +724,22 @@ def extract_from_ast(
         if kind == "FunctionTemplateDecl":
             if not in_target or not name or access not in ("public", "protected") or node.get("isImplicit"):
                 return
+            if function_template_is_deleted(node):
+                return
             qualified = build_qualified_name(name, namespace_stack)
             if is_internal_name(qualified):
                 return
-            inner_func = next(
-                (
-                    c
-                    for c in node.get("inner", [])
-                    if c.get("kind") in ("FunctionDecl", "CXXMethodDecl", "CXXConstructorDecl")
-                ),
-                None,
-            )
+            inner_func = function_template_declaration(node)
             type_info = inner_func.get("type", {}).get("qualType", "") if inner_func else ""
             comment = find_comment(node)
             has_api, has_brief = get_comment_markers(comment)
             base_sig = f"{name} : {type_info}" if type_info else name
-            signature = enrich_signature(base_sig, inner_func or node, extern_c)
+            signature = enrich_signature(
+                base_sig,
+                inner_func or node,
+                extern_c,
+                get_explicit_specifier(inner_func) if inner_func else "",
+            )
             tmpl_kind = "template_function" if access == "public" else "protected_template_function"
             symbols.append(
                 ApiSymbol(
@@ -722,7 +815,12 @@ def extract_from_ast(
                     name=name,
                     qualified_name=qualified,
                     kind=decl_kind,
-                    signature=enrich_signature(extract_signature(node), node, extern_c),
+                    signature=enrich_signature(
+                        extract_signature(node),
+                        node,
+                        extern_c,
+                        get_explicit_specifier(node) if kind == "CXXConstructorDecl" else "",
+                    ),
                     file=make_relative(effective_file),
                     line=line,
                     has_api_marker=has_api,
@@ -835,7 +933,96 @@ def extract_from_ast(
                     break
         return node
 
-    def _get_public_members(class_node: dict, visited: Optional[set] = None) -> list[dict]:
+    def _get_inherited_constructors(class_node: dict) -> list[tuple[dict, dict, dict, str]]:
+        inherited = []
+        for child in class_node.get("inner", []):
+            if child.get("kind") != "ConstructorUsingShadowDecl":
+                continue
+            target_id = child.get("target", {}).get("id", "")
+            target = node_map.get(target_id)
+            if not target:
+                continue
+            constructor = function_template_declaration(target)
+            if not constructor or constructor.get("kind") != "CXXConstructorDecl":
+                continue
+            if constructor.get("isImplicit") or constructor.get("explicitlyDeleted"):
+                continue
+            access = constructor_access.get(target_id, constructor_access.get(constructor.get("id", ""), "private"))
+            if access not in ("public", "protected"):
+                continue
+            inherited.append((child, target, constructor, access))
+        return inherited
+
+    def add_inherited_constructor(
+        shadow: dict,
+        target: dict,
+        constructor: dict,
+        access: str,
+        name: str,
+        qualified_name: str,
+        output: list[ApiSymbol],
+        file_path: str,
+    ):
+        type_info = constructor.get("type", {}).get("qualType", "")
+        base_signature = f"{name} : {type_info}" if type_info else name
+        kind = "template_function" if target.get("kind") == "FunctionTemplateDecl" else "constructor"
+        if access == "protected":
+            kind = "protected_" + kind
+        has_api, has_brief = get_comment_markers(find_comment(target))
+        output.append(
+            ApiSymbol(
+                name=name,
+                qualified_name=qualified_name,
+                kind=kind,
+                signature=enrich_signature(
+                    base_signature, constructor, explicit_specifier=get_explicit_specifier(constructor)
+                ),
+                file=make_relative(file_path),
+                line=get_line(shadow),
+                has_api_marker=has_api,
+                has_brief_doc=has_brief,
+            )
+        )
+
+    exposed_class_kinds = {
+        "class",
+        "struct",
+        "template_class",
+        "protected_class",
+        "protected_struct",
+        "protected_template_class",
+    }
+    exposed_class_qnames = {symbol.qualified_name for symbol in symbols if symbol.kind in exposed_class_kinds}
+    for class_node in class_index.values():
+        class_qname = class_qname_by_id.get(id(class_node), "")
+        class_file = get_node_file(class_node)
+        class_name = class_node.get("name", "")
+        if (
+            not class_name
+            or not is_in_target_files(class_file, target_files)
+            or not class_qname
+            or is_internal_name(class_qname)
+            or class_qname not in exposed_class_qnames
+        ):
+            continue
+        constructor_qname = f"{class_qname}::{class_name}"
+        for shadow, target, constructor, access in _get_inherited_constructors(class_node):
+            add_inherited_constructor(
+                shadow,
+                target,
+                constructor,
+                access,
+                class_name,
+                constructor_qname,
+                symbols,
+                class_file,
+            )
+
+    def _get_public_members(
+        class_node: dict,
+        visited: Optional[set] = None,
+        include_constructors: bool = True,
+    ) -> list[dict]:
         """Get all public method/constructor/destructor members, including inherited ones."""
         if visited is None:
             visited = set()
@@ -860,6 +1047,15 @@ def extract_from_ast(
             if child.get("explicitlyDeleted"):
                 continue
 
+            if child_kind == "FunctionTemplateDecl" and function_template_is_deleted(child):
+                continue
+            if child_kind == "CXXConstructorDecl" and not include_constructors:
+                continue
+            if child_kind == "FunctionTemplateDecl" and not include_constructors:
+                declaration = function_template_declaration(child)
+                if declaration and declaration.get("kind") == "CXXConstructorDecl":
+                    continue
+
             child_name = child.get("name", "")
             if not child_name:
                 continue
@@ -880,7 +1076,7 @@ def extract_from_ast(
             base_type = base.get("type", {}).get("qualType", "")
             base_node = _resolve_class_node(base_type)
             if base_node:
-                members.extend(_get_public_members(base_node, visited))
+                members.extend(_get_public_members(base_node, visited, include_constructors=False))
 
         return members
 
@@ -1000,21 +1196,20 @@ def extract_from_ast(
 
             type_info = child.get("type", {}).get("qualType", "")
             attr_node = child
+            inner_func = None
             if child_kind == "FunctionTemplateDecl":
-                inner_func = next(
-                    (
-                        c
-                        for c in child.get("inner", [])
-                        if c.get("kind") in ("FunctionDecl", "CXXMethodDecl", "CXXConstructorDecl")
-                    ),
-                    None,
-                )
+                inner_func = function_template_declaration(child)
                 if inner_func:
                     type_info = inner_func.get("type", {}).get("qualType", "")
                     attr_node = inner_func
+            member_name = child_name
+            if child_kind == "CXXConstructorDecl" or (
+                child_kind == "FunctionTemplateDecl" and inner_func and inner_func.get("kind") == "CXXConstructorDecl"
+            ):
+                member_name = child_name if "<" in child_name else alias_sym.name
 
             # Use the alias's qualified name as the parent
-            member_qualified = f"{alias_sym.qualified_name}::{child_name}"
+            member_qualified = f"{alias_sym.qualified_name}::{member_name}"
             comment = find_comment(child)
             has_api, has_brief = get_comment_markers(comment)
 
@@ -1026,18 +1221,40 @@ def extract_from_ast(
                 "FieldDecl": "field",
             }.get(child_kind, "method")
 
-            base_sig = f"{child_name} : {type_info}" if type_info else child_name
+            base_sig = f"{member_name} : {type_info}" if type_info else member_name
             followed_members.append(
                 ApiSymbol(
-                    name=child_name,
+                    name=member_name,
                     qualified_name=member_qualified,
                     kind=kind_str,
-                    signature=enrich_signature(base_sig, attr_node),
+                    signature=enrich_signature(
+                        base_sig,
+                        attr_node,
+                        explicit_specifier=get_explicit_specifier(inner_func)
+                        if child_kind == "FunctionTemplateDecl" and inner_func
+                        else get_explicit_specifier(child)
+                        if child_kind == "CXXConstructorDecl"
+                        else "",
+                    ),
                     file=alias_sym.file,
                     line=alias_sym.line,
                     has_api_marker=has_api,
                     has_brief_doc=has_brief,
                 )
+            )
+
+        for shadow, target, constructor, access in _get_inherited_constructors(class_node):
+            if access != "public":
+                continue
+            add_inherited_constructor(
+                shadow,
+                target,
+                constructor,
+                access,
+                alias_sym.name,
+                f"{alias_sym.qualified_name}::{alias_sym.name}",
+                followed_members,
+                alias_sym.file,
             )
 
     # Add followed members to the symbols list

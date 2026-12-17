@@ -234,7 +234,7 @@ def _api_surface_gen_impl(ctx):
 
     ctx.actions.run(
         outputs = [output],
-        inputs = [ast_dump, target_headers_file],
+        inputs = [ast_dump, target_headers_file] + all_headers,
         executable = ctx.executable._extractor,
         arguments = [
             "--ast-json",

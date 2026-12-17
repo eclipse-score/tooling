@@ -674,6 +674,100 @@ class TestTemplateConstructors(unittest.TestCase):
             output.getvalue(),
         )
 
+    def test_inherited_constructors_are_reported_as_derived_constructors(self):
+        source = """
+        namespace test {
+        class Base {
+          public:
+            Base(int);
+            explicit Base(double);
+            template <typename T> Base(T*);
+            template <typename T> Base(T*, bool) = delete;
+          protected:
+            Base(char);
+          private:
+            Base(long);
+        };
+        class Derived : public Base {
+          public:
+            using Base::Base;
+        };
+        using DerivedAlias = Derived;
+        }
+        """
+        result = _extract_source(source)
+        symbols = get_symbols(result)
+        direct = [symbol for symbol in symbols if symbol["qualified_name"] == "test::Derived::Derived"]
+        aliased = [symbol for symbol in symbols if symbol["qualified_name"] == "test::DerivedAlias::DerivedAlias"]
+
+        self.assertEqual(len(direct), 4)
+        self.assertEqual(len(aliased), 3)
+        self.assertTrue(any("void (int)" in symbol["signature"] for symbol in direct))
+        self.assertTrue(
+            any("explicit" in symbol["signature"] and "void (double)" in symbol["signature"] for symbol in direct)
+        )
+        self.assertTrue(any("void (T *)" in symbol["signature"] for symbol in direct))
+        self.assertFalse(any("long" in symbol["signature"] for symbol in direct))
+        self.assertFalse(any("bool" in symbol["signature"] for symbol in direct))
+        self.assertTrue(any(symbol["kind"] == "protected_constructor" for symbol in direct))
+        self.assertTrue(all(symbol["name"] == "DerivedAlias" for symbol in aliased))
+        self.assertFalse(any(symbol["kind"].startswith("protected_") for symbol in aliased))
+        self.assertFalse(any("::Base" in symbol["qualified_name"] for symbol in aliased))
+
+    def test_explicit_and_explicit_condition_are_in_signatures(self):
+        result = _extract_source(
+            """
+            namespace test {
+            class Explicit {
+              public:
+                explicit Explicit(int);
+                explicit(false) Explicit(double);
+                template <typename T> explicit Explicit(T*);
+                Explicit(char);
+            };
+            }
+            """
+        )
+        constructors = [
+            symbol for symbol in get_symbols(result) if symbol["qualified_name"] == "test::Explicit::Explicit"
+        ]
+        signatures = {symbol["signature"] for symbol in constructors}
+        self.assertEqual(len(signatures), 4)
+        self.assertTrue(any(signature.startswith("explicit Explicit : void (int)") for signature in signatures))
+        self.assertTrue(
+            any(signature.startswith("explicit(false) Explicit : void (double)") for signature in signatures)
+        )
+        self.assertTrue(any(signature.startswith("explicit Explicit : void (T *)") for signature in signatures))
+        self.assertTrue(any(signature.startswith("Explicit : void (char)") for signature in signatures))
+
+    def test_deleted_constructor_templates_are_excluded(self):
+        result = _extract_source(
+            """
+            namespace test {
+            class Deleted {
+              public:
+                template <typename T> Deleted(T*) = delete;
+                template <typename T> Deleted(T&, int);
+            };
+            using DeletedAlias = Deleted;
+            }
+            """
+        )
+        symbols = get_symbols(result)
+        self.assertFalse(
+            any(
+                symbol["qualified_name"] in ("test::Deleted::Deleted", "test::DeletedAlias::DeletedAlias")
+                and "T *" in symbol["signature"]
+                for symbol in symbols
+            )
+        )
+        self.assertTrue(
+            any(
+                symbol["qualified_name"] == "test::Deleted::Deleted" and "T &, int" in symbol["signature"]
+                for symbol in symbols
+            )
+        )
+
 
 class TestGlobals(unittest.TestCase):
     """Namespace-scope globals (variables and functions)."""
