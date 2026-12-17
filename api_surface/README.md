@@ -130,6 +130,9 @@ An implicit `<name>.update` runnable target is automatically created alongside e
 `api_surface_test`. Run it with `bazel run` to regenerate the lock file after an
 intentional API change.
 
+Lock files containing templated constructor signatures with only a name must be
+regenerated against the unchanged API before checking subsequent API changes.
+
 ## How Public Symbols Are Identified
 
 The tool tracks:
@@ -140,7 +143,8 @@ The tool tracks:
 - Free functions and global variables at namespace scope
 - Public **and protected** methods in class bodies (protected members use a
   `protected_` kind prefix so public vs protected is distinguishable)
-- Member function templates
+- Member function templates, including constructor templates with their parameter
+  types and qualifiers
 - Ref-qualified overloads (`void f() &;` vs `void f() &&;`)
 - Friend functions with a parameter of the class type (callable via ADL), including
   hidden friends defined in-class and friends declared in a private section, as

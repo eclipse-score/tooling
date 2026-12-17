@@ -168,7 +168,11 @@ def function_signature(node: dict, extern_c: bool = False) -> str:
     target = node
     if node.get("kind") == "FunctionTemplateDecl":
         target = next(
-            (c for c in node.get("inner", []) if c.get("kind") in ("FunctionDecl", "CXXMethodDecl")),
+            (
+                c
+                for c in node.get("inner", [])
+                if c.get("kind") in ("FunctionDecl", "CXXMethodDecl", "CXXConstructorDecl")
+            ),
             node,
         )
     type_info = target.get("type", {}).get("qualType", "")
@@ -631,7 +635,11 @@ def extract_from_ast(
             if is_internal_name(qualified):
                 return
             inner_func = next(
-                (c for c in node.get("inner", []) if c.get("kind") in ("FunctionDecl", "CXXMethodDecl")),
+                (
+                    c
+                    for c in node.get("inner", [])
+                    if c.get("kind") in ("FunctionDecl", "CXXMethodDecl", "CXXConstructorDecl")
+                ),
                 None,
             )
             type_info = inner_func.get("type", {}).get("qualType", "") if inner_func else ""
@@ -994,7 +1002,11 @@ def extract_from_ast(
             attr_node = child
             if child_kind == "FunctionTemplateDecl":
                 inner_func = next(
-                    (c for c in child.get("inner", []) if c.get("kind") in ("FunctionDecl", "CXXMethodDecl")),
+                    (
+                        c
+                        for c in child.get("inner", [])
+                        if c.get("kind") in ("FunctionDecl", "CXXMethodDecl", "CXXConstructorDecl")
+                    ),
                     None,
                 )
                 if inner_func:

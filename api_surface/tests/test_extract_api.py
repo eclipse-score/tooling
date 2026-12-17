@@ -42,12 +42,16 @@ TestNegativeExtraction at the bottom of the file):
   - All-private classes and internal (detail::) namespaces expose nothing.
 """
 
+import contextlib
+import io
 import json
 import os
 import subprocess
 import sys
 import tempfile
 import unittest
+
+from api_surface import diff_api
 
 
 def get_clang_binary():
@@ -592,6 +596,83 @@ class TestMemberFunctionTemplates(unittest.TestCase):
         clear = find_symbol(self.symbols, "test::Registry::clear")
         self.assertIsNotNone(clear)
         self.assertEqual(clear["kind"], "method")
+
+
+class TestTemplateConstructors(unittest.TestCase):
+    def test_overloads_have_distinct_signatures(self):
+        for namespace, alias in (
+            ("", ""),
+            (
+                "namespace impl {",
+                "} template <typename T> using Pointer = impl::Pointer<T>;",
+            ),
+        ):
+            with self.subTest(alias=bool(alias)):
+                result = _extract_source(
+                    f"""
+                    namespace test {{
+                    {namespace}
+                    template <typename T> class Pointer {{
+                      public:
+                        template <typename Binding>
+                        Pointer(Binding&&, int);
+                        template <typename Other>
+                        constexpr Pointer(Pointer<Other>&&) noexcept;
+                    }};
+                    {alias}
+                    }}
+                    """
+                )
+                constructors = [
+                    symbol
+                    for symbol in get_symbols(result)
+                    if symbol["qualified_name"] == "test::Pointer::Pointer<T>" and symbol["kind"] == "template_function"
+                ]
+                self.assertEqual(len(constructors), 2)
+                signatures = {symbol["signature"] for symbol in constructors}
+                self.assertEqual(len(signatures), 2)
+                self.assertTrue(any("void (Binding &&, int)" in signature for signature in signatures))
+                self.assertTrue(any("constexpr" in signature and "noexcept" in signature for signature in signatures))
+
+    def test_replacement_reports_both_removal_and_addition(self):
+        source = """
+        namespace test {
+        namespace impl {
+        template <typename T> class Pointer {
+          public:
+            template <typename Binding> Pointer(Binding&&, int);
+            template <typename Other>
+            Pointer(Pointer<Other>&&) noexcept;
+        };
+        }
+        template <typename T> using Pointer = impl::Pointer<T>;
+        }
+        """
+        original = _extract_source(source)
+        changed = _extract_source(
+            source.replace(
+                "template <typename Binding> Pointer(Binding&&, int);",
+                "Pointer(int*, int);",
+            )
+        )
+        with tempfile.TemporaryDirectory() as tmpdir:
+            lock_file = os.path.join(tmpdir, "lock.json")
+            current_file = os.path.join(tmpdir, "current.json")
+            for path, result in ((lock_file, original), (current_file, changed)):
+                with open(path, "w", encoding="utf-8") as f:
+                    json.dump(result, f)
+            output = io.StringIO()
+            with contextlib.redirect_stdout(output):
+                self.assertEqual(diff_api.compare(lock_file, current_file), 1)
+        lines = output.getvalue().splitlines()
+        self.assertTrue(
+            any(line.startswith("-") and "void (Binding &&, int)" in line for line in lines),
+            output.getvalue(),
+        )
+        self.assertTrue(
+            any(line.startswith("+") and "void (int *, int)" in line for line in lines),
+            output.getvalue(),
+        )
 
 
 class TestGlobals(unittest.TestCase):
