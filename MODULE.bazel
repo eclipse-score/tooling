@@ -273,6 +273,16 @@ python.toolchain(
 ###############################################################################
 pip = use_extension("@rules_python//python/extensions:pip.bzl", "pip")
 
+[
+    pip.parse(
+        hub_name = "pip_api_surface",
+        python_version = "3.{}".format(version),
+        requirements_lock = "//api_surface:requirements.txt",
+    )
+    for version in ["11", "12"]
+]
+use_repo(pip, "pip_api_surface")
+
 # Python Tooling
 [
     pip.parse(

@@ -12,8 +12,16 @@
 # *******************************************************************************
 
 load("@rules_python//python:defs.bzl", "py_binary", "py_library")
+load("@pip_api_surface//:requirements.bzl", "requirement")
 
-exports_files(["api_surface.bzl"])
+exports_files(["api_surface.bzl", "requirements.txt"])
+
+py_library(
+    name = "libclang_backend",
+    srcs = ["libclang_backend.py"],
+    visibility = ["//api_surface:__subpackages__"],
+    deps = [requirement("clang")],
+)
 
 py_library(
     name = "diff_api_lib",
