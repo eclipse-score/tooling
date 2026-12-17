@@ -12,6 +12,7 @@
 # *******************************************************************************
 """Unit tests for sphinx_module_ext."""
 
+import gc
 import json
 import os
 import tempfile
@@ -31,10 +32,14 @@ from sphinx_module_ext import (
     enable_bzl_domain,
     enable_llms_txt,
     finish_llms_txt,
+    freeze_gc_before_read,
+    freeze_gc_before_write,
     highlight_plantuml_includes,
     init_external_needs,
     insert_maturity_stamp,
+    restore_gc,
     setup,
+    tune_gc,
 )
 from trlc_lexer import TrlcLexer
 
@@ -259,6 +264,16 @@ Controller -> Bar : Run(x)
         app.add_lexer.assert_any_call("plantuml", PlantUmlLexer)
         app.add_lexer.assert_any_call("puml", PlantUmlLexer)
 
+    def test_gc_listeners_registered_by_extension(self) -> None:
+        app = mock.Mock()
+
+        setup(app)
+
+        app.connect.assert_any_call("builder-inited", tune_gc)
+        app.connect.assert_any_call("env-before-read-docs", freeze_gc_before_read)
+        app.connect.assert_any_call("write-started", freeze_gc_before_write)
+        app.connect.assert_any_call("build-finished", restore_gc)
+
 
 class TestInsertMaturityStamp(unittest.TestCase):
     """Tests for insert_maturity_stamp's "doctree-read" listener, in a Sphinx build."""
@@ -317,3 +332,37 @@ class TestInsertMaturityStamp(unittest.TestCase):
         stamps = self._stamps({"index.rst": "Title\n=====\n"})
 
         self.assertEqual(stamps["index"], [])
+
+
+class TestGcTuning(unittest.TestCase):
+    def setUp(self) -> None:
+        saved = gc.get_threshold()
+        self.addCleanup(lambda: gc.set_threshold(*saved))
+        self.addCleanup(gc.unfreeze)
+
+    def test_build_raises_thresholds_and_freezes_then_restores(self) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        root = Path(tmp.name)
+        (root / "index.rst").write_text("Title\n=====\n", encoding="utf-8")
+        (root / "conf.py").write_text("", encoding="utf-8")
+        before = gc.get_threshold()
+        seen = {}
+
+        with docutils_namespace():
+            app = Sphinx(root, root, root / "out", root / "doctrees", "dummy", status=None, warning=None)
+            tune_gc(app)  # builder-inited already fired inside the constructor
+            app.connect("env-before-read-docs", freeze_gc_before_read)
+            app.connect("write-started", freeze_gc_before_write)
+            app.connect("build-finished", restore_gc)
+            app.connect(
+                "write-started",
+                lambda *_: seen.update(threshold=gc.get_threshold(), frozen=gc.get_freeze_count()),
+                priority=999,
+            )
+            app.build()
+
+        self.assertEqual(seen["threshold"], (100_000, 50, 100))
+        self.assertGreater(seen["frozen"], 0)
+        self.assertEqual(gc.get_threshold(), before)
+        self.assertEqual(gc.get_freeze_count(), 0)
