@@ -52,6 +52,7 @@ KINDS = {
     "PARM_DECL": "ParmVarDecl",
     "CXX_ACCESS_SPEC_DECL": "AccessSpecDecl",
     "FRIEND_DECL": "FriendDecl",
+    "USING_DECLARATION": "UsingDecl",
     "CXX_FINAL_ATTR": "FinalAttr",
     "WARN_UNUSED_RESULT_ATTR": "WarnUnusedResultAttr",
     "CXX_OVERRIDE_ATTR": "OverrideAttr",
@@ -266,6 +267,19 @@ def _project_children(cursor, children):
     return result
 
 
+def _using_target_ids(using):
+    targets = {}
+    for reference in using.get_children():
+        if reference.kind == cindex.CursorKind.OVERLOADED_DECL_REF:
+            for i in range(cindex.conf.lib.clang_getNumOverloadedDecls(reference)):
+                target = cindex.conf.lib.clang_getOverloadedDecl(reference, i)
+                targets[str(target.hash)] = {"id": str(target.hash)}
+        elif reference.kind.name in ("DECL_REF_EXPR", "MEMBER_REF_EXPR", "TEMPLATE_REF") and reference.referenced:
+            target = reference.referenced
+            targets[str(target.hash)] = {"id": str(target.hash)}
+    return list(targets.values())
+
+
 def _wrap_template(cursor, node):
     native = cursor.kind.name
     if native not in ("FUNCTION_TEMPLATE", "CLASS_TEMPLATE", "CLASS_TEMPLATE_PARTIAL_SPECIALIZATION"):
@@ -301,6 +315,8 @@ def _project(cursor):
         _function_metadata(cursor, node, prefix)
     if native in RECORD_KINDS:
         _record_metadata(cursor, node, children, prefix)
+    if native == "USING_DECLARATION":
+        node["targets"] = _using_target_ids(cursor)
     if native == "ENUM_DECL" and cursor.is_scoped_enum():
         node["scopedEnumTag"] = "class"
     if native in ("TYPE_ALIAS_DECL", "TYPEDEF_DECL"):

@@ -49,6 +49,7 @@ class Trackable
 class DirectBase
 {
   public:
+    explicit DirectBase(int);
     void inheritedPublic();
     virtual void overridden();
     void overloaded(int);
@@ -116,6 +117,56 @@ class ProtectedDerived : protected impl::DirectBase
 /// \api
 class MultipleDerived : public impl::DuplicateLeft, public impl::DuplicateRight
 {
+};
+
+/// \brief Public using declarations promote selected base members.
+/// \api
+class PublicUsing : protected impl::DirectBase
+{
+  public:
+    using impl::DirectBase::inheritedProtected;
+    using impl::DirectBase::inheritedPublic;
+    using impl::DirectBase::overloaded;
+};
+
+/// \brief Public using promotion remains public on final classes.
+/// \api
+class FinalPublicUsing final : protected impl::DirectBase
+{
+  public:
+    using impl::DirectBase::inheritedProtected;
+};
+
+/// \brief Protected using declarations preserve protected access.
+/// \api
+class ProtectedUsing : public impl::DirectBase
+{
+  protected:
+    using impl::DirectBase::inheritedPublic;
+};
+
+/// \brief Private using declarations do not expose base members.
+/// \api
+class PrivateUsing : public impl::DirectBase
+{
+  private:
+    using impl::DirectBase::inheritedPublic;
+};
+
+/// \brief Public using declarations can expose members of non-public bases.
+/// \api
+class PrivateBaseUsing : private impl::DirectBase
+{
+  public:
+    using impl::DirectBase::inheritedPublic;
+};
+
+/// \brief Inherited constructors remain tracked by their using declaration.
+/// \api
+class UsingConstructors : public impl::DirectBase
+{
+  public:
+    using impl::DirectBase::DirectBase;
 };
 
 /// \brief A widget exposed via alias; inherits from multiple public bases.
