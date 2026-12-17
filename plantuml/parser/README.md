@@ -62,7 +62,7 @@ Options:
 | `--api-package <NAME>` | TRLC package of the public API file (a TRLC identifier); requires `--api-output-file` | none |
 | `--fta-output-dir <DIR>` | Treat all inputs as fault-tree diagrams and write the `RootCause` stub `fta_events.trlc` and the `fault_trees.json` listing what each diagram draws to this directory; requires `--fta-package` | none (no output) |
 | `--fta-package <NAME>` | TRLC package of the generated FTA stub (a TRLC identifier); requires `--fta-output-dir` | none |
-| `--fta-check` | Treat all inputs as fault-tree diagrams, validate them strictly and write nothing: a duplicate alias, and a `$RootCause` or `$TransferInGate` not connected to any `$FailureMode`, are errors instead of warnings. Not combinable with `--fta-output-dir`, `--fta-package`, `--fbs-output-dir`, `--api-output-file`, `--source-name`, `--output-stem`, `--include-file` or `--include-source-name` | off |
+| `--fta-check` | Validate all fault-tree diagrams without writing artifacts. Duplicate aliases, root causes or gates disconnected from any failure-mode or transfer-out root, and partial trees unreachable from any failure mode are errors instead of warnings. Not combinable with `--fta-output-dir`, `--fta-package`, `--fbs-output-dir`, `--api-output-file`, `--source-name`, `--output-stem`, `--include-file` or `--include-source-name` | off |
 | `--output-stem <STEM>` | Override the file stem used to name every output file for this run, instead of deriving it from the input file's own basename. Requires exactly one input file. | none (uses the input file's basename) |
 | `--source-name <PATH>...` | Workspace-relative path embedded in the source locations and findings of each `--file`; give none or one per `--file`, in the same order. Not combinable with `--folders`. Also applies to fault-tree diagrams (`--fta-output-dir`, `--fta-check`). | the file's absolute path |
 | `--include-file <FILE>...` | File that `!include` directives may name besides the diagrams (repeatable; `.puml` or `.iuml`). It is neither parsed as a diagram nor written as an output. Not combinable with `--fta-output-dir`. | none |
@@ -108,7 +108,7 @@ renamed or reused for another meaning. The checker is one of:
 | `puml-preprocessor` | `!include` and `!procedure` errors |
 | `class-resolver`, `component-resolver`, `activity-resolver`, `sequence-resolver`, `puml-resolver` | Names that do not resolve, and duplicates, within a diagram kind or the group of files |
 | `public-api` | A class diagram that does not yield a public API (`public-api.not-a-class-diagram`, `public-api.invalid-record-name`, `public-api.unsupported-operator`, `public-api.record-name-collision`) |
-| `fta` | Fault-tree defects (for example `fta.dangling-root-cause`, `fta.dangling-transfer-gate`, `fta.invalid-transfer-alias`, `fta.transfer-cycle`, `fta.root-cause-title-mismatch`); `fta.multiple-errors` is only the fallback for an aggregate without individual findings |
+| `fta` | Fault-tree defects (for example `fta.dangling-root-cause`, `fta.dangling-transfer-gate`, `fta.invalid-transfer-alias`, `fta.transfer-cycle`, `fta.duplicate-transfer-alias`, `fta.transfer-label-mismatch`, `fta.duplicate-transfer-out`, `fta.unreachable-transfer-out`, `fta.root-cause-title-mismatch`); `fta.multiple-errors` is only the fallback for an aggregate without individual findings |
 
 The `rules` of the log carry a short description of each id used.
 

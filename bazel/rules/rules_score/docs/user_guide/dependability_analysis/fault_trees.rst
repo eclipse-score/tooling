@@ -153,8 +153,15 @@ names its parent in ``connection``:
        assessment references.
    * - ``$TransferInGate(alias, connection)``
      - Triangle
-     - The root causes of another tree count as causes of this tree; see
+     - Reuse a whole failure-mode tree.
+   * - ``$TransferInGate(name, target, alias, connection)``
+     - Upward triangle with label
+     - Reuse a whole tree, an intermediate event, or a partial tree; see
        :ref:`fta-transfer-in`.
+   * - ``$TransferOutEvent(name, alias)``
+     - Downward triangle with label
+     - Root of a reusable partial tree. It has no parent or failure mode of
+       its own.
 
 Declare the tree from the top down:
 
@@ -254,29 +261,55 @@ it is part of. The ASIL of its assessment must be at least that of the highest
 of these failure modes, so adding a transfer can make an existing assessment
 fail the ASIL check.
 
-Limitations:
+Use ``$TransferInGate(name, target, alias, connection)`` to select a branch or
+to give a transfer its own shape. ``name`` must match the destination label.
+``alias`` is a plain identifier unique in the source diagram, independent of
+``target``. The destination can be:
 
-- Only ``alias`` identifies the target; there is no separate label. The
-  triangle is drawn without text; with ``clickable_plantuml`` it links to the
-  diagram that defines the target.
-- ``alias`` must be a failure-mode name (``Package.RecordName``); free labels
-  such as ``Transfer1`` fail the build.
-- The target tree must be in a diagram of the same ``safety_analysis`` target (the
-  same diagram or another one of its ``srcs``). Transfers into another
-  ``safety_analysis`` target are not possible.
-- A target that no ``$FailureMode`` covers, that several ``$FailureMode`` calls
-  cover, or that leads back to the transferring tree (also through other
-  trees) fails the build.
-- ``alias`` is also the PlantUML name of the triangle, so several gates of one
-  diagram naming the same target share one triangle linked to each of their
-  parents.
-- For the same reason, a gate cannot name the first failure mode (``fm1``) of a
-  ``$FailureMode`` of its own diagram; the build fails. Name another failure
-  mode (``fm2`` .. ``fm8``) of that tree or move the tree into its own diagram.
-- A gate whose ``connection`` does not lead to a ``$FailureMode`` is ignored
-  with a warning when the root causes are generated; ``bazel test`` fails on it.
-  The same holds for a ``$RootCause`` that does not lead to a ``$FailureMode``
-  and for a duplicate alias.
+- ``Package.RecordName``: the whole fault tree covering that failure mode.
+- ``Package.RecordName.EventAlias``: only the intermediate event with that
+  alias below the named failure mode. Its sibling branches do not transfer.
+- ``SharedAlias``: the partial tree whose ``$TransferOutEvent`` has that alias.
+  A transfer-out alias must be unique across all diagrams of the analysis.
+  Intermediate events inside a partial tree cannot be targeted; transfer the
+  whole partial tree.
+
+.. code-block:: text
+
+   ' message_lost_fta.puml, replace the whole-tree transfer below OG1
+   $TransferInGate("Overload", "MessagePassing.ChannelBroken.Overload", "OverloadIn", "OG1")
+   $TransferInGate("Shared clock", "SharedClock", "ClockIn", "OG1")
+
+   ' channel_broken_fta.puml, below the ChannelBroken failure mode
+   $OrGate("ChannelGate", "MessagePassing.ChannelBroken")
+   $IntermediateEvent("Overload", "Overload", "ChannelGate")
+   $RootCause("Queue full", "QueueFull", "Overload")
+   $RootCause("Cable disconnected", "CableDisconnected", "ChannelGate")
+
+   ' shared_clock_fta.puml
+   $TransferOutEvent("Shared clock", "SharedClock")
+   $OrGate("ClockGate", "SharedClock")
+   $RootCause("Clock stalled", "ClockStalled", "ClockGate")
+
+``MessageLost`` inherits ``QueueFull`` and ``ClockStalled``, but not
+``CableDisconnected``. The root-cause cards show the transfer gates and their
+source lines. Share one root-cause identity only when the same argument and
+measures apply to every inheriting failure mode.
+
+Both forms require a unique destination in the same ``safety_analysis`` and
+reject cycles, including cycles across diagrams. A root cause or transfer gate
+must connect to a failure mode or a transfer-out root. The diagram check also
+reports every standalone partial tree that no failure mode reaches; the build
+only warns. A transfer into an intermediate event of its own tree is
+redundant, since the tree already draws it, and is warned about.
+
+The macro parameters of ``$TransferInGate`` are ``$name, $target, $alias,
+$connection``; calls with two arguments are unchanged.
+
+The two-argument form remains supported. Its first argument doubles as the
+PlantUML shape name, so several calls to the same destination share one shape,
+and cannot use a destination whose first failure-mode alias is already a node
+of the same diagram. The four-argument form avoids these shape collisions.
 
 For complete examples and the BUILD wiring, see :doc:`wiring` and the
 `SEooC safety-analysis example <https://github.com/eclipse-score/tooling/tree/main/bazel/rules/rules_score/examples/seooc/safety_analysis>`_.

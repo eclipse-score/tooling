@@ -103,6 +103,20 @@ _OTHER_MESSAGES = (
     "@startuml\nA -> A : self()\nA -> B : call()\nB --> A : reply()\nB -> B : other()\nreturn done\n@enduml\n"
 )
 
+_FTA = """@startuml
+!include fta_metamodel.puml
+$FailureMode("Service lost", "Demo.ServiceLost")
+$OrGate("ServiceGate", "Demo.ServiceLost")
+$TransferInGate("Demo.ChannelBroken", "ServiceGate")
+$TransferInGate("Overload", "Demo.ChannelBroken.Overload", "OverloadIn", "ServiceGate")
+$TransferInGate("Overload", "Demo.ChannelBroken.Overload", "SecondIn", "ServiceGate")
+$TransferOutEvent("Shared clock", "SharedClock")
+url of Demo.ChannelBroken is [[#whole-tree]]
+url of OverloadIn is [[#overload]]
+url of SecondIn is [[#overload]]
+@enduml
+"""
+
 
 class TestSvgContract(unittest.TestCase):
     @classmethod
@@ -112,6 +126,7 @@ class TestSvgContract(unittest.TestCase):
         cls.addClassCleanup(tmp.cleanup)
         Path(tmp.name, "part.iuml").write_text(_INCLUDED, encoding="utf-8")
         Path(tmp.name, "cast.iuml").write_text(_CAST, encoding="utf-8")
+        Path(tmp.name, "fta_metamodel.puml").write_bytes(Path(_rlocation("FTA_METAMODEL_RLOCATION")).read_bytes())
 
         def draw(uml: str) -> ET.Element:
             result = subprocess.run(command, input=uml.encode(), capture_output=True, cwd=tmp.name, check=False)
@@ -126,6 +141,7 @@ class TestSvgContract(unittest.TestCase):
         cls.without_start = draw(_WITHOUT_START)
         cls.indented_start = draw(_INDENTED_START)
         cls.other_messages = draw(_OTHER_MESSAGES)
+        cls.fta = draw(_FTA)
 
     def _groups(self, root: ET.Element, kind: str) -> list[ET.Element]:
         return [group for group in root.iter(f"{_SVG}g") if group.get("class", "").split(" ")[0] == kind]
@@ -155,6 +171,20 @@ class TestSvgContract(unittest.TestCase):
 
         self.assertEqual({a.get("href") for a in links}, {"#card", "#card2"})
         self.assertEqual({a.get(_HREF) for a in links}, {"#card", "#card2"})
+
+    def test_legacy_and_explicit_transfers_render_as_distinct_linked_shapes(self) -> None:
+        self.assertTrue({"OverloadIn", "SecondIn", "SharedClock"}.issubset(self._names(self.fta, "entity")))
+        links = list(self.fta.iter(f"{_SVG}a"))
+        self.assertCountEqual([link.get(_HREF) for link in links], ["#whole-tree", "#overload", "#overload"])
+        texts = [node.text for node in self.fta.iter(f"{_SVG}text")]
+        self.assertEqual(texts.count("Overload"), 2)
+        self.assertIn("Shared clock", texts)
+
+    def test_transfer_shapes_draw_their_triangle_sprite(self) -> None:
+        shapes = {group.get("data-qualified-name"): group for group in self._groups(self.fta, "entity")}
+        for name in ("Demo.ChannelBroken", "OverloadIn", "SecondIn", "SharedClock"):
+            with self.subTest(name=name):
+                self.assertTrue(list(shapes[name].iter(f"{_SVG}path")), f"{name} draws no sprite")
 
     def test_a_participant_has_head_and_tail_apart_from_the_lifeline(self) -> None:
         heads_and_tails = self._groups(self.sequence, "participant")

@@ -425,6 +425,29 @@ class BuildBodyTest(unittest.TestCase):
         linked = self._linked_diagram(_objs(), trees)
         self.assertIn("url of Lib.FM_A is [[#safety-analysis-lib-fm-a{Transfer into Lib.FM_A}]]", linked)
 
+    def test_inherited_cause_shows_gate_evidence(self):
+        gate = fa._Gate("fta_b.puml", 9, "OverloadIn")
+        evidence = fa._TransferEvidence(via={"RC_A": {"Lib.FM_A": (gate,)}})
+        body = fa._build_body(self.renderer, "Title", "Lib", ["fta_a.puml", "fta_b.puml"], evidence=evidence)
+        self.assertIn("Via transfer gates: ``OverloadIn``", body)
+        self.assertIn("line 9)", body)
+
+    def test_transfer_gates_link_a_failure_mode_to_its_dropdown_and_other_destinations_to_their_diagram(self):
+        whole = fa._TransferLink(fa._Gate("fta_b.puml", 4, "WholeIn"), "Lib.FM_A", "fta_a.puml", "Lib.FM_A")
+        branch = fa._TransferLink(
+            fa._Gate("fta_b.puml", 9, "OverloadIn"), "Lib.FM_A.Overload", "fta_a.puml", "Overload"
+        )
+        evidence = fa._TransferEvidence(links=(whole, branch))
+        links = fa._diagram_links(_objs(), "Lib", "fta_b.puml", [], evidence)
+        diagram_anchor = fa._diagram_anchor("Lib", "fta_a.puml")
+        self.assertEqual(
+            links,
+            [
+                "url of WholeIn is [[#safety-analysis-lib-fm-a{Transfer into Lib.FM_A}]]",
+                f"url of OverloadIn is [[#{diagram_anchor}{{Transfer into Lib.FM_A.Overload}}]]",
+            ],
+        )
+
     def test_diagram_links_only_elements_on_the_page(self):
         trees = [_tree("fta_a.puml", ["Lib.Unknown"], ["RC_Unknown"], ["Lib.Other"])]
         section = self._fault_trees_section(_objs(), trees)
@@ -455,7 +478,9 @@ class BuildBodyTest(unittest.TestCase):
                     },
                     fh,
                 )
-            self.assertEqual(fa._load_fault_trees(path), [_tree("a.puml", ["L.A"], ["R"], ["L.B"])])
+            self.assertEqual(
+                fa._load_fault_trees(path), ([_tree("a.puml", ["L.A"], ["R"], ["L.B"])], fa._TransferEvidence())
+            )
 
     def test_fault_trees_of_another_version_are_rejected(self):
         with tempfile.TemporaryDirectory() as tmp:
