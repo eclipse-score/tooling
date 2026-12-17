@@ -130,9 +130,6 @@ An implicit `<name>.update` runnable target is automatically created alongside e
 `api_surface_test`. Run it with `bazel run` to regenerate the lock file after an
 intentional API change.
 
-Lock files containing templated constructor signatures with only a name must be
-regenerated against the unchanged API before checking subsequent API changes.
-
 ## How Public Symbols Are Identified
 
 The tool tracks:
