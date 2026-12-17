@@ -22,6 +22,7 @@ prefer to import and wire it up explicitly instead of registering an
 extension. See bazel_sphinx_needs.py's module docstring for that alternative.
 """
 
+import gc
 import re
 from pathlib import Path
 from typing import Any
@@ -126,6 +127,35 @@ def insert_maturity_stamp(app: Any, doctree: Any) -> None:
     section.insert(1, stamp)
 
 
+# Doctrees are large and cyclic; with the default thresholds the full collections that scan them dominate the build.
+_GC_THRESHOLD = (100_000, 50, 100)
+_saved_gc: dict[str, Any] = {}
+
+
+def tune_gc(app: Any, *args: Any) -> None:
+    """Raise the GC thresholds; forked read/write workers inherit them."""
+    _saved_gc.setdefault("threshold", gc.get_threshold())
+    gc.set_threshold(*_GC_THRESHOLD)
+
+
+def freeze_gc_before_read(app: Any, *args: Any) -> None:
+    """Exclude the objects of the setup from the collections of the read phase."""
+    gc.collect()
+    gc.freeze()
+
+
+def freeze_gc_before_write(app: Any, *args: Any) -> None:
+    """Exclude the read environment from the collections of the write phase."""
+    gc.collect()
+    gc.freeze()
+
+
+def restore_gc(app: Any, *args: Any) -> None:
+    """Restore the thresholds and unfreeze every object, also those frozen before the build."""
+    gc.unfreeze()
+    gc.set_threshold(*_saved_gc.pop("threshold", gc.get_threshold()))
+
+
 def setup(app: Any) -> dict[str, Any]:
     """
     Sphinx setup hook to register event listeners.
@@ -138,6 +168,10 @@ def setup(app: Any) -> dict[str, Any]:
     """
     app.connect("config-inited", init_external_needs)
     app.connect("config-inited", init_hermetic_tools)
+    app.connect("builder-inited", tune_gc)
+    app.connect("env-before-read-docs", freeze_gc_before_read)
+    app.connect("write-started", freeze_gc_before_write)
+    app.connect("build-finished", restore_gc)
     app.add_lexer("trlc", TrlcLexer)
     app.add_lexer("plantuml", PlantUmlLexer)
     app.add_lexer("puml", PlantUmlLexer)

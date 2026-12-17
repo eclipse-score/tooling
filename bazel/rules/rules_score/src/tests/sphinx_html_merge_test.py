@@ -16,11 +16,13 @@ import filecmp
 import json
 import os
 import shutil
+import sys
 import tempfile
+import textwrap
 import unittest
 from pathlib import Path
 
-from sphinx_html_merge import build_search_index, merge_html_dirs
+from sphinx_html_merge import PAGEFIND_WINDOW, build_search_index, merge_html_dirs
 
 
 def _write(path: Path, content: str = "") -> None:
@@ -474,3 +476,76 @@ class TestBuildSearchIndex(unittest.TestCase):
 
         with self.assertRaisesRegex(RuntimeError, "did not answer"):
             build_search_index(self.output, pagefind=hang, timeout=0.5)
+
+    def test_indexes_many_large_pages(self) -> None:
+        page = '<html lang="en"><body><div data-pagefind-body><h1>Page {}</h1><p>{}</p></div></body></html>'
+        _write(self.output / "_static" / "js" / "score_search.js")
+        for i in range(100):
+            _write(self.output / f"page_{i}.html", page.format(i, "text " * 20_000))
+
+        build_search_index(self.output)
+
+        entry = json.loads((self.output / "_pagefind" / "pagefind-entry.json").read_text())
+        self.assertEqual(entry["languages"]["en"]["page_count"], 100)
+
+    def _fake_pagefind(self, on_add_file: str) -> Path:
+        """Return a fake service: it answers NewIndex and runs the code *on_add_file* for any other message."""
+        fake = self.root / "fake_pagefind"
+        _write(fake, f'#!/bin/sh\nexec "{sys.executable}" "{fake}.py" "$@"\n')
+        _write(
+            self.root / "fake_pagefind.py",
+            "import base64, json, sys\n"
+            "def reply(message_id, payload):\n"
+            "    body = json.dumps({'message_id': message_id, 'payload': payload}).encode()\n"
+            "    sys.stdout.buffer.write(base64.b64encode(body) + b',')\n"
+            "    sys.stdout.buffer.flush()\n"
+            "def messages():\n"
+            "    buffer = b''\n"
+            "    while chunk := sys.stdin.buffer.read1(65536):\n"
+            "        buffer += chunk\n"
+            "        while b',' in buffer:\n"
+            "            raw, buffer = buffer.split(b',', 1)\n"
+            "            yield raw\n"
+            "for raw in messages():\n"
+            "    message = json.loads(base64.b64decode(raw))\n"
+            "    if message['payload']['type'] == 'NewIndex':\n"
+            "        reply(message['message_id'], {'type': 'NewIndex', 'index_id': 0})\n"
+            "    else:\n" + textwrap.indent(on_add_file, "        "),
+        )
+        os.chmod(fake, 0o755)
+        return fake
+
+    def test_reports_an_error_reply_while_pages_are_still_being_sent(self) -> None:
+        self._merge()
+        for i in range(50):
+            _write(self.output / f"big_{i}.html", "<html><body>" + "text " * 20_000 + "</body></html>")
+        fake = self._fake_pagefind("reply(message['message_id'], {'type': 'Error', 'message': 'boom'})\nbreak\n")
+
+        with self.assertRaisesRegex(RuntimeError, r"Pagefind failed on AddFile big_\d+\.html: boom"):
+            build_search_index(self.output, pagefind=fake)
+
+    def test_names_the_pending_request_when_pagefind_hangs(self) -> None:
+        self._merge()
+        fake = self._fake_pagefind("pass\n")
+
+        with self.assertRaisesRegex(RuntimeError, r"did not answer AddFile dep/empty\.html within 0\.5s"):
+            build_search_index(self.output, pagefind=fake, timeout=0.5)
+
+    def test_sends_no_more_than_the_window_ahead_of_the_replies(self) -> None:
+        self._merge()
+        for i in range(PAGEFIND_WINDOW * 3):
+            _write(self.output / f"page_{i}.html", "<html><body></body></html>")
+        received = self.root / "received"
+        fake = self._fake_pagefind(f"open({str(received)!r}, 'a').write('.')\n")
+
+        with self.assertRaisesRegex(RuntimeError, "did not answer"):
+            build_search_index(self.output, pagefind=fake, timeout=1)
+
+        self.assertEqual(len(received.read_text()), PAGEFIND_WINDOW)
+
+    def test_reports_an_unreadable_page_instead_of_waiting_for_pagefind(self) -> None:
+        self._merge()
+        (self.output / "z_bad.html").write_bytes(b"<html><body>\xff\xfe</body></html>")
+
+        with self.assertRaises(UnicodeDecodeError):
+            build_search_index(self.output, timeout=30)

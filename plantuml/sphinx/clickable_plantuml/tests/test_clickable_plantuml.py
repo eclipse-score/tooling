@@ -45,6 +45,7 @@ from clickable_plantuml import (
     _node_source_key,
     _source_keys,
     _staged_path,
+    _unique_suffix_source_key,
     on_build_finished,
     on_builder_inited,
     on_config_inited,
@@ -160,6 +161,19 @@ def test_builder_inited_without_links_file_loads_nothing(tmp_path: Path) -> None
     on_builder_inited(app)
 
     assert not hasattr(env, _ENV_SOURCE_KEYS)
+
+
+def test_builder_inited_builds_the_suffix_index_once(tmp_path: Path) -> None:
+    _write_links(tmp_path / "de", element_links=[{"source": "pkg/a.puml", "alias": "A", "target": "pkg/b.puml"}])
+    env = SimpleNamespace()
+    app = SimpleNamespace(builder=SimpleNamespace(format="html"), srcdir=str(tmp_path), env=env)
+
+    on_builder_inited(app)
+
+    index = clickable_plantuml_module._source_key_index
+    assert index is not None
+    assert index.source_keys is getattr(env, _ENV_SOURCE_KEYS)
+    assert clickable_plantuml_module._index_of(getattr(env, _ENV_SOURCE_KEYS)) is index
 
 
 def test_links_digest_changes_with_the_links(tmp_path: Path) -> None:
@@ -307,6 +321,20 @@ def test_node_source_key_returns_none_for_inconclusive_basename_overlap() -> Non
     )
 
     assert key is None
+
+
+def test_node_source_key_does_not_reuse_the_suffix_index_of_other_source_keys() -> None:
+    node = {"filename": "a.puml", "incdir": "pkg"}
+    srcdir = "/workspace/doc"
+
+    first = _node_source_key(node, srcdir, srcdir, {"x/pkg/a.puml", "x/pkg/b.puml"})
+    second = _node_source_key(node, srcdir, srcdir, {"y/pkg/a.puml", "y/pkg/b.puml"})
+
+    assert (first, second) == ("x/pkg/a.puml", "y/pkg/a.puml")
+
+
+def test_unique_suffix_source_key_ignores_an_empty_path() -> None:
+    assert _unique_suffix_source_key(".", {"pkg/a.puml", "b.puml"}) is None
 
 
 def test_node_source_key_returns_none_for_tied_basename_overlap() -> None:

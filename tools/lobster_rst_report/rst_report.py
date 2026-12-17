@@ -49,6 +49,7 @@ from ._renderers import (
     SummaryGridBuilder,
     CoverageGridBuilder,
     IssuesListBuilder,
+    resolve_item_anchors,
     ISSUES_LABEL,
     ISSUES_PAGE,
     POLICY_PAGE,
@@ -142,7 +143,7 @@ def write_rst(report: Report, source_root: str = "") -> str:
             lines += LevelSummaryBuilder.build(report.coverage[level.name], items)
             lines += LevelSectionBuilder(items, report, source_root, "~").build()
 
-    return "\n".join(lines) + "\n"
+    return resolve_item_anchors({"": "\n".join(lines) + "\n"})[""]
 
 
 def write_rst_to_file(rst_content: str, output_path: str) -> None:
@@ -246,7 +247,7 @@ def write_rst_pages(report: Report, source_root: str = "") -> Dict[str, str]:
     issues = RstUtils.heading("Issues", "=") + [""] + IssuesListBuilder(report).build(ref_fn) + [""]
     pages[f"{ISSUES_PAGE}.rst"] = "\n".join(issues) + "\n"
 
-    return pages
+    return resolve_item_anchors(pages)
 
 
 def write_rst_pages_to_dir(pages: Dict[str, str], out_dir: str) -> None:

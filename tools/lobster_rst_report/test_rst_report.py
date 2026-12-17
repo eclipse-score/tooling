@@ -30,6 +30,7 @@ from lobster_rst_report._renderers import (
     LevelSectionBuilder,
     LevelSummaryBuilder,
     SummaryGridBuilder,
+    resolve_item_anchors,
 )
 from lobster_rst_report.rst_report import stamped_source_root, write_rst, write_rst_pages
 from sphinx.application import Sphinx
@@ -442,8 +443,8 @@ def make_activity(name, *, level="Unit Test", status=Tracing_Status.OK, framewor
 class ParameterizedTests(unittest.TestCase):
     """Check folding at render time without changing instance-level evidence."""
 
-    def test_identical_instances_share_dropdown_and_keep_every_item_label(self):
-        """All deep links precede the shared dropdown."""
+    def test_identical_instances_share_dropdown_and_keep_every_item_anchor(self):
+        """All instance anchors precede the shared dropdown."""
         req = _item("System Requirements", "Allocation")
         tests = [make_activity(f"Small/Pool:Spec/{i}") for i in range(3)]
         for test in tests:
@@ -454,9 +455,9 @@ class ParameterizedTests(unittest.TestCase):
         self.assertEqual(page.count(".. dropdown::"), 1)
         dropdown = page.index(".. dropdown:: :bdg-success-line:`OK` Small/Pool:Spec/\\*")
         for test in tests:
-            label = f".. _{ItemNaming.item_label(test)}:"
-            self.assertLess(page.index(label), dropdown)
-            self.assertEqual(page.count(label), 1)
+            anchor = f'<span id="{ItemNaming.item_label(test)}"></span>'
+            self.assertLess(page.index(anchor), dropdown)
+            self.assertEqual(page.count(anchor), 1)
         self.assertIn("   **Instances:** 3\n\n   .. pull-quote::", page)
         self.assertIn(":bdg-muted-line:`3 of 3 OK`", page)
 
@@ -517,7 +518,8 @@ class ParameterizedTests(unittest.TestCase):
         self.assertIn("   **Instances:** 3\n", page)
         self.assertIn("   **Instances:** 2\n", page)
         for test in (*ok, *missing):
-            self.assertEqual(page.count(f".. _{ItemNaming.item_label(test)}:"), 1)
+            label = ItemNaming.item_label(test)
+            self.assertEqual(page.count(f'id="{label}"') + page.count(f".. _{label}:"), 1)
 
     def test_typed_instances_fold_but_other_frameworks_and_kinds_do_not(self):
         """Slashes alone do not make an item a GoogleTest instance."""
@@ -564,8 +566,30 @@ class ParameterizedTests(unittest.TestCase):
         for test in (tests[0], tests[2]):
             self.assertNotIn(ItemNaming.item_label(test), page)
 
-    def test_sphinx_resolves_all_folded_labels_on_the_original_page(self):
-        """Exercise both inline and batched anchors in the real Sphinx builder."""
+    def test_unresolved_marker_is_rejected(self):
+        """An indented marker would leave its instances without an anchor."""
+        with self.assertRaisesRegex(ValueError, "Unresolved item anchor marker in page 'a.rst'"):
+            resolve_item_anchors({"a.rst": "   .. lobster-anchors: lobster-item-1\n"})
+
+    def test_only_linked_instances_get_a_label(self):
+        """The other instances keep a plain HTML id, which is cheaper for large families."""
+        req = _item("System Requirements", "Allocation")
+        tests = [make_activity(f"Small/Pool:Spec/{i}") for i in range(3)]
+        req.ref_down = [test.tag for test in tests]
+        labels = [ItemNaming.item_label(test) for test in tests]
+
+        pages = write_rst_pages(_report(req, *tests))
+
+        page = pages["unit_test.rst"]
+        self.assertIn(f".. _{labels[0]}:", page)
+        self.assertEqual(page.count(".. _lobster-item-"), 1)
+        for label in labels[1:]:
+            self.assertIn(f'<span id="{label}"></span>', page)
+            self.assertNotIn(f".. _{label}:", page)
+        self.assertNotIn(".. lobster-anchors:", "".join(pages.values()))
+
+    def test_sphinx_resolves_links_and_keeps_every_instance_anchor(self):
+        """Exercise the labels and the plain ids in the real Sphinx builder."""
         req = _item("System Requirements", "Allocation")
         small = [make_activity(f"Small/Pool:Spec/{i}") for i in range(3)]
         large = [make_activity(f"Large/Pool:Spec/{i}") for i in range(130)]
@@ -573,7 +597,6 @@ class ParameterizedTests(unittest.TestCase):
         req.ref_down = [test.tag for test in tests]
         labels = [ItemNaming.item_label(test) for test in tests]
         pages = write_rst_pages(_report(req, *tests))
-        pages["system_requirements.rst"] += "\n" + "\n\n".join(f":ref:`instance <{label}>`" for label in labels) + "\n"
 
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -590,8 +613,9 @@ class ParameterizedTests(unittest.TestCase):
             self.assertEqual(label_warnings, [])
             source = (output / "system_requirements.html").read_text(encoding="utf-8")
             target = (output / "unit_test.html").read_text(encoding="utf-8")
+            self.assertIn(f'href="unit_test.html#{labels[0]}"', source)
+            self.assertIn(f'href="unit_test.html#{labels[3]}"', source)
             for label in labels:
-                self.assertIn(f'href="unit_test.html#{label}"', source)
                 self.assertIn(f'id="{label}"', target)
 
 
