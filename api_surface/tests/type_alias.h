@@ -30,7 +30,7 @@ class PointImpl
     double y_;
 };
 
-enum class ColorImpl
+enum class ColorImpl : unsigned char
 {
     kRed,
     kGreen

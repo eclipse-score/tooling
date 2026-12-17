@@ -21,9 +21,25 @@ namespace test
 enum class Status
 {
     kOk,
-    kError,
-    kTimeout,
+    kError = 1,
+    kTimeout = 8,
     kCancelled
+};
+
+/// \brief A scoped enum with an unsigned value wider than signed int64.
+/// \api
+enum class WideValue : unsigned long long
+{
+    kMax = 18446744073709551615ULL
+};
+
+/// \brief Signed enumerators retain their effective values.
+/// \api
+enum class SignedValues : int
+{
+    kNegative = -2,
+    kNext,
+    kPositive = 7
 };
 
 /// \brief Initialize the system.

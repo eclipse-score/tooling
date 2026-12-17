@@ -175,7 +175,8 @@ The tool tracks:
 - `using` / `typedef` declarations
 - `class` / `struct` declarations (non-forward)
 - Forward-declared / incomplete types (pimpl), as `forward_class`
-- `enum` / `enum class` declarations
+- `enum` / `enum class` declarations, including underlying integer types and
+  effective enumerator values
 - Free functions and global variables at namespace scope
 - Public **and protected** methods in class bodies and type aliases, including
   members inherited via public bases (protected members use a `protected_` kind

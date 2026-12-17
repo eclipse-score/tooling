@@ -182,9 +182,21 @@ class TestTypeAlias(unittest.TestCase):
         """Enumerators of 'using Color = impl::ColorImpl' appear under the alias name."""
         qnames = qualified_names(self.symbols)
         self.assertIn("test::Color", qnames)
+        enum_symbols = [
+            symbol for symbol in self.symbols if symbol["qualified_name"] == "test::Color" and symbol["kind"] == "enum"
+        ]
+        self.assertEqual(len(enum_symbols), 1)
+        self.assertEqual(enum_symbols[0]["signature"], "enum class Color : unsigned char")
+        aliases = [
+            symbol
+            for symbol in self.symbols
+            if symbol["qualified_name"] == "test::Color" and symbol["kind"] == "type_alias"
+        ]
+        self.assertEqual(len(aliases), 1)
         for val in ("test::Color::kRed", "test::Color::kGreen"):
             self.assertIn(val, qnames)
             self.assertEqual(find_symbol(self.symbols, val)["kind"], "enum_value")
+        self.assertEqual(find_symbol(self.symbols, "test::Color::kGreen")["signature"], "kGreen = 1")
 
 
 class TestInheritance(unittest.TestCase):
@@ -321,6 +333,37 @@ class TestEnumAndFreeFunctions(unittest.TestCase):
             "test::Status::kCancelled",
         ):
             self.assertIn(val, qnames, f"Missing enum value: {val}")
+
+    def test_enum_underlying_type_and_effective_values_are_tracked(self):
+        enum = find_symbol(self.symbols, "test::Status")
+        self.assertEqual(enum["signature"], "enum class Status : int")
+        expected = {
+            "test::Status::kOk": "kOk = 0",
+            "test::Status::kError": "kError = 1",
+            "test::Status::kTimeout": "kTimeout = 8",
+            "test::Status::kCancelled": "kCancelled = 9",
+        }
+        for qualified_name, signature in expected.items():
+            with self.subTest(qualified_name=qualified_name):
+                self.assertEqual(find_symbol(self.symbols, qualified_name)["signature"], signature)
+
+    def test_large_unsigned_enum_values_are_preserved(self):
+        enum = find_symbol(self.symbols, "test::WideValue")
+        self.assertEqual(enum["signature"], "enum class WideValue : unsigned long long")
+        value = find_symbol(self.symbols, "test::WideValue::kMax")
+        self.assertEqual(value["signature"], "kMax = 18446744073709551615")
+
+    def test_signed_and_implicit_enum_values_are_tracked(self):
+        enum = find_symbol(self.symbols, "test::SignedValues")
+        self.assertEqual(enum["signature"], "enum class SignedValues : int")
+        expected = {
+            "test::SignedValues::kNegative": "kNegative = -2",
+            "test::SignedValues::kNext": "kNext = -1",
+            "test::SignedValues::kPositive": "kPositive = 7",
+        }
+        for qualified_name, signature in expected.items():
+            with self.subTest(qualified_name=qualified_name):
+                self.assertEqual(find_symbol(self.symbols, qualified_name)["signature"], signature)
 
     def test_free_functions(self):
         qnames = qualified_names(self.symbols)
