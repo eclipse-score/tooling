@@ -140,7 +140,9 @@ The tool tracks:
 - Free functions and global variables at namespace scope
 - Public **and protected** methods in class bodies and type aliases, including
   members inherited via public bases (protected members use a `protected_` kind
-  prefix so public vs protected is distinguishable)
+  prefix so public vs protected is distinguishable). Protected members are
+  excluded for `final` classes, including protected inherited constructors and
+  members followed through aliases; public inherited members remain included
 - Member function templates, including constructor templates with their parameter
   types and qualifiers
 - Ref-qualified overloads (`void f() &;` vs `void f() &&;`)

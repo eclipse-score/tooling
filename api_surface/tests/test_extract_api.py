@@ -827,6 +827,94 @@ class TestProtectedMethods(unittest.TestCase):
         self.assertNotIn("secret", names)
         self.assertNotIn("state_", names)
 
+    def test_final_classes_exclude_protected_declarations(self):
+        for template in ("", "template <typename T>"):
+            for final in ("", "final"):
+                with self.subTest(template=bool(template), final=bool(final)):
+                    alias = "template <typename T> using Alias = Sealed<T>;" if template else "using Alias = Sealed;"
+                    symbols = get_symbols(
+                        _extract_source(
+                            f"""
+                            namespace test {{
+                            {template} class Sealed {final} {{
+                              public:
+                                void publicMethod();
+                                class Nested {{
+                                  protected:
+                                    void nestedProtected();
+                                }};
+                              protected:
+                                Sealed(int);
+                                template <typename U> Sealed(U*);
+                                ~Sealed();
+                                void protectedMethod();
+                                template <typename U> void protectedTemplate(U);
+                                int protectedField;
+                                static int protectedStatic;
+                                enum ProtectedEnum {{ Value }};
+                                class ProtectedNested {{}};
+                            }};
+                            {alias}
+                            }}
+                            """
+                        )
+                    )
+                    for owner in ("Sealed", "Alias"):
+                        members = [
+                            symbol
+                            for symbol in symbols
+                            if symbol["qualified_name"].startswith(f"test::{owner}::")
+                            and "::Nested::" not in symbol["qualified_name"]
+                        ]
+                        self.assertTrue(any(symbol["name"] == "publicMethod" for symbol in members))
+                        protected = [symbol for symbol in members if symbol["kind"].startswith("protected_")]
+                        self.assertEqual(bool(protected), not bool(final))
+                    self.assertIsNotNone(find_symbol(symbols, "test::Sealed::Nested::nestedProtected"))
+
+    def test_final_classes_exclude_protected_inherited_members(self):
+        for final in ("", "final"):
+            with self.subTest(final=bool(final)):
+                symbols = get_symbols(
+                    _extract_source(
+                        f"""
+                        namespace test {{
+                        namespace impl {{
+                        class Base {{
+                          public:
+                            Base(int);
+                            void publicInherited();
+                          protected:
+                            Base(char);
+                            template <typename T> Base(T*);
+                            void protectedInherited();
+                            int protectedField;
+                        }};
+                        class Hidden {{
+                          public:
+                            void hiddenInherited();
+                        }};
+                        }}
+                        class Derived {final} : public impl::Base, protected impl::Hidden {{
+                          public:
+                            using Base::Base;
+                        }};
+                        using Alias = Derived;
+                        }}
+                        """
+                    )
+                )
+                for owner in ("Derived", "Alias"):
+                    constructors = [
+                        symbol for symbol in symbols if symbol["qualified_name"] == f"test::{owner}::{owner}"
+                    ]
+                    self.assertTrue(any("void (int)" in symbol["signature"] for symbol in constructors))
+                    protected = [symbol for symbol in constructors if symbol["kind"].startswith("protected_")]
+                    self.assertEqual(bool(protected), not bool(final))
+                self.assertIsNotNone(find_symbol(symbols, "test::Alias::publicInherited"))
+                for name in ("protectedInherited", "protectedField"):
+                    self.assertEqual(find_symbol(symbols, f"test::Alias::{name}") is not None, not bool(final))
+                self.assertIsNone(find_symbol(symbols, "test::Alias::hiddenInherited"))
+
 
 class TestConstexprMembers(unittest.TestCase):
     """constexpr functions and (static) constexpr members are captured."""

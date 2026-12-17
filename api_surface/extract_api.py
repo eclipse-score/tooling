@@ -525,6 +525,9 @@ def extract_from_ast(
                 return target
         return file_path
 
+    def is_final_class(node: dict) -> bool:
+        return any(child.get("kind") == "FinalAttr" for child in node.get("inner", []))
+
     def add_friend(friend_decl: dict, class_name: str, ns_scope: list[str], extern_c: bool):
         """Record a friend function (incl. hidden friends) of an exposed class.
 
@@ -690,7 +693,7 @@ def extract_from_ast(
                     # Friend access is independent of the section it is declared in.
                     if class_exposed:
                         add_friend(child, name, ns_scope, extern_c)
-                else:
+                elif member_access != "protected" or not is_final_class(node):
                     walk(child, new_stack, member_access, extern_c, ns_scope)
             return
 
@@ -950,6 +953,8 @@ def extract_from_ast(
             access = constructor_access.get(target_id, constructor_access.get(constructor.get("id", ""), "private"))
             if access not in ("public", "protected"):
                 continue
+            if access == "protected" and is_final_class(class_node):
+                continue
             inherited.append((child, target, constructor, access))
         return inherited
 
@@ -1191,6 +1196,8 @@ def extract_from_ast(
         # Extract public members (including inherited)
         public_members = _get_public_members(class_node)
         for child, member_access in public_members:
+            if member_access == "protected" and is_final_class(class_node):
+                continue
             child_kind = child.get("kind", "")
             child_name = child.get("name", "")
 
