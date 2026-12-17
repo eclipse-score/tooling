@@ -114,9 +114,10 @@ drive extraction. This keeps alias following, inherited protected/final filterin
 template signatures, ADL friends and documentation partitioning in one policy layer.
 The projection is not serialized and there is no alternate JSON-AST backend.
 
-Clang's declaration printer recovers `constexpr`, macro-expanded explicit-specifiers
-and deleted free functions; declaration tokens recover conditional `explicit(...)`,
-linkage blocks and `extern template` syntax absent from the C API. It is not a C++ parser.
+Clang's declaration printer recovers `constexpr`, macro-expanded explicit-specifiers,
+linkage blocks and deleted free functions; declaration tokens recover conditional
+`explicit(...)` and `extern template` syntax absent from the C API. Quoted tokens are
+preserved during explicit-specifier recovery. It is not a C++ parser.
 Template classes retain both `template_class` and `class` entries for schema compatibility.
 Field signatures include their declared type for both direct and alias-followed fields,
 so changing a public field's type is detected.

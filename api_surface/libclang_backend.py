@@ -94,26 +94,49 @@ def _prefix(cursor):
     """Declaration-prefix tokens only: do not inspect function bodies/initializers."""
     result = []
     for token in cursor.get_tokens():
+        if token.kind == cindex.TokenKind.COMMENT:
+            continue
         if token.location.offset >= cursor.location.offset:
             break
         result.append(token.spelling)
     return " ".join(result)
 
 
+_QUOTED_TOKEN = (
+    r'(?:u8|u|U|L)?R"(?P<delimiter>[^\s()\\]{0,16})\(.*?\)(?P=delimiter)"'
+    r"""|(?:u8|u|U|L)?(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')"""
+)
+
+
+def _has_keyword(text, keyword):
+    return any(token.group() == keyword for token in re.finditer(_QUOTED_TOKEN + r"|[A-Za-z_]\w*|.", text, re.DOTALL))
+
+
+def _normalize_condition(condition):
+    parts = []
+    start = 0
+    for token in re.finditer(_QUOTED_TOKEN, condition, re.DOTALL):
+        parts.append(re.sub(r"\s*([()<>!=+*/%-])\s*", r"\1", condition[start : token.start()]))
+        parts.append(token.group())
+        start = token.end()
+    parts.append(re.sub(r"\s*([()<>!=+*/%-])\s*", r"\1", condition[start:]))
+    return "".join(parts)
+
+
 def _explicit(prefix):
-    match = re.search(r"\bexplicit\b", prefix)
+    tokens = list(re.finditer(_QUOTED_TOKEN + r"|[A-Za-z_]\w*|[()]|.", prefix, re.DOTALL))
+    match = next((token for token in tokens if token.group() == "explicit"), None)
     if not match:
         return ""
     suffix = prefix[match.end() :].lstrip()
     if not suffix.startswith("("):
         return "explicit"
     depth = 0
-    for index, char in enumerate(suffix):
-        depth += (char == "(") - (char == ")")
+    for token in re.finditer(_QUOTED_TOKEN + r"|[()]|.", suffix, re.DOTALL):
+        depth += (token.group() == "(") - (token.group() == ")")
         if depth == 0:
-            condition = suffix[1:index].strip()
-            condition = re.sub(r"\s*([()<>!=+*/%-])\s*", r"\1", condition)
-            return f"explicit({condition})"
+            condition = suffix[1 : token.start()].strip()
+            return f"explicit({_normalize_condition(condition)})"
     raise ParseError("Unbalanced explicit-specifier")
 
 
@@ -136,7 +159,7 @@ def _function_metadata(cursor, node, prefix):
     printed = _pretty(cursor)
     name = re.search(r"(?<!\w)" + re.escape(cursor.spelling) + r"(?=\s*[(<={;])", printed)
     printed_prefix = printed[: name.start()] if name else ""
-    node["constexpr"] = bool(re.search(r"\bconstexpr\b", prefix + " " + printed_prefix))
+    node["constexpr"] = _has_keyword(prefix + " " + printed_prefix, "constexpr")
     node["explicit_specifier"] = _explicit(prefix) or _explicit(printed_prefix)
     if cursor.kind.name in FUNCTION_KINDS:
         node["explicitlyDeleted"] = cursor.is_deleted_method() or bool(re.search(r"=\s*delete\s*;?\s*$", printed))
@@ -144,7 +167,7 @@ def _function_metadata(cursor, node, prefix):
 
 def _record_metadata(cursor, node, children, prefix):
     node["tagUsed"] = (
-        "struct" if cursor.kind == cindex.CursorKind.STRUCT_DECL or re.search(r"\bstruct\b", prefix) else "class"
+        "struct" if cursor.kind == cindex.CursorKind.STRUCT_DECL or _has_keyword(prefix, "struct") else "class"
     )
     node["completeDefinition"] = cursor.is_definition()
     node["bases"] = [
@@ -244,8 +267,7 @@ def _project(cursor):
         node["type"]["qualType"] = cursor.underlying_typedef_type.spelling
         node["resolved_type"] = cursor.underlying_typedef_type.get_canonical().spelling
     if native == "LINKAGE_SPEC":
-        tokens = [t.spelling for t in cursor.get_tokens()]
-        node["language"] = "C" if '"C"' in tokens[:3] else "C++"
+        node["language"] = "C" if _pretty(cursor).lstrip().startswith('extern "C"') else "C++"
     storage = cursor.storage_class.name.lower()
     if storage in ("extern", "static"):
         node["storageClass"] = storage
@@ -259,9 +281,9 @@ def parse(source, flags, library):
         cindex.Config.set_library_file(os.path.abspath(library))
     try:
         index = cindex.Index.create()
+        _configure_printer()
     except cindex.LibclangError as error:
         raise ParseError(f"Cannot load libclang {library}: {error}") from error
-    _configure_printer()
     try:
         tu = index.parse(
             source, args=[*flags, "-fparse-all-comments"], options=cindex.TranslationUnit.PARSE_SKIP_FUNCTION_BODIES

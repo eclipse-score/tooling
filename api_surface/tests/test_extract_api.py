@@ -530,6 +530,20 @@ class TestCliModes(unittest.TestCase):
         self.assertIn("one::Public::correct", names)
         self.assertNotIn("one::Public::wrong", names)
 
+    def test_macro_declaration_belongs_to_expansion_header(self):
+        """Definitions in transitive headers must not steal API source ownership."""
+        with tempfile.TemporaryDirectory(dir=os.getcwd()) as directory:
+            macro_header = os.path.join(directory, "macros.h")
+            public_header = os.path.join(directory, "public.h")
+            with open(macro_header, "w", encoding="utf-8") as f:
+                f.write("#define DECL Value(int);\n#define CE constexpr\n")
+            with open(public_header, "w", encoding="utf-8") as f:
+                f.write(f'#include "{macro_header}"\nclass Value {{ public: DECL }};\n')
+            result = run_extract_api([public_header], [public_header])
+        constructor = find_symbol(get_symbols(result), "Value::Value")
+        assert constructor is not None
+        self.assertEqual(constructor["signature"], "Value : void (int)")
+
 
 class TestMultiInheritance(unittest.TestCase):
     """Multi-inheritance + private/protected inheritance."""
@@ -754,6 +768,46 @@ class TestTemplateConstructors(unittest.TestCase):
         )
         self.assertTrue(any(signature.startswith("explicit Explicit : void (T *)") for signature in signatures))
         self.assertTrue(any(signature.startswith("Explicit : void (char)") for signature in signatures))
+
+    def test_explicit_recovery_preserves_quoted_tokens(self):
+        """Literal parentheses and attribute messages are not declaration syntax."""
+        result = _extract_source("""
+            class Value {
+            public:
+                explicit(sizeof(")") > 1) Value(int);
+                explicit(sizeof("a - b") > 1) Value(double);
+                explicit(sizeof(R"tag("))tag") > 1) Value(long);
+                [[deprecated("explicit constexpr")]] Value(char);
+            };
+        """)
+        signatures = {
+            symbol["signature"] for symbol in get_symbols(result) if symbol["qualified_name"] == "Value::Value"
+        }
+        self.assertEqual(
+            signatures,
+            {
+                'explicit(sizeof(")")>1) Value : void (int)',
+                'explicit(sizeof("a - b")>1) Value : void (double)',
+                'explicit(sizeof(R"tag("))tag")>1) Value : void (long)',
+                "Value : void (char) [[deprecated]]",
+            },
+        )
+
+    def test_macro_linkage_and_commented_linkage(self):
+        """Linkage is recovered from expanded declarations, not source token positions."""
+        result = _extract_source("""
+            #define C_LINK extern "C"
+            C_LINK void macro_linked();
+            extern /* one */ /* two */ "C" void commented_linked();
+        """)
+        signatures = {symbol["signature"] for symbol in get_symbols(result)}
+        self.assertEqual(
+            signatures,
+            {
+                'extern "C" macro_linked : void ()',
+                'extern "C" commented_linked : void ()',
+            },
+        )
 
     def test_deleted_constructor_templates_are_excluded(self):
         result = _extract_source(
