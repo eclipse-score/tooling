@@ -86,11 +86,13 @@ pytest_test(
     name = "plantuml_svg_contract_test",
     src = "plantuml_svg_contract_test.py",
     data = [
+        "//plantuml:fta_metamodel",
         "//third_party/docs_runtime:dot",
         "//third_party/plantuml",
         "//third_party/plantuml:fontconfig_fallback",
     ],
     env = {
+        "FTA_METAMODEL_RLOCATION": "$(rlocationpath //plantuml:fta_metamodel)",
         "GRAPHVIZ_DOT_RLOCATION": "$(rlocationpath //third_party/docs_runtime:dot)",
         "PLANTUML_RLOCATIONS": "$(rlocationpaths //third_party/plantuml)",
     },

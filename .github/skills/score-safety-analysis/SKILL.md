@@ -166,13 +166,15 @@ $RootCause("<Root cause label 2>", "<RootCauseAlias2>", "OG1")
 | `$RootCause(name, alias, connection)` | Root cause / leaf — `alias` must be a **plain TRLC identifier** (no dotted `Package.Name`) | enclosing gate alias |
 | `$IntermediateEvent(name, alias, connection)` | Intermediate cause | parent gate alias |
 | `$TransferInGate(alias, connection)` | Transfer in the root causes of another tree; `alias` is a `FailureMode` FQN covered by that tree's `$FailureMode` (any of `fm1`..`fm8`) | parent alias |
+| `$TransferInGate(name, target, alias, connection)` | Transfer to a failure mode, `Package.FailureMode.EventAlias`, or a plain transfer-out alias. Use a unique local gate alias and the destination's display label. | parent alias |
+| `$TransferOutEvent(name, alias)` | Root of a partial fault tree; alias must be unique in the analysis. | — |
 
 **Rules:**
 - `$RootCause` alias is a plain identifier; the `puml_cli` FTA parser auto-generates a `fta_events.trlc` stub (the package named by the `fta_package` attribute of `safety_analysis`; defaults to a name derived from the target, set it explicitly to reference it from assessments) containing a `RootCause` record named after that alias (its `failure_modes` lists the `FailureMode`s of the tree's `$FailureMode` root) — a `RootCauseAssessment` references it explicitly (e.g. `root_causes = [sample_safety_analysis_fta.JustBadLuck]`); there is no implicit name-matching.
 - Build top-down in the file: `$FailureMode` first, then gates, then `$RootCause` leaves.
 - The same `$RootCause` alias may appear in multiple FTAs (shared root cause).
-- `$TransferInGate` target must be covered by exactly one `$FailureMode` in the `srcs` of the same `safety_analysis` target (other diagrams or the same one); unknown, ambiguous or cyclic targets fail the build. The transferring tree also inherits the root causes of the target tree (transitively).
-- `$TransferInGate` limits: the alias must be a failure-mode FQN (free labels such as `Transfer1` fail); no transfer into another `safety_analysis` target; the alias is also the PlantUML shape name, so gates of one diagram with the same target share one triangle, and a gate cannot name `fm1` of a `$FailureMode` in its own diagram (name `fm2`..`fm8` or use a separate diagram). An inherited root cause is assessed once, and its assessment ASIL must be at least that of every failure mode of every tree it is part of.
+- A transfer must resolve to one destination among the `srcs` of the same `safety_analysis`; unknown, ambiguous or cyclic transfers fail the build. Only causes below the destination are inherited, including causes from further transfers. The two-argument form doubles its target as the local shape alias; use four arguments for separate shapes or for subtree targets.
+- Assess an inherited root cause once, with ASIL at least that of every inheriting failure mode. Use distinct root-cause identities when different uses need different measures.
 - `$OrGate` is the default for independent root causes; use `$AndGate` only when all causes must co-occur.
 
 ## Step 3 — Write Root Cause Assessments (`assessments.trlc`)

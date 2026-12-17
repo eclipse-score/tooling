@@ -138,12 +138,35 @@ class _FaultTree:
     transfers: tuple[str, ...]
 
 
-def _load_fault_trees(path: str) -> list[_FaultTree]:
+@dataclasses.dataclass(frozen=True)
+class _Gate:
+    diagram: str
+    line: int
+    alias: str
+
+
+@dataclasses.dataclass(frozen=True)
+class _TransferLink:
+    gate: _Gate
+    target: str
+    destination_diagram: str
+    destination_alias: str
+
+
+@dataclasses.dataclass(frozen=True)
+class _TransferEvidence:
+    """What ``fault_trees.json`` says about transfer gates: where each leads, and which causes arrive through which."""
+
+    links: tuple[_TransferLink, ...] = ()
+    via: dict[str, dict[str, tuple[_Gate, ...]]] = dataclasses.field(default_factory=dict)
+
+
+def _load_fault_trees(path: str) -> tuple[list[_FaultTree], _TransferEvidence]:
     """Read ``fault_trees.json`` written by ``puml_cli`` (FTA mode)."""
     data = json.loads(Path(path).read_text(encoding="utf-8"))
     if data.get("version") != _FAULT_TREES_VERSION:
         raise ValueError(f"{path}: version {data.get('version')!r}, expected {_FAULT_TREES_VERSION}")
-    return [
+    trees = [
         _FaultTree(
             diagram=tree["diagram"],
             failure_modes=tuple(tree["failure_modes"]),
@@ -152,6 +175,20 @@ def _load_fault_trees(path: str) -> list[_FaultTree]:
         )
         for tree in data["trees"]
     ]
+    links = tuple(
+        _TransferLink(
+            _Gate(**link["gate"]),
+            link["target"],
+            link["destination_diagram"],
+            link["destination_alias"],
+        )
+        for link in data.get("transfer_links", [])
+    )
+    via = {
+        cause: {fm: tuple(_Gate(**gate) for gate in gates) for fm, gates in by_mode.items()}
+        for cause, by_mode in data.get("via", {}).items()
+    }
+    return trees, _TransferEvidence(links, via)
 
 
 def _escape(text: str) -> str:
@@ -358,6 +395,7 @@ def _root_cause_card(
     diagrams: dict[str, str],
     assessments: dict[str, str],
     anchor: str,
+    gates: tuple[_Gate, ...] = (),
 ) -> _Directive:
     """One root-cause card: title, source diagram/line, and its assessment.
 
@@ -366,6 +404,13 @@ def _root_cause_card(
     fields = obj_map[rc_fqn].to_python_dict()
     diagram = fields.get("diagram", "")
     body: list = [f".. _{anchor}:", f"Source: {_diagram_link(diagrams, diagram)}, line {fields.get('line')}"]
+    if gates:
+        body.append(
+            "Via transfer gates: "
+            + ", ".join(
+                f"``{gate.alias}`` ({_diagram_link(diagrams, gate.diagram)}, line {gate.line})" for gate in gates
+            )
+        )
     body.extend(_assessment_blocks(renderer, obj_map, assessments.get(rc_fqn)))
     return _card(_escape(fields.get("title", "")), body)
 
@@ -392,6 +437,7 @@ def _fm_dropdown(
     diagrams: dict[str, str],
     assessments: dict[str, str],
     trees: list[_FaultTree],
+    evidence: _TransferEvidence,
 ) -> _Directive:
     """One collapsible failure-mode dropdown.
 
@@ -401,7 +447,15 @@ def _fm_dropdown(
     fault_trees = _fault_trees_for_failure_mode(fqn, trees, diagrams)
     body = [_attr_grid(obj_map[fqn], fault_trees), _description_card(renderer, fqn)]
     cards = [
-        _root_cause_card(renderer, obj_map, rc, diagrams, assessments, _root_cause_anchor(fqn, rc))
+        _root_cause_card(
+            renderer,
+            obj_map,
+            rc,
+            diagrams,
+            assessments,
+            _root_cause_anchor(fqn, rc),
+            evidence.via.get(obj_map[rc].name, {}).get(fqn, ()),
+        )
         for rc in root_causes
     ]
     if cards:
@@ -438,8 +492,9 @@ def _render_failure_modes(
     diagrams: dict[str, str],
     assessments: dict[str, str],
     trees: list[_FaultTree],
+    evidence: _TransferEvidence,
 ) -> str:
-    dropdowns = [_fm_dropdown(renderer, obj_map, fqn, diagrams, assessments, trees) for fqn in fm_fqns]
+    dropdowns = [_fm_dropdown(renderer, obj_map, fqn, diagrams, assessments, trees, evidence) for fqn in fm_fqns]
     body = "\n\n".join(d.render() for d in dropdowns)
     return _heading(_FAILURE_MODES_TITLE, "-") + "\n" + body + "\n"
 
@@ -454,7 +509,31 @@ def _tooltip(text: str) -> str:
     return re.sub(r"[\[\]{}\s]+", " ", text).strip()
 
 
-def _diagram_links(obj_map: dict, fta_package: str, diagram: str, trees: list[_FaultTree]) -> list[str]:
+def _transfer_diagram_links(
+    obj_map: dict, fta_package: str, diagram: str, trees: list[_FaultTree], evidence: _TransferEvidence
+) -> dict[str, tuple[str, str]]:
+    """Links of the transfer gates of *diagram*: a failure mode to its dropdown, any other destination to its diagram."""
+    if not evidence.links:
+        return {
+            target: (_anchor(target), f"Transfer into {target}")
+            for tree in trees
+            if tree.diagram == diagram
+            for target in tree.transfers
+            if target in obj_map
+        }
+    return {
+        link.gate.alias: (
+            _anchor(link.target) if link.target in obj_map else _diagram_anchor(fta_package, link.destination_diagram),
+            f"Transfer into {link.target}",
+        )
+        for link in evidence.links
+        if link.gate.diagram == diagram
+    }
+
+
+def _diagram_links(
+    obj_map: dict, fta_package: str, diagram: str, trees: list[_FaultTree], evidence: _TransferEvidence
+) -> list[str]:
     """``url of`` lines linking what *diagram* draws to its place on the page.
 
     Only drawn elements get a line, as PlantUML rejects a link on an unknown alias.
@@ -472,11 +551,12 @@ def _diagram_links(obj_map: dict, fta_package: str, diagram: str, trees: list[_F
                 continue
             fields = obj_map[rc_fqn].to_python_dict()
             listed_under = fields.get("failure_modes") or []
-            first = next((fm for fm in tree.failure_modes if fm in obj_map and fm in listed_under), None)
+            first = next(
+                (fm for fm in (tree.failure_modes or listed_under) if fm in obj_map and fm in listed_under), None
+            )
             if first is not None:
                 links.setdefault(name, (_root_cause_anchor(first, rc_fqn), _tooltip(fields.get("title", ""))))
-        for target in (t for t in tree.transfers if t in obj_map):
-            links.setdefault(target, (_anchor(target), f"Transfer into {target}"))
+    links.update(_transfer_diagram_links(obj_map, fta_package, diagram, trees, evidence))
     return [f"url of {alias} is [[#{anchor}{{{tip}}}]]" for alias, (anchor, tip) in links.items()]
 
 
@@ -528,8 +608,10 @@ def _build_body(
     diagram_names: list[str],
     metadata: str = "",
     trees: list[_FaultTree] | None = None,
+    evidence: _TransferEvidence | None = None,
 ) -> str:
     trees = trees or []
+    evidence = evidence or _TransferEvidence()
     obj_map = renderer.objects_by_fqn()
     fm_fqns = [fqn for fqn, obj in obj_map.items() if obj.n_typ.name == "FailureMode"]
     diagrams = {name: _diagram_anchor(fta_package, name) for name in sorted(set(diagram_names))}
@@ -552,7 +634,7 @@ def _build_body(
         f"{metadata}\n" if metadata else "",
         _heading(title, "="),
         _render_overview(obj_map, fm_fqns),
-        _render_failure_modes(renderer, obj_map, fm_fqns, diagrams, assessments, trees),
+        _render_failure_modes(renderer, obj_map, fm_fqns, diagrams, assessments, trees, evidence),
         _render_fault_trees(obj_map, diagrams, trees),
         _render_measures(renderer, obj_map, measure_fqns, set(measure_fqns) - listed),
     ]
@@ -560,12 +642,18 @@ def _build_body(
 
 
 def _write_linked_diagrams(
-    renderer: TRLCRST, fta_package: str, trees: list[_FaultTree], sources: dict[str, str], directory: str
+    renderer: TRLCRST,
+    fta_package: str,
+    trees: list[_FaultTree],
+    sources: dict[str, str],
+    directory: str,
+    evidence: _TransferEvidence | None = None,
 ) -> None:
     """Write each diagram of *sources* with its links to *directory*, under its basename; the page links them."""
     obj_map = renderer.objects_by_fqn()
+    evidence = evidence or _TransferEvidence()
     for name, source in sources.items():
-        linked = _linked_source(source, _diagram_links(obj_map, fta_package, name, trees))
+        linked = _linked_source(source, _diagram_links(obj_map, fta_package, name, trees, evidence))
         Path(directory, name).write_text(linked, encoding="utf-8")
 
 
@@ -643,15 +731,15 @@ def main() -> None:
         sys.exit(1)
 
     try:
-        trees = _load_fault_trees(args.fault_trees)
+        trees, evidence = _load_fault_trees(args.fault_trees)
         diagram_sources = {Path(p).name: Path(p).read_text(encoding="utf-8") for p in args.diagrams}
-    except (OSError, ValueError, KeyError) as exc:
+    except (OSError, ValueError, KeyError, TypeError) as exc:
         logger.error("Cannot read fault trees or diagrams: %s", exc)
         sys.exit(1)
 
-    body = _build_body(renderer, args.title, args.fta_package, list(diagram_sources), args.metadata, trees)
+    body = _build_body(renderer, args.title, args.fta_package, list(diagram_sources), args.metadata, trees, evidence)
     if args.linked_diagrams_dir:
-        _write_linked_diagrams(renderer, args.fta_package, trees, diagram_sources, args.linked_diagrams_dir)
+        _write_linked_diagrams(renderer, args.fta_package, trees, diagram_sources, args.linked_diagrams_dir, evidence)
 
     with open(args.template, encoding="utf-8", newline="") as fh:
         template = fh.read()

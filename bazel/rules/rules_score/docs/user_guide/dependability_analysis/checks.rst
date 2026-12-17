@@ -46,6 +46,8 @@ checks and the traceability check. It fails if:
 - a ``FailureMode`` of ``failure_modes`` has no ``interface``,
 - an alias is defined twice, a root cause is dangling or a transfer target
   is not covered,
+- a transfer gate alias is used twice in a diagram, or a ``$TransferOutEvent``
+  partial tree is reached by no failure mode,
 - a root cause references a failure mode outside ``failure_modes``,
 - an assessment references an unknown root cause or a measure outside
   the ``AoU``, ``CompReq`` and ``AssumedSystemReq`` records of
@@ -103,8 +105,12 @@ by ``safety_analysis``, see :doc:`wiring` and :doc:`root_cause_assessment`:
      - Its alias is not a plain TRLC identifier (no ``.``), or the same alias
        is used with different titles.
    * - ``$TransferInGate``
-     - Its target is no failure mode, is covered by no or several
-       ``$FailureMode``, or leads back to the transferring tree.
+     - Its target is missing or ambiguous, the explicit label does not match
+       the destination, its alias is used by another transfer gate or node of
+       the diagram, or following the transfer creates a cycle.
+   * - ``$TransferOutEvent``
+     - Its alias is invalid or duplicates another transfer-out alias, or it
+       has no alias argument.
 
 Fixing a finding
 ----------------

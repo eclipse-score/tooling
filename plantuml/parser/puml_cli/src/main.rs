@@ -1364,6 +1364,147 @@ mod fta_pipeline_tests {
         fs::remove_dir_all(&dir).ok();
     }
 
+    #[test]
+    fn transfer_subtrees_preserve_only_reachable_causes_and_gate_evidence() {
+        let (dir, result) = run_transfer_fta(
+            "subtrees",
+            &[
+                (
+                    "channel.puml",
+                    r#"@startuml
+$FailureMode("Channel broken", "Demo.ChannelBroken")
+$IntermediateEvent("Overload", "Overload", "Demo.ChannelBroken")
+$RootCause("Queue full", "QueueFull", "Overload")
+$RootCause("Cable disconnected", "CableDisconnected", "Demo.ChannelBroken")
+$TransferInGate("Shared clock", "SharedClock", "ChannelClockIn", "Overload")
+@enduml
+"#
+                    .into(),
+                ),
+                (
+                    "shared.puml",
+                    r#"@startuml
+$TransferOutEvent("Shared clock", "SharedClock")
+$RootCause("Clock stalled", "ClockStalled", "SharedClock")
+@enduml
+"#
+                    .into(),
+                ),
+                (
+                    "service.puml",
+                    r#"@startuml
+$FailureMode("Service lost", "Demo.ServiceLost")
+$OrGate("ServiceGate", "Demo.ServiceLost")
+$TransferInGate("Overload", "Demo.ChannelBroken.Overload", "OverloadIn", "ServiceGate")
+$TransferInGate("Shared clock", "SharedClock", "ClockIn", "ServiceGate")
+$TransferInGate("Shared clock", "SharedClock", "OtherClockIn", "ServiceGate")
+@enduml
+"#
+                    .into(),
+                ),
+            ],
+        );
+        result.expect("transfer subtrees");
+        let trlc = fs::read_to_string(dir.join("out/fta_events.trlc")).unwrap();
+        let modes = |cause: &str| {
+            trlc.split_once(&format!("RootCause {cause} {{"))
+                .unwrap()
+                .1
+                .lines()
+                .find(|line| line.contains("failure_modes"))
+                .unwrap()
+                .trim()
+        };
+        assert_eq!(
+            modes("CableDisconnected"),
+            "failure_modes = [Demo.ChannelBroken]"
+        );
+        assert_eq!(
+            modes("QueueFull"),
+            "failure_modes = [Demo.ChannelBroken, Demo.ServiceLost]"
+        );
+        assert_eq!(modes("ClockStalled"), modes("QueueFull"));
+
+        let evidence: serde_json::Value =
+            serde_json::from_str(&fs::read_to_string(dir.join("out/fault_trees.json")).unwrap())
+                .unwrap();
+        assert_eq!(
+            evidence["via"]["QueueFull"]["Demo.ServiceLost"],
+            serde_json::json!([
+                {"diagram": "service.puml", "line": 4, "alias": "OverloadIn"}
+            ])
+        );
+        let clock_gates: Vec<_> = evidence["via"]["ClockStalled"]["Demo.ServiceLost"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|gate| gate["alias"].as_str().unwrap())
+            .collect();
+        assert_eq!(
+            clock_gates,
+            ["ChannelClockIn", "OverloadIn", "ClockIn", "OtherClockIn"]
+        );
+        assert_eq!(evidence["transfer_links"].as_array().unwrap().len(), 4);
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn via_evidence_leaves_out_causes_the_failure_mode_draws_itself() {
+        let (dir, result) = run_transfer_fta(
+            "via_own",
+            &[(
+                "a.puml",
+                r#"@startuml
+$FailureMode("A", "Demo.A")
+$OrGate("G", "Demo.A")
+$RootCause("Own", "Own", "G")
+$TransferInGate("Shared", "Shared", "SharedIn", "G")
+$TransferOutEvent("Shared", "Shared")
+$RootCause("Own", "Own", "Shared")
+$RootCause("Other", "Other", "Shared")
+@enduml
+"#
+                .into(),
+            )],
+        );
+        result.expect("transfer");
+        let evidence: serde_json::Value =
+            serde_json::from_str(&fs::read_to_string(dir.join("out/fault_trees.json")).unwrap())
+                .unwrap();
+        assert!(evidence["via"].get("Own").is_none());
+        assert_eq!(
+            evidence["via"]["Other"]["Demo.A"],
+            serde_json::json!([{"diagram": "a.puml", "line": 5, "alias": "SharedIn"}])
+        );
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn transfer_into_another_branch_is_not_a_cycle_until_it_reaches_the_source_gate() {
+        let model = |back: &str| {
+            format!(
+                r#"@startuml
+$FailureMode("A", "Demo.A")
+$IntermediateEvent("A branch", "AIn", "Demo.A")
+$TransferInGate("B branch", "Demo.B.BIn", "FromA", "AIn")
+$IntermediateEvent("A other", "AOther", "Demo.A")
+$RootCause("Cause", "Cause", "AOther")
+$FailureMode("B", "Demo.B")
+$IntermediateEvent("B branch", "BIn", "Demo.B")
+$TransferInGate("A {back}", "Demo.A.{alias}", "FromB", "BIn")
+@enduml
+"#,
+                alias = if back == "branch" { "AIn" } else { "AOther" }
+            )
+        };
+        let (dir, result) = run_transfer_fta("branch_cycles", &[("same.puml", model("other"))]);
+        result.expect("cross-tree transfer that does not return to the source gate");
+        fs::remove_dir_all(&dir).unwrap();
+        let (dir, result) = run_transfer_fta("branch_cycle", &[("same.puml", model("branch"))]);
+        assert!(result.unwrap_err().contains("$TransferInGate cycle"));
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
     fn transfer_diagram(fm_fqn: &str, targets: &[&str]) -> String {
         let gates: String = targets
             .iter()

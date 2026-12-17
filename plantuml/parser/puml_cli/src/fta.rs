@@ -20,7 +20,7 @@ use std::fs;
 use std::path::PathBuf;
 use std::rc::Rc;
 
-use puml_fta::{merge_root_causes, render_fault_trees_json, render_trlc_stub, FaultTree, FtaModel};
+use puml_fta::{analyze, render_trlc_stub, FaultTree, FtaModel};
 use puml_parser::{DiagramParser, ProcedureParserService};
 use puml_utils::LogLevel;
 
@@ -45,25 +45,22 @@ pub fn run_fta(
 ) -> Result<(), Failure> {
     let out = create_output_dir(output_dir)?;
     let (trees, paths) = collect_fault_trees(args, false, log_level)?;
-    let root_causes = merge_root_causes(&trees)
+    let (root_causes, index) = analyze(&trees, false)
         .map_err(|e| e.to_finding().with_paths(|name| paths.get(name).cloned()))?;
     fs::write(
         out.join("fta_events.trlc"),
         render_trlc_stub(fta_package, &root_causes),
     )
     .map_err(|e| ToolError::io("Failed to write fta_events.trlc", e))?;
-    fs::write(
-        out.join("fault_trees.json"),
-        render_fault_trees_json(&trees),
-    )
-    .map_err(|e| ToolError::io("Failed to write fault_trees.json", e))?;
+    fs::write(out.join("fault_trees.json"), index)
+        .map_err(|e| ToolError::io("Failed to write fault_trees.json", e))?;
     Ok(())
 }
 
 /// `--fta-check` mode: validate diagrams strictly without writing artifacts.
 pub fn check_fta(args: &Args, log_level: LogLevel) -> Result<(), Failure> {
     let (trees, paths) = collect_fault_trees(args, true, log_level)?;
-    merge_root_causes(&trees)
+    analyze(&trees, true)
         .map_err(|e| e.to_finding().with_paths(|name| paths.get(name).cloned()))?;
     Ok(())
 }

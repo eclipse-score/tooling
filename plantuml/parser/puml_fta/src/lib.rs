@@ -19,7 +19,7 @@
 //! `RootCause` TRLC records (`fta_events.trlc`, see [`render_trlc_stub`]).
 
 use diagnostics::{Finding, SourceLocation, ToFinding};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use log::warn;
 use procedure_preprocessor::{Arg, MacroCallDef, ProcedureFile, Statement};
@@ -33,6 +33,7 @@ const ROOT_CAUSE: &str = "$RootCause";
 const AND_GATE: &str = "$AndGate";
 const OR_GATE: &str = "$OrGate";
 const TRANSFER_IN_GATE: &str = "$TransferInGate";
+const TRANSFER_OUT_EVENT: &str = "$TransferOutEvent";
 
 /// The kind of a node in a fault tree.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -41,6 +42,8 @@ pub enum NodeKind {
     FailureMode,
     /// `$IntermediateEvent` — a named intermediate node.
     IntermediateEvent,
+    /// `$TransferOutEvent` — the root of a reusable partial tree.
+    TransferOut,
     /// `$RootCause` — a leaf root cause / control measure.
     RootCause,
     /// `$AndGate`, `$OrGate`, `$TransferInGate` — a logic gate.  Use
@@ -58,8 +61,7 @@ pub enum NodeKind {
 pub enum GateKind {
     And,
     Or,
-    /// Transfers into another fault tree; `alias` is the TRLC fully-qualified
-    /// name of any failure mode that tree's `$FailureMode` covers.
+    /// Transfers to a failure mode or reusable event.
     TransferIn,
 }
 
@@ -67,18 +69,19 @@ pub enum GateKind {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct FtaNode {
     pub kind: NodeKind,
-    /// Human readable display name (events only; gates carry `None`).
+    /// Human readable display name, if shown.
     pub name: Option<String>,
     /// Alias / identifier.  For a failure mode this is always the same as the
     /// first entry of `failure_modes` (a TRLC fully-qualified name); for a
     /// root cause it is a plain TRLC identifier.
     pub alias: String,
-    /// Alias of the parent node this node connects upward to.  `None` for the
-    /// failure mode (the root).
+    /// Alias of the parent node this node connects upward to; absent for roots.
     pub connection: Option<String>,
     /// `Some` only when `kind == NodeKind::Gate`; identifies which gate macro
     /// produced this node. `None` for all other kinds.
     pub gate_kind: Option<GateKind>,
+    /// Explicit destination of a four-argument transfer.
+    pub transfer_target: Option<String>,
     /// `NodeKind::FailureMode` only: TRLC fully-qualified names of the failure
     /// modes this failure mode covers.  Empty for every other kind.
     pub failure_modes: Vec<String>,
@@ -108,8 +111,14 @@ pub struct TreeRootCause {
 /// A `$TransferInGate` of one fault tree.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TreeTransfer {
-    /// TRLC fully-qualified name of the failure mode the gate transfers into.
+    /// Failure mode, `FailureMode.EventAlias`, or transfer-out alias the gate
+    /// transfers to.
     pub target: String,
+    /// The gate's own alias: the PlantUML shape name, unique per diagram for
+    /// the four-argument form and equal to `target` for the two-argument form.
+    pub alias: String,
+    /// Display label of the four-argument form; `None` for the two-argument form.
+    pub label: Option<String>,
     /// Source line of the `$TransferInGate` call.
     pub line: usize,
 }
@@ -126,6 +135,26 @@ pub struct FaultTree {
     pub failure_modes: Vec<String>,
     pub root_causes: Vec<TreeRootCause>,
     pub transfers: Vec<TreeTransfer>,
+    /// A subtree with a transfer address instead of its own failure modes.
+    pub subtree: Option<Subtree>,
+    /// Alias of the tree's root node in its diagram.
+    pub root_alias: String,
+    /// Display name of the root node; empty when it has none.
+    pub title: String,
+    /// Source line of the root node.
+    pub line: usize,
+}
+
+/// The transfer destination a [`FaultTree`] stands for when it is not a
+/// failure-mode tree.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Subtree {
+    /// Names a `$TransferInGate` target can use: `FailureMode.EventAlias` for
+    /// each failure mode of the enclosing tree, or the `$TransferOutEvent` alias.
+    addresses: Vec<String>,
+    /// A `$TransferOutEvent` root (reachable only by transfer) rather than an
+    /// intermediate event of a failure-mode tree.
+    standalone: bool,
 }
 
 /// One generated `RootCause` TRLC record (see [`render_trlc_stub`]), merged
@@ -172,6 +201,49 @@ pub enum FtaError {
          to transfer into)"
     )]
     InvalidTransferInAlias { line: usize, alias: String },
+    #[error("FTA macro {macro_name} at line {line}: {message}")]
+    InvalidTransferSyntax {
+        macro_name: String,
+        line: usize,
+        message: String,
+    },
+    #[error("FTA {diagram}:{line}: duplicate local $TransferInGate alias {alias:?}")]
+    DuplicateTransferAlias {
+        diagram: String,
+        line: usize,
+        alias: String,
+    },
+    #[error(
+        "FTA {diagram}:{line}: $TransferInGate {alias:?} label {label:?} does not match \
+         destination label {expected:?}"
+    )]
+    TransferLabelMismatch {
+        diagram: String,
+        line: usize,
+        alias: String,
+        label: String,
+        expected: String,
+    },
+    #[error(
+        "FTA {diagram}:{line}: duplicate $TransferOutEvent {alias:?}; first defined in \
+         {first_diagram}:{first_line}"
+    )]
+    DuplicateTransferOut {
+        diagram: String,
+        line: usize,
+        alias: String,
+        first_diagram: String,
+        first_line: usize,
+    },
+    #[error(
+        "FTA {diagram}:{line}: $TransferOutEvent {alias:?} is not reached by any failure mode \
+         [check mode]"
+    )]
+    UnreachableTransferOut {
+        diagram: String,
+        line: usize,
+        alias: String,
+    },
     #[error(
         "FTA {diagram}:{line}: $RootCause alias {alias:?} must be a plain TRLC identifier -- \
          dotted 'Package.Name' aliases are no longer supported for root causes"
@@ -184,8 +256,8 @@ pub enum FtaError {
     #[error(
         "FTA {diagram}:{line}: $TransferInGate {alias:?} has the same alias as another node of \
          the diagram (e.g. the first failure mode of a $FailureMode), so PlantUML would draw both \
-         as one shape; transfer into another failure mode of that tree ($FailureMode fm2..fm8) \
-         or move that tree into its own diagram"
+         as one shape; use a unique gate alias (four-argument form), or transfer into another \
+         failure mode of that tree ($FailureMode fm2..fm8) or move that tree into its own diagram"
     )]
     TransferAliasCollision {
         diagram: String,
@@ -193,8 +265,8 @@ pub enum FtaError {
         alias: String,
     },
     #[error(
-        "FTA {diagram}:{line}: $TransferInGate {target:?} does not name a failure mode of any \
-         $FailureMode in the diagrams of this safety analysis"
+        "FTA {diagram}:{line}: $TransferInGate {target:?} does not name a failure mode or \
+         reusable event in the diagrams of this safety analysis"
     )]
     UnknownTransferTarget {
         diagram: String,
@@ -202,8 +274,8 @@ pub enum FtaError {
         target: String,
     },
     #[error(
-        "FTA {diagram}:{line}: $TransferInGate {target:?} is ambiguous; it is covered by \
-         several $FailureMode calls ({owners})"
+        "FTA {diagram}:{line}: $TransferInGate {target:?} is ambiguous; it matches \
+         several destination nodes ({owners})"
     )]
     AmbiguousTransferTarget {
         diagram: String,
@@ -223,7 +295,7 @@ pub enum FtaError {
     },
     #[error(
         "FTA {diagram}:{line}: $RootCause {alias:?} does not connect to any failure mode \
-         [check mode]"
+         or transfer-out event [check mode]"
     )]
     DanglingRootCause {
         diagram: String,
@@ -232,7 +304,7 @@ pub enum FtaError {
     },
     #[error(
         "FTA {diagram}:{line}: $TransferInGate {alias:?} does not connect to any failure mode \
-         [check mode]"
+         or transfer-out event [check mode]"
     )]
     DanglingTransferGate {
         diagram: String,
@@ -240,7 +312,7 @@ pub enum FtaError {
         alias: String,
     },
     #[error(
-        "FTA $TransferInGate cycle (failure mode, diagram:line of its transferring gate): {cycle}"
+        "FTA $TransferInGate cycle (destination alias, diagram:line of its transferring gate): {cycle}"
     )]
     TransferCycle {
         cycle: String,
@@ -292,6 +364,28 @@ impl ToFinding for FtaError {
             }
             Self::InvalidTransferInAlias { line, .. } => {
                 ("fta.invalid-transfer-alias", vec![at("", *line)])
+            }
+            Self::InvalidTransferSyntax { line, .. } => {
+                ("fta.invalid-transfer-syntax", vec![at("", *line)])
+            }
+            Self::DuplicateTransferAlias { diagram, line, .. } => {
+                ("fta.duplicate-transfer-alias", vec![at(diagram, *line)])
+            }
+            Self::TransferLabelMismatch { diagram, line, .. } => {
+                ("fta.transfer-label-mismatch", vec![at(diagram, *line)])
+            }
+            Self::DuplicateTransferOut {
+                diagram,
+                line,
+                first_diagram,
+                first_line,
+                ..
+            } => (
+                "fta.duplicate-transfer-out",
+                vec![at(diagram, *line), at(first_diagram, *first_line)],
+            ),
+            Self::UnreachableTransferOut { diagram, line, .. } => {
+                ("fta.unreachable-transfer-out", vec![at(diagram, *line)])
             }
             Self::InvalidRootCauseAlias { diagram, line, .. } => {
                 ("fta.invalid-root-cause-alias", vec![at(diagram, *line)])
@@ -377,6 +471,7 @@ impl FtaError {
                 | Self::NonStringArg { .. }
                 | Self::InvalidFailureModeFqn { .. }
                 | Self::InvalidTransferInAlias { .. }
+                | Self::InvalidTransferSyntax { .. }
         )
     }
 }
@@ -462,6 +557,7 @@ impl FtaModel {
                         alias,
                         connection: None,
                         gate_kind: None,
+                        transfer_target: None,
                         failure_modes,
                         line,
                     }
@@ -472,6 +568,7 @@ impl FtaModel {
                     alias: string_arg(call, 1)?,
                     connection: Some(string_arg(call, 2)?),
                     gate_kind: None,
+                    transfer_target: None,
                     failure_modes: Vec::new(),
                     line,
                 },
@@ -481,6 +578,7 @@ impl FtaModel {
                     alias: string_arg(call, 1)?,
                     connection: Some(string_arg(call, 2)?),
                     gate_kind: None,
+                    transfer_target: None,
                     failure_modes: Vec::new(),
                     line,
                 },
@@ -491,19 +589,66 @@ impl FtaModel {
                         TRANSFER_IN_GATE => GateKind::TransferIn,
                         _ => unreachable!("matched only by the outer arm pattern"),
                     };
-                    let alias = string_arg(call, 0)?;
-                    if gate_kind == GateKind::TransferIn && !is_valid_trlc_fqn(&alias) {
+                    let transfer = gate_kind == GateKind::TransferIn;
+                    let explicit = transfer && call.args.len() == 4;
+                    let syntax_error = |message: &str| FtaError::InvalidTransferSyntax {
+                        macro_name: call.name.clone(),
+                        line: line.unwrap_or(0),
+                        message: message.into(),
+                    };
+                    if transfer && !matches!(call.args.len(), 2 | 4) {
+                        return Err(syntax_error("expected two or four arguments"));
+                    }
+                    let alias = string_arg(call, if explicit { 2 } else { 0 })?;
+                    if transfer && !explicit && !is_valid_trlc_fqn(&alias) {
                         return Err(FtaError::InvalidTransferInAlias {
                             line: line.unwrap_or(0),
                             alias,
                         });
                     }
+                    let transfer_target = if explicit {
+                        let target = string_arg(call, 1)?;
+                        if !is_valid_identifier(&alias)
+                            || target.split('.').count() > 3
+                            || !target.split('.').all(is_valid_identifier)
+                        {
+                            return Err(syntax_error("invalid gate alias or transfer destination"));
+                        }
+                        Some(target)
+                    } else {
+                        None
+                    };
                     FtaNode {
                         kind: NodeKind::Gate,
-                        name: None,
+                        name: explicit.then(|| string_arg(call, 0)).transpose()?,
                         alias,
-                        connection: Some(string_arg(call, 1)?),
+                        connection: Some(string_arg(call, if explicit { 3 } else { 1 })?),
                         gate_kind: Some(gate_kind),
+                        transfer_target,
+                        failure_modes: Vec::new(),
+                        line,
+                    }
+                }
+                TRANSFER_OUT_EVENT => {
+                    let syntax_error = || FtaError::InvalidTransferSyntax {
+                        macro_name: call.name.clone(),
+                        line: line.unwrap_or(0),
+                        message: "expected two arguments and a plain event alias".into(),
+                    };
+                    if call.args.len() != 2 {
+                        return Err(syntax_error());
+                    }
+                    let alias = string_arg(call, 1)?;
+                    if !is_valid_identifier(&alias) {
+                        return Err(syntax_error());
+                    }
+                    FtaNode {
+                        kind: NodeKind::TransferOut,
+                        name: Some(string_arg(call, 0)?),
+                        alias,
+                        connection: None,
+                        gate_kind: None,
+                        transfer_target: None,
                         failure_modes: Vec::new(),
                         line,
                     }
@@ -525,7 +670,7 @@ impl FtaModel {
     /// On a duplicate alias the last node wins and a warning is emitted; in
     /// `strict` mode a [`FtaError::DuplicateAlias`] is pushed to `findings` instead.
     /// `$TransferInGate` nodes are left out: nothing connects below them and
-    /// their alias is a failure-mode name that may repeat or equal another node's.
+    /// their alias is a destination name that may repeat or equal another node's.
     fn alias_index(
         &self,
         diagram: &str,
@@ -556,44 +701,42 @@ impl FtaModel {
         map
     }
 
-    /// Resolve the top node (`$FailureMode`) a node ultimately connects to by
-    /// walking the `connection` parent links upward.  Returns `None` when the
-    /// chain does not terminate at a known failure mode (dangling or cyclic
-    /// diagram).  `by_alias` is the precomputed [`alias_index`], so each step is
-    /// O(1).
-    fn root_for<'a>(
+    /// Return the chain from a node to its root, or nothing if it is dangling or cyclic.
+    fn ancestors<'a>(
         &self,
         start: &'a FtaNode,
         by_alias: &HashMap<&str, &'a FtaNode>,
-    ) -> Option<&'a FtaNode> {
+    ) -> Vec<&'a FtaNode> {
+        let mut chain = vec![start];
         let mut current = start;
-        // Bound the walk by node count to defend against cyclic connections.
-        for _ in 0..=self.nodes.len() {
-            if current.kind == NodeKind::FailureMode {
-                return Some(current);
+        while let Some(parent) = current
+            .connection
+            .as_deref()
+            .and_then(|alias| by_alias.get(alias).copied())
+        {
+            if chain.len() > self.nodes.len() {
+                return vec![];
             }
-            let parent_alias = current.connection.as_deref()?;
-            current = by_alias.get(parent_alias).copied()?;
+            chain.push(parent);
+            current = parent;
         }
-        None
+        if matches!(current.kind, NodeKind::FailureMode | NodeKind::TransferOut) {
+            chain
+        } else {
+            vec![]
+        }
     }
 
-    /// Assemble the fault trees of this diagram: one per `$FailureMode` call,
-    /// holding its own root causes and `$TransferInGate` targets.  Root causes
-    /// and transfer gates that do not connect to any failure mode are dropped
-    /// with a `warn!` naming the alias, diagram and line so a malformed fault
-    /// tree is visible in the build log rather than quietly losing a root cause
-    /// from the safety chain.  A transfer gate whose alias equals another
-    /// node's alias is an error (PlantUML would merge both into one shape).
-    /// Transfers are linked across trees by [`merge_root_causes`].
+    /// Collect failure-mode trees and candidate transfer destinations in this diagram.
     pub fn fault_trees(&self, puml_basename: &str) -> Result<Vec<FaultTree>, FtaError> {
         self.fault_trees_with(puml_basename, false)
     }
 
     /// Like [`fault_trees`](Self::fault_trees); in `strict` mode a duplicate
     /// alias, a root cause or a transfer gate that does not connect to any
-    /// failure mode is an error instead of a warning. All such findings of the
-    /// diagram are reported together in a [`FtaError::Multiple`].
+    /// failure mode or transfer-out event is an error instead of a warning. All
+    /// such findings of the diagram are reported together in a
+    /// [`FtaError::Multiple`].
     pub fn fault_trees_with(
         &self,
         puml_basename: &str,
@@ -601,27 +744,63 @@ impl FtaModel {
     ) -> Result<Vec<FaultTree>, FtaError> {
         let mut findings = Vec::new();
         let by_alias = self.alias_index(puml_basename, strict, &mut findings);
-        if let Some(gate) = self
-            .iter_kind(NodeKind::Gate)
-            .filter(|g| is_transfer_in(g))
-            .find(|g| by_alias.contains_key(g.alias.as_str()))
-        {
-            return Err(FtaError::TransferAliasCollision {
-                diagram: puml_basename.to_string(),
-                line: gate.line.unwrap_or(0),
-                alias: gate.alias.clone(),
-            });
+        let mut explicit_aliases = BTreeSet::new();
+        for gate in self.iter_kind(NodeKind::Gate).filter(|g| is_transfer_in(g)) {
+            let line = gate.line.unwrap_or(0);
+            if by_alias.contains_key(gate.alias.as_str()) {
+                return Err(FtaError::TransferAliasCollision {
+                    diagram: puml_basename.to_string(),
+                    line,
+                    alias: gate.alias.clone(),
+                });
+            }
+            if gate.transfer_target.is_some() && !explicit_aliases.insert(&gate.alias) {
+                return Err(FtaError::DuplicateTransferAlias {
+                    diagram: puml_basename.to_string(),
+                    line,
+                    alias: gate.alias.clone(),
+                });
+            }
         }
-        let tops: Vec<&FtaNode> = self.iter_kind(NodeKind::FailureMode).collect();
-        let mut trees: Vec<FaultTree> = tops
-            .iter()
-            .map(|top| FaultTree {
+        // Each destination projects only the causes and outgoing gates below it.
+        let mut trees = Vec::new();
+        let mut indices: HashMap<&str, Vec<usize>> = HashMap::new();
+        for top in &self.nodes {
+            let subtree = match top.kind {
+                NodeKind::FailureMode => None,
+                NodeKind::TransferOut => Some(Subtree {
+                    addresses: vec![top.alias.clone()],
+                    standalone: true,
+                }),
+                NodeKind::IntermediateEvent => {
+                    let chain = self.ancestors(top, &by_alias);
+                    let Some(root) = chain.last().filter(|n| n.kind == NodeKind::FailureMode)
+                    else {
+                        continue;
+                    };
+                    Some(Subtree {
+                        addresses: root
+                            .failure_modes
+                            .iter()
+                            .map(|fm| format!("{fm}.{}", top.alias))
+                            .collect(),
+                        standalone: false,
+                    })
+                }
+                _ => continue,
+            };
+            indices.entry(&top.alias).or_default().push(trees.len());
+            trees.push(FaultTree {
                 diagram: puml_basename.to_string(),
                 failure_modes: top.failure_modes.clone(),
                 root_causes: Vec::new(),
                 transfers: Vec::new(),
-            })
-            .collect();
+                subtree,
+                root_alias: top.alias.clone(),
+                title: top.name.clone().unwrap_or_default(),
+                line: top.line.unwrap_or(0),
+            });
+        }
 
         for rc in self.iter_kind(NodeKind::RootCause) {
             let line = rc.line.unwrap_or(0);
@@ -632,7 +811,8 @@ impl FtaModel {
                     alias: rc.alias.clone(),
                 });
             }
-            let Some(top) = self.root_for(rc, &by_alias) else {
+            let chain = self.ancestors(rc, &by_alias);
+            if chain.is_empty() {
                 if strict {
                     findings.push(FtaError::DanglingRootCause {
                         diagram: puml_basename.to_string(),
@@ -647,11 +827,13 @@ impl FtaModel {
                     puml_basename, line, rc.alias,
                 );
                 continue;
-            };
-            for (tree, tree_top) in trees.iter_mut().zip(&tops) {
-                if tree_top.alias == top.alias
-                    && !tree.root_causes.iter().any(|r| r.name == rc.alias)
-                {
+            }
+            for &index in chain
+                .iter()
+                .flat_map(|node| indices.get(node.alias.as_str()).into_iter().flatten())
+            {
+                let tree = &mut trees[index];
+                if !tree.root_causes.iter().any(|r| r.name == rc.alias) {
                     tree.root_causes.push(TreeRootCause {
                         name: rc.alias.clone(),
                         title: rc.name.clone().unwrap_or_default(),
@@ -665,7 +847,8 @@ impl FtaModel {
         let transfer_gates = self.iter_kind(NodeKind::Gate).filter(|g| is_transfer_in(g));
         for gate in transfer_gates {
             let line = gate.line.unwrap_or(0);
-            let Some(top) = self.root_for(gate, &by_alias) else {
+            let chain = self.ancestors(gate, &by_alias);
+            if chain.is_empty() {
                 if strict {
                     findings.push(FtaError::DanglingTransferGate {
                         diagram: puml_basename.to_string(),
@@ -680,13 +863,20 @@ impl FtaModel {
                     puml_basename, line, gate.alias,
                 );
                 continue;
-            };
-            for (tree, tree_top) in trees.iter_mut().zip(&tops) {
-                if tree_top.alias == top.alias
-                    && !tree.transfers.iter().any(|t| t.target == gate.alias)
-                {
+            }
+            for &index in chain
+                .iter()
+                .flat_map(|node| indices.get(node.alias.as_str()).into_iter().flatten())
+            {
+                let tree = &mut trees[index];
+                if !tree.transfers.iter().any(|t| t.alias == gate.alias) {
                     tree.transfers.push(TreeTransfer {
-                        target: gate.alias.clone(),
+                        target: gate
+                            .transfer_target
+                            .clone()
+                            .unwrap_or_else(|| gate.alias.clone()),
+                        alias: gate.alias.clone(),
+                        label: gate.name.clone(),
                         line,
                     });
                 }
@@ -701,15 +891,26 @@ impl FtaModel {
     }
 }
 
-/// Link every `$TransferInGate` to the fault tree whose `$FailureMode` covers
-/// the gate's target failure mode, and give each tree the root causes of all
-/// trees it transfers into, directly or transitively.  `trees` must hold the
-/// trees of every diagram of one `fault_trees` target.
-///
-/// Fails when a target is covered by no tree or by several, or when transfers
-/// form a cycle (including a tree transferring into itself).  Warns about each
-/// tree that still has no root cause afterwards.
+/// [`resolve`] without the strict checks; for tests that only need the inherited causes.
+#[cfg(test)]
 fn resolve_transfers(trees: &mut [FaultTree]) -> Result<(), FtaError> {
+    resolve(trees, false).map(|_| ())
+}
+
+/// Link every `$TransferInGate` to the destination it names (a failure-mode
+/// tree, an intermediate event of one, or a `$TransferOutEvent`) and give each
+/// tree the root causes below all destinations it transfers into, directly or
+/// transitively.  `trees` must hold the trees of every diagram of one
+/// `fault_trees` target.  Returns `edges[i]`, the destination tree of each gate
+/// of tree `i`, in gate order.
+///
+/// Fails when a target is covered by no tree or by several, when a gate label
+/// does not match its destination, or when transfers form a cycle (including a
+/// tree transferring into itself).  A `$TransferOutEvent` no failure mode reaches
+/// is warned about, or with `strict` reported as an error for each such event.
+/// Also warns about each failure mode tree that still has no root cause and about
+/// a gate transferring into a branch of its own tree.
+fn resolve(trees: &mut [FaultTree], strict: bool) -> Result<Vec<Vec<usize>>, FtaError> {
     let edges = transfer_edges(trees)?;
     if let Some(cycle) = find_cycle(&edges) {
         let (description, places) = describe_cycle(trees, &cycle);
@@ -730,30 +931,111 @@ fn resolve_transfers(trees: &mut [FaultTree]) -> Result<(), FtaError> {
         }
         for j in (0..own.len()).filter(|&j| reachable[j]) {
             for rc in &own[j] {
-                if !tree.root_causes.iter().any(|r| r.name == rc.name) {
+                if !tree
+                    .root_causes
+                    .iter()
+                    .any(|r| r.name == rc.name && r.title == rc.title)
+                {
                     tree.root_causes.push(rc.clone());
                 }
             }
         }
     }
 
-    for tree in trees.iter().filter(|t| t.root_causes.is_empty()) {
+    let mut used = vec![false; trees.len()];
+    let mut pending: Vec<_> = trees
+        .iter()
+        .enumerate()
+        .filter(|(_, tree)| tree.subtree.is_none())
+        .map(|(i, _)| i)
+        .collect();
+    while let Some(i) = pending.pop() {
+        if !std::mem::replace(&mut used[i], true) {
+            pending.extend(&edges[i]);
+        }
+    }
+    let mut unreachable = Vec::new();
+    for (i, tree) in trees.iter().enumerate() {
+        if !used[i] && tree.subtree.as_ref().is_some_and(|s| s.standalone) {
+            unreachable.push(FtaError::UnreachableTransferOut {
+                diagram: tree.diagram.clone(),
+                line: tree.line,
+                alias: tree.root_alias.clone(),
+            });
+        }
+    }
+    if strict {
+        match unreachable.len() {
+            0 => {}
+            1 => return Err(unreachable.remove(0)),
+            _ => return Err(FtaError::Multiple(unreachable)),
+        }
+    }
+    for finding in &unreachable {
+        warn!("{finding}");
+    }
+    warn_transfers_into_own_tree(trees, &edges);
+    for tree in trees
+        .iter()
+        .filter(|t| t.subtree.is_none() && t.root_causes.is_empty())
+    {
         warn!(
             "FTA {}: failure mode(s) {:?} have no root cause; they stay uncovered \
              in the traceability report",
             tree.diagram, tree.failure_modes,
         );
     }
-    Ok(())
+    Ok(edges)
 }
 
-/// `edges[i]` lists the trees tree `i` transfers into (de-duplicated, in
-/// transfer order).
+/// Warn about each gate of a failure-mode tree that transfers into an
+/// intermediate event of that same tree: its causes are already part of it.
+fn warn_transfers_into_own_tree(trees: &[FaultTree], edges: &[Vec<usize>]) {
+    for (tree, targets) in trees.iter().zip(edges).filter(|(t, _)| t.subtree.is_none()) {
+        for (transfer, &target) in tree.transfers.iter().zip(targets) {
+            let own_branch = trees[target].subtree.as_ref().is_some_and(|s| {
+                !s.standalone
+                    && tree.failure_modes.iter().any(|fm| {
+                        s.addresses.iter().any(|address| {
+                            address
+                                .strip_prefix(fm.as_str())
+                                .is_some_and(|rest| rest.starts_with('.'))
+                        })
+                    })
+            });
+            if own_branch {
+                warn!(
+                    "FTA {}:{}: $TransferInGate {:?} transfers into {:?}, a branch of its own \
+                     failure mode tree; its root causes already belong to that tree",
+                    tree.diagram, transfer.line, transfer.alias, transfer.target,
+                );
+            }
+        }
+    }
+}
+
+/// `edges[i]` lists the destination of each gate of tree `i`, in gate order.
 fn transfer_edges(trees: &[FaultTree]) -> Result<Vec<Vec<usize>>, FtaError> {
     let mut owners: HashMap<&str, Vec<usize>> = HashMap::new();
     for (i, tree) in trees.iter().enumerate() {
-        for fm in &tree.failure_modes {
-            owners.entry(fm.as_str()).or_default().push(i);
+        for address in tree
+            .subtree
+            .as_ref()
+            .map_or(&tree.failure_modes, |s| &s.addresses)
+        {
+            let entries = owners.entry(address.as_str()).or_default();
+            if let Some(&first) = entries.first() {
+                if tree.subtree.as_ref().is_some_and(|s| s.standalone) {
+                    return Err(FtaError::DuplicateTransferOut {
+                        diagram: tree.diagram.clone(),
+                        line: tree.line,
+                        alias: address.clone(),
+                        first_diagram: trees[first].diagram.clone(),
+                        first_line: trees[first].line,
+                    });
+                }
+            }
+            entries.push(i);
         }
     }
 
@@ -773,7 +1055,7 @@ fn transfer_edges(trees: &[FaultTree]) -> Result<Vec<Vec<usize>>, FtaError> {
                 Some(several) => {
                     let owners = several
                         .iter()
-                        .map(|&j| trees[j].diagram.as_str())
+                        .map(|&j| format!("{}:{}", trees[j].diagram, trees[j].line))
                         .collect::<Vec<_>>()
                         .join(", ");
                     return Err(FtaError::AmbiguousTransferTarget {
@@ -784,9 +1066,19 @@ fn transfer_edges(trees: &[FaultTree]) -> Result<Vec<Vec<usize>>, FtaError> {
                     });
                 }
             };
-            if !edges[i].contains(&target_tree) {
-                edges[i].push(target_tree);
+            if let Some(label) = &transfer.label {
+                let expected = &trees[target_tree].title;
+                if label != expected {
+                    return Err(FtaError::TransferLabelMismatch {
+                        diagram: tree.diagram.clone(),
+                        line: transfer.line,
+                        alias: transfer.alias.clone(),
+                        label: label.clone(),
+                        expected: expected.clone(),
+                    });
+                }
             }
+            edges[i].push(target_tree);
         }
     }
     Ok(edges)
@@ -804,13 +1096,18 @@ fn describe_cycle(trees: &[FaultTree], cycle: &[usize]) -> (String, Vec<(String,
             let line = from
                 .transfers
                 .iter()
-                .find(|t| to.failure_modes.contains(&t.target))
+                .find(|t| {
+                    to.subtree
+                        .as_ref()
+                        .map_or(&to.failure_modes, |s| &s.addresses)
+                        .contains(&t.target)
+                })
                 .map_or(0, |t| t.line);
             places.push((from.diagram.clone(), line));
-            format!("{} ({}:{})", from.failure_modes[0], from.diagram, line)
+            format!("{} ({}:{})", from.root_alias, from.diagram, line)
         })
         .collect();
-    steps.push(trees[cycle[0]].failure_modes[0].clone());
+    steps.push(trees[cycle[0]].root_alias.clone());
     (steps.join(" -> "), places)
 }
 
@@ -875,10 +1172,34 @@ fn find_cycle(edges: &[Vec<usize>]) -> Option<Vec<usize>> {
 /// the same root cause carries two different titles.  Warns about each tree
 /// that has no root cause.
 pub fn merge_root_causes(trees: &[FaultTree]) -> Result<Vec<RootCauseStub>, FtaError> {
-    let mut trees = trees.to_vec();
-    resolve_transfers(&mut trees)?;
+    analyze(trees, false).map(|(causes, _)| causes)
+}
+
+/// Resolve the diagram set and produce traceability and rendering evidence.
+pub fn analyze(
+    trees: &[FaultTree],
+    strict: bool,
+) -> Result<(Vec<RootCauseStub>, String), FtaError> {
+    let targets: BTreeSet<_> = trees
+        .iter()
+        .flat_map(|t| t.transfers.iter().map(|g| g.target.as_str()))
+        .collect();
+    let authored: Vec<_> = trees
+        .iter()
+        .filter(|tree| {
+            tree.subtree.as_ref().is_none_or(|s| {
+                s.standalone
+                    || s.addresses
+                        .iter()
+                        .any(|alias| targets.contains(alias.as_str()))
+            })
+        })
+        .cloned()
+        .collect();
+    let mut trees = authored.clone();
+    let edges = resolve(&mut trees, strict)?;
     let mut merged: BTreeMap<String, RootCauseStub> = BTreeMap::new();
-    for tree in &trees {
+    for tree in trees.iter().filter(|t| t.subtree.is_none()) {
         for rc in &tree.root_causes {
             let Some(existing) = merged.get_mut(&rc.name) else {
                 merged.insert(
@@ -911,7 +1232,8 @@ pub fn merge_root_causes(trees: &[FaultTree]) -> Result<Vec<RootCauseStub>, FtaE
             }
         }
     }
-    Ok(merged.into_values().collect())
+    let json = render_index(&authored, &trees, &edges);
+    Ok((merged.into_values().collect(), json))
 }
 
 /// Render merged [`RootCauseStub`]s (see [`merge_root_causes`]) as one TRLC
@@ -945,10 +1267,42 @@ pub fn render_trlc_stub(package: &str, root_causes: &[RootCauseStub]) -> String 
 
 /// Render the fault trees as the JSON index of what each diagram draws
 /// (`fault_trees.json`): per tree its diagram, the failure modes of its top
-/// node, its own root causes and the failure modes its transfer gates lead to.
+/// node, its own root causes and the targets its transfer gates name.
 /// Pass the trees as produced per diagram, before [`merge_root_causes`] adds
 /// inherited root causes, which a diagram does not draw.
+///
+/// This form has no transfer evidence (`transfer_links`, `via`); [`analyze`]
+/// adds both.
 pub fn render_fault_trees_json(trees: &[FaultTree]) -> String {
+    render_index(trees, &[], &[])
+}
+
+/// The JSON index of [`render_fault_trees_json`] plus, when `edges` resolved the
+/// transfers (see [`resolve`]):
+/// - `trees` also lists the `$TransferOutEvent` roots, with empty
+///   `failure_modes`; their `transfers` entries may be transfer-out aliases or
+///   `FailureMode.EventAlias` rather than failure-mode names;
+/// - `transfer_links`: for every gate of a failure-mode or transfer-out tree,
+///   the gate and the diagram and alias of the destination it resolves to;
+/// - `via`: for each root cause and failure mode, the gates through which the
+///   failure mode inherits the cause. Causes the failure mode's tree draws
+///   itself are not listed.
+///
+/// Both additions are optional, so the format stays at `version` 1.
+fn render_index(authored: &[FaultTree], resolved: &[FaultTree], edges: &[Vec<usize>]) -> String {
+    #[derive(Clone, Ord, PartialOrd, Eq, PartialEq, Serialize)]
+    struct Gate<'a> {
+        diagram: &'a str,
+        line: usize,
+        alias: &'a str,
+    }
+    #[derive(Serialize)]
+    struct TransferLink<'a> {
+        gate: Gate<'a>,
+        target: &'a str,
+        destination_diagram: &'a str,
+        destination_alias: &'a str,
+    }
     #[derive(Serialize)]
     struct TreeJson<'a> {
         diagram: &'a str,
@@ -960,11 +1314,77 @@ pub fn render_fault_trees_json(trees: &[FaultTree]) -> String {
     struct IndexJson<'a> {
         version: u32,
         trees: Vec<TreeJson<'a>>,
+        #[serde(skip_serializing_if = "Vec::is_empty")]
+        transfer_links: Vec<TransferLink<'a>>,
+        #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+        via: BTreeMap<&'a str, BTreeMap<&'a str, BTreeSet<Gate<'a>>>>,
+    }
+    let mut via = BTreeMap::<_, BTreeMap<_, BTreeSet<_>>>::new();
+    let mut transfer_links = Vec::new();
+    for (i, tree) in authored
+        .iter()
+        .enumerate()
+        .filter(|(_, t)| t.subtree.is_none())
+    {
+        let mut pending = vec![i];
+        let mut visited = BTreeSet::new();
+        while let Some(j) = pending.pop() {
+            if !visited.insert(j) {
+                continue;
+            }
+            let Some(targets) = edges.get(j) else {
+                continue;
+            };
+            for (transfer, &target) in authored[j].transfers.iter().zip(targets) {
+                pending.push(target);
+                for cause in resolved[target]
+                    .root_causes
+                    .iter()
+                    .filter(|cause| tree.root_causes.iter().all(|own| own.name != cause.name))
+                {
+                    for fm in &tree.failure_modes {
+                        via.entry(cause.name.as_str())
+                            .or_default()
+                            .entry(fm.as_str())
+                            .or_default()
+                            .insert(Gate {
+                                diagram: &authored[j].diagram,
+                                line: transfer.line,
+                                alias: &transfer.alias,
+                            });
+                    }
+                }
+            }
+        }
+    }
+    for (i, tree) in authored
+        .iter()
+        .enumerate()
+        .filter(|(_, t)| t.subtree.as_ref().is_none_or(|s| s.standalone))
+    {
+        for (transfer, &target) in tree
+            .transfers
+            .iter()
+            .zip(edges.get(i).into_iter().flatten())
+        {
+            let destination = &authored[target];
+            transfer_links.push(TransferLink {
+                gate: Gate {
+                    diagram: &tree.diagram,
+                    line: transfer.line,
+                    alias: &transfer.alias,
+                },
+                target: &transfer.target,
+                destination_diagram: &destination.diagram,
+                destination_alias: &destination.root_alias,
+            });
+        }
     }
     let index = IndexJson {
         version: 1,
-        trees: trees
+        trees: authored
             .iter()
+            .filter(|t| t.subtree.as_ref().is_none_or(|s| s.standalone))
             .map(|tree| TreeJson {
                 diagram: &tree.diagram,
                 failure_modes: &tree.failure_modes,
@@ -972,6 +1392,8 @@ pub fn render_fault_trees_json(trees: &[FaultTree]) -> String {
                 transfers: tree.transfers.iter().map(|t| t.target.as_str()).collect(),
             })
             .collect(),
+        transfer_links,
+        via,
     };
     let mut json = serde_json::to_string_pretty(&index).expect("fault trees serialize to JSON");
     json.push('\n');
@@ -1046,7 +1468,12 @@ $RootCause("No More Coffee", "NoMoreCoffee", "AG2")
     #[test]
     fn fault_tree_groups_root_causes_under_failure_mode() {
         let model = model_from(SAMPLE);
-        let trees = model.fault_trees("sample_fta.puml").expect("fault trees");
+        let trees: Vec<_> = model
+            .fault_trees("sample_fta.puml")
+            .expect("fault trees")
+            .into_iter()
+            .filter(|tree| tree.subtree.is_none())
+            .collect();
         assert_eq!(trees.len(), 1);
         assert_eq!(trees[0].diagram, "sample_fta.puml");
         assert_eq!(
@@ -1347,6 +1774,10 @@ $RootCause("No More Coffee", "NoMoreCoffee", "AG2")
                 })
                 .collect(),
             transfers: Vec::new(),
+            subtree: None,
+            root_alias: fms[0].into(),
+            title: String::new(),
+            line: 0,
         }
     }
 
@@ -1356,6 +1787,8 @@ $RootCause("No More Coffee", "NoMoreCoffee", "AG2")
             .enumerate()
             .map(|(i, target)| TreeTransfer {
                 target: target.to_string(),
+                alias: target.to_string(),
+                label: None,
                 line: 10 + i,
             })
             .collect();
@@ -1366,6 +1799,93 @@ $RootCause("No More Coffee", "NoMoreCoffee", "AG2")
         let mut names: Vec<&str> = tree.root_causes.iter().map(|r| r.name.as_str()).collect();
         names.sort_unstable();
         names
+    }
+
+    #[test]
+    fn check_reports_unreachable_partial_tree_without_generating_orphan_root_causes() {
+        let model = model_from_stmts(vec![
+            mk_call(TRANSFER_OUT_EVENT, &["Shared", "Shared"], 2),
+            mk_call(ROOT_CAUSE, &["Root cause", "Cause", "Shared"], 3),
+        ]);
+        let trees = model.fault_trees("partial.puml").unwrap();
+        let error = analyze(&trees, true).unwrap_err();
+        assert!(
+            matches!(error, FtaError::UnreachableTransferOut { ref diagram, line: 2, .. } if diagram == "partial.puml")
+        );
+        assert!(analyze(&trees, false).unwrap().0.is_empty());
+    }
+
+    #[test]
+    fn check_reports_every_unreachable_partial_tree_together() {
+        let model = model_from_stmts(vec![
+            mk_call(TRANSFER_OUT_EVENT, &["First", "First"], 2),
+            mk_call(TRANSFER_OUT_EVENT, &["Second", "Second"], 3),
+        ]);
+        let error = analyze(&model.fault_trees("partial.puml").unwrap(), true).unwrap_err();
+        let findings = error.to_findings();
+        assert_eq!(findings.len(), 2);
+        assert!(findings
+            .iter()
+            .all(|finding| finding.rule() == "fta.unreachable-transfer-out"));
+    }
+
+    #[test]
+    fn explicit_transfer_rejects_mismatched_label_at_the_gate() {
+        let model = model_from_stmts(vec![
+            mk_call(FAILURE_MODE, &["A", "Demo.A"], 1),
+            mk_call(
+                TRANSFER_IN_GATE,
+                &["Wrong label", "Shared", "Gate", "Demo.A"],
+                2,
+            ),
+            mk_call(TRANSFER_OUT_EVENT, &["Shared", "Shared"], 3),
+        ]);
+        let error = analyze(&model.fault_trees("mixed.puml").unwrap(), false).unwrap_err();
+        assert!(matches!(
+            error,
+            FtaError::TransferLabelMismatch { line: 2, .. }
+        ));
+        assert!(error
+            .to_string()
+            .contains("does not match destination label"));
+    }
+
+    #[test]
+    fn duplicate_explicit_gate_alias_is_not_reported_as_an_alias_collision() {
+        let model = model_from_stmts(vec![
+            mk_call(FAILURE_MODE, &["A", "Demo.A"], 1),
+            mk_call(TRANSFER_IN_GATE, &["S", "S", "Gate", "Demo.A"], 2),
+            mk_call(TRANSFER_IN_GATE, &["S", "S", "Gate", "Demo.A"], 3),
+        ]);
+        let error = model.fault_trees("dup.puml").unwrap_err();
+        assert!(matches!(
+            error,
+            FtaError::DuplicateTransferAlias { line: 3, .. }
+        ));
+    }
+
+    #[test]
+    fn transfer_out_event_with_one_argument_is_a_syntax_error() {
+        let file = ProcedureFile {
+            stmts: vec![mk_call(TRANSFER_OUT_EVENT, &["Shared"], 4)],
+        };
+        assert!(matches!(
+            FtaModel::from_procedure_file(&file).unwrap_err(),
+            FtaError::InvalidTransferSyntax { line: 4, .. }
+        ));
+    }
+
+    #[test]
+    fn ambiguous_target_names_the_line_of_each_owner() {
+        let model = model_from_stmts(vec![
+            mk_call(FAILURE_MODE, &["A", "Demo.A"], 1),
+            mk_call(INTERMEDIATE_EVENT, &["X", "X", "Demo.A"], 2),
+            mk_call(INTERMEDIATE_EVENT, &["X", "X", "Demo.A"], 3),
+            mk_call(FAILURE_MODE, &["B", "Demo.B"], 4),
+            mk_call(TRANSFER_IN_GATE, &["X", "Demo.A.X", "XIn", "Demo.B"], 5),
+        ]);
+        let error = analyze(&model.fault_trees("dup.puml").unwrap(), false).unwrap_err();
+        assert!(error.to_string().contains("dup.puml:2, dup.puml:3"));
     }
 
     #[test]
@@ -1540,7 +2060,7 @@ $RootCause("No More Coffee", "NoMoreCoffee", "AG2")
         let FtaError::AmbiguousTransferTarget { owners, .. } = err else {
             panic!("expected AmbiguousTransferTarget, got {err:?}");
         };
-        assert_eq!(owners, "b1.puml, b2.puml");
+        assert_eq!(owners, "b1.puml:0, b2.puml:0");
     }
 
     #[test]
