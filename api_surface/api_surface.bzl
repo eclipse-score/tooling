@@ -112,6 +112,8 @@ def _get_hermetic_clang_command(ctx, include_args, source_file):
         variables = compile_variables,
     )
 
+    # libclang receives the source separately, as does cpp/libclang's parser.
+    flags = [flag for flag in flags if flag != source_file and flag != "-c"]
     return compiler_path, flags, cc_toolchain.all_files.to_list()
 
 _ApiSurfaceHeadersInfo = provider(
@@ -198,33 +200,15 @@ def _api_surface_gen_impl(ctx):
         content = includes_content,
     )
 
-    # Create AST dump output file
-    ast_dump = ctx.actions.declare_file(ctx.label.name + "_ast.json")
-
-    clang_path, hermetic_flags, toolchain_files = _get_hermetic_clang_command(
+    _, hermetic_flags, toolchain_files = _get_hermetic_clang_command(
         ctx,
         include_args,
         combined_header.path,
     )
 
-    # Add the AST-dump-specific flags
-    ctx.actions.run_shell(
-        outputs = [ast_dump],
-        inputs = [combined_header] + target_hdrs + all_headers + toolchain_files,
-        command = "{clang} {args} > {output}".format(
-            clang = clang_path,
-            args = " ".join(hermetic_flags + [
-                "-Xclang",
-                "-ast-dump=json",
-                "-fparse-all-comments",
-            ]),
-            output = ast_dump.path,
-        ),
-        mnemonic = "ClangAstDump",
-        progress_message = "Generating AST dump for API surface: %s" % ctx.label,
-    )
+    flags_file = ctx.actions.declare_file(ctx.label.name + "_flags.json")
+    ctx.actions.write(flags_file, json.encode(hermetic_flags))
 
-    # Step 2: Run Python extractor on the AST dump
     # Write the target header paths to a file to avoid command-line length limits.
     target_headers_file = ctx.actions.declare_file(ctx.label.name + "_target_headers.txt")
     ctx.actions.write(
@@ -234,11 +218,15 @@ def _api_surface_gen_impl(ctx):
 
     ctx.actions.run(
         outputs = [output],
-        inputs = [ast_dump, target_headers_file] + all_headers,
+        inputs = [combined_header, target_headers_file, flags_file, ctx.file.libclang] + all_headers + toolchain_files,
         executable = ctx.executable._extractor,
         arguments = [
-            "--ast-json",
-            ast_dump.path,
+            "--source",
+            combined_header.path,
+            "--libclang",
+            ctx.file.libclang.path,
+            "--flags-file",
+            flags_file.path,
             "--target-headers-file",
             target_headers_file.path,
             "--target-label",
@@ -275,8 +263,34 @@ _api_surface_gen = rule(
             providers = [cc_common.CcToolchainInfo],
             doc = "Hermetic LLVM cc_toolchain used to derive the clang binary and built-in flags.",
         ),
+        "libclang": attr.label(
+            mandatory = True,
+            allow_single_file = True,
+            cfg = "exec",
+            doc = "LLVM 19 libclang shared library matching cc_toolchain.",
+        ),
     },
     fragments = ["cpp"],
+)
+
+def _libclang_test_config_impl(ctx):
+    _, flags, files = _get_hermetic_clang_command(ctx, [], ctx.file.source.path)
+    output = ctx.actions.declare_file(ctx.label.name + ".json")
+    ctx.actions.write(output, json.encode(flags))
+    return [DefaultInfo(files = depset([output]), runfiles = ctx.runfiles(files = files))]
+
+libclang_test_config = rule(
+    implementation = _libclang_test_config_impl,
+    attrs = {
+        "source": attr.label(allow_single_file = True, mandatory = True),
+        "cc_toolchain": attr.label(
+            default = "@llvm_toolchain//:cc-clang-x86_64-linux",
+            cfg = "exec",
+            providers = [cc_common.CcToolchainInfo],
+        ),
+    },
+    fragments = ["cpp"],
+    doc = "Expose production parser flags and toolchain runfiles to backend tests.",
 )
 
 def _api_surface_test_impl(ctx):
@@ -405,7 +419,7 @@ _api_surface_update_rule = rule(
 
 # --- Public macros ---
 
-def api_surface_test(name, lock_file, target, check_docs = True, cc_toolchain = DEFAULT_CC_TOOLCHAIN, tags = [], target_compatible_with = [], **kwargs):
+def api_surface_test(name, lock_file, target, check_docs = True, cc_toolchain = DEFAULT_CC_TOOLCHAIN, tags = [], target_compatible_with = [], libclang = "@llvm_toolchain_llvm//:lib/libclang.so", **kwargs):
     """Verifies the public C++ API surface hasn't changed.
 
     Also creates an implicit `<name>.update` runnable target that regenerates
@@ -422,6 +436,7 @@ def api_surface_test(name, lock_file, target, check_docs = True, cc_toolchain = 
         check_docs: If True, also check all public symbols have \\api docs.
         cc_toolchain: Hermetic LLVM cc_toolchain label used to run clang. Defaults to
             `@llvm_toolchain//:cc-clang-x86_64-linux`, resolved in the calling repository.
+        libclang: LLVM 19 shared library matching cc_toolchain, resolved in the calling repository.
         tags: Additional tags for the test target.
         target_compatible_with: Additional constraints (a list or a `select()`) that the generation, test and
             `<name>.update` targets must satisfy on top of the Linux-only constraint. If they are not satisfied, the
@@ -437,6 +452,7 @@ def api_surface_test(name, lock_file, target, check_docs = True, cc_toolchain = 
         deps = [target],
         target_label = target,
         cc_toolchain = cc_toolchain,
+        libclang = libclang,
         tags = tags,
         target_compatible_with = _compatible_with,
     )

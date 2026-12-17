@@ -50,101 +50,55 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from dataclasses import asdict
 
-from api_surface import diff_api
+from api_surface import diff_api, extract_api
+from api_surface.libclang_backend import ParseError, parse
 
 
-def get_clang_binary():
-    """Find clang++ binary for testing.
+def runfile(path):
+    """Resolve execroot paths in parser flags to test runfiles."""
+    if path.startswith("external/"):
+        path = path[len("external/") :]
+    elif path.startswith("../"):
+        path = path[3:]
+    elif not path.startswith("bazel-out/") and not os.path.isabs(path):
+        path = "_main/" + path
+    if path.startswith("bazel-out/"):
+        path = "_main/" + path.split("/bin/", 1)[1]
+    if os.path.isabs(path):
+        return path
+    return os.path.join(os.environ["TEST_SRCDIR"], path)
 
-    Under Bazel the CLANG_PATH env var is set (via the py_test `env` attribute)
-    to a runfiles-relative path for the hermetic LLVM toolchain driver; resolve
-    it against TEST_SRCDIR. Outside Bazel, fall back to a system clang++.
-    """
-    import shutil
 
-    clang_path = os.environ.get("CLANG_PATH", "")
-    if clang_path:
-        if os.path.isfile(clang_path):
-            return clang_path
-        # Bazel passes a runfiles-relative path; resolve against TEST_SRCDIR.
-        test_srcdir = os.environ.get("TEST_SRCDIR", "")
-        if test_srcdir:
-            resolved = os.path.join(test_srcdir, clang_path)
-            if os.path.isfile(resolved):
-                return resolved
-
-    # Check common locations
-    for candidate in [
-        "/usr/bin/clang++-19",
-        "/usr/bin/clang++-18",
-        "/usr/bin/clang++-17",
-        "/usr/bin/clang++",
-        "clang++",
-    ]:
-        if candidate and os.path.isfile(candidate):
-            return candidate
-        # Try to find in PATH
-        if candidate and os.path.sep not in candidate:
-            found = shutil.which(candidate)
-            if found:
-                return found
-    return None
+def parser_configuration():
+    """Load the same flags used by the production parse action."""
+    with open(runfile(os.environ["PARSER_FLAGS"]), encoding="utf-8") as f:
+        flags = json.load(f)
+    for i, flag in enumerate(flags):
+        if flag.startswith("external/"):
+            flags[i] = runfile(flag)
+        elif "=external/" in flag:
+            prefix, path = flag.split("=", 1)
+            flags[i] = prefix + "=" + runfile(path)
+        elif flag.startswith("-Bexternal/"):
+            flags[i] = "-B" + runfile(flag[2:])
+    return flags, runfile(os.environ["LIBCLANG_PATH"])
 
 
 def run_extract_api(headers: list[str], target_files: list[str]) -> dict:
-    """Run extract_api.py on the given headers and return parsed JSON output."""
-    clang = get_clang_binary()
-    if not clang:
-        raise unittest.SkipTest("clang++ not found")
-
-    test_dir = os.path.dirname(os.path.abspath(__file__))
-    extract_script = os.path.join(os.path.dirname(test_dir), "extract_api.py")
-    workspace_root = os.path.dirname(os.path.dirname(test_dir))
-
-    # Run clang AST dump
-    with tempfile.NamedTemporaryFile(mode="w", suffix=".cpp", delete=False, prefix="test_api_") as f:
+    """Run the same native parser and policy as the Bazel extraction action."""
+    with tempfile.NamedTemporaryFile(mode="w", suffix=".cpp", delete=False, prefix="test_api_", dir=os.getcwd()) as f:
         for header in headers:
             f.write(f'#include "{os.path.abspath(header)}"\n')
         combined_path = f.name
 
     try:
-        cmd = [
-            clang,
-            "-Xclang",
-            "-ast-dump=json",
-            "-fsyntax-only",
-            "-x",
-            "c++",
-            "-std=c++17",
-            "-fparse-all-comments",
-            "-w",
-            "-I",
-            workspace_root,
-            combined_path,
-        ]
-        result = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
-        if not result.stdout:
-            raise RuntimeError(f"clang produced no output. stderr: {result.stderr[:500]}")
-        ast = json.loads(result.stdout)
+        flags, library = parser_configuration()
+        declarations = parse(combined_path, flags, library)
+        return asdict(extract_api.extract_declarations(declarations, set(target_files), "//test:target"))
     finally:
         os.unlink(combined_path)
-
-    # Run extraction
-    cmd = [
-        sys.executable,
-        extract_script,
-        "--ast-json",
-        "/dev/stdin",
-        "--target-headers",
-        ",".join(target_files),
-        "--target-label",
-        "//test:target",
-    ]
-    result = subprocess.run(cmd, input=json.dumps(ast), capture_output=True, text=True, timeout=30)
-    if result.returncode != 0:
-        raise RuntimeError(f"extract_api.py failed: {result.stderr}")
-    return json.loads(result.stdout)
 
 
 def get_test_header(name: str) -> str:
@@ -488,12 +442,12 @@ class TestLockFileFormat(unittest.TestCase):
 class TestCliModes(unittest.TestCase):
     """Test CLI mode selection behavior."""
 
-    def test_direct_clang_mode_rejected(self):
-        """Direct clang mode is no longer supported; --ast-json is required."""
+    def test_ast_dump_mode_rejected(self):
+        """The obsolete intermediate AST dump is not accepted."""
         test_dir = os.path.dirname(os.path.abspath(__file__))
         extract_script = os.path.join(os.path.dirname(test_dir), "extract_api.py")
 
-        with tempfile.NamedTemporaryFile(mode="w", suffix=".h", delete=False, prefix="test_api_") as f:
+        with tempfile.NamedTemporaryFile(mode="w", suffix=".h", delete=False, prefix="test_api_", dir=os.getcwd()) as f:
             f.write("// header for CLI mode test\n")
             header_path = f.name
 
@@ -502,9 +456,11 @@ class TestCliModes(unittest.TestCase):
                 [
                     sys.executable,
                     extract_script,
-                    "--clang",
-                    "/definitely/not/a/clang/binary",
-                    "--headers",
+                    "--source",
+                    header_path,
+                    "--libclang",
+                    parser_configuration()[1],
+                    "--ast-json",
                     header_path,
                 ],
                 capture_output=True,
@@ -516,7 +472,51 @@ class TestCliModes(unittest.TestCase):
 
         self.assertEqual(result.returncode, 2)
         self.assertIn("unrecognized arguments", result.stderr)
-        self.assertIn("--clang", result.stderr)
+        self.assertIn("--ast-json", result.stderr)
+
+    def test_parse_error_rejects_partial_surface(self):
+        """Error diagnostics must prevent extraction from a partial translation unit."""
+        with self.assertRaisesRegex(ParseError, "error:"):
+            _extract_source("class Broken { public: MissingType f(); };")
+
+    def test_missing_include_rejects_partial_surface(self):
+        """Missing transitive inputs are fatal."""
+        with self.assertRaisesRegex(ParseError, "file not found"):
+            _extract_source('#include "definitely_missing_api_header.h"\nvoid visible();')
+
+    def test_macro_qualifiers_are_recovered_from_declarations(self):
+        """Clang's printer supplies qualifiers introduced by macros."""
+        result = _extract_source("""
+            #define CE constexpr
+            #define EX explicit(false)
+            class Value {
+            public:
+                EX Value(int);
+                CE int get() const { return 1; }
+            };
+            CE int limit = 10;
+        """)
+        symbols = get_symbols(result)
+        self.assertEqual(find_symbol(symbols, "Value::Value")["signature"], "explicit(false) Value : void (int)")
+        self.assertEqual(find_symbol(symbols, "Value::get")["signature"], "constexpr get : int () const")
+        self.assertEqual(find_symbol(symbols, "limit")["signature"], "constexpr limit : const int")
+
+    def test_alias_chains_resolve_the_semantic_target(self):
+        """Canonical types avoid same-name classes and intermediate aliases."""
+        result = _extract_source("""
+            namespace one { namespace impl {
+                class Value { public: int correct() const; };
+                using Intermediate = Value;
+            }
+            using Public = impl::Intermediate;
+            }
+            namespace two { namespace impl {
+                class Value { public: int wrong() const; };
+            } }
+        """)
+        names = qualified_names(get_symbols(result))
+        self.assertIn("one::Public::correct", names)
+        self.assertNotIn("one::Public::wrong", names)
 
 
 class TestMultiInheritance(unittest.TestCase):
@@ -655,7 +655,7 @@ class TestTemplateConstructors(unittest.TestCase):
                 "Pointer(int*, int);",
             )
         )
-        with tempfile.TemporaryDirectory() as tmpdir:
+        with tempfile.TemporaryDirectory(dir=os.getcwd()) as tmpdir:
             lock_file = os.path.join(tmpdir, "lock.json")
             current_file = os.path.join(tmpdir, "current.json")
             for path, result in ((lock_file, original), (current_file, changed)):
@@ -1099,7 +1099,7 @@ def _public_surface(result: dict) -> dict:
 
 def _extract_source(source: str) -> dict:
     """Write `source` to a temporary header and run the extraction pipeline."""
-    with tempfile.NamedTemporaryFile(mode="w", suffix=".h", delete=False, prefix="neg_case_") as f:
+    with tempfile.NamedTemporaryFile(mode="w", suffix=".h", delete=False, prefix="neg_case_", dir=os.getcwd()) as f:
         f.write(source)
         header = f.name
     try:
@@ -1347,7 +1347,8 @@ class TestFriendOperators(unittest.TestCase):
             bool operator==(const Ptr<T>&, const Ptr<T>&) noexcept;
             template <typename T>
             bool operator!=(const Ptr<T>&, const Ptr<T>&) noexcept;
-            bool operator!=(int, int) noexcept;
+            struct Unrelated {};
+            bool operator!=(Unrelated, Unrelated) noexcept;
             }  // namespace impl
             template <typename T>
             using Ptr = impl::Ptr<T>;
