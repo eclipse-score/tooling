@@ -646,6 +646,7 @@ class TestExternExplicit(unittest.TestCase):
         arr = find_symbol(self.symbols, "test::Array")
         self.assertIsNotNone(arr)
         self.assertEqual(arr["kind"], "template_class")
+        self.assertEqual(sum(symbol["qualified_name"] == "test::Array" for symbol in self.symbols), 1)
 
     def test_extern_globals(self):
         for qn in ("test::g_globalConfig", "test::g_appName"):

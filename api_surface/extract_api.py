@@ -395,6 +395,7 @@ def extract_declarations(
 
     # Track emitted forward declarations to avoid duplicates.
     seen_forward: set[str] = set()
+    template_record_ids: set[str] = set()
 
     def get_node_file(node: dict) -> str:
         return file_map.get(node.get("id", ""), "")
@@ -513,7 +514,12 @@ def extract_declarations(
 
             # Forward-declared / incomplete type (e.g. pimpl `class Impl;`).
             if not is_definition:
-                if in_target and name and access in ("public", "protected"):
+                if (
+                    node.get("id") not in template_record_ids
+                    and in_target
+                    and name
+                    and access in ("public", "protected")
+                ):
                     qualified = build_qualified_name(name, namespace_stack)
                     if (
                         not is_internal_name(qualified)
@@ -536,7 +542,12 @@ def extract_declarations(
                         )
                 return
 
-            if in_target and name and access in ("public", "protected"):
+            if (
+                node.get("id") not in template_record_ids
+                and in_target
+                and name
+                and access in ("public", "protected")
+            ):
                 qualified = build_qualified_name(name, namespace_stack)
                 if not is_internal_name(qualified):
                     comment = find_comment(node)
@@ -604,6 +615,7 @@ def extract_declarations(
             )
             for child in node.get("inner", []):
                 if child.get("kind") == "CXXRecordDecl":
+                    template_record_ids.add(child.get("id", ""))
                     walk(child, namespace_stack, access)
             return
 
