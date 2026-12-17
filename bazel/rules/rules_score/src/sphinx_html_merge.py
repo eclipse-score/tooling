@@ -34,6 +34,7 @@ Usage:
 import argparse
 import base64
 import contextlib
+import functools
 import json
 import logging
 import re
@@ -41,6 +42,7 @@ import shutil
 import subprocess
 import sys
 import threading
+import time
 from pathlib import Path
 
 import pagefind_bin
@@ -50,6 +52,8 @@ SEARCH_SCRIPT = Path("_static") / "js" / "score_search.js"
 SEARCH_INDEX_DIR = "_pagefind"
 # Per message to Pagefind; the largest one, WriteFiles, takes seconds.
 PAGEFIND_TIMEOUT = 300
+# Messages the writer may send ahead of the replies; bounds the queue inside the service.
+PAGEFIND_WINDOW = 16
 # Heading permalinks ("#") and fallbacks of embedded diagrams (graphviz source) are no content.
 SEARCH_EXCLUDE_SELECTORS = [".headerlink", "object"]
 
@@ -263,35 +267,101 @@ class _PagefindService:
         self._stdin = self._process.stdin
         self._stdout = self._process.stdout
         self._message_id = 0
+        self._buffer = bytearray()
 
     def send(self, **payload):
-        self._message_id += 1
-        request = json.dumps({"message_id": self._message_id, "payload": payload})
+        return self.send_all([lambda: payload])[0]
+
+    def send_all(self, requests):
+        """Send the messages built by the callables *requests* and return the replies in order.
+
+        The service answers one message at a time, so a thread writes the messages, at most ``PAGEFIND_WINDOW``
+        ahead of the replies, while this one reads them. The timeout applies to each reply.
+        """
+        ids = list(range(self._message_id + 1, self._message_id + 1 + len(requests)))
+        self._message_id = ids[-1] if ids else self._message_id
+        descriptions = {}
+        write_errors = []
         timed_out = threading.Event()
+        stop = threading.Event()
+        window = threading.Semaphore(PAGEFIND_WINDOW)
+        last_reply = [time.monotonic()]
+
+        def describe(message_id):
+            return descriptions.get(message_id, "a request")
 
         def expire():
             timed_out.set()
             self._process.kill()
 
-        watchdog = threading.Timer(self._timeout, expire)
+        def watch():
+            wait = self._timeout
+            while not stop.wait(wait):
+                wait = last_reply[0] + self._timeout - time.monotonic()
+                if wait <= 0:
+                    expire()
+                    return
+
+        def write():
+            for message_id, build in zip(ids, requests):
+                window.acquire()
+                if stop.is_set():
+                    return
+                try:
+                    payload = build()
+                    descriptions[message_id] = " ".join(filter(None, [payload["type"], payload.get("file_path")]))
+                    request = json.dumps({"message_id": message_id, "payload": payload})
+                    data = base64.b64encode(request.encode("utf-8")) + b","
+                except Exception as error:
+                    write_errors.append(error)
+                    self._process.kill()
+                    return
+                try:
+                    self._stdin.write(data)
+                    self._stdin.flush()
+                except (BrokenPipeError, ValueError):
+                    return  # the service died or was killed; the reader reports it
+
+        writer = threading.Thread(target=write, daemon=True)
+        watchdog = threading.Thread(target=watch, daemon=True)
+        writer.start()
         watchdog.start()
+        results = {}
         try:
-            with contextlib.suppress(BrokenPipeError):
-                self._stdin.write(base64.b64encode(request.encode("utf-8")) + b",")
-                self._stdin.flush()
-            response = bytearray()
-            while (byte := self._stdout.read(1)) != b",":
-                if not byte:
-                    if timed_out.is_set():
-                        raise RuntimeError(f"Pagefind did not answer {payload['type']} within {self._timeout}s")
-                    raise RuntimeError(f"Pagefind exited with {self._process.wait()} on {payload['type']}")
-                response += byte
+            while len(results) < len(ids):
+                pending = ids[len(results)]
+                reply = json.loads(base64.b64decode(self._receive(timed_out, lambda: describe(pending))))
+                last_reply[0] = time.monotonic()
+                window.release()
+                message_id, result = reply["message_id"], reply["payload"]
+                if result["type"] == "Error":
+                    raise RuntimeError(f"Pagefind failed on {describe(message_id or pending)}: {result['message']}")
+                results[message_id] = result
+        except BaseException as error:
+            stop.set()
+            window.release()
+            self._process.kill()
+            writer.join()
+            if write_errors:
+                raise write_errors[0] from error
+            raise
         finally:
-            watchdog.cancel()
-        result = json.loads(base64.b64decode(response))["payload"]
-        if result["type"] == "Error":
-            raise RuntimeError(f"Pagefind failed on {payload['type']}: {result['message']}")
-        return result
+            stop.set()
+        writer.join()
+        return [results[message_id] for message_id in ids]
+
+    def _receive(self, timed_out, describe_pending):
+        """Return the next comma terminated message, read through a buffer."""
+        while (end := self._buffer.find(b",")) < 0:
+            chunk = self._stdout.read1(65536)
+            if not chunk:
+                if timed_out.is_set():
+                    raise RuntimeError(f"Pagefind did not answer {describe_pending()} within {self._timeout}s")
+                raise RuntimeError(f"Pagefind exited with {self._process.wait()} on {describe_pending()}")
+            self._buffer += chunk
+        message = bytes(self._buffer[:end])
+        del self._buffer[: end + 1]
+        return message
 
     def close(self):
         with contextlib.suppress(BrokenPipeError):
@@ -322,9 +392,12 @@ def build_search_index(output_dir, pagefind=None, timeout=PAGEFIND_TIMEOUT):
     service = _PagefindService(pagefind or pagefind_bin.get_executable(), output_path, timeout)
     try:
         index_id = service.send(type="NewIndex", config={"exclude_selectors": SEARCH_EXCLUDE_SELECTORS})["index_id"]
-        for page in pages:
+
+        def add_file(page):
             content = (output_path / page).read_text(encoding="utf-8")
-            service.send(type="AddFile", index_id=index_id, file_path=page, url=None, file_contents=content)
+            return {"type": "AddFile", "index_id": index_id, "file_path": page, "url": None, "file_contents": content}
+
+        service.send_all([functools.partial(add_file, page) for page in pages])
         service.send(type="WriteFiles", index_id=index_id, output_path=str(output_path / SEARCH_INDEX_DIR))
     finally:
         service.close()
