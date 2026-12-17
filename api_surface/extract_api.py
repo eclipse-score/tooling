@@ -108,7 +108,7 @@ def extract_signature(node: dict) -> str:
         return f"enum {scoped} {name}" if scoped else f"enum {name}"
     elif kind == "EnumConstantDecl":
         return name
-    elif kind == "VarDecl":
+    elif kind in ("VarDecl", "FieldDecl"):
         return f"{name} : {type_info}" if type_info else name
     return name
 

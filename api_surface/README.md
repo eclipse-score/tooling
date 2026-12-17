@@ -118,6 +118,8 @@ Clang's declaration printer recovers `constexpr`, macro-expanded explicit-specif
 and deleted free functions; declaration tokens recover conditional `explicit(...)`,
 linkage blocks and `extern template` syntax absent from the C API. It is not a C++ parser.
 Template classes retain both `template_class` and `class` entries for schema compatibility.
+Field signatures include their declared type for both direct and alias-followed fields,
+so changing a public field's type is detected.
 
 ### Backend validation
 

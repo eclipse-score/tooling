@@ -25,13 +25,13 @@
       "name": "x",
       "qualified_name": "test::Point::x",
       "kind": "field",
-      "signature": "x"
+      "signature": "x : double"
     },
     {
       "name": "y",
       "qualified_name": "test::Point::y",
       "kind": "field",
-      "signature": "y"
+      "signature": "y : double"
     },
     {
       "name": "Point",
@@ -49,13 +49,13 @@
       "name": "p1",
       "qualified_name": "test::Line::p1",
       "kind": "field",
-      "signature": "p1"
+      "signature": "p1 : Point"
     },
     {
       "name": "p2",
       "qualified_name": "test::Line::p2",
       "kind": "field",
-      "signature": "p2"
+      "signature": "p2 : Point"
     },
     {
       "name": "Line",

@@ -323,6 +323,15 @@ class TestTypesInSignatures(unittest.TestCase):
         self.assertIsNotNone(sym)
         self.assertIn("Point", sym["signature"])
 
+    def test_public_field_type_changes_are_detected(self):
+        """A field's type is API shape even without an alias."""
+        original = _public_surface(_extract_source("struct Value { int payload; private: int cache; };"))
+        changed = _public_surface(_extract_source("struct Value { double payload; private: int cache; };"))
+        private_changed = _public_surface(_extract_source("struct Value { int payload; private: double cache; };"))
+        self.assertEqual(original["Value::payload"], "payload : int")
+        self.assertNotEqual(original, changed)
+        self.assertEqual(original, private_changed)
+
     def test_indirect_type_in_api(self):
         """Line struct (which uses Point) is also part of the API."""
         qnames = qualified_names(self.symbols)
