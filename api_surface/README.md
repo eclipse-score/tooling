@@ -14,15 +14,15 @@
 # API Surface Stability Check
 
 Ensures the public C++ API of a library doesn't change accidentally.
-Uses **clang's AST dump** (`-Xclang -ast-dump=json`) for robust C++ parsing that
+Uses **libclang in-process** for robust C++ parsing that
 correctly handles preprocessor directives, macros, templates, ifdefs, and
 conditional compilation.
 
 ## How it works
 
-1. A Bazel build action runs `clang -ast-dump=json` on the target headers (in the
-   proper sandbox with all include paths from CcInfo)
-2. A Python tool (`extract_api.py`) parses the JSON AST and extracts public symbols
+1. One hermetic Bazel action loads libclang and parses the target headers with
+   compiler flags from `cc_toolchain` and includes/defines from CcInfo
+2. Python projects native declarations and applies public API policy, producing JSON
 3. The extracted API surface is compared against a committed lock file (JSON)
 4. If the API has changed, the test fails with a clear diff
 5. An implicit `<name>.update` target allows intentional API changes to be committed
@@ -39,12 +39,16 @@ bazel_dep(name = "score_tooling", version = "<version>")
 ```
 
 2. Register a hermetic LLVM toolchain (e.g. with `toolchains_llvm`) and make its
-   repository visible to your root module. By default the rule uses the
+   repositories visible to your root module. Use LLVM **19.1.7**, matching the pinned
+   Python `clang.cindex` binding. By default the rule uses the
    `cc_toolchain` target `@llvm_toolchain//:cc-clang-x86_64-linux`, which is what
-   `toolchains_llvm` generates for `llvm.toolchain(...)` + `use_repo(llvm, "llvm_toolchain")`.
+   `toolchains_llvm` generates for `llvm.toolchain(...)` +
+   `use_repo(llvm, "llvm_toolchain", "llvm_toolchain_llvm")`.
    `score_tooling` does not provide this repository to consumers (its own LLVM
    toolchain is a dev dependency), so the `cc_toolchain` attribute below can be used
-   to point at any other repository/target providing a clang `cc_toolchain`.
+   to point at another repository/target providing a matching clang `cc_toolchain`.
+   Also override `libclang` if the shared library is not at
+   `@llvm_toolchain_llvm//:lib/libclang.so`.
    The checks are Linux-only (`target_compatible_with = ["@platforms//os:linux"]`).
 
 3. Load the macro in your `BUILD` file (also re-exported from `@score_tooling//:defs.bzl`):
@@ -62,6 +66,7 @@ api_surface_test(
     check_docs = False,  # Set True to enforce \api documentation
     lock_file = "api_surface.lock.json",
     # cc_toolchain = "@my_llvm//:cc-clang-x86_64-linux",  # optional override
+    # libclang = "@my_llvm_distribution//:lib/libclang.so",  # matching LLVM 19
 )
 ```
 
@@ -89,11 +94,43 @@ and commit it.
 | `target`        | label    | cc_library target whose transitive direct public headers form the API |
 | `lock_file`     | label    | The committed JSON lock file to compare against (in the current package) |
 | `check_docs`    | bool     | If true (default), fail when public symbols lack `\api` documentation  |
-| `cc_toolchain`  | label    | Hermetic LLVM `cc_toolchain` used to run clang. Default: `@llvm_toolchain//:cc-clang-x86_64-linux` (resolved in the calling repository) |
+| `cc_toolchain`  | label    | Hermetic LLVM `cc_toolchain` supplying parser flags. Default: `@llvm_toolchain//:cc-clang-x86_64-linux` (resolved in the calling repository) |
+| `libclang`      | label    | Matching LLVM 19 shared library. Default: `@llvm_toolchain_llvm//:lib/libclang.so` (resolved in the calling repository) |
 | `target_compatible_with` | list or `select()` | Additional constraints for the generation, test and `.update` targets, on top of the Linux-only constraint. If they are not satisfied, the targets are incompatible and skipped. Default: none |
 
 The C++ standard and all built-in compiler flags (target, sysroot, standard library)
 come from this toolchain's `c++-header-parsing` action, so no system clang is needed.
+Both the toolchain and libclang use the execution configuration. The shared library,
+all toolchain files and transitive headers are action inputs; no host compiler,
+AST-dump subprocess or intermediate AST file is used. Parse errors (including missing
+headers) fail extraction instead of generating a partial lock file.
+
+### Backend and policy
+
+`libclang_backend.py` supplies an in-memory declaration projection to the existing
+Python semantic policy in `extract_api.py`. Native cursor types, canonical alias/base
+types, access, explicit constructor references, final attributes and raw comments
+drive extraction. This keeps alias following, inherited protected/final filtering,
+template signatures, ADL friends and documentation partitioning in one policy layer.
+The projection is not serialized and there is no alternate JSON-AST backend.
+
+Clang's declaration printer recovers `constexpr`, macro-expanded explicit-specifiers,
+linkage blocks and deleted free functions; declaration tokens recover conditional
+`explicit(...)` and `extern template` syntax absent from the C API. Quoted tokens are
+preserved during explicit-specifier recovery. It is not a C++ parser.
+Template classes retain both `template_class` and `class` entries for schema compatibility.
+Field signatures include their declared type for both direct and alias-followed fields,
+so changing a public field's type is detected.
+
+### Backend validation
+
+Run `bazel test //api_surface/tests/...`. Python end-to-end tests use the direct backend
+with the production hermetic toolchain flags. Build-action tests compare all 23 golden
+headers, including every documented/undocumented entry and duplicate (order and target
+label metadata are not API shape). No golden regeneration is required for backend parity.
+The pure-Python binding lock is shared by Python 3.11/3.12; update it with
+`bazel run //api_surface:requirements.update` and run `bazel mod deps` after dependency changes.
+The package-local generator preserves the copyright/SPDX header during update and drift checking.
 
 ### Restricting the check to some build configurations
 

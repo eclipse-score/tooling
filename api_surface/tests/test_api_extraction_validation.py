@@ -15,7 +15,7 @@
 """Validation tests for extract_api.py covering scenarios from astgard test suite.
 
 These tests run as a Bazel py_test that reads the generated API surface JSON files
-(produced by the api_surface_gen rule using clang from the LLVM toolchain).
+(produced by the api_surface_gen rule using in-process libclang).
 
 Test scenarios (inspired by an internal astgard test suite):
   1. Basic class: public methods extracted, private members excluded
@@ -31,6 +31,7 @@ Test scenarios (inspired by an internal astgard test suite):
 import json
 import os
 import unittest
+from pathlib import Path
 
 
 def load_api_surface(name: str) -> dict:
@@ -92,6 +93,23 @@ def find_symbol(symbols: list[dict], qualified_name: str) -> dict | None:
         if s["qualified_name"] == qualified_name:
             return s
     return None
+
+
+class TestBuildActionGoldens(unittest.TestCase):
+    """Compare every schema entry and documentation partition, including duplicates."""
+
+    def test_all_goldens(self):
+        """The direct build action preserves every golden schema entry."""
+        goldens = sorted((Path(__file__).parent / "golden").glob("*.lock.json"))
+        self.assertTrue(goldens)
+        for path in goldens:
+            with self.subTest(header=path.name):
+                expected = json.loads(path.read_text(encoding="utf-8"))
+                actual = load_api_surface(path.name.removesuffix(".lock.json"))
+                self.assertEqual(set(actual), set(expected))
+                self.assertEqual(actual["version"], expected["version"])
+                for partition in ("symbols", "undocumented_symbols"):
+                    self.assertCountEqual(actual[partition], expected[partition])
 
 
 class TestBasicClass(unittest.TestCase):

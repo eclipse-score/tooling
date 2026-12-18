@@ -12,14 +12,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # *******************************************************************************
 
-"""Extract public C++ API surface from headers using clang's AST dump.
-
-Uses `clang -Xclang -ast-dump=json` for robust C++ parsing that correctly
-handles preprocessor directives, macros, templates, and conditional compilation.
-
-Modes:
-  1. --ast-json: Parse a pre-generated clang AST JSON dump (used by Bazel action)
-"""
+"""Extract public C++ API surface from native libclang declarations."""
 
 import argparse
 import json
@@ -28,6 +21,8 @@ import re
 import sys
 from dataclasses import asdict, dataclass, field
 from typing import Optional
+
+from api_surface.libclang_backend import ParseError, parse
 
 
 @dataclass
@@ -76,43 +71,11 @@ def is_internal_name(qualified_name: str) -> bool:
 
 
 def get_comment_markers(comment_node: Optional[dict]) -> tuple[bool, bool]:
-    """Recursively check a FullComment AST node for \\api and \\brief markers."""
+    """Check declaration comment markers for \\api and \\brief."""
     if not comment_node:
         return False, False
-
-    has_api = False
-    has_brief = False
-
-    def walk_comment(node):
-        nonlocal has_api, has_brief
-        kind = node.get("kind", "")
-
-        if kind == "BlockCommandComment":
-            cmd = node.get("name", "")
-            if cmd == "api":
-                has_api = True
-            elif cmd == "brief":
-                has_brief = True
-
-        if kind == "InlineCommandComment":
-            cmd = node.get("name", "")
-            if cmd == "api":
-                has_api = True
-            elif cmd == "brief":
-                has_brief = True
-
-        if kind == "TextComment":
-            text = node.get("text", "")
-            if re.search(r"[\\@]api\b", text):
-                has_api = True
-            if re.search(r"[\\@]brief\b", text):
-                has_brief = True
-
-        for child in node.get("inner", []):
-            walk_comment(child)
-
-    walk_comment(comment_node)
-    return has_api, has_brief
+    text = comment_node["text"]
+    return bool(re.search(r"[\\@]api\b", text)), bool(re.search(r"[\\@]brief\b", text))
 
 
 def build_qualified_name(name: str, namespace_stack: list[str]) -> str:
@@ -122,7 +85,7 @@ def build_qualified_name(name: str, namespace_stack: list[str]) -> str:
 
 
 def extract_signature(node: dict) -> str:
-    """Extract a human-readable signature from an AST node."""
+    """Extract a human-readable signature from a semantic declaration."""
     kind = node.get("kind", "")
     name = node.get("name", "")
     type_info = node.get("type", {}).get("qualType", "")
@@ -145,7 +108,7 @@ def extract_signature(node: dict) -> str:
         return f"enum {scoped} {name}" if scoped else f"enum {name}"
     elif kind == "EnumConstantDecl":
         return name
-    elif kind == "VarDecl":
+    elif kind in ("VarDecl", "FieldDecl"):
         return f"{name} : {type_info}" if type_info else name
     return name
 
@@ -260,7 +223,7 @@ def enrich_signature(
 
 
 def map_kind(node: dict) -> str:
-    """Map AST node kind to our simplified kind string."""
+    """Map declaration kind to the lock-file schema."""
     kind = node.get("kind", "")
     mapping = {
         "FunctionDecl": "function",
@@ -306,8 +269,8 @@ def find_comment(node: dict) -> Optional[dict]:
     return None
 
 
-def _get_underlying_type_for_alias(ast_root: dict, name: str, qualified_name: str) -> Optional[str]:
-    """Find the underlying type (qualType) for a type alias in the AST."""
+def _get_underlying_type_for_alias(declarations: dict, name: str, qualified_name: str) -> Optional[str]:
+    """Find the canonical alias target supplied by libclang."""
 
     def search(node: dict, ns_stack: list[str]) -> Optional[str]:
         kind = node.get("kind", "")
@@ -324,7 +287,7 @@ def _get_underlying_type_for_alias(ast_root: dict, name: str, qualified_name: st
         if kind in ("TypeAliasDecl", "TypedefDecl") and node_name == name:
             node_qualified = build_qualified_name(node_name, ns_stack)
             if node_qualified == qualified_name:
-                return node.get("type", {}).get("qualType", "")
+                return node.get("resolved_type", node.get("type", {}).get("qualType", ""))
 
         if kind == "TypeAliasTemplateDecl" and node_name == name:
             node_qualified = build_qualified_name(node_name, ns_stack)
@@ -332,7 +295,7 @@ def _get_underlying_type_for_alias(ast_root: dict, name: str, qualified_name: st
                 # Get type from inner TypeAliasDecl
                 for child in node.get("inner", []):
                     if child.get("kind") == "TypeAliasDecl":
-                        return child.get("type", {}).get("qualType", "")
+                        return child.get("resolved_type", child.get("type", {}).get("qualType", ""))
 
         # Recurse (including into classes for nested types)
         for child in node.get("inner", []):
@@ -341,73 +304,40 @@ def _get_underlying_type_for_alias(ast_root: dict, name: str, qualified_name: st
                 return result
         return None
 
-    for node in ast_root.get("inner", []):
+    for node in declarations.get("inner", []):
         result = search(node, [])
         if result is not None:
             return result
     return None
 
 
-def build_file_map(ast_root: dict) -> dict[str, str]:
-    """Pre-compute file path for every node in the AST.
-
-    Clang's JSON AST uses 'sticky' file paths - the 'file' field only appears
-    when the current file changes. We do a DFS to propagate the file path
-    to all nodes.
-    """
+def build_file_map(declarations: dict) -> dict[str, str]:
+    """Index explicit source ownership supplied by libclang."""
     file_map: dict[str, str] = {}
 
-    def dfs(node: dict, current_file: str) -> str:
+    def dfs(node: dict):
         node_id = node.get("id", "")
         loc = node.get("loc", {})
-
-        # Resolve file from loc (handling various formats)
-        file_in_loc = ""
-        if "expansionLoc" in loc:
-            file_in_loc = loc["expansionLoc"].get("file", "")
-        elif "spellingLoc" in loc:
-            file_in_loc = loc["spellingLoc"].get("file", "")
-        else:
-            file_in_loc = loc.get("file", "")
-
-        if file_in_loc:
-            current_file = file_in_loc
-
         if node_id:
-            file_map[node_id] = current_file
-
-        # Also check range.begin for file changes
-        range_info = node.get("range", {})
-        begin = range_info.get("begin", {})
-        if "file" in begin:
-            current_file = begin["file"]
-            if node_id:
-                file_map[node_id] = current_file
-
+            file_map[node_id] = loc.get("file", "")
         for child in node.get("inner", []):
-            current_file = dfs(child, current_file)
+            dfs(child)
 
-        return current_file
-
-    dfs(ast_root, "")
+    dfs(declarations)
     return file_map
 
 
-def extract_from_ast(
-    ast_root: dict,
+def extract_declarations(
+    declarations: dict,
     target_files: set[str],
     target_label: str,
 ) -> ApiSurface:
-    """Walk the clang AST and extract public API symbols.
-
-    Uses a pre-built file map to handle clang's sticky file tracking.
-    """
+    """Apply public API policy to semantic declarations projected by libclang."""
     symbols: list[ApiSymbol] = []
 
     # Pre-compute file ownership for all nodes
-    file_map = build_file_map(ast_root)
+    file_map = build_file_map(declarations)
     node_map: dict[str, dict] = {}
-    source_cache: dict[str, bytes] = {}
 
     def index_nodes(node: dict):
         node_id = node.get("id")
@@ -416,7 +346,7 @@ def extract_from_ast(
         for child in node.get("inner", []):
             index_nodes(child)
 
-    index_nodes(ast_root)
+    index_nodes(declarations)
 
     constructor_access: dict[str, str] = {}
 
@@ -437,50 +367,10 @@ def extract_from_ast(
         for child in node.get("inner", []):
             index_constructor_access(child)
 
-    index_constructor_access(ast_root)
-
-    def get_node_source(node: dict) -> bytes:
-        path = file_map.get(node.get("id", ""), "")
-        if not path:
-            return b""
-        if path not in source_cache:
-            try:
-                with open(path, "rb") as source_file:
-                    source_cache[path] = source_file.read()
-            except OSError:
-                source_cache[path] = b""
-        return source_cache[path]
+    index_constructor_access(declarations)
 
     def get_explicit_specifier(node: dict) -> str:
-        """Recover the explicit-specifier omitted from Clang's JSON AST."""
-        begin = node.get("range", {}).get("begin", {})
-        location = node.get("loc", {})
-        if "expansionLoc" in begin:
-            begin = begin["expansionLoc"]
-        if "expansionLoc" in location:
-            location = location["expansionLoc"]
-        start = begin.get("offset")
-        end = location.get("offset")
-        if start is None or end is None or end < start:
-            return ""
-        declaration_prefix = get_node_source(node)[start:end].decode("utf-8", errors="replace")
-        declaration_prefix = re.sub(r"/\*.*?\*/|//[^\n]*", " ", declaration_prefix, flags=re.DOTALL)
-        match = re.search(r"\bexplicit\b", declaration_prefix)
-        if not match:
-            return ""
-        suffix = declaration_prefix[match.end() :].lstrip()
-        if not suffix.startswith("("):
-            return "explicit"
-        depth = 0
-        for index, character in enumerate(suffix):
-            if character == "(":
-                depth += 1
-            elif character == ")":
-                depth -= 1
-                if depth == 0:
-                    condition = " ".join(suffix[1:index].split())
-                    return f"explicit({condition})"
-        return "explicit"
+        return node.get("explicit_specifier", "")
 
     # Pre-compute the set of qualified names that have a complete class/struct
     # definition, so forward declarations of already-defined types are not
@@ -500,7 +390,7 @@ def extract_from_ast(
         for child in node.get("inner", []):
             _collect_defined(child, ns_stack)
 
-    for _n in ast_root.get("inner", []):
+    for _n in declarations.get("inner", []):
         _collect_defined(_n, [])
 
     # Track emitted forward declarations to avoid duplicates.
@@ -511,10 +401,6 @@ def extract_from_ast(
 
     def get_line(node: dict) -> int:
         loc = node.get("loc", {})
-        if "expansionLoc" in loc:
-            return loc["expansionLoc"].get("line", 0)
-        if "spellingLoc" in loc:
-            return loc["spellingLoc"].get("line", 0)
         return loc.get("line", 0)
 
     def make_relative(file_path: str) -> str:
@@ -538,7 +424,7 @@ def extract_from_ast(
             (c for c in friend_decl.get("inner", []) if c.get("kind") in ("FunctionDecl", "FunctionTemplateDecl")),
             None,
         )
-        if func is None or func.get("isImplicit") or func.get("explicitlyDeleted"):
+        if func is None or func.get("explicitlyDeleted"):
             return
         name = func.get("name", "")
         func_file = get_node_file(func)
@@ -624,8 +510,6 @@ def extract_from_ast(
         # Handle class/struct declarations
         if kind == "CXXRecordDecl":
             is_definition = node.get("completeDefinition", False)
-            if node.get("isImplicit"):
-                return
 
             # Forward-declared / incomplete type (e.g. pimpl `class Impl;`).
             if not is_definition:
@@ -699,7 +583,7 @@ def extract_from_ast(
 
         # Handle ClassTemplateDecl
         if kind == "ClassTemplateDecl":
-            if not in_target or not name or access != "public" or node.get("isImplicit"):
+            if not in_target or not name or access != "public":
                 return
             qualified = build_qualified_name(name, namespace_stack)
             if is_internal_name(qualified):
@@ -725,7 +609,7 @@ def extract_from_ast(
 
         # Handle FunctionTemplateDecl
         if kind == "FunctionTemplateDecl":
-            if not in_target or not name or access not in ("public", "protected") or node.get("isImplicit"):
+            if not in_target or not name or access not in ("public", "protected"):
                 return
             if function_template_is_deleted(node):
                 return
@@ -801,8 +685,6 @@ def extract_from_ast(
         ):
             if not in_target or not name or access not in ("public", "protected"):
                 return
-            if node.get("isImplicit"):
-                return
             if node.get("explicitlyDeleted"):
                 return
             qualified = build_qualified_name(name, namespace_stack)
@@ -840,10 +722,7 @@ def extract_from_ast(
         for child in node.get("inner", []):
             walk(child, namespace_stack, access)
 
-    # Walk top-level AST
-    for node in ast_root.get("inner", []):
-        if node.get("isImplicit"):
-            continue
+    for node in declarations.get("inner", []):
         walk(node, [], "public")
 
     # --- Follow type aliases to underlying classes ---
@@ -883,9 +762,8 @@ def extract_from_ast(
         for child in node.get("inner", []):
             index_classes(child, ns_stack)
 
-    for node in ast_root.get("inner", []):
-        if not node.get("isImplicit"):
-            index_classes(node, [])
+    for node in declarations.get("inner", []):
+        index_classes(node, [])
 
     def index_operators(node: dict, ns_stack: list[str]):
         kind = node.get("kind", "")
@@ -900,14 +778,12 @@ def extract_from_ast(
         elif (
             kind in ("FunctionDecl", "FunctionTemplateDecl")
             and name.startswith("operator")
-            and not node.get("isImplicit")
             and not node.get("explicitlyDeleted")
         ):
             ns_operators.setdefault("::".join(ns_stack), []).append(node)
 
-    for node in ast_root.get("inner", []):
-        if not node.get("isImplicit"):
-            index_operators(node, [])
+    for node in declarations.get("inner", []):
+        index_operators(node, [])
 
     # For each type alias that references a class, extract the class's public members
     alias_symbols = [s for s in symbols if s.kind in ("type_alias", "template_type_alias")]
@@ -948,7 +824,7 @@ def extract_from_ast(
             constructor = function_template_declaration(target)
             if not constructor or constructor.get("kind") != "CXXConstructorDecl":
                 continue
-            if constructor.get("isImplicit") or constructor.get("explicitlyDeleted"):
+            if constructor.get("explicitlyDeleted"):
                 continue
             access = constructor_access.get(target_id, constructor_access.get(constructor.get("id", ""), "private"))
             if access not in ("public", "protected"):
@@ -1047,8 +923,6 @@ def extract_from_ast(
 
             if member_access not in ("public", "protected"):
                 continue
-            if child.get("isImplicit"):
-                continue
             if child.get("explicitlyDeleted"):
                 continue
 
@@ -1104,7 +978,6 @@ def extract_from_ast(
             if (
                 func
                 and func.get("name")
-                and not func.get("isImplicit")
                 and not func.get("explicitlyDeleted")
                 and takes_type(func, class_node.get("name", ""))
             ):
@@ -1137,7 +1010,7 @@ def extract_from_ast(
 
     for alias_sym in alias_symbols:
         # Find the original TypeAliasDecl/TypeAliasTemplateDecl node to get qualType
-        underlying_type = _get_underlying_type_for_alias(ast_root, alias_sym.name, alias_sym.qualified_name)
+        underlying_type = _get_underlying_type_for_alias(declarations, alias_sym.name, alias_sym.qualified_name)
         if not underlying_type:
             continue
 
@@ -1303,8 +1176,10 @@ def extract_from_ast(
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Extract public C++ API surface from headers using clang AST")
-    parser.add_argument("--ast-json", help="Path to pre-generated clang AST JSON dump")
+    parser = argparse.ArgumentParser(description="Extract public C++ API surface using libclang")
+    parser.add_argument("--source", required=True, help="Combined translation unit to parse")
+    parser.add_argument("--libclang", required=True, help="Hermetic libclang shared library")
+    parser.add_argument("--flags-file", help="JSON array of compiler flags")
     parser.add_argument("--target-headers", help="Comma-separated target header paths to filter on")
     parser.add_argument("--target-headers-file", help="Path to newline-separated target header paths")
     parser.add_argument("--target-label", default="", help="Bazel target label (metadata)")
@@ -1333,16 +1208,15 @@ def main():
                     target_files.add(os.path.abspath(h))
         return target_files
 
-    # Mode 1: Pre-generated AST JSON (Bazel action mode)
-    if args.ast_json:
-        with open(args.ast_json, "r") as f:
-            ast = json.load(f)
-        target_files = collect_target_files()
-        label = args.target_label or args.target or ""
-        surface = extract_from_ast(ast, target_files, label)
-    else:
-        parser.error("Either --ast-json must be provided")
-        return
+    flags = []
+    if args.flags_file:
+        with open(args.flags_file, encoding="utf-8") as f:
+            flags = json.load(f)
+    try:
+        declarations = parse(args.source, flags, args.libclang)
+    except ParseError as error:
+        parser.exit(1, f"API extraction failed: {error}\n")
+    surface = extract_declarations(declarations, collect_target_files(), args.target_label or args.target)
 
     result = asdict(surface)
     output_json = json.dumps(result, indent=2, sort_keys=False) + "\n"

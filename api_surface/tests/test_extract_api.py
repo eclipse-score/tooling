@@ -16,11 +16,9 @@
 
 Unlike test_api_extraction_validation.py (which reads API-surface JSON that Bazel
 has already generated and only asserts on its contents), this module exercises the
-*whole* pipeline end to end for every case: it invokes clang to produce an AST dump
-and then feeds that dump to extract_api.py, asserting on the freshly extracted API
-surface. Running standalone (`python test_extract_api.py`) it uses a system clang++;
-under Bazel (`bazel test //api_surface/tests:extract_api_test`) it uses the
-hermetic LLVM toolchain via the CLANG_PATH environment variable.
+*whole* pipeline end to end for every case: in-process libclang parsing followed by
+semantic extraction, using production hermetic LLVM toolchain flags. Run with
+`bazel test //api_surface/tests:extract_api_test`; no system clang is used.
 
 Positive scenarios (one class each):
   1. Basic class: public methods extracted, private members excluded
@@ -50,101 +48,55 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from dataclasses import asdict
 
-from api_surface import diff_api
+from api_surface import diff_api, extract_api
+from api_surface.libclang_backend import ParseError, parse
 
 
-def get_clang_binary():
-    """Find clang++ binary for testing.
+def runfile(path):
+    """Resolve execroot paths in parser flags to test runfiles."""
+    if path.startswith("external/"):
+        path = path[len("external/") :]
+    elif path.startswith("../"):
+        path = path[3:]
+    elif not path.startswith("bazel-out/") and not os.path.isabs(path):
+        path = "_main/" + path
+    if path.startswith("bazel-out/"):
+        path = "_main/" + path.split("/bin/", 1)[1]
+    if os.path.isabs(path):
+        return path
+    return os.path.join(os.environ["TEST_SRCDIR"], path)
 
-    Under Bazel the CLANG_PATH env var is set (via the py_test `env` attribute)
-    to a runfiles-relative path for the hermetic LLVM toolchain driver; resolve
-    it against TEST_SRCDIR. Outside Bazel, fall back to a system clang++.
-    """
-    import shutil
 
-    clang_path = os.environ.get("CLANG_PATH", "")
-    if clang_path:
-        if os.path.isfile(clang_path):
-            return clang_path
-        # Bazel passes a runfiles-relative path; resolve against TEST_SRCDIR.
-        test_srcdir = os.environ.get("TEST_SRCDIR", "")
-        if test_srcdir:
-            resolved = os.path.join(test_srcdir, clang_path)
-            if os.path.isfile(resolved):
-                return resolved
-
-    # Check common locations
-    for candidate in [
-        "/usr/bin/clang++-19",
-        "/usr/bin/clang++-18",
-        "/usr/bin/clang++-17",
-        "/usr/bin/clang++",
-        "clang++",
-    ]:
-        if candidate and os.path.isfile(candidate):
-            return candidate
-        # Try to find in PATH
-        if candidate and os.path.sep not in candidate:
-            found = shutil.which(candidate)
-            if found:
-                return found
-    return None
+def parser_configuration():
+    """Load the same flags used by the production parse action."""
+    with open(runfile(os.environ["PARSER_FLAGS"]), encoding="utf-8") as f:
+        flags = json.load(f)
+    for i, flag in enumerate(flags):
+        if flag.startswith("external/"):
+            flags[i] = runfile(flag)
+        elif "=external/" in flag:
+            prefix, path = flag.split("=", 1)
+            flags[i] = prefix + "=" + runfile(path)
+        elif flag.startswith("-Bexternal/"):
+            flags[i] = "-B" + runfile(flag[2:])
+    return flags, runfile(os.environ["LIBCLANG_PATH"])
 
 
 def run_extract_api(headers: list[str], target_files: list[str]) -> dict:
-    """Run extract_api.py on the given headers and return parsed JSON output."""
-    clang = get_clang_binary()
-    if not clang:
-        raise unittest.SkipTest("clang++ not found")
-
-    test_dir = os.path.dirname(os.path.abspath(__file__))
-    extract_script = os.path.join(os.path.dirname(test_dir), "extract_api.py")
-    workspace_root = os.path.dirname(os.path.dirname(test_dir))
-
-    # Run clang AST dump
-    with tempfile.NamedTemporaryFile(mode="w", suffix=".cpp", delete=False, prefix="test_api_") as f:
+    """Run the same native parser and policy as the Bazel extraction action."""
+    with tempfile.NamedTemporaryFile(mode="w", suffix=".cpp", delete=False, prefix="test_api_", dir=os.getcwd()) as f:
         for header in headers:
             f.write(f'#include "{os.path.abspath(header)}"\n')
         combined_path = f.name
 
     try:
-        cmd = [
-            clang,
-            "-Xclang",
-            "-ast-dump=json",
-            "-fsyntax-only",
-            "-x",
-            "c++",
-            "-std=c++17",
-            "-fparse-all-comments",
-            "-w",
-            "-I",
-            workspace_root,
-            combined_path,
-        ]
-        result = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
-        if not result.stdout:
-            raise RuntimeError(f"clang produced no output. stderr: {result.stderr[:500]}")
-        ast = json.loads(result.stdout)
+        flags, library = parser_configuration()
+        declarations = parse(combined_path, flags, library)
+        return asdict(extract_api.extract_declarations(declarations, set(target_files), "//test:target"))
     finally:
         os.unlink(combined_path)
-
-    # Run extraction
-    cmd = [
-        sys.executable,
-        extract_script,
-        "--ast-json",
-        "/dev/stdin",
-        "--target-headers",
-        ",".join(target_files),
-        "--target-label",
-        "//test:target",
-    ]
-    result = subprocess.run(cmd, input=json.dumps(ast), capture_output=True, text=True, timeout=30)
-    if result.returncode != 0:
-        raise RuntimeError(f"extract_api.py failed: {result.stderr}")
-    return json.loads(result.stdout)
 
 
 def get_test_header(name: str) -> str:
@@ -371,6 +323,15 @@ class TestTypesInSignatures(unittest.TestCase):
         self.assertIsNotNone(sym)
         self.assertIn("Point", sym["signature"])
 
+    def test_public_field_type_changes_are_detected(self):
+        """A field's type is API shape even without an alias."""
+        original = _public_surface(_extract_source("struct Value { int payload; private: int cache; };"))
+        changed = _public_surface(_extract_source("struct Value { double payload; private: int cache; };"))
+        private_changed = _public_surface(_extract_source("struct Value { int payload; private: double cache; };"))
+        self.assertEqual(original["Value::payload"], "payload : int")
+        self.assertNotEqual(original, changed)
+        self.assertEqual(original, private_changed)
+
     def test_indirect_type_in_api(self):
         """Line struct (which uses Point) is also part of the API."""
         qnames = qualified_names(self.symbols)
@@ -488,12 +449,12 @@ class TestLockFileFormat(unittest.TestCase):
 class TestCliModes(unittest.TestCase):
     """Test CLI mode selection behavior."""
 
-    def test_direct_clang_mode_rejected(self):
-        """Direct clang mode is no longer supported; --ast-json is required."""
+    def test_ast_dump_mode_rejected(self):
+        """The obsolete intermediate AST dump is not accepted."""
         test_dir = os.path.dirname(os.path.abspath(__file__))
         extract_script = os.path.join(os.path.dirname(test_dir), "extract_api.py")
 
-        with tempfile.NamedTemporaryFile(mode="w", suffix=".h", delete=False, prefix="test_api_") as f:
+        with tempfile.NamedTemporaryFile(mode="w", suffix=".h", delete=False, prefix="test_api_", dir=os.getcwd()) as f:
             f.write("// header for CLI mode test\n")
             header_path = f.name
 
@@ -502,9 +463,11 @@ class TestCliModes(unittest.TestCase):
                 [
                     sys.executable,
                     extract_script,
-                    "--clang",
-                    "/definitely/not/a/clang/binary",
-                    "--headers",
+                    "--source",
+                    header_path,
+                    "--libclang",
+                    parser_configuration()[1],
+                    "--ast-json",
                     header_path,
                 ],
                 capture_output=True,
@@ -516,7 +479,70 @@ class TestCliModes(unittest.TestCase):
 
         self.assertEqual(result.returncode, 2)
         self.assertIn("unrecognized arguments", result.stderr)
-        self.assertIn("--clang", result.stderr)
+        self.assertIn("--ast-json", result.stderr)
+
+    def test_parse_error_rejects_partial_surface(self):
+        """Error diagnostics must prevent extraction from a partial translation unit."""
+        with self.assertRaisesRegex(ParseError, "error:"):
+            _extract_source("class Broken { public: MissingType f(); };")
+
+    def test_missing_include_rejects_partial_surface(self):
+        """Missing transitive inputs are fatal."""
+        with self.assertRaisesRegex(ParseError, "file not found"):
+            _extract_source('#include "definitely_missing_api_header.h"\nvoid visible();')
+
+    def test_macro_qualifiers_are_recovered_from_declarations(self):
+        """Clang's printer supplies qualifiers introduced by macros."""
+        result = _extract_source("""
+            #define CE constexpr
+            #define EX explicit(false)
+            class Value {
+            public:
+                EX Value(int);
+                CE int get() const { return 1; }
+            };
+            CE int limit = 10;
+        """)
+        symbols = get_symbols(result)
+        for name, signature in (
+            ("Value::Value", "explicit(false) Value : void (int)"),
+            ("Value::get", "constexpr get : int () const"),
+            ("limit", "constexpr limit : const int"),
+        ):
+            symbol = find_symbol(symbols, name)
+            assert symbol is not None
+            self.assertEqual(symbol["signature"], signature)
+
+    def test_alias_chains_resolve_the_semantic_target(self):
+        """Canonical types avoid same-name classes and intermediate aliases."""
+        result = _extract_source("""
+            namespace one { namespace impl {
+                class Value { public: int correct() const; };
+                using Intermediate = Value;
+            }
+            using Public = impl::Intermediate;
+            }
+            namespace two { namespace impl {
+                class Value { public: int wrong() const; };
+            } }
+        """)
+        names = qualified_names(get_symbols(result))
+        self.assertIn("one::Public::correct", names)
+        self.assertNotIn("one::Public::wrong", names)
+
+    def test_macro_declaration_belongs_to_expansion_header(self):
+        """Definitions in transitive headers must not steal API source ownership."""
+        with tempfile.TemporaryDirectory(dir=os.getcwd()) as directory:
+            macro_header = os.path.join(directory, "macros.h")
+            public_header = os.path.join(directory, "public.h")
+            with open(macro_header, "w", encoding="utf-8") as f:
+                f.write("#define DECL Value(int);\n#define CE constexpr\n")
+            with open(public_header, "w", encoding="utf-8") as f:
+                f.write(f'#include "{macro_header}"\nclass Value {{ public: DECL }};\n')
+            result = run_extract_api([public_header], [public_header])
+        constructor = find_symbol(get_symbols(result), "Value::Value")
+        assert constructor is not None
+        self.assertEqual(constructor["signature"], "Value : void (int)")
 
 
 class TestMultiInheritance(unittest.TestCase):
@@ -655,7 +681,7 @@ class TestTemplateConstructors(unittest.TestCase):
                 "Pointer(int*, int);",
             )
         )
-        with tempfile.TemporaryDirectory() as tmpdir:
+        with tempfile.TemporaryDirectory(dir=os.getcwd()) as tmpdir:
             lock_file = os.path.join(tmpdir, "lock.json")
             current_file = os.path.join(tmpdir, "current.json")
             for path, result in ((lock_file, original), (current_file, changed)):
@@ -742,6 +768,46 @@ class TestTemplateConstructors(unittest.TestCase):
         )
         self.assertTrue(any(signature.startswith("explicit Explicit : void (T *)") for signature in signatures))
         self.assertTrue(any(signature.startswith("Explicit : void (char)") for signature in signatures))
+
+    def test_explicit_recovery_preserves_quoted_tokens(self):
+        """Literal parentheses and attribute messages are not declaration syntax."""
+        result = _extract_source("""
+            class Value {
+            public:
+                explicit(sizeof(")") > 1) Value(int);
+                explicit(sizeof("a - b") > 1) Value(double);
+                explicit(sizeof(R"tag("))tag") > 1) Value(long);
+                [[deprecated("explicit constexpr")]] Value(char);
+            };
+        """)
+        signatures = {
+            symbol["signature"] for symbol in get_symbols(result) if symbol["qualified_name"] == "Value::Value"
+        }
+        self.assertEqual(
+            signatures,
+            {
+                'explicit(sizeof(")")>1) Value : void (int)',
+                'explicit(sizeof("a - b")>1) Value : void (double)',
+                'explicit(sizeof(R"tag("))tag")>1) Value : void (long)',
+                "Value : void (char) [[deprecated]]",
+            },
+        )
+
+    def test_macro_linkage_and_commented_linkage(self):
+        """Linkage is recovered from expanded declarations, not source token positions."""
+        result = _extract_source("""
+            #define C_LINK extern "C"
+            C_LINK void macro_linked();
+            extern /* one */ /* two */ "C" void commented_linked();
+        """)
+        signatures = {symbol["signature"] for symbol in get_symbols(result)}
+        self.assertEqual(
+            signatures,
+            {
+                'extern "C" macro_linked : void ()',
+                'extern "C" commented_linked : void ()',
+            },
+        )
 
     def test_deleted_constructor_templates_are_excluded(self):
         result = _extract_source(
@@ -1099,7 +1165,7 @@ def _public_surface(result: dict) -> dict:
 
 def _extract_source(source: str) -> dict:
     """Write `source` to a temporary header and run the extraction pipeline."""
-    with tempfile.NamedTemporaryFile(mode="w", suffix=".h", delete=False, prefix="neg_case_") as f:
+    with tempfile.NamedTemporaryFile(mode="w", suffix=".h", delete=False, prefix="neg_case_", dir=os.getcwd()) as f:
         f.write(source)
         header = f.name
     try:
@@ -1347,7 +1413,8 @@ class TestFriendOperators(unittest.TestCase):
             bool operator==(const Ptr<T>&, const Ptr<T>&) noexcept;
             template <typename T>
             bool operator!=(const Ptr<T>&, const Ptr<T>&) noexcept;
-            bool operator!=(int, int) noexcept;
+            struct Unrelated {};
+            bool operator!=(Unrelated, Unrelated) noexcept;
             }  // namespace impl
             template <typename T>
             using Ptr = impl::Ptr<T>;

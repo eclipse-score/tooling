@@ -13,7 +13,7 @@
 
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("@rules_python//python:defs.bzl", "py_test")
-load("//api_surface:api_surface.bzl", "api_surface_test")
+load("//api_surface:api_surface.bzl", "api_surface_test", "libclang_test_config")
 
 # Minimal cc_library targets for test headers (provides CcInfo for includes)
 
@@ -384,26 +384,33 @@ py_test(
         ":template_alias_api_test_gen",
         ":type_alias_api_test_gen",
         ":types_in_signatures_api_test_gen",
-    ],
+    ] + glob(["golden/*.lock.json"]),
     main = "test_api_extraction_validation.py",
 )
 
-# End-to-end test that drives the full clang -> extract_api.py pipeline directly
-# (no committed lock files): it runs clang to produce an AST dump and feeds it to
-# extract_api.py, then asserts on the extracted API surface. Uses the hermetic
-# LLVM toolchain clang via the CLANG_PATH environment variable.
+libclang_test_config(
+    name = "parser_test_config",
+    source = "basic_class.h",
+)
+
+# Exercise the direct backend with the production toolchain flags.
 py_test(
     name = "extract_api_test",
     srcs = ["test_extract_api.py"],
     data = [
+        ":parser_test_config",
         "//api_surface:extract_api",
-        "@llvm_toolchain//:bin/clang-cpp",
+        "@llvm_toolchain_llvm//:lib/libclang.so",
     ] + glob(["*.h"]),
     env = {
-        "CLANG_PATH": "$(rootpath @llvm_toolchain//:bin/clang-cpp)",
+        "LIBCLANG_PATH": "$(rootpath @llvm_toolchain_llvm//:lib/libclang.so)",
+        "PARSER_FLAGS": "$(rootpath :parser_test_config)",
     },
     main = "test_extract_api.py",
-    deps = ["//api_surface:diff_api_lib"],
+    deps = [
+        "//api_surface:diff_api_lib",
+        "//api_surface:extract_api_lib",
+    ],
 )
 
 py_test(
