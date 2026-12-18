@@ -25,6 +25,12 @@ sysmlv2_library(
     name = "standard_library",
 )
 
+sysmlv2_library(
+    name = "architecture_test_library",
+    srcs = ["score_architecture.sysml"],
+    visibility = ["//sysmlv2/integration_test:__subpackages__"],
+)
+
 # Provides the platform-selected binary for actions and test data.
 alias(
     name = "sysmlv2",
