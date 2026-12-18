@@ -946,6 +946,11 @@ def extract_declarations(
 
         members: list[tuple[dict, str]] = []
         member_access = "private" if class_node.get("tagUsed") == "class" else "public"
+        declared_names = {
+            child.get("name")
+            for child in class_node.get("inner", [])
+            if child.get("name")
+        }
 
         for child in class_node.get("inner", []):
             child_kind = child.get("kind", "")
@@ -987,7 +992,11 @@ def extract_declarations(
             base_type = base.get("type", {}).get("qualType", "")
             base_node = _resolve_class_node(base_type)
             if base_node:
-                members.extend(_get_public_members(base_node, visited, include_constructors=False))
+                members.extend(
+                    (child, access)
+                    for child, access in _get_public_members(base_node, visited, include_constructors=False)
+                    if child.get("name") not in declared_names
+                )
 
         return members
 
@@ -1168,6 +1177,83 @@ def extract_declarations(
                 followed_members,
                 alias_sym.file,
             )
+
+    exposed_class_kinds = {
+        "class",
+        "struct",
+        "template_class",
+        "protected_class",
+        "protected_struct",
+        "protected_template_class",
+    }
+    exposed_class_qnames = {symbol.qualified_name for symbol in symbols if symbol.kind in exposed_class_kinds}
+    for class_node in class_index.values():
+        class_qname = class_qname_by_id.get(id(class_node), "")
+        class_file = get_node_file(class_node)
+        class_name = class_node.get("name", "")
+        if (
+            not class_name
+            or not is_in_target_files(class_file, target_files)
+            or class_qname not in exposed_class_qnames
+        ):
+            continue
+
+        direct_member_ids = {id(child) for child in class_node.get("inner", [])}
+        inherited_symbols: dict[tuple[str, str, str], ApiSymbol] = {}
+        for child, member_access in _get_public_members(class_node):
+            if id(child) in direct_member_ids:
+                continue
+            if member_access == "protected" and is_final_class(class_node):
+                continue
+
+            child_kind = child.get("kind", "")
+            child_name = child.get("name", "")
+            if child_kind in ("CXXConstructorDecl", "CXXDestructorDecl"):
+                continue
+
+            type_info = child.get("type", {}).get("qualType", "")
+            attr_node = child
+            inner_func = None
+            if child_kind == "FunctionTemplateDecl":
+                inner_func = function_template_declaration(child)
+                if inner_func:
+                    if inner_func.get("kind") in ("CXXConstructorDecl", "CXXDestructorDecl"):
+                        continue
+                    type_info = inner_func.get("type", {}).get("qualType", "")
+                    attr_node = inner_func
+
+            member_qualified = f"{class_qname}::{child_name}"
+            comment = find_comment(child)
+            has_api, has_brief = get_comment_markers(comment)
+            kind_str = {
+                "CXXMethodDecl": "method",
+                "FunctionTemplateDecl": "template_function",
+                "FieldDecl": "field",
+            }.get(child_kind)
+            if not kind_str:
+                continue
+            if member_access == "protected":
+                kind_str = "protected_" + kind_str
+
+            base_sig = f"{child_name} : {type_info}" if type_info else child_name
+            signature = enrich_signature(base_sig, attr_node)
+            key = (member_qualified, kind_str, signature)
+            if key in inherited_symbols:
+                existing = inherited_symbols[key]
+                existing.has_api_marker = existing.has_api_marker or has_api
+                existing.has_brief_doc = existing.has_brief_doc or has_brief
+                continue
+            inherited_symbols[key] = ApiSymbol(
+                name=child_name,
+                qualified_name=member_qualified,
+                kind=kind_str,
+                signature=signature,
+                file=make_relative(class_file),
+                line=get_line(class_node),
+                has_api_marker=has_api,
+                has_brief_doc=has_brief,
+            )
+        followed_members.extend(inherited_symbols.values())
 
     # Add followed members to the symbols list
     symbols.extend(followed_members)
