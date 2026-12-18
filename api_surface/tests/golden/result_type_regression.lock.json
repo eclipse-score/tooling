@@ -10,6 +10,90 @@
   ],
   "undocumented_symbols": [
     {
+      "name": "Detail",
+      "qualified_name": "test::support::Detail",
+      "kind": "class",
+      "signature": "class Detail"
+    },
+    {
+      "name": "number",
+      "qualified_name": "test::support::Detail::number",
+      "kind": "field",
+      "signature": "number : int"
+    },
+    {
+      "name": "Input",
+      "qualified_name": "test::support::Input",
+      "kind": "class",
+      "signature": "class Input"
+    },
+    {
+      "name": "value",
+      "qualified_name": "test::support::Input::value",
+      "kind": "field",
+      "signature": "value : Detail *"
+    },
+    {
+      "name": "Choice",
+      "qualified_name": "test::support::Choice",
+      "kind": "enum",
+      "signature": "enum class Choice"
+    },
+    {
+      "name": "first",
+      "qualified_name": "test::support::Choice::first",
+      "kind": "enum_value",
+      "signature": "first"
+    },
+    {
+      "name": "second",
+      "qualified_name": "test::support::Choice::second",
+      "kind": "enum_value",
+      "signature": "second"
+    },
+    {
+      "name": "Result",
+      "qualified_name": "test::support::Result",
+      "kind": "template_class",
+      "signature": "Result"
+    },
+    {
+      "name": "value",
+      "qualified_name": "test::support::Result::value",
+      "kind": "field",
+      "signature": "value : T"
+    },
+    {
+      "name": "Widget",
+      "qualified_name": "test::support::Widget",
+      "kind": "class",
+      "signature": "class Widget"
+    },
+    {
+      "name": "id",
+      "qualified_name": "test::support::Widget::id",
+      "kind": "field",
+      "signature": "id : int"
+    },
+    {
+      "name": "info",
+      "qualified_name": "test::support::Widget::info",
+      "kind": "field",
+      "signature": "info : Detail"
+    },
+    {
+      "name": "Set",
+      "qualified_name": "test::support::Widget::Set",
+      "kind": "method",
+      "signature": "Set : void (Input, Choice)"
+    },
+    {
+      "name": "operator==",
+      "qualified_name": "test::support::operator==",
+      "kind": "friend",
+      "signature": "operator== : bool (const Widget &, const Widget &)"
+    },
+    {
       "name": "CreateWidget",
       "qualified_name": "test::ResultFactory::CreateWidget",
       "kind": "method",

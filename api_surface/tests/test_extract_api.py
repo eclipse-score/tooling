@@ -84,7 +84,7 @@ def parser_configuration():
     return flags, runfile(os.environ["LIBCLANG_PATH"])
 
 
-def run_extract_api(headers: list[str], target_files: list[str]) -> dict:
+def run_extract_api(headers: list[str], target_files: list[str], public_files: list[str] | None = None) -> dict:
     """Run the same native parser and policy as the Bazel extraction action."""
     with tempfile.NamedTemporaryFile(mode="w", suffix=".cpp", delete=False, prefix="test_api_", dir=os.getcwd()) as f:
         for header in headers:
@@ -94,7 +94,8 @@ def run_extract_api(headers: list[str], target_files: list[str]) -> dict:
     try:
         flags, library = parser_configuration()
         declarations = parse(combined_path, flags, library)
-        return asdict(extract_api.extract_declarations(declarations, set(target_files), "//test:target"))
+        eligible = set(public_files) if public_files is not None else None
+        return asdict(extract_api.extract_declarations(declarations, set(target_files), "//test:target", eligible))
     finally:
         os.unlink(combined_path)
 
@@ -126,6 +127,44 @@ def find_symbol(symbols: list[dict], qualified_name: str) -> dict | None:
         if s["qualified_name"] == qualified_name:
             return s
     return None
+
+
+class TestDependencyReachability(unittest.TestCase):
+    def test_only_changes_to_reachable_public_api_affect_the_lock(self):
+        with tempfile.TemporaryDirectory(dir=os.getcwd()) as directory:
+            public = os.path.join(directory, "public.h")
+            dependency = os.path.join(directory, "dependency.h")
+            with open(public, "w", encoding="utf-8") as f:
+                f.write(
+                    '#include "dependency.h"\n'
+                    "struct Api { dep::Outer Make(); };\n"
+                    "template<class T> using Alias = dep::AliasOnly;\n"
+                )
+
+            def extract(field_type, unused_type, private_type):
+                with open(dependency, "w", encoding="utf-8") as f:
+                    f.write(
+                        "namespace dep {"
+                        "struct Other;"
+                        f"struct Inner {{ {field_type} value; Other* next; }};"
+                        "struct Other { Inner* previous; };"
+                        f"struct Unused {{ {unused_type} value; }};"
+                        f"struct PrivateOnly {{ {private_type} value; }};"
+                        "struct ProtectedBase { int value; };"
+                        "struct PublicBase { int value; };"
+                        "struct AliasOnly { int value; };"
+                        "class Outer final : public PublicBase, private PrivateOnly, protected ProtectedBase {"
+                        " public: Inner Get(); private: PrivateOnly* hidden; };"
+                        "}"
+                    )
+                return run_extract_api([public], [public], [public, dependency])
+
+            original = extract("int", "int", "int")
+            names = qualified_names(get_symbols(original))
+            self.assertTrue({"dep::Inner", "dep::Other", "dep::PublicBase", "dep::AliasOnly"} <= names)
+            self.assertTrue({"dep::ProtectedBase", "dep::PrivateOnly", "dep::Unused"}.isdisjoint(names))
+            self.assertEqual(original, extract("int", "long", "long"))
+            self.assertNotEqual(original, extract("long", "int", "int"))
 
 
 class TestBasicClass(unittest.TestCase):

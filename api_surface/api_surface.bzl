@@ -139,6 +139,7 @@ def _api_surface_gen_impl(ctx):
     include_args = []
     all_headers_by_path = {}
     target_hdrs_by_path = {}
+    public_hdrs_by_path = {}
 
     for dep in ctx.attr.deps:
         if CcInfo in dep:
@@ -156,6 +157,8 @@ def _api_surface_gen_impl(ctx):
                 all_headers_by_path[header.path] = header
             for header in dep[_ApiSurfaceHeadersInfo].direct_public_headers.to_list():
                 target_hdrs_by_path[header.path] = header
+            for header in dep[_ApiSurfaceHeadersInfo].public_headers.to_list():
+                public_hdrs_by_path[header.path] = header
 
     target_hdrs = [target_hdrs_by_path[path] for path in sorted(target_hdrs_by_path.keys())]
     all_headers = [all_headers_by_path[path] for path in sorted(all_headers_by_path.keys())]
@@ -192,9 +195,15 @@ def _api_surface_gen_impl(ctx):
         content = "\n".join([h.path for h in target_hdrs]) + "\n",
     )
 
+    public_headers_file = ctx.actions.declare_file(ctx.label.name + "_public_headers.txt")
+    ctx.actions.write(
+        output = public_headers_file,
+        content = "\n".join(sorted(public_hdrs_by_path.keys())) + "\n",
+    )
+
     ctx.actions.run(
         outputs = [output],
-        inputs = [combined_header, target_headers_file, flags_file, ctx.file.libclang] + all_headers + toolchain_files,
+        inputs = [combined_header, target_headers_file, public_headers_file, flags_file, ctx.file.libclang] + all_headers + toolchain_files,
         executable = ctx.executable._extractor,
         arguments = [
             "--source",
@@ -205,6 +214,8 @@ def _api_surface_gen_impl(ctx):
             flags_file.path,
             "--target-headers-file",
             target_headers_file.path,
+            "--public-headers-file",
+            public_headers_file.path,
             "--target-label",
             ctx.attr.target_label,
             "--output",
@@ -408,7 +419,7 @@ def api_surface_test(name, lock_file, target, check_docs = True, cc_toolchain = 
     Args:
         name: Test target name. An implicit `<name>.update` target is also created.
         lock_file: Committed JSON lock file label (must be in the current package).
-        target: cc_library target whose transitive direct public headers define the public API.
+        target: cc_library whose public headers and reachable dependency types define the API.
         check_docs: If True, also check all public symbols have \\api docs.
         cc_toolchain: Hermetic LLVM cc_toolchain label supplying parser flags. Defaults to
             `@llvm_toolchain//:cc-clang-x86_64-linux`, resolved in the calling repository.

@@ -409,16 +409,31 @@ class TestResultTypeRegression(unittest.TestCase):
         self.assertIn("support::Result<support::Widget>", signature)
         self.assertNotIn(" : int ", signature)
 
-    def test_dependency_types_remain_in_signatures_without_importing_their_api(self):
+    def test_reachable_dependency_types_are_included(self):
         qnames = qualified_names(self.symbols)
         symbol = find_symbol(self.symbols, "test::ResultFactory::CreateWidget")
         self.assertIsNotNone(symbol, "Missing symbol: test::ResultFactory::CreateWidget")
         signature = symbol["signature"]
         self.assertIn("support::Result<support::Widget>", signature)
-        self.assertNotIn("test::support::Result", qnames)
-        self.assertNotIn("test::support::Widget", qnames)
+        for name in (
+            "test::support::Result",
+            "test::support::Result::value",
+            "test::support::Widget",
+            "test::support::Widget::id",
+            "test::support::Widget::info",
+            "test::support::Widget::Set",
+            "test::support::operator==",
+            "test::support::Detail",
+            "test::support::Detail::number",
+            "test::support::Input",
+            "test::support::Input::value",
+            "test::support::Choice",
+            "test::support::Choice::first",
+            "test::support::Choice::second",
+        ):
+            self.assertIn(name, qnames)
         self.assertNotIn("leak::TransitiveLeak", qnames)
-        self.assertEqual(len(self.symbols), 2)
+        self.assertNotIn("test::support::PrivateOnly", qnames)
 
     def test_lock_file_scope_stays_reasonable(self):
         self.assertLess(len(self.symbols), 50)
