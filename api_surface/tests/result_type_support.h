@@ -18,6 +18,30 @@ namespace test
 namespace support
 {
 
+class Detail
+{
+  public:
+    int number;
+};
+
+class Input
+{
+  public:
+    Detail* value;
+};
+
+enum class Choice
+{
+    first,
+    second,
+};
+
+class PrivateOnly
+{
+  public:
+    int data;
+};
+
 template <typename T>
 class Result
 {
@@ -29,6 +53,12 @@ class Widget
 {
   public:
     int id;
+    Detail info;
+    void Set(Input input, Choice choice);
+    friend bool operator==(const Widget&, const Widget&);
+
+  private:
+    PrivateOnly* hidden;
 };
 
 }  // namespace support

@@ -155,6 +155,45 @@ def _source_location(cursor):
     return {"file": cursor.location.file.name if cursor.location.file else "", "line": cursor.location.line}
 
 
+def _type_references(cursor):
+    references = set()
+    children = list(cursor.get_children())
+    is_final = any(child.kind == cindex.CursorKind.CXX_FINAL_ATTR for child in children)
+
+    def visit(child):
+        if child.kind in (cindex.CursorKind.TYPE_REF, cindex.CursorKind.TEMPLATE_REF):
+            target = child.referenced
+            if target:
+                definition = target.get_definition()
+                references.add(str((definition or target).hash))
+            return
+        if child.kind.is_declaration() and child.kind not in (
+            cindex.CursorKind.PARM_DECL,
+            cindex.CursorKind.TEMPLATE_TYPE_PARAMETER,
+            cindex.CursorKind.TEMPLATE_NON_TYPE_PARAMETER,
+            cindex.CursorKind.TEMPLATE_TEMPLATE_PARAMETER,
+        ):
+            return
+        for nested in child.get_children():
+            visit(nested)
+
+    for child in children:
+        if child.kind == cindex.CursorKind.CXX_BASE_SPECIFIER:
+            if child.access_specifier == cindex.AccessSpecifier.PRIVATE:
+                continue
+            if is_final and child.access_specifier == cindex.AccessSpecifier.PROTECTED:
+                continue
+        if (
+            cursor.kind == cindex.CursorKind.TYPE_ALIAS_TEMPLATE_DECL
+            and child.kind == cindex.CursorKind.TYPE_ALIAS_DECL
+        ):
+            for nested in child.get_children():
+                visit(nested)
+            continue
+        visit(child)
+    return sorted(references)
+
+
 def _function_metadata(cursor, node, prefix):
     printed = _pretty(cursor)
     name = re.search(r"(?<!\w)" + re.escape(cursor.spelling) + r"(?=\s*[(<={;])", printed)
@@ -256,6 +295,7 @@ def _project(cursor):
         "inner": _project_children(cursor, children),
         "type": {"qualType": cursor.type.spelling},
         "access": cursor.access_specifier.name.lower(),
+        "type_references": _type_references(cursor),
     }
     if native in FUNCTION_KINDS or native == "VAR_DECL":
         _function_metadata(cursor, node, prefix)

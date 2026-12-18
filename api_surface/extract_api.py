@@ -331,6 +331,7 @@ def extract_declarations(
     declarations: dict,
     target_files: set[str],
     target_label: str,
+    public_files: Optional[set[str]] = None,
 ) -> ApiSurface:
     """Apply public API policy to semantic declarations projected by libclang."""
     symbols: list[ApiSymbol] = []
@@ -347,6 +348,14 @@ def extract_declarations(
             index_nodes(child)
 
     index_nodes(declarations)
+    public_files = public_files if public_files is not None else target_files
+    reachable: set[str] = set()
+
+    def follow_references(node: dict):
+        for node_id in node.get("type_references", []):
+            target = node_map.get(node_id)
+            if target and is_in_target_files(file_map.get(node_id, ""), public_files):
+                reachable.add(node_id)
 
     constructor_access: dict[str, str] = {}
 
@@ -429,11 +438,12 @@ def extract_declarations(
             return
         name = func.get("name", "")
         func_file = get_node_file(func)
-        if not name or not is_in_target_files(func_file, target_files) or not takes_type(func, class_name):
+        if not name or not takes_type(func, class_name):
             return
         qualified = build_qualified_name(name, ns_scope)
         if is_internal_name(qualified):
             return
+        follow_references(func)
         is_template = func.get("kind") == "FunctionTemplateDecl"
         has_api, has_brief = get_comment_markers(find_comment(func) or find_comment(friend_decl))
         symbols.append(
@@ -455,12 +465,13 @@ def extract_declarations(
         access: str = "public",
         extern_c: bool = False,
         scope_ns: Optional[list[str]] = None,
+        exposed_parent: bool = False,
     ):
         kind = node.get("kind", "")
         name = node.get("name", "")
         effective_file = get_node_file(node)
         line = get_line(node)
-        in_target = is_in_target_files(effective_file, target_files)
+        in_target = is_in_target_files(effective_file, target_files) or node.get("id") in reachable or exposed_parent
 
         # Handle namespaces
         if kind == "NamespaceDecl":
@@ -491,6 +502,7 @@ def extract_declarations(
             qualified = build_qualified_name(display, namespace_stack)
             if is_internal_name(qualified) or qualified in seen_forward:
                 return
+            follow_references(node)
             seen_forward.add(qualified)
             tag = node.get("tagUsed", "class")
             kind_str = "extern_template" if access == "public" else "protected_extern_template"
@@ -511,6 +523,8 @@ def extract_declarations(
         # Handle class/struct declarations
         if kind == "CXXRecordDecl":
             is_definition = node.get("completeDefinition", False)
+            if not in_target:
+                return
 
             # Forward-declared / incomplete type (e.g. pimpl `class Impl;`).
             if not is_definition:
@@ -542,14 +556,10 @@ def extract_declarations(
                         )
                 return
 
-            if (
-                node.get("id") not in template_record_ids
-                and in_target
-                and name
-                and access in ("public", "protected")
-            ):
+            if node.get("id") not in template_record_ids and in_target and name and access in ("public", "protected"):
                 qualified = build_qualified_name(name, namespace_stack)
                 if not is_internal_name(qualified):
+                    follow_references(node)
                     comment = find_comment(node)
                     has_api, has_brief = get_comment_markers(comment)
                     rec_kind = map_kind(node)
@@ -589,7 +599,7 @@ def extract_declarations(
                     if class_exposed:
                         add_friend(child, name, ns_scope, extern_c)
                 elif member_access != "protected" or not is_final_class(node):
-                    walk(child, new_stack, member_access, extern_c, ns_scope)
+                    walk(child, new_stack, member_access, extern_c, ns_scope, in_target and class_exposed)
             return
 
         # Handle ClassTemplateDecl
@@ -599,6 +609,7 @@ def extract_declarations(
             qualified = build_qualified_name(name, namespace_stack)
             if is_internal_name(qualified):
                 return
+            follow_references(node)
             comment = find_comment(node)
             has_api, has_brief = get_comment_markers(comment)
             symbols.append(
@@ -616,7 +627,7 @@ def extract_declarations(
             for child in node.get("inner", []):
                 if child.get("kind") == "CXXRecordDecl":
                     template_record_ids.add(child.get("id", ""))
-                    walk(child, namespace_stack, access)
+                    walk(child, namespace_stack, access, exposed_parent=True)
             return
 
         # Handle FunctionTemplateDecl
@@ -628,6 +639,7 @@ def extract_declarations(
             qualified = build_qualified_name(name, namespace_stack)
             if is_internal_name(qualified):
                 return
+            follow_references(node)
             inner_func = function_template_declaration(node)
             type_info = inner_func.get("type", {}).get("qualType", "") if inner_func else ""
             comment = find_comment(node)
@@ -661,6 +673,7 @@ def extract_declarations(
             qualified = build_qualified_name(name, namespace_stack)
             if is_internal_name(qualified):
                 return
+            follow_references(node)
             underlying = ""
             for child in node.get("inner", []):
                 if child.get("kind") == "TypeAliasDecl":
@@ -702,6 +715,7 @@ def extract_declarations(
             qualified = build_qualified_name(name, namespace_stack)
             if is_internal_name(qualified):
                 return
+            follow_references(node)
             comment = find_comment(node)
             has_api, has_brief = get_comment_markers(comment)
             decl_kind = map_kind(node)
@@ -727,15 +741,22 @@ def extract_declarations(
             if kind == "EnumDecl":
                 for child in node.get("inner", []):
                     if child.get("kind") == "EnumConstantDecl":
-                        walk(child, namespace_stack + [name], access)
+                        walk(child, namespace_stack + [name], access, exposed_parent=True)
             return
 
         # Recurse into other nodes
         for child in node.get("inner", []):
             walk(child, namespace_stack, access)
 
-    for node in declarations.get("inner", []):
-        walk(node, [], "public")
+    while True:
+        old_reachable = set(reachable)
+        symbols.clear()
+        seen_forward.clear()
+        template_record_ids.clear()
+        for node in declarations.get("inner", []):
+            walk(node, [], "public")
+        if reachable == old_reachable:
+            break
 
     # --- Follow type aliases to underlying classes ---
     # Build an index of all class/struct definitions by qualified name
@@ -892,7 +913,6 @@ def extract_declarations(
         class_name = class_node.get("name", "")
         if (
             not class_name
-            or not is_in_target_files(class_file, target_files)
             or not class_qname
             or is_internal_name(class_qname)
             or class_qname not in exposed_class_qnames
@@ -1194,6 +1214,7 @@ def main():
     parser.add_argument("--flags-file", help="JSON array of compiler flags")
     parser.add_argument("--target-headers", help="Comma-separated target header paths to filter on")
     parser.add_argument("--target-headers-file", help="Path to newline-separated target header paths")
+    parser.add_argument("--public-headers-file", help="Path to newline-separated transitive public header paths")
     parser.add_argument("--target-label", default="", help="Bazel target label (metadata)")
     parser.add_argument("--target", default="", help="Target label (alias for --target-label)")
     parser.add_argument("--output", default="-", help="Output file (- for stdout)")
@@ -1228,7 +1249,11 @@ def main():
         declarations = parse(args.source, flags, args.libclang)
     except ParseError as error:
         parser.exit(1, f"API extraction failed: {error}\n")
-    surface = extract_declarations(declarations, collect_target_files(), args.target_label or args.target)
+    public_files = None
+    if args.public_headers_file:
+        with open(args.public_headers_file, encoding="utf-8") as f:
+            public_files = {line.strip() for line in f if line.strip()}
+    surface = extract_declarations(declarations, collect_target_files(), args.target_label or args.target, public_files)
 
     result = asdict(surface)
     output_json = json.dumps(result, indent=2, sort_keys=False) + "\n"
