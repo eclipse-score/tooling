@@ -8,12 +8,6 @@
       "signature": "Array"
     },
     {
-      "name": "Array",
-      "qualified_name": "test::Array",
-      "kind": "class",
-      "signature": "class Array"
-    },
-    {
       "name": "g_globalConfig",
       "qualified_name": "test::g_globalConfig",
       "kind": "variable",

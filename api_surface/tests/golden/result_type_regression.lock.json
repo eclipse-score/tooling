@@ -22,12 +22,6 @@
       "signature": "Result"
     },
     {
-      "name": "Result",
-      "qualified_name": "test::support::Result",
-      "kind": "class",
-      "signature": "class Result"
-    },
-    {
       "name": "value",
       "qualified_name": "test::support::Result::value",
       "kind": "field",
