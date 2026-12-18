@@ -1,0 +1,25 @@
+{
+    "$schema": "https://raw.githubusercontent.com/theoremlp/rules_multitool/main/lockfile.schema.json",
+    "sysmlv2": {
+        "binaries": [
+            {
+                "kind": "archive",
+                "file": "sysmlv2-0.13.1-x86_64-unknown-linux-musl/sysmlv2",
+                "url": "https://github.com/Open-MBEE/sysml-toolkit/releases/download/v0.13.1/sysmlv2-0.13.1-x86_64-unknown-linux-musl.tar.gz",
+                "sha256": "a96182c4c720c758e73ca2e3748cba6a5b70db35cff8f8350707656becb5836d",
+                "type": "tar.gz",
+                "os": "linux",
+                "cpu": "x86_64"
+            },
+            {
+                "kind": "archive",
+                "file": "sysmlv2-0.13.1-aarch64-unknown-linux-musl/sysmlv2",
+                "url": "https://github.com/Open-MBEE/sysml-toolkit/releases/download/v0.13.1/sysmlv2-0.13.1-aarch64-unknown-linux-musl.tar.gz",
+                "sha256": "4cf9b74a8b6527ce774a3ff39b0274edc31a24c0d011cf7a229627379c4d6dc7",
+                "type": "tar.gz",
+                "os": "linux",
+                "cpu": "arm64"
+            }
+        ]
+    }
+}
