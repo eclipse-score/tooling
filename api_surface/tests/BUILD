@@ -403,6 +403,7 @@ py_test(
         "CLANG_PATH": "$(rootpath @llvm_toolchain//:bin/clang-cpp)",
     },
     main = "test_extract_api.py",
+    deps = ["//api_surface:diff_api_lib"],
 )
 
 py_test(

@@ -42,12 +42,16 @@ TestNegativeExtraction at the bottom of the file):
   - All-private classes and internal (detail::) namespaces expose nothing.
 """
 
+import contextlib
+import io
 import json
 import os
 import subprocess
 import sys
 import tempfile
 import unittest
+
+from api_surface import diff_api
 
 
 def get_clang_binary():
@@ -279,10 +283,10 @@ class TestInheritance(unittest.TestCase):
         self.assertIn("test::Circle::area", qnames)
         self.assertIn("test::Circle::perimeter", qnames)
 
-    def test_protected_base_members_excluded(self):
-        """Protected members from base class are NOT in public API."""
-        names = symbol_names(self.symbols)
-        self.assertNotIn("setDirty", names)
+    def test_protected_base_members_exposed(self):
+        symbol = find_symbol(self.symbols, "test::Circle::setDirty")
+        self.assertIsNotNone(symbol)
+        self.assertEqual(symbol["kind"], "protected_method")
 
     def test_private_base_members_excluded(self):
         """Private members from base class are NOT in public API."""
@@ -594,6 +598,180 @@ class TestMemberFunctionTemplates(unittest.TestCase):
         self.assertEqual(clear["kind"], "method")
 
 
+class TestTemplateConstructors(unittest.TestCase):
+    def test_overloads_have_distinct_signatures(self):
+        for namespace, alias in (
+            ("", ""),
+            (
+                "namespace impl {",
+                "} template <typename T> using Pointer = impl::Pointer<T>;",
+            ),
+        ):
+            with self.subTest(alias=bool(alias)):
+                result = _extract_source(
+                    f"""
+                    namespace test {{
+                    {namespace}
+                    template <typename T> class Pointer {{
+                      public:
+                        template <typename Binding>
+                        Pointer(Binding&&, int);
+                        template <typename Other>
+                        constexpr Pointer(Pointer<Other>&&) noexcept;
+                    }};
+                    {alias}
+                    }}
+                    """
+                )
+                constructors = [
+                    symbol
+                    for symbol in get_symbols(result)
+                    if symbol["qualified_name"] == "test::Pointer::Pointer<T>" and symbol["kind"] == "template_function"
+                ]
+                self.assertEqual(len(constructors), 2)
+                signatures = {symbol["signature"] for symbol in constructors}
+                self.assertEqual(len(signatures), 2)
+                self.assertTrue(any("void (Binding &&, int)" in signature for signature in signatures))
+                self.assertTrue(any("constexpr" in signature and "noexcept" in signature for signature in signatures))
+
+    def test_replacement_reports_both_removal_and_addition(self):
+        source = """
+        namespace test {
+        namespace impl {
+        template <typename T> class Pointer {
+          public:
+            template <typename Binding> Pointer(Binding&&, int);
+            template <typename Other>
+            Pointer(Pointer<Other>&&) noexcept;
+        };
+        }
+        template <typename T> using Pointer = impl::Pointer<T>;
+        }
+        """
+        original = _extract_source(source)
+        changed = _extract_source(
+            source.replace(
+                "template <typename Binding> Pointer(Binding&&, int);",
+                "Pointer(int*, int);",
+            )
+        )
+        with tempfile.TemporaryDirectory() as tmpdir:
+            lock_file = os.path.join(tmpdir, "lock.json")
+            current_file = os.path.join(tmpdir, "current.json")
+            for path, result in ((lock_file, original), (current_file, changed)):
+                with open(path, "w", encoding="utf-8") as f:
+                    json.dump(result, f)
+            output = io.StringIO()
+            with contextlib.redirect_stdout(output):
+                self.assertEqual(diff_api.compare(lock_file, current_file), 1)
+        lines = output.getvalue().splitlines()
+        self.assertTrue(
+            any(line.startswith("-") and "void (Binding &&, int)" in line for line in lines),
+            output.getvalue(),
+        )
+        self.assertTrue(
+            any(line.startswith("+") and "void (int *, int)" in line for line in lines),
+            output.getvalue(),
+        )
+
+    def test_inherited_constructors_are_reported_as_derived_constructors(self):
+        source = """
+        namespace test {
+        class Base {
+          public:
+            Base(int);
+            explicit Base(double);
+            template <typename T> Base(T*);
+            template <typename T> Base(T*, bool) = delete;
+          protected:
+            Base(char);
+          private:
+            Base(long);
+        };
+        class Derived : public Base {
+          public:
+            using Base::Base;
+        };
+        using DerivedAlias = Derived;
+        using BaseAlias = Base;
+        }
+        """
+        result = _extract_source(source)
+        symbols = get_symbols(result)
+        direct = [symbol for symbol in symbols if symbol["qualified_name"] == "test::Derived::Derived"]
+        aliased = [symbol for symbol in symbols if symbol["qualified_name"] == "test::DerivedAlias::DerivedAlias"]
+        base_aliased = [symbol for symbol in symbols if symbol["qualified_name"] == "test::BaseAlias::BaseAlias"]
+
+        self.assertEqual(len(direct), 4)
+        self.assertEqual(len(aliased), 4)
+        self.assertTrue(any(symbol["kind"] == "protected_constructor" for symbol in base_aliased))
+        self.assertTrue(any("void (int)" in symbol["signature"] for symbol in direct))
+        self.assertTrue(
+            any("explicit" in symbol["signature"] and "void (double)" in symbol["signature"] for symbol in direct)
+        )
+        self.assertTrue(any("void (T *)" in symbol["signature"] for symbol in direct))
+        self.assertFalse(any("long" in symbol["signature"] for symbol in direct))
+        self.assertFalse(any("bool" in symbol["signature"] for symbol in direct))
+        self.assertTrue(any(symbol["kind"] == "protected_constructor" for symbol in direct))
+        self.assertTrue(all(symbol["name"] == "DerivedAlias" for symbol in aliased))
+        self.assertTrue(any(symbol["kind"] == "protected_constructor" for symbol in aliased))
+        self.assertFalse(any("::Base" in symbol["qualified_name"] for symbol in aliased))
+
+    def test_explicit_and_explicit_condition_are_in_signatures(self):
+        result = _extract_source(
+            """
+            namespace test {
+            class Explicit {
+              public:
+                explicit Explicit(int);
+                explicit(false) Explicit(double);
+                template <typename T> explicit Explicit(T*);
+                Explicit(char);
+            };
+            }
+            """
+        )
+        constructors = [
+            symbol for symbol in get_symbols(result) if symbol["qualified_name"] == "test::Explicit::Explicit"
+        ]
+        signatures = {symbol["signature"] for symbol in constructors}
+        self.assertEqual(len(signatures), 4)
+        self.assertTrue(any(signature.startswith("explicit Explicit : void (int)") for signature in signatures))
+        self.assertTrue(
+            any(signature.startswith("explicit(false) Explicit : void (double)") for signature in signatures)
+        )
+        self.assertTrue(any(signature.startswith("explicit Explicit : void (T *)") for signature in signatures))
+        self.assertTrue(any(signature.startswith("Explicit : void (char)") for signature in signatures))
+
+    def test_deleted_constructor_templates_are_excluded(self):
+        result = _extract_source(
+            """
+            namespace test {
+            class Deleted {
+              public:
+                template <typename T> Deleted(T*) = delete;
+                template <typename T> Deleted(T&, int);
+            };
+            using DeletedAlias = Deleted;
+            }
+            """
+        )
+        symbols = get_symbols(result)
+        self.assertFalse(
+            any(
+                symbol["qualified_name"] in ("test::Deleted::Deleted", "test::DeletedAlias::DeletedAlias")
+                and "T *" in symbol["signature"]
+                for symbol in symbols
+            )
+        )
+        self.assertTrue(
+            any(
+                symbol["qualified_name"] == "test::Deleted::Deleted" and "T &, int" in symbol["signature"]
+                for symbol in symbols
+            )
+        )
+
+
 class TestGlobals(unittest.TestCase):
     """Namespace-scope globals (variables and functions)."""
 
@@ -648,6 +826,94 @@ class TestProtectedMethods(unittest.TestCase):
         names = symbol_names(self.symbols)
         self.assertNotIn("secret", names)
         self.assertNotIn("state_", names)
+
+    def test_final_classes_exclude_protected_declarations(self):
+        for template in ("", "template <typename T>"):
+            for final in ("", "final"):
+                with self.subTest(template=bool(template), final=bool(final)):
+                    alias = "template <typename T> using Alias = Sealed<T>;" if template else "using Alias = Sealed;"
+                    symbols = get_symbols(
+                        _extract_source(
+                            f"""
+                            namespace test {{
+                            {template} class Sealed {final} {{
+                              public:
+                                void publicMethod();
+                                class Nested {{
+                                  protected:
+                                    void nestedProtected();
+                                }};
+                              protected:
+                                Sealed(int);
+                                template <typename U> Sealed(U*);
+                                ~Sealed();
+                                void protectedMethod();
+                                template <typename U> void protectedTemplate(U);
+                                int protectedField;
+                                static int protectedStatic;
+                                enum ProtectedEnum {{ Value }};
+                                class ProtectedNested {{}};
+                            }};
+                            {alias}
+                            }}
+                            """
+                        )
+                    )
+                    for owner in ("Sealed", "Alias"):
+                        members = [
+                            symbol
+                            for symbol in symbols
+                            if symbol["qualified_name"].startswith(f"test::{owner}::")
+                            and "::Nested::" not in symbol["qualified_name"]
+                        ]
+                        self.assertTrue(any(symbol["name"] == "publicMethod" for symbol in members))
+                        protected = [symbol for symbol in members if symbol["kind"].startswith("protected_")]
+                        self.assertEqual(bool(protected), not bool(final))
+                    self.assertIsNotNone(find_symbol(symbols, "test::Sealed::Nested::nestedProtected"))
+
+    def test_final_classes_exclude_protected_inherited_members(self):
+        for final in ("", "final"):
+            with self.subTest(final=bool(final)):
+                symbols = get_symbols(
+                    _extract_source(
+                        f"""
+                        namespace test {{
+                        namespace impl {{
+                        class Base {{
+                          public:
+                            Base(int);
+                            void publicInherited();
+                          protected:
+                            Base(char);
+                            template <typename T> Base(T*);
+                            void protectedInherited();
+                            int protectedField;
+                        }};
+                        class Hidden {{
+                          public:
+                            void hiddenInherited();
+                        }};
+                        }}
+                        class Derived {final} : public impl::Base, protected impl::Hidden {{
+                          public:
+                            using Base::Base;
+                        }};
+                        using Alias = Derived;
+                        }}
+                        """
+                    )
+                )
+                for owner in ("Derived", "Alias"):
+                    constructors = [
+                        symbol for symbol in symbols if symbol["qualified_name"] == f"test::{owner}::{owner}"
+                    ]
+                    self.assertTrue(any("void (int)" in symbol["signature"] for symbol in constructors))
+                    protected = [symbol for symbol in constructors if symbol["kind"].startswith("protected_")]
+                    self.assertEqual(bool(protected), not bool(final))
+                self.assertIsNotNone(find_symbol(symbols, "test::Alias::publicInherited"))
+                for name in ("protectedInherited", "protectedField"):
+                    self.assertEqual(find_symbol(symbols, f"test::Alias::{name}") is not None, not bool(final))
+                self.assertIsNone(find_symbol(symbols, "test::Alias::hiddenInherited"))
 
 
 class TestConstexprMembers(unittest.TestCase):

@@ -191,9 +191,10 @@ class TestInheritance(unittest.TestCase):
         self.assertIn("test::Circle::area", qnames)
         self.assertIn("test::Circle::perimeter", qnames)
 
-    def test_protected_base_excluded(self):
-        names = symbol_names(self.symbols)
-        self.assertNotIn("setDirty", names)
+    def test_protected_base_exposed(self):
+        symbol = find_symbol(self.symbols, "test::Circle::setDirty")
+        self.assertIsNotNone(symbol)
+        self.assertEqual(symbol["kind"], "protected_method")
 
     def test_private_base_excluded(self):
         names = symbol_names(self.symbols)
