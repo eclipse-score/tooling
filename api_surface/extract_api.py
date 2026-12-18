@@ -951,6 +951,13 @@ def extract_declarations(
             for child in class_node.get("inner", [])
             if child.get("name")
         }
+        for child in class_node.get("inner", []):
+            if child.get("kind") != "UsingDecl":
+                continue
+            for target_ref in child.get("targets", []):
+                target = node_map.get(target_ref.get("id", ""))
+                if target and target.get("name"):
+                    declared_names.add(target["name"])
 
         for child in class_node.get("inner", []):
             child_kind = child.get("kind", "")
@@ -966,6 +973,25 @@ def extract_declarations(
             if child_kind == "FunctionTemplateDecl" and function_template_is_deleted(child):
                 continue
             if child_kind == "CXXConstructorDecl" and not include_constructors:
+                continue
+            if child_kind == "UsingDecl":
+                for target_ref in child.get("targets", []):
+                    target = node_map.get(target_ref.get("id", ""))
+                    declaration = function_template_declaration(target) if target else None
+                    if (
+                        target
+                        and target.get("kind") in (
+                            "CXXMethodDecl",
+                            "FunctionTemplateDecl",
+                            "FieldDecl",
+                        )
+                        and not target.get("explicitlyDeleted")
+                        and not (
+                            declaration
+                            and declaration.get("kind") in ("CXXConstructorDecl", "CXXDestructorDecl")
+                        )
+                    ):
+                        members.append((target, member_access))
                 continue
             if child_kind == "FunctionTemplateDecl" and not include_constructors:
                 declaration = function_template_declaration(child)

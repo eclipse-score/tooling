@@ -494,6 +494,40 @@ class TestMultiInheritance(unittest.TestCase):
         matches = [symbol for symbol in self.symbols if symbol["qualified_name"] == "test::MultipleDerived::duplicate"]
         self.assertEqual(len(matches), 1)
 
+    def test_public_using_promotes_base_members(self):
+        inherited = find_symbol(self.symbols, "test::PublicUsing::inheritedProtected")
+        self.assertIsNotNone(inherited)
+        self.assertEqual(inherited["kind"], "method")
+        self.assertIn("test::PublicUsing::inheritedPublic", qualified_names(self.symbols))
+        final_inherited = find_symbol(self.symbols, "test::FinalPublicUsing::inheritedProtected")
+        self.assertIsNotNone(final_inherited)
+        self.assertEqual(final_inherited["kind"], "method")
+        overload = find_symbol(self.symbols, "test::PublicUsing::overloaded")
+        self.assertIsNotNone(overload)
+        self.assertEqual(overload["kind"], "method")
+
+    def test_using_declaration_access_controls_exposure(self):
+        protected = find_symbol(self.symbols, "test::ProtectedUsing::inheritedPublic")
+        self.assertIsNotNone(protected)
+        self.assertEqual(protected["kind"], "protected_method")
+        promoted_matches = [
+            symbol for symbol in self.symbols if symbol["qualified_name"] == "test::ProtectedUsing::inheritedPublic"
+        ]
+        self.assertEqual(len(promoted_matches), 1)
+        self.assertNotIn("test::PrivateUsing::inheritedPublic", qualified_names(self.symbols))
+        promoted_from_private = find_symbol(self.symbols, "test::PrivateBaseUsing::inheritedPublic")
+        self.assertIsNotNone(promoted_from_private)
+        self.assertEqual(promoted_from_private["kind"], "method")
+
+    def test_inherited_constructor_is_not_duplicated_by_using_projection(self):
+        constructors = [
+            symbol
+            for symbol in self.symbols
+            if symbol["qualified_name"] == "test::UsingConstructors::UsingConstructors"
+        ]
+        self.assertEqual(len(constructors), 1)
+        self.assertIn("explicit", constructors[0]["signature"])
+
 
 class TestRefQualifiers(unittest.TestCase):
     """Ref-qualified (& / &&) member overloads are distinct API symbols."""

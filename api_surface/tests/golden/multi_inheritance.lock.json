@@ -26,6 +26,42 @@
       "signature": "class MultipleDerived"
     },
     {
+      "name": "PublicUsing",
+      "qualified_name": "test::PublicUsing",
+      "kind": "class",
+      "signature": "class PublicUsing"
+    },
+    {
+      "name": "FinalPublicUsing",
+      "qualified_name": "test::FinalPublicUsing",
+      "kind": "class",
+      "signature": "class FinalPublicUsing"
+    },
+    {
+      "name": "ProtectedUsing",
+      "qualified_name": "test::ProtectedUsing",
+      "kind": "class",
+      "signature": "class ProtectedUsing"
+    },
+    {
+      "name": "PrivateUsing",
+      "qualified_name": "test::PrivateUsing",
+      "kind": "class",
+      "signature": "class PrivateUsing"
+    },
+    {
+      "name": "PrivateBaseUsing",
+      "qualified_name": "test::PrivateBaseUsing",
+      "kind": "class",
+      "signature": "class PrivateBaseUsing"
+    },
+    {
+      "name": "UsingConstructors",
+      "qualified_name": "test::UsingConstructors",
+      "kind": "class",
+      "signature": "class UsingConstructors"
+    },
+    {
       "name": "Widget",
       "qualified_name": "test::Widget",
       "kind": "type_alias",
@@ -92,6 +128,126 @@
       "qualified_name": "test::MultipleDerived::duplicate",
       "kind": "method",
       "signature": "duplicate : void ()"
+    },
+    {
+      "name": "inheritedProtected",
+      "qualified_name": "test::PublicUsing::inheritedProtected",
+      "kind": "method",
+      "signature": "inheritedProtected : void ()"
+    },
+    {
+      "name": "inheritedPublic",
+      "qualified_name": "test::PublicUsing::inheritedPublic",
+      "kind": "method",
+      "signature": "inheritedPublic : void ()"
+    },
+    {
+      "name": "overloaded",
+      "qualified_name": "test::PublicUsing::overloaded",
+      "kind": "method",
+      "signature": "overloaded : void (int)"
+    },
+    {
+      "name": "inheritedProtected",
+      "qualified_name": "test::FinalPublicUsing::inheritedProtected",
+      "kind": "method",
+      "signature": "inheritedProtected : void ()"
+    },
+    {
+      "name": "hiddenByPrivate",
+      "qualified_name": "test::ProtectedUsing::hiddenByPrivate",
+      "kind": "method",
+      "signature": "hiddenByPrivate : void ()"
+    },
+    {
+      "name": "inheritedProtected",
+      "qualified_name": "test::ProtectedUsing::inheritedProtected",
+      "kind": "protected_method",
+      "signature": "inheritedProtected : void ()"
+    },
+    {
+      "name": "inheritedPublic",
+      "qualified_name": "test::ProtectedUsing::inheritedPublic",
+      "kind": "protected_method",
+      "signature": "inheritedPublic : void ()"
+    },
+    {
+      "name": "overloaded",
+      "qualified_name": "test::ProtectedUsing::overloaded",
+      "kind": "method",
+      "signature": "overloaded : void (int)"
+    },
+    {
+      "name": "overridden",
+      "qualified_name": "test::ProtectedUsing::overridden",
+      "kind": "method",
+      "signature": "overridden : void ()"
+    },
+    {
+      "name": "hiddenByPrivate",
+      "qualified_name": "test::PrivateUsing::hiddenByPrivate",
+      "kind": "method",
+      "signature": "hiddenByPrivate : void ()"
+    },
+    {
+      "name": "inheritedProtected",
+      "qualified_name": "test::PrivateUsing::inheritedProtected",
+      "kind": "protected_method",
+      "signature": "inheritedProtected : void ()"
+    },
+    {
+      "name": "overloaded",
+      "qualified_name": "test::PrivateUsing::overloaded",
+      "kind": "method",
+      "signature": "overloaded : void (int)"
+    },
+    {
+      "name": "overridden",
+      "qualified_name": "test::PrivateUsing::overridden",
+      "kind": "method",
+      "signature": "overridden : void ()"
+    },
+    {
+      "name": "inheritedPublic",
+      "qualified_name": "test::PrivateBaseUsing::inheritedPublic",
+      "kind": "method",
+      "signature": "inheritedPublic : void ()"
+    },
+    {
+      "name": "hiddenByPrivate",
+      "qualified_name": "test::UsingConstructors::hiddenByPrivate",
+      "kind": "method",
+      "signature": "hiddenByPrivate : void ()"
+    },
+    {
+      "name": "inheritedProtected",
+      "qualified_name": "test::UsingConstructors::inheritedProtected",
+      "kind": "protected_method",
+      "signature": "inheritedProtected : void ()"
+    },
+    {
+      "name": "inheritedPublic",
+      "qualified_name": "test::UsingConstructors::inheritedPublic",
+      "kind": "method",
+      "signature": "inheritedPublic : void ()"
+    },
+    {
+      "name": "overloaded",
+      "qualified_name": "test::UsingConstructors::overloaded",
+      "kind": "method",
+      "signature": "overloaded : void (int)"
+    },
+    {
+      "name": "overridden",
+      "qualified_name": "test::UsingConstructors::overridden",
+      "kind": "method",
+      "signature": "overridden : void ()"
+    },
+    {
+      "name": "UsingConstructors",
+      "qualified_name": "test::UsingConstructors::UsingConstructors",
+      "kind": "constructor",
+      "signature": "explicit UsingConstructors : void (int)"
     },
     {
       "name": "Widget",
