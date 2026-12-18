@@ -5,7 +5,19 @@
       "name": "Status",
       "qualified_name": "test::Status",
       "kind": "enum",
-      "signature": "enum class Status"
+      "signature": "enum class Status : int"
+    },
+    {
+      "name": "WideValue",
+      "qualified_name": "test::WideValue",
+      "kind": "enum",
+      "signature": "enum class WideValue : unsigned long long"
+    },
+    {
+      "name": "SignedValues",
+      "qualified_name": "test::SignedValues",
+      "kind": "enum",
+      "signature": "enum class SignedValues : int"
     },
     {
       "name": "Initialize",
@@ -31,25 +43,49 @@
       "name": "kOk",
       "qualified_name": "test::Status::kOk",
       "kind": "enum_value",
-      "signature": "kOk"
+      "signature": "kOk = 0"
     },
     {
       "name": "kError",
       "qualified_name": "test::Status::kError",
       "kind": "enum_value",
-      "signature": "kError"
+      "signature": "kError = 1"
     },
     {
       "name": "kTimeout",
       "qualified_name": "test::Status::kTimeout",
       "kind": "enum_value",
-      "signature": "kTimeout"
+      "signature": "kTimeout = 8"
     },
     {
       "name": "kCancelled",
       "qualified_name": "test::Status::kCancelled",
       "kind": "enum_value",
-      "signature": "kCancelled"
+      "signature": "kCancelled = 9"
+    },
+    {
+      "name": "kMax",
+      "qualified_name": "test::WideValue::kMax",
+      "kind": "enum_value",
+      "signature": "kMax = 18446744073709551615"
+    },
+    {
+      "name": "kNegative",
+      "qualified_name": "test::SignedValues::kNegative",
+      "kind": "enum_value",
+      "signature": "kNegative = -2"
+    },
+    {
+      "name": "kNext",
+      "qualified_name": "test::SignedValues::kNext",
+      "kind": "enum_value",
+      "signature": "kNext = -1"
+    },
+    {
+      "name": "kPositive",
+      "qualified_name": "test::SignedValues::kPositive",
+      "kind": "enum_value",
+      "signature": "kPositive = 7"
     }
   ],
   "version": "1"

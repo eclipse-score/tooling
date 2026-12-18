@@ -20,7 +20,7 @@ Tokens recover the few declaration properties absent from the C API.
 
 import os
 import re
-from ctypes import c_void_p
+from ctypes import c_ulonglong, c_void_p
 
 from clang import cindex
 
@@ -78,11 +78,13 @@ def _pretty(cursor):
 
 
 def _configure_printer():
-    # Reuse the official binding's cursor/string types for these three C APIs.
+    # Reuse the official binding's cursor, type, and string wrappers for libclang APIs.
     for definition in [
         ("clang_getCursorPrintingPolicy", [cindex.Cursor], c_void_p),
         ("clang_getCursorPrettyPrinted", [cindex.Cursor, c_void_p], cindex._CXString, cindex._CXString.from_result),  # noqa: SLF001
         ("clang_PrintingPolicy_dispose", [c_void_p], None),
+        ("clang_getEnumDeclIntegerType", [cindex.Cursor], cindex.Type, cindex.Type.from_result),
+        ("clang_getEnumConstantDeclUnsignedValue", [cindex.Cursor], c_ulonglong),
     ]:
         cindex.register_function(cindex.conf.lib, definition, False)
 
@@ -223,6 +225,28 @@ def _record_metadata(cursor, node, children, prefix):
         ]
 
 
+_UNSIGNED_INTEGER_KINDS = {
+    "CHAR_U",
+    "UCHAR",
+    "USHORT",
+    "UINT",
+    "ULONG",
+    "ULONGLONG",
+    "UINT128",
+}
+
+
+def _enum_integer_type(cursor):
+    return cindex.conf.lib.clang_getEnumDeclIntegerType(cursor)
+
+
+def _enum_value(cursor):
+    integer_type = _enum_integer_type(cursor.semantic_parent)
+    if integer_type.kind.name in _UNSIGNED_INTEGER_KINDS:
+        return cindex.conf.lib.clang_getEnumConstantDeclUnsignedValue(cursor)
+    return cursor.enum_value
+
+
 def _inherited_constructors(using):
     for reference in using.get_children():
         if reference.kind != cindex.CursorKind.OVERLOADED_DECL_REF:
@@ -317,6 +341,10 @@ def _project(cursor):
         _record_metadata(cursor, node, children, prefix)
     if native == "USING_DECLARATION":
         node["targets"] = _using_target_ids(cursor)
+    if native == "ENUM_DECL":
+        node["integer_type"] = _enum_integer_type(cursor).spelling
+    if native == "ENUM_CONSTANT_DECL":
+        node["value"] = str(_enum_value(cursor))
     if native == "ENUM_DECL" and cursor.is_scoped_enum():
         node["scopedEnumTag"] = "class"
     if native in ("TYPE_ALIAS_DECL", "TYPEDEF_DECL"):

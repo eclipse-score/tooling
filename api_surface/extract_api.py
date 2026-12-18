@@ -105,9 +105,12 @@ def extract_signature(node: dict) -> str:
         return f"{tag} {name}"
     elif kind == "EnumDecl":
         scoped = node.get("scopedEnumTag", "")
-        return f"enum {scoped} {name}" if scoped else f"enum {name}"
+        signature = f"enum {scoped} {name}" if scoped else f"enum {name}"
+        underlying_type = node.get("integer_type", "")
+        return f"{signature} : {underlying_type}" if underlying_type else signature
     elif kind == "EnumConstantDecl":
-        return name
+        value = node.get("value")
+        return f"{name} = {value}" if value is not None else name
     elif kind in ("VarDecl", "FieldDecl"):
         return f"{name} : {type_info}" if type_info else name
     return name
@@ -946,11 +949,7 @@ def extract_declarations(
 
         members: list[tuple[dict, str]] = []
         member_access = "private" if class_node.get("tagUsed") == "class" else "public"
-        declared_names = {
-            child.get("name")
-            for child in class_node.get("inner", [])
-            if child.get("name")
-        }
+        declared_names = {child.get("name") for child in class_node.get("inner", []) if child.get("name")}
         for child in class_node.get("inner", []):
             if child.get("kind") != "UsingDecl":
                 continue
@@ -980,16 +979,14 @@ def extract_declarations(
                     declaration = function_template_declaration(target) if target else None
                     if (
                         target
-                        and target.get("kind") in (
+                        and target.get("kind")
+                        in (
                             "CXXMethodDecl",
                             "FunctionTemplateDecl",
                             "FieldDecl",
                         )
                         and not target.get("explicitlyDeleted")
-                        and not (
-                            declaration
-                            and declaration.get("kind") in ("CXXConstructorDecl", "CXXDestructorDecl")
-                        )
+                        and not (declaration and declaration.get("kind") in ("CXXConstructorDecl", "CXXDestructorDecl"))
                     ):
                         members.append((target, member_access))
                 continue
@@ -1089,6 +1086,23 @@ def extract_declarations(
         # Aliases to enums expose the enumerators under the alias name
         enum_node = _resolve_class_node(underlying_type, alias_sym.qualified_name, enum_index)
         if enum_node:
+            scoped = enum_node.get("scopedEnumTag", "")
+            enum_signature = f"enum {scoped} {alias_sym.name}" if scoped else f"enum {alias_sym.name}"
+            integer_type = enum_node.get("integer_type", "")
+            if integer_type:
+                enum_signature += f" : {integer_type}"
+            followed_members.append(
+                ApiSymbol(
+                    name=alias_sym.name,
+                    qualified_name=alias_sym.qualified_name,
+                    kind="enum",
+                    signature=enum_signature,
+                    file=alias_sym.file,
+                    line=alias_sym.line,
+                    has_api_marker=alias_sym.has_api_marker,
+                    has_brief_doc=alias_sym.has_brief_doc,
+                )
+            )
             for child in enum_node.get("inner", []):
                 if child.get("kind") != "EnumConstantDecl" or not child.get("name"):
                     continue
@@ -1098,7 +1112,7 @@ def extract_declarations(
                         name=child["name"],
                         qualified_name=f"{alias_sym.qualified_name}::{child['name']}",
                         kind="enum_value",
-                        signature=child["name"],
+                        signature=extract_signature(child),
                         file=alias_sym.file,
                         line=alias_sym.line,
                         has_api_marker=has_api,

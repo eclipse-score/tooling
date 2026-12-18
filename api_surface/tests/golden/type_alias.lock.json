@@ -1,5 +1,5 @@
 {
-  "target": ":type_alias_lib",
+  "target": "//api_surface/tests:type_alias_lib",
   "symbols": [
     {
       "name": "Point",
@@ -12,6 +12,12 @@
       "qualified_name": "test::Color",
       "kind": "type_alias",
       "signature": "using Color = impl::ColorImpl"
+    },
+    {
+      "name": "Color",
+      "qualified_name": "test::Color",
+      "kind": "enum",
+      "signature": "enum class Color : unsigned char"
     }
   ],
   "undocumented_symbols": [
@@ -37,13 +43,13 @@
       "name": "kGreen",
       "qualified_name": "test::Color::kGreen",
       "kind": "enum_value",
-      "signature": "kGreen"
+      "signature": "kGreen = 1"
     },
     {
       "name": "kRed",
       "qualified_name": "test::Color::kRed",
       "kind": "enum_value",
-      "signature": "kRed"
+      "signature": "kRed = 0"
     }
   ],
   "version": "1"
