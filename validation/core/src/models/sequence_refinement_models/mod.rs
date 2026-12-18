@@ -18,6 +18,7 @@
 //! call into `C`. A `ref over ... : arch-ref <diagram>` fragment is refined by
 //! the named diagram. See `docs/specifications/sequence_refinement.md`.
 
+mod arguments;
 mod flatten;
 mod refs;
 mod window;
@@ -25,7 +26,8 @@ mod window;
 use std::collections::{HashMap, HashSet};
 
 use super::architecture_tree::ArchitectureTree;
-use super::{arguments_conflict, ComponentDiagramArchitecture, SequenceDiagramIndex, GATE_LABEL};
+use super::{ComponentDiagramArchitecture, SequenceDiagramIndex, GATE_LABEL};
+use arguments::arguments_conflict;
 use flatten::{flatten, Item};
 use refs::{collect_uncovered_cases, resolve_refs};
 use sequence_logic::{CaseMerge, ParticipantId, SequenceTree, SourceLocation};
@@ -57,9 +59,7 @@ impl Lifeline {
 pub struct WindowCall {
     pub from: Lifeline,
     pub to: Lifeline,
-    pub method: String,
-    /// Normalized arguments; `None` if the label has none.
-    pub arguments: Option<Vec<String>>,
+    pub label: std::sync::Arc<super::CallLabel>,
     /// `->>`: the sender does not wait for a reply.
     pub asynchronous: bool,
     pub source_location: SourceLocation,
@@ -75,9 +75,7 @@ pub struct ZoomEntry {
     pub sender: Lifeline,
     /// Id of the architecture element that receives the call.
     pub container: String,
-    pub method: String,
-    /// Normalized arguments; `None` if the label has none.
-    pub arguments: Option<Vec<String>>,
+    pub label: std::sync::Arc<super::CallLabel>,
     /// `->>`: needs no reply; without one the window runs to the end of the
     /// diagram.
     pub asynchronous: bool,
@@ -523,23 +521,23 @@ fn details_of(
     let mut by_parent: HashMap<(&Lifeline, &str, &str), Vec<usize>> = HashMap::new();
     let mut by_receiver: HashMap<(&Lifeline, &str, &str, bool), Vec<usize>> = HashMap::new();
     for (index, entry) in entries.iter().enumerate() {
-        if !entry.leads_diagram {
+        if !entry.leads_diagram || entry.label.has_errors() {
             continue;
         }
         if let Some(parent) = tree.parent(&entry.container) {
             by_parent
-                .entry((&entry.sender, &entry.method, parent))
+                .entry((&entry.sender, &entry.label.name, parent))
                 .or_default()
                 .push(index);
         }
         if roles[index] == SameLevel::Detail
-            && !entry.method.is_empty()
+            && !entry.label.name.is_empty()
             && !matches!(&entry.sender, Lifeline::Unresolved(_))
         {
             by_receiver
                 .entry((
                     &entry.sender,
-                    &entry.method,
+                    &entry.label.name,
                     &entry.container,
                     entry.asynchronous,
                 ))
@@ -555,7 +553,7 @@ fn details_of(
             let zoom: Vec<usize> = by_parent
                 .get(&(
                     &entry.sender,
-                    entry.method.as_str(),
+                    entry.label.name.as_str(),
                     entry.container.as_str(),
                 ))
                 .into_iter()
@@ -569,7 +567,7 @@ fn details_of(
                     by_receiver
                         .get(&(
                             &entry.sender,
-                            entry.method.as_str(),
+                            entry.label.name.as_str(),
                             entry.container.as_str(),
                             entry.asynchronous,
                         ))
@@ -593,7 +591,9 @@ fn same_diagram(a: &ZoomEntry, b: &ZoomEntry) -> bool {
 /// entry's.
 fn matches_detail(entry: &ZoomEntry, detail: &ZoomEntry) -> bool {
     !same_diagram(entry, detail)
-        && !arguments_conflict(entry.arguments.as_deref(), detail.arguments.as_deref())
+        && !entry.label.has_errors()
+        && !detail.label.has_errors()
+        && !arguments_conflict(&entry.label, &detail.label)
 }
 
 fn is_environment(sequence: &SequenceDiagramIndex, uid: &str) -> bool {

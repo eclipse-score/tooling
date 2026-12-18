@@ -33,7 +33,24 @@
           "Interaction": {
             "sender": "Service",
             "receiver": "Client1",
-            "message": "solid right",
+            "message": {
+              "raw_label": "solid right",
+              "qualifier": null,
+              "name": "solid",
+              "template_arguments": {
+                "Listed": {
+                  "items": []
+                }
+              },
+              "arguments": {
+                "Listed": {
+                  "items": []
+                }
+              },
+              "error": {
+                "kind": "TrailingText"
+              }
+            },
             "source_location": { "file": "", "line": 20 }
           }
         },
@@ -41,7 +58,7 @@
           "Interaction": {
             "sender": "Client2",
             "receiver": "Service",
-            "message": "dashed left short",
+            "message": {"raw_label":"dashed left short","qualifier":null,"name":"dashed","template_arguments":{"Listed":{"items":[]}},"arguments":{"Listed":{"items":[]}},"error":{"kind":"TrailingText"}},
             "kind": "Reply",
             "source_location": { "file": "", "line": 21 }
           }
@@ -50,7 +67,7 @@
           "Interaction": {
             "sender": "Service",
             "receiver": "Client1",
-            "message": "dashed right",
+            "message": {"raw_label":"dashed right","qualifier":null,"name":"dashed","template_arguments":{"Listed":{"items":[]}},"arguments":{"Listed":{"items":[]}},"error":{"kind":"TrailingText"}},
             "kind": "Reply",
             "source_location": { "file": "", "line": 22 }
           }
@@ -59,7 +76,7 @@
           "Interaction": {
             "sender": "Client2",
             "receiver": "Service",
-            "message": "dashed left",
+            "message": {"raw_label":"dashed left","qualifier":null,"name":"dashed","template_arguments":{"Listed":{"items":[]}},"arguments":{"Listed":{"items":[]}},"error":{"kind":"TrailingText"}},
             "kind": "Reply",
             "source_location": { "file": "", "line": 23 }
           }
@@ -68,7 +85,24 @@
           "Interaction": {
             "sender": "Service",
             "receiver": "Client1",
-            "message": "cross head right",
+            "message": {
+              "raw_label": "cross head right",
+              "qualifier": null,
+              "name": "cross",
+              "template_arguments": {
+                "Listed": {
+                  "items": []
+                }
+              },
+              "arguments": {
+                "Listed": {
+                  "items": []
+                }
+              },
+              "error": {
+                "kind": "TrailingText"
+              }
+            },
             "source_location": { "file": "", "line": 24 }
           }
         },
@@ -76,7 +110,7 @@
           "Interaction": {
             "sender": "Service",
             "receiver": "Client1",
-            "message": "cross head right dashed",
+            "message": {"raw_label":"cross head right dashed","qualifier":null,"name":"cross","template_arguments":{"Listed":{"items":[]}},"arguments":{"Listed":{"items":[]}},"error":{"kind":"TrailingText"}},
             "kind": "Reply",
             "source_location": { "file": "", "line": 25 }
           }
@@ -85,7 +119,24 @@
           "Interaction": {
             "sender": "Client2",
             "receiver": "Service",
-            "message": "cross head left",
+            "message": {
+              "raw_label": "cross head left",
+              "qualifier": null,
+              "name": "cross",
+              "template_arguments": {
+                "Listed": {
+                  "items": []
+                }
+              },
+              "arguments": {
+                "Listed": {
+                  "items": []
+                }
+              },
+              "error": {
+                "kind": "TrailingText"
+              }
+            },
             "source_location": { "file": "", "line": 26 }
           }
         },
@@ -93,7 +144,7 @@
           "Interaction": {
             "sender": "Client2",
             "receiver": "Service",
-            "message": "cross head left dashed",
+            "message": {"raw_label":"cross head left dashed","qualifier":null,"name":"cross","template_arguments":{"Listed":{"items":[]}},"arguments":{"Listed":{"items":[]}},"error":{"kind":"TrailingText"}},
             "kind": "Reply",
             "source_location": { "file": "", "line": 27 }
           }

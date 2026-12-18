@@ -52,7 +52,7 @@ pub(in crate::validators) struct SequenceCallContext {
     /// component or SEooC lifeline, empty otherwise.
     pub(in crate::validators) caller_contained_units: BTreeSet<String>,
     pub(in crate::validators) callee_contained_units: BTreeSet<String>,
-    pub(in crate::validators) method: String,
+    pub(in crate::validators) label: std::sync::Arc<crate::models::CallLabel>,
     pub(in crate::validators) source_location: SourceLocation,
     pub(in crate::validators) caller_interfaces: BTreeSet<String>,
     pub(in crate::validators) callee_interfaces: BTreeSet<String>,
@@ -307,7 +307,7 @@ pub(in crate::validators) fn build_observed_call_contexts(
                 callee_environment: call.callee_environment,
                 caller_contained_units: caller.contained_units,
                 callee_contained_units: callee.contained_units,
-                method: call.method.clone(),
+                label: call.label.clone(),
                 source_location: call.source_location.clone(),
                 caller_interfaces: caller.interfaces.all_interfaces,
                 callee_interfaces: callee.interfaces.all_interfaces,
@@ -441,7 +441,11 @@ mod tests {
             callee: callee.to_string(),
             caller_environment,
             callee_environment,
-            method: "Call()".to_string(),
+            label: parser_core::call_label_parser::label(
+                sequence_logic::MessageKind::SynchCall,
+                "Call()",
+            )
+            .unwrap(),
             source_location: dummy_source_location(),
         }
     }

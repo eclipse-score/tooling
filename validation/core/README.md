@@ -62,8 +62,11 @@ validation log.
 This keeps validators focused on comparison logic instead of file loading or
 model construction.
 
-Class implementation validation keeps type comparisons in the private
-`validators/shared/type_matching.rs` module.
+Sequence validation consumes structured labels without reparsing text.
+
+Bare calls and calls with `()` share an empty `Listed` argument list. Callback
+arity checks count both as zero arguments; refinement projects both to `None`
+and leaves argument matching unconstrained. Malformed labels cannot refine calls.
 
 ## Inputs
 

@@ -15,6 +15,9 @@ use serde::{Deserialize, Serialize};
 pub use source_location::SourceLocation;
 use std::sync::Arc;
 
+pub use call_label;
+pub use call_label::*;
+
 /// For a PlantUML sequence diagram, this is the `uid` of the participant
 /// ([`SequenceParticipant::uid`]).
 ///
@@ -141,10 +144,22 @@ pub struct Interaction {
     pub sender: Option<ParticipantId>,
     /// None represents a PlantUML lost/found endpoint.
     pub receiver: Option<ParticipantId>,
-    pub message: Option<String>,
+    /// Present for every kind; absent and empty source text are normalized to empty raw text.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub message: Option<Arc<CallLabel>>,
     #[serde(default)]
     pub kind: MessageKind,
     pub source_location: SourceLocation,
+}
+
+impl Interaction {
+    /// Validate structured transport without interpreting message syntax.
+    pub fn validate_label(&self) -> Result<(), String> {
+        self.message
+            .as_ref()
+            .map(|_| ())
+            .ok_or_else(|| "missing structured label; regenerate sequence data".into())
+    }
 }
 
 /// How the open state (calls awaiting a reply, activations) after a group

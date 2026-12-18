@@ -31,7 +31,22 @@
           "Interaction": {
             "sender": "A",
             "receiver": "B",
-            "message": "first()",
+            "message": {
+              "raw_label": "first()",
+              "qualifier": null,
+              "name": "first",
+              "template_arguments": {
+                "Listed": {
+                  "items": []
+                }
+              },
+              "arguments": {
+                "Listed": {
+                  "items": []
+                }
+              },
+              "error": null
+            },
             "source_location": {
               "file": "",
               "line": 16
@@ -62,7 +77,22 @@
           "Interaction": {
             "sender": "A",
             "receiver": "B",
-            "message": "afterCreate()",
+            "message": {
+              "raw_label": "afterCreate()",
+              "qualifier": null,
+              "name": "afterCreate",
+              "template_arguments": {
+                "Listed": {
+                  "items": []
+                }
+              },
+              "arguments": {
+                "Listed": {
+                  "items": []
+                }
+              },
+              "error": null
+            },
             "source_location": {
               "file": "",
               "line": 19

@@ -24,9 +24,7 @@
 
 use std::collections::BTreeMap;
 
-use crate::models::{
-    extract_method_name, parse_call_arguments, CallFlow, Environment, Group, PublicApiIndex,
-};
+use crate::models::{Argument, ArgumentList, CallFlow, Environment, Group, PublicApiIndex};
 
 use super::SequenceCallContext;
 
@@ -133,11 +131,19 @@ pub(in crate::validators) fn find_misplaced_registration(
         {
             return None;
         }
-        let arguments = parse_call_arguments(&call.method)?;
+        if call.label.has_errors() {
+            return None;
+        }
+        let ArgumentList::Listed {
+            items: arguments, ..
+        } = &call.label.arguments
+        else {
+            return None;
+        };
         let position = arguments
             .iter()
-            .position(|argument| registration_value(argument) == Some(name))?;
-        let method_name = extract_method_name(&call.method);
+            .position(|argument| argument_registration_value(argument) == Some(name))?;
+        let method_name = &call.label.name;
         public_api
             .callbacks()
             .lacks_callback_parameter(
@@ -163,16 +169,22 @@ fn register_callbacks(
     if call.caller_environment != Some(Environment::Actor) || call.callee_environment.is_some() {
         return;
     }
-    let Some(arguments) = parse_call_arguments(&call.method) else {
+    if call.label.has_errors() {
+        return;
+    }
+    let ArgumentList::Listed {
+        items: arguments, ..
+    } = &call.label.arguments
+    else {
         return;
     };
 
-    let method_name = extract_method_name(&call.method);
+    let method_name = &call.label.name;
     let (file, line) = call.source_location.display();
     let registration_location = format!("{file}:{line}");
     let provided_scope = public_api.public_scope(&call.callee_provided_interfaces);
     for (position, argument) in arguments.iter().enumerate() {
-        let Some(value) = registration_value(argument) else {
+        let Some(value) = argument_registration_value(argument) else {
             continue;
         };
         let Some(callback_type_id) = public_api.callbacks().registration_callback_type(
@@ -247,8 +259,15 @@ fn add_distinct(target: &mut Vec<CallbackBinding>, candidates: &[CallbackBinding
 
 /// The identifier an argument hands over: `cb`, `&cb`, `std::move(cb)` and
 /// `std::forward<T>(cb)` all name `cb`.
+fn argument_registration_value(argument: &Argument) -> Option<&str> {
+    match argument {
+        Argument::Value { value, .. } => registration_value(&value.raw_text),
+        Argument::Placeholder { .. } => None,
+    }
+}
+
 fn registration_value(argument: &str) -> Option<&str> {
-    let argument = argument.trim();
+    let argument = trim_registration_layout(argument);
     let value = if let Some(address_of) = argument.strip_prefix('&') {
         address_of
     } else if let Some(moved) = argument.strip_prefix("std::move(") {
@@ -270,8 +289,22 @@ fn registration_value(argument: &str) -> Option<&str> {
     } else {
         argument
     };
-    let value = value.trim();
+    let value = trim_registration_layout(value);
     is_plain_identifier(value).then_some(value)
+}
+
+fn trim_registration_layout(mut value: &str) -> &str {
+    loop {
+        value = value.trim();
+        if let Some(rest) = value
+            .strip_prefix("\\n")
+            .or_else(|| value.strip_suffix("\\n"))
+        {
+            value = rest;
+        } else {
+            return value;
+        }
+    }
 }
 
 fn is_plain_identifier(value: &str) -> bool {

@@ -31,7 +31,22 @@
           "Interaction": {
             "sender": "Client",
             "receiver": "Service",
-            "message": "request()",
+            "message": {
+              "raw_label": "request()",
+              "qualifier": null,
+              "name": "request",
+              "template_arguments": {
+                "Listed": {
+                  "items": []
+                }
+              },
+              "arguments": {
+                "Listed": {
+                  "items": []
+                }
+              },
+              "error": null
+            },
             "source_location": {
               "file": "",
               "line": 20
@@ -42,7 +57,22 @@
           "Interaction": {
             "sender": "Service",
             "receiver": "Client",
-            "message": "response()",
+            "message": {
+              "raw_label": "response()",
+              "qualifier": null,
+              "name": "response",
+              "template_arguments": {
+                "Listed": {
+                  "items": []
+                }
+              },
+              "arguments": {
+                "Listed": {
+                  "items": []
+                }
+              },
+              "error": null
+            },
             "source_location": {
               "file": "",
               "line": 21
@@ -60,7 +90,22 @@
                       "Interaction": {
                         "sender": "Client",
                         "receiver": "Service",
-                        "message": "confirm()",
+                        "message": {
+                          "raw_label": "confirm()",
+                          "qualifier": null,
+                          "name": "confirm",
+                          "template_arguments": {
+                            "Listed": {
+                              "items": []
+                            }
+                          },
+                          "arguments": {
+                            "Listed": {
+                              "items": []
+                            }
+                          },
+                          "error": null
+                        },
                         "source_location": {
                           "file": "",
                           "line": 23
@@ -82,7 +127,22 @@
                       "Interaction": {
                         "sender": "Service",
                         "receiver": "Client",
-                        "message": "reject()",
+                        "message": {
+                          "raw_label": "reject()",
+                          "qualifier": null,
+                          "name": "reject",
+                          "template_arguments": {
+                            "Listed": {
+                              "items": []
+                            }
+                          },
+                          "arguments": {
+                            "Listed": {
+                              "items": []
+                            }
+                          },
+                          "error": null
+                        },
                         "source_location": {
                           "file": "",
                           "line": 25
@@ -103,7 +163,22 @@
           "Interaction": {
             "sender": "Client",
             "receiver": "Service",
-            "message": "close()",
+            "message": {
+              "raw_label": "close()",
+              "qualifier": null,
+              "name": "close",
+              "template_arguments": {
+                "Listed": {
+                  "items": []
+                }
+              },
+              "arguments": {
+                "Listed": {
+                  "items": []
+                }
+              },
+              "error": null
+            },
             "source_location": {
               "file": "",
               "line": 27

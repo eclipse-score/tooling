@@ -11,6 +11,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // *******************************************************************************
 
+use call_label::{Argument, ArgumentList, CallLabel, CallParseError, CallParseErrorKind};
 use flatbuffers::FlatBufferBuilder;
 use sequence_fbs::sequence_metamodel as fb;
 use sequence_logic::{
@@ -20,8 +21,85 @@ use sequence_logic::{
     ParallelBranch as LogicParallelBranch, ParticipantLifecycle, ParticipantType, Reference,
     SequenceParticipant, SequenceTree, SourceLocation,
 };
+use type_codec::TypeSerializer;
 
 pub struct SequenceSerializer;
+
+fn serialize_error<'a>(
+    builder: &mut FlatBufferBuilder<'a>,
+    error: CallParseError,
+) -> flatbuffers::WIPOffset<fb::CallParseError<'a>> {
+    let kind = match error.kind {
+        CallParseErrorKind::UnclosedDelimiter => fb::CallParseErrorKind::UnclosedDelimiter,
+        CallParseErrorKind::MismatchedDelimiter => fb::CallParseErrorKind::MismatchedDelimiter,
+        CallParseErrorKind::UnclosedQuote => fb::CallParseErrorKind::UnclosedQuote,
+        CallParseErrorKind::MissingArgument => fb::CallParseErrorKind::MissingArgument,
+        CallParseErrorKind::TrailingText => fb::CallParseErrorKind::TrailingText,
+        CallParseErrorKind::InvalidCallSyntax => fb::CallParseErrorKind::InvalidCallSyntax,
+    };
+    fb::CallParseError::create(builder, &fb::CallParseErrorArgs { kind })
+}
+
+fn serialize_arguments<'a>(
+    builder: &mut FlatBufferBuilder<'a>,
+    list: &ArgumentList,
+) -> flatbuffers::WIPOffset<fb::ArgumentList<'a>> {
+    let args = match list {
+        ArgumentList::Malformed(error) => fb::ArgumentListArgs {
+            state: fb::ArgumentListState::Malformed,
+            error: Some(serialize_error(builder, *error)),
+            ..Default::default()
+        },
+        ArgumentList::Listed { items } => {
+            let offsets: Vec<_> = items
+                .iter()
+                .map(|item| {
+                    let (kind, value) = match item {
+                        Argument::Value { value } => (
+                            fb::ArgumentKind::Value,
+                            Some(TypeSerializer::serialize_type_description(builder, value)),
+                        ),
+                        Argument::Placeholder { .. } => (fb::ArgumentKind::Placeholder, None),
+                    };
+                    fb::Argument::create(builder, &fb::ArgumentArgs { kind, value })
+                })
+                .collect();
+            let items = builder.create_vector(&offsets);
+            fb::ArgumentListArgs {
+                state: fb::ArgumentListState::Listed,
+                items: Some(items),
+                error: None,
+            }
+        }
+    };
+    fb::ArgumentList::create(builder, &args)
+}
+
+fn serialize_call_label<'a>(
+    builder: &mut FlatBufferBuilder<'a>,
+    label: &CallLabel,
+) -> flatbuffers::WIPOffset<fb::CallLabel<'a>> {
+    let name = builder.create_string(&label.name);
+    let raw_label = builder.create_string(&label.raw_label);
+    let qualifier = label.qualifier.as_ref().map(|qualifier| {
+        let name = TypeSerializer::serialize_type_description(builder, &qualifier.name);
+        fb::CallQualifier::create(builder, &fb::CallQualifierArgs { name: Some(name) })
+    });
+    let template_arguments = serialize_arguments(builder, &label.template_arguments);
+    let arguments = serialize_arguments(builder, &label.arguments);
+    let error = label.error.map(|error| serialize_error(builder, error));
+    fb::CallLabel::create(
+        builder,
+        &fb::CallLabelArgs {
+            name: Some(name),
+            raw_label: Some(raw_label),
+            qualifier,
+            template_arguments: Some(template_arguments),
+            arguments: Some(arguments),
+            error,
+        },
+    )
+}
 
 fn map_message_kind(value: MessageKind) -> fb::MessageKind {
     match value {
@@ -174,6 +252,13 @@ impl SequenceSerializer {
         builder: &mut FlatBufferBuilder<'a>,
         interaction: &LogicInteraction,
     ) -> flatbuffers::WIPOffset<fb::Interaction<'a>> {
+        interaction
+            .validate_label()
+            .expect("invalid structured call data; regenerate sequence data");
+        let message = interaction
+            .message
+            .as_ref()
+            .map(|label| serialize_call_label(builder, label));
         let sender = interaction
             .sender
             .as_deref()
@@ -182,10 +267,6 @@ impl SequenceSerializer {
             .receiver
             .as_deref()
             .map(|receiver| builder.create_string(receiver));
-        let message = interaction
-            .message
-            .as_deref()
-            .map(|message| builder.create_string(message));
         let source_location = serialize_source_location(builder, &interaction.source_location);
 
         fb::Interaction::create(
@@ -193,9 +274,9 @@ impl SequenceSerializer {
             &fb::InteractionArgs {
                 sender,
                 receiver,
-                message,
                 source_location: Some(source_location),
                 kind: map_message_kind(interaction.kind),
+                message,
             },
         )
     }

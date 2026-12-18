@@ -259,7 +259,10 @@ fn consume_statement(
                     builder.push(Node::Interaction(Interaction {
                         sender: Some(activation.callee),
                         receiver: activation.caller,
-                        message: return_cmd.label.clone(),
+                        message: parser_core::call_label_parser::label(
+                            MessageKind::Reply,
+                            return_cmd.label.as_deref().unwrap_or_default(),
+                        ),
                         kind: MessageKind::Reply,
                         source_location: return_cmd.source_location.clone(),
                     }));
@@ -299,11 +302,16 @@ fn message_nodes(
         }
     }
 
+    let kind = message_kind(&message.arrow, &lifecycle_ops);
+    let label = parser_core::call_label_parser::label(
+        kind,
+        message.description.as_deref().unwrap_or_default(),
+    );
     nodes.push(Node::Interaction(Interaction {
         sender: sender_name.clone(),
         receiver: receiver_name.clone(),
-        message: message.description.clone(),
-        kind: message_kind(&message.arrow, &lifecycle_ops),
+        message: label,
+        kind,
         source_location: message.source_location.clone(),
     }));
 
@@ -821,7 +829,7 @@ mod message_arrow_tests {
                     found.push((
                         i.sender.as_deref().unwrap_or("").to_string(),
                         i.receiver.as_deref().unwrap_or("").to_string(),
-                        i.message.clone().unwrap_or_default(),
+                        i.message.as_ref().unwrap().raw_label.clone(),
                     ));
                 }
             }

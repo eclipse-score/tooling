@@ -167,7 +167,7 @@ fn interaction(sender: &str, receiver: &str, message: &str) -> Node {
     Node::Interaction(sequence_logic::Interaction {
         sender: Some(sender.to_string().into()),
         receiver: Some(receiver.to_string().into()),
-        message: Some(message.to_string()),
+        message: parser_core::call_label_parser::label(MessageKind::AsynchCall, message),
         kind: MessageKind::AsynchCall,
         source_location: dummy_source_location(),
     })
@@ -514,7 +514,10 @@ fn callback_registration_in_branch_is_visible_after_branch() {
         Node::Interaction(sequence_logic::Interaction {
             sender: Some("u1".to_string().into()),
             receiver: Some("app".to_string().into()),
-            message: Some("on_message(connection, message)".to_string()),
+            message: parser_core::call_label_parser::label(
+                MessageKind::AsynchCall,
+                "on_message(connection, message)",
+            ),
             kind: MessageKind::AsynchCall,
             source_location: dummy_source_location(),
         }),
@@ -666,6 +669,149 @@ fn ellipsis_argument_is_a_placeholder() {
         interaction("app", "u1", "Register(...)"),
         interaction("app", "u1", "Register(..., cb)"),
     ]));
+}
+
+#[test]
+fn callback_arity_checks_empty_lists_but_skips_placeholders_and_unparseable_lists() {
+    for label in [
+        "handler(...)",
+        "handler(one, ..., two)",
+        "handler(one,,two)",
+        "handler(one",
+        "handler(one) junk",
+    ] {
+        assert_passes(&validate_nodes(vec![interaction("u1", "app", label)]));
+    }
+    for label in ["handler", "handler()"] {
+        let result = validate_nodes(vec![interaction("u1", "app", label)]);
+        assert_single_failure(&result, "operator() takes 2 argument(s)");
+        assert!(
+            result.failures[0].contains("sequence label passes 0"),
+            "{label}"
+        );
+    }
+}
+
+#[test]
+fn unparseable_registration_does_not_establish_a_callback_binding() {
+    for label in [
+        "Register(cb",
+        "Register(cb,,)",
+        "Register(cb) junk",
+        "Register<T,>(cb)",
+        "Service<T,>::Register(cb)",
+        "Register([cb})",
+    ] {
+        let result = validate_nodes(vec![interaction("app", "u1", label), invoke("app", "cb")]);
+        assert_single_failure(&result, "not found in the public API diagram");
+    }
+    assert_passes(&validate_nodes(vec![
+        register("app", "Register", "cb"),
+        invoke("app", "cb"),
+    ]));
+}
+
+#[test]
+fn malformed_invocation_does_not_resolve_a_registered_binding() {
+    for label in ["cb(one", "cb(one) junk", "cb<T,>(one)", "cb(one,,two)"] {
+        let result = validate_nodes(vec![
+            register("app", "Register", "cb"),
+            interaction("u1", "app", label),
+        ]);
+        assert_single_failure(&result, "not found in the public API diagram");
+        assert!(!result.failures[0].contains("argument count"));
+    }
+}
+
+#[test]
+fn shared_parser_callback_arity_preserves_quotes_newlines_templates_and_comparisons() {
+    for label in [
+        r#"handler("a\", b", value)"#,
+        r#"handler("a\nb", value)"#,
+        "handler(\"a\nb\", value)",
+        "handler(a < b, c > d)",
+        "handler(a<b,c>d)",
+        "handler(Map<A, B>, make<T>(x))",
+        "handler<int>(connection, message)",
+    ] {
+        assert_passes(&validate_nodes(vec![interaction("u1", "app", label)]));
+    }
+    assert_single_failure(
+        &validate_nodes(vec![interaction("u1", "app", "handler(make<A, B>(x))")]),
+        "operator() takes 2 argument(s)",
+    );
+}
+
+#[test]
+fn shared_registration_operator_and_mixed_placeholders_keep_known_positions_and_raw_source() {
+    let mut api = callback_api_diagram();
+    let service = api.entities.last_mut().unwrap();
+    for name in ["operator()", "Mixed"] {
+        let mut operation = method(name);
+        operation.parameters = vec![
+            callback_parameter("first", "Value"),
+            callback_parameter("handler", "Callback"),
+            callback_parameter("last", "Value"),
+        ];
+        service.methods.push(operation);
+    }
+    let public_api = PublicApiIndex::build_index(&[api]);
+    for label in [
+        "operator()(a, cb, b)",
+        "Service<T>::operator()(a, cb, b)",
+        "Mixed<int>(..., cb, ...)",
+        "Mixed(...,\\n cb\\n, ...)",
+        "Mixed(..., cb)",
+        "Mixed(a < b, cb, c > d)",
+        "Mixed(Map<A, B>, cb, make<T>(x))",
+        "Mixed(\"a\\\", b\",\n cb, value)",
+    ] {
+        let mut registration = interaction("app", "u1", label);
+        if let Node::Interaction(call) = &mut registration {
+            call.source_location = sequence_logic::SourceLocation::new("included.puml", 43);
+        }
+        let input = single_diagram(vec![registration, invoke("app", "cb")]);
+        let mut setup = ValidationResult::default();
+        let sequence = input.to_sequence_diagram_index(&mut setup);
+        assert_passes(&setup);
+        let calls = build_observed_call_contexts(
+            sequence.observed_calls(),
+            &UnitBindings::new(),
+            &ContainerUnits::new(),
+        );
+        let snapshots = collect_callback_bindings(sequence.call_flow(), &calls, &public_api);
+        assert_eq!(
+            snapshots[1]["cb"][0].registration_location,
+            "included.puml:43"
+        );
+        assert_eq!(snapshots[1]["cb"][0].owner, "app");
+        assert_eq!(calls[0].label.raw_label, label);
+        assert!(std::sync::Arc::ptr_eq(
+            &calls[0].label,
+            &sequence.observed_calls()[0].label
+        ));
+        assert_passes(&validate_sequence_public_api_boundary(
+            &sequence,
+            &public_api,
+            None,
+        ));
+    }
+    for label in [
+        "Mixed(...)",
+        "Mixed(..., cb, ..., ...)",
+        "Mixed(cb, ..., ...)",
+    ] {
+        let input = single_diagram(vec![interaction("app", "u1", label), invoke("app", "cb")]);
+        let mut setup = ValidationResult::default();
+        let sequence = input.to_sequence_diagram_index(&mut setup);
+        let calls = build_observed_call_contexts(
+            sequence.observed_calls(),
+            &UnitBindings::new(),
+            &ContainerUnits::new(),
+        );
+        let snapshots = collect_callback_bindings(sequence.call_flow(), &calls, &public_api);
+        assert!(!snapshots[1].contains_key("cb"), "{label}");
+    }
 }
 
 #[test]

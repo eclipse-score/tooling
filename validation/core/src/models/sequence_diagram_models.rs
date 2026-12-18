@@ -80,7 +80,7 @@ pub struct ObservedSequenceCall {
     /// `None` for an architecture element or class lifeline.
     pub caller_environment: Option<Environment>,
     pub callee_environment: Option<Environment>,
-    pub method: String,
+    pub label: std::sync::Arc<super::CallLabel>,
     pub source_location: SourceLocation,
 }
 
@@ -297,7 +297,10 @@ impl MessageCollector<'_> {
         };
         let (caller, caller_environment) = endpoint(interaction.sender.as_deref());
         let (callee, callee_environment) = endpoint(interaction.receiver.as_deref());
-        let method = interaction.message.clone().unwrap_or_default();
+        interaction
+            .validate_label()
+            .expect("missing structured label; regenerate sequence data");
+        let method = interaction.message.as_ref().unwrap().raw_label.clone();
 
         // Replies, create and delete messages are not operation calls.
         if !matches!(
@@ -319,7 +322,15 @@ impl MessageCollector<'_> {
             callee,
             caller_environment,
             callee_environment,
-            method,
+            label: {
+                interaction
+                    .validate_label()
+                    .expect("invalid structured call data; regenerate sequence data");
+                interaction
+                    .message
+                    .clone()
+                    .expect("call label checked above")
+            },
             source_location: interaction.source_location.clone(),
         });
     }
@@ -344,7 +355,7 @@ mod tests {
         Node::Interaction(Interaction {
             sender: caller.map(|caller| caller.to_string().into()),
             receiver: callee.map(|callee| callee.to_string().into()),
-            message: Some(method.to_string()),
+            message: parser_core::call_label_parser::label(kind, method),
             kind,
             source_location: dummy_source_location(),
         })
@@ -387,10 +398,10 @@ mod tests {
         assert_eq!(index.observed_calls().len(), 2);
         assert_eq!(index.observed_calls()[0].caller, "unit_1");
         assert_eq!(index.observed_calls()[0].callee, "unit_2");
-        assert_eq!(index.observed_calls()[0].method, "GetData()");
+        assert_eq!(index.observed_calls()[0].label.raw_label, "GetData()");
         assert_eq!(index.observed_calls()[1].caller, "unit_2");
         assert_eq!(index.observed_calls()[1].callee, "unit_3");
-        assert_eq!(index.observed_calls()[1].method, "Forward()");
+        assert_eq!(index.observed_calls()[1].label.raw_label, "Forward()");
         assert_eq!(
             index.call_flow(),
             [
@@ -632,7 +643,7 @@ mod tests {
         let methods: Vec<&str> = index
             .observed_calls()
             .iter()
-            .map(|call| call.method.as_str())
+            .map(|call| call.label.raw_label.as_str())
             .collect();
         assert_eq!(methods, vec!["Sync()", "Async()"]);
 
