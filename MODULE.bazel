@@ -27,7 +27,7 @@ bazel_dep(name = "aspect_rules_py", version = "1.4.0")
 
 # Used by: third_party/format, third_party/lint, python_basics, tools, .bazelrc.
 # Not a dev dependency: public formatting macros load it in consumer builds.
-bazel_dep(name = "aspect_rules_lint", version = "2.5.2")
+bazel_dep(name = "aspect_rules_lint", version = "2.5.2", dev_dependency = True)
 
 # Used by: tools/BUILD (actionlint toolchain).
 bazel_dep(name = "rules_multitool", version = "1.0.0")
@@ -36,7 +36,7 @@ bazel_dep(name = "rules_multitool", version = "1.0.0")
 bazel_dep(name = "rules_java", version = "8.14.0")
 
 # Used by: third_party/format (Starlark formatting).
-bazel_dep(name = "buildifier_prebuilt", version = "8.2.0.2")
+bazel_dep(name = "buildifier_prebuilt", version = "8.2.0.2", dev_dependency = True)
 
 ## Rules Score
 # Used by: validation/core, cpp/libclang, rules_score, coverage, api_surface, manual_analysis.
