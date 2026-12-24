@@ -270,6 +270,7 @@ def _component_impl(ctx):
             for target in ctx.attr.components
             if UnitInfo in target and SphinxSourcesInfo in target
         ],
+        documentation = ctx.files.documentation,
     )
 
     # -------------------------------------------------------------------------
@@ -536,6 +537,11 @@ _component_test = rule(
             providers = [TestSpecificationInfo],
             doc = "test_specification targets of the component tests, each mapped to the label as written in the component macro's test_specs.",
         ),
+        "documentation": attr.label_list(
+            allow_files = [".md", ".rst"],
+            default = [],
+            doc = "Sphinx pages staged under Test Specifications. They are not component requirements and do not enter the component trace report.",
+        ),
         "maturity": maturity_attr(
             doc = "release: traceability findings and test case coverage lock drift fail the test. development: they are reported as warnings.",
         ),
@@ -568,6 +574,7 @@ def component(
         test_case_coverage_lock = None,
         test_specs = [],
         design_name = None,
+        documentation = [],
         maturity = "release",
         testonly = True,
         **kwargs):
@@ -624,6 +631,9 @@ def component(
         design_name: {type}`str | None` Optional name matched against the PlantUML component-diagram
             alias, decoupled from the Bazel target name (analogous to py_binary's
             `main`). Defaults to name.
+        documentation: {type}`list[label]` Optional Sphinx pages staged under Test
+            Specifications. They are not component requirements and do not enter
+            the component trace report.
         maturity: {type}`str` "release" (default): traceability findings and coverage lock
             drift fail `bazel test`. "development": both are reported as warnings.
         testonly: {type}`bool` If true, only testonly targets can depend on this component.
@@ -652,6 +662,7 @@ def component(
         test_case_coverage_lock = test_case_coverage_lock,
         test_specs = {spec: test_spec_reference(spec) for spec in test_specs},
         design_name = design_name or "",
+        documentation = documentation,
         maturity = maturity,
         testonly = testonly,
         **kwargs

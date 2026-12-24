@@ -1,0 +1,1 @@
+{"data": [{"tag": "req pkg.spec_a@1", "location": {"kind": "file", "file": "spec.trlc", "line": 1, "column": 1}, "name": "pkg.spec_a", "messages": [], "just_up": [], "just_down": [], "just_global": [], "refs": [], "framework": "TRLC", "kind": "TestSpec", "text": "description: Spec.", "status": null}], "generator": "lobster-trlc", "schema": "lobster-req-trace", "version": 4}
