@@ -200,6 +200,15 @@ def _manual_analysis_files(ctx):
             files_by_input_path[path] = files_by_path[path]
     return files_by_input_path.values()
 
+def _lobster_files(targets):
+    """Returns the ``.lobster`` files of ``targets``."""
+    return [
+        lobster_file
+        for target in targets
+        for lobster_file in target.files.to_list()
+        if lobster_file.extension == "lobster"
+    ]
+
 def collect_coverage_files(ctx):
     """Returns the coverage `.lobster` files of the lock checks run by the components."""
     return depset(transitive = [
@@ -245,5 +254,10 @@ def collect_traceability_sources(ctx, aous, coverage_files):
         own_aous = aous.own_list,
         forwarded_aou_markers = aous.markers,
         manual_analysis = _manual_analysis_files(ctx),
+        # Optional, empty for every existing element. A test specification traces
+        # to feature requirements; a test case traces to a test specification.
+        test_specifications = _lobster_files(ctx.attr.test_specification_traces),
+        test_cases = _lobster_files(ctx.attr.test_case_traces),
+        test_sources = ctx.files.test_sources,
     )
     return struct(sources = sources, files = files)

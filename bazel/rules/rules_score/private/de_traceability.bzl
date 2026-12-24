@@ -23,6 +23,26 @@ def _cond_names(*conditioned_names):
     """Flatten (condition, level_name) pairs into a name list, dropping false conditions."""
     return [name for condition, name in conditioned_names if condition]
 
+def _snapshot_traceability_report(ctx, report_dir, traces, test_sources):
+    """Adds the source of each test case's test function to the report pages."""
+    published = ctx.actions.declare_directory("{}/{}".format(ctx.label.name, TRACEABILITY_DIR))
+    args = ctx.actions.args()
+    args.add("report")
+    args.add_all(["--report-dir", report_dir.path, "--out-dir", published.path])
+    args.add("--traces")
+    args.add_all(traces)
+    args.add("--sources")
+    args.add_all(test_sources)
+    ctx.actions.run(
+        executable = ctx.executable._traceability_snapshots,
+        inputs = [report_dir] + traces + test_sources,
+        outputs = [published],
+        arguments = [args],
+        mnemonic = "SnapshotTraceability",
+        progress_message = "Adding test snapshots to traceability pages {}".format(ctx.label.name),
+    )
+    return published
+
 def build_de_traceability_report(ctx, sources):
     """Builds the DE Lobster config, report, HTML and RST pages.
 
@@ -54,10 +74,15 @@ def build_de_traceability_report(ctx, sources):
     assessment_list = sources.assessments
     own_aou_list = sources.own_aous
     forwarded_aou_markers_list = sources.forwarded_aou_markers
+    test_spec_list = sources.test_specifications
+    test_case_list = sources.test_cases
+    test_source_list = sources.test_sources
 
     has_any_lobster_input = any([
         asr_list,
         feat_req_list,
+        test_spec_list,
+        test_case_list,
         received_aou_list,
         comp_req_list,
         unit_test_list,
@@ -107,6 +132,17 @@ def build_de_traceability_report(ctx, sources):
         has_fm = bool(fm_list) or strict
         has_rc = bool(rc_list) or strict
         has_own_aou = bool(own_aou_list)
+        has_test_spec = bool(test_spec_list)
+
+        # A feature requirement is covered by a component requirement or a test
+        # specification. Without this OR, both checking levels would have to
+        # cover every requirement. Absent test specifications keep the default.
+        feat_req_requires = []
+        if has_test_spec:
+            feat_req_requires = [_cond_names(
+                (has_comp_req, "Component Requirements"),
+                (True, "Test Specifications"),
+            )]
 
         # Release: ASRs with no Feature/Component Requirement would pass
         # unchecked, so force-emit an empty Component Requirements level that
@@ -150,6 +186,19 @@ def build_de_traceability_report(ctx, sources):
                     "Feature Requirements",
                     feat_req_list,
                     trace_to = _cond_names((has_asr, "Assumed System Requirements")),
+                    requires = feat_req_requires,
+                ),
+                lobster_level(
+                    "requirements",
+                    "Test Specifications",
+                    test_spec_list,
+                    trace_to = _cond_names((has_feat_req, "Feature Requirements")),
+                ),
+                lobster_level(
+                    "requirements",
+                    "Test Cases",
+                    test_case_list,
+                    trace_to = _cond_names((has_test_spec, "Test Specifications")),
                 ),
                 lobster_level(
                     "requirements",
@@ -260,21 +309,31 @@ def build_de_traceability_report(ctx, sources):
             output_files.append(lobster_html_report)
 
         # RST pages live under the Sphinx srcdir, referenced by the index toctree.
-        lobster_rst_dir = ctx.actions.declare_directory(
-            "{}/{}".format(ctx.label.name, TRACEABILITY_DIR),
+        # With test sources the snapshot step publishes the directory, so the
+        # generator output must not use that path.
+        lobster_generated_dir = ctx.actions.declare_directory(
+            "{}/{}{}".format(ctx.label.name, TRACEABILITY_DIR, "_generated" if test_source_list else ""),
         )
         rst_args = ctx.actions.args()
         rst_args.add(lobster_report_file.path)
-        rst_args.add_all(["--out-dir", lobster_rst_dir.path])
+        rst_args.add_all(["--out-dir", lobster_generated_dir.path])
 
         source_link_inputs = add_source_link_args(ctx, rst_args)
         ctx.actions.run(
             executable = ctx.executable._lobster_rst_report,
             inputs = [lobster_report_file] + source_link_inputs,
-            outputs = [lobster_rst_dir],
+            outputs = [lobster_generated_dir],
             arguments = [rst_args],
             progress_message = "lobster-rst-report (pages) {}".format(ctx.label.name),
         )
+        lobster_rst_dir = lobster_generated_dir
+        if test_source_list:
+            lobster_rst_dir = _snapshot_traceability_report(
+                ctx,
+                lobster_rst_dir,
+                test_spec_list + test_case_list,
+                test_source_list,
+            )
         output_files.append(lobster_rst_dir)
 
     return struct(
