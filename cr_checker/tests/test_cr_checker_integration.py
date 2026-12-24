@@ -94,6 +94,8 @@ COMMENT_STYLE_SAMPLES = {
     "cpp": ("sample.cpp", "int main() { return 0; }\n", "/*"),
     "py": ("sample.py", "print('hello')\n", "#"),
     "rs": ("sample.rs", "fn main() {}\n", "//"),
+    "sysml": ("sample.sysml", "package Example {}\n", "//"),
+    "kerml": ("sample.kerml", "package Example {}\n", "//"),
     "puml": ("sample.puml", "@startuml\n@enduml\n", "'"),
     "iuml": ("sample.iuml", "A -> B : call\n", "'"),
     "md": ("sample.md", "# Heading\n", "<!--"),
