@@ -1,0 +1,60 @@
+{
+  "name": null,
+  "components": {
+    "SeoocArchitecture": {
+      "id": "SeoocArchitecture",
+      "name": "SeoocArchitecture",
+      "alias": null,
+      "parent_id": null,
+      "element_type": "Package",
+      "stereotype": null,
+      "relations": [],
+      "source_location": {"file": "model.json", "line": 0}
+    },
+    "SeoocArchitecture.PlatformAPI": {
+      "id": "SeoocArchitecture.PlatformAPI",
+      "name": "PlatformAPI",
+      "alias": null,
+      "parent_id": "SeoocArchitecture",
+      "element_type": "Interface",
+      "stereotype": null,
+      "relations": [],
+      "source_location": {"file": "model.json", "line": 0}
+    },
+    "SeoocArchitecture.SampleLibraryAPI": {
+      "id": "SeoocArchitecture.SampleLibraryAPI",
+      "name": "SampleLibraryAPI",
+      "alias": null,
+      "parent_id": "SeoocArchitecture",
+      "element_type": "Interface",
+      "stereotype": null,
+      "relations": [],
+      "source_location": {"file": "model.json", "line": 0}
+    },
+    "SeoocArchitecture.safety_software_seooc_example": {
+      "id": "SeoocArchitecture.safety_software_seooc_example",
+      "name": "safety_software_seooc_example",
+      "alias": null,
+      "parent_id": "SeoocArchitecture",
+      "element_type": "Package",
+      "stereotype": "SEooC",
+      "relations": [
+        {
+          "target": "SeoocArchitecture.SampleLibraryAPI",
+          "annotation": null,
+          "relation_type": "InterfaceBinding",
+          "source_role": "Provided",
+          "source_location": {"file": "model.json", "line": 0}
+        },
+        {
+          "target": "SeoocArchitecture.PlatformAPI",
+          "annotation": null,
+          "relation_type": "InterfaceBinding",
+          "source_role": "Required",
+          "source_location": {"file": "model.json", "line": 0}
+        }
+      ],
+      "source_location": {"file": "model.json", "line": 0}
+    }
+  }
+}

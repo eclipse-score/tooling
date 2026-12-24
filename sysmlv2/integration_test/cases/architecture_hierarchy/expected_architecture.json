@@ -1,0 +1,55 @@
+{
+  "name": "sample",
+  "components": {
+    "SeoocArchitecture": {
+      "id": "SeoocArchitecture",
+      "name": "SeoocArchitecture",
+      "alias": null,
+      "parent_id": null,
+      "element_type": "Package",
+      "stereotype": null,
+      "relations": [],
+      "source_location": {"file": "model.json", "line": 0}
+    },
+    "SeoocArchitecture.safety_software_seooc_example": {
+      "id": "SeoocArchitecture.safety_software_seooc_example",
+      "name": "safety_software_seooc_example",
+      "alias": null,
+      "parent_id": "SeoocArchitecture",
+      "element_type": "Package",
+      "stereotype": "SEooC",
+      "relations": [],
+      "source_location": {"file": "model.json", "line": 0}
+    },
+    "SeoocArchitecture.safety_software_seooc_example.component_example": {
+      "id": "SeoocArchitecture.safety_software_seooc_example.component_example",
+      "name": "component_example",
+      "alias": null,
+      "parent_id": "SeoocArchitecture.safety_software_seooc_example",
+      "element_type": "Component",
+      "stereotype": "component",
+      "relations": [],
+      "source_location": {"file": "model.json", "line": 0}
+    },
+    "SeoocArchitecture.safety_software_seooc_example.component_example.sub_component_example": {
+      "id": "SeoocArchitecture.safety_software_seooc_example.component_example.sub_component_example",
+      "name": "sub_component_example",
+      "alias": null,
+      "parent_id": "SeoocArchitecture.safety_software_seooc_example.component_example",
+      "element_type": "Component",
+      "stereotype": "component",
+      "relations": [],
+      "source_location": {"file": "model.json", "line": 0}
+    },
+    "SeoocArchitecture.safety_software_seooc_example.component_example.sub_component_example.unit": {
+      "id": "SeoocArchitecture.safety_software_seooc_example.component_example.sub_component_example.unit",
+      "name": "unit",
+      "alias": null,
+      "parent_id": "SeoocArchitecture.safety_software_seooc_example.component_example.sub_component_example",
+      "element_type": "Component",
+      "stereotype": "unit",
+      "relations": [],
+      "source_location": {"file": "model.json", "line": 0}
+    }
+  }
+}

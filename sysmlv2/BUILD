@@ -12,6 +12,7 @@
 # *******************************************************************************
 
 load(":tool.bzl", "sysmlv2_library")
+load("@rules_rust//rust:defs.bzl", "rust_binary")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -20,9 +21,28 @@ exports_files([
     "sysmlv2.lock.json",
 ])
 
+rust_binary(
+    name = "architecture_adapter",
+    srcs = ["adapter_cli.rs"],
+    deps = [
+        "//sysmlv2/adapter:hierarchy_adapter",
+        "//tools/metamodel/common:diagnostics",
+        "//tools/metamodel/common:diagnostics_cli",
+        "//tools/serialization/flatbuffers/component:component_serializer",
+        "@crates_score_tooling//:clap",
+        "@crates_score_tooling//:serde_json",
+    ],
+)
+
 # Shares the standard-library directory and prepared snapshot.
 sysmlv2_library(
     name = "standard_library",
+)
+
+sysmlv2_library(
+    name = "architecture_test_library",
+    srcs = ["score_architecture.sysml"],
+    visibility = ["//sysmlv2/integration_test:__subpackages__"],
 )
 
 # Provides the platform-selected binary for actions and test data.
