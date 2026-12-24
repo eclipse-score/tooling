@@ -15,7 +15,8 @@
 
 This package integrates the upstream [SysML toolkit](https://github.com/Open-MBEE/sysml-toolkit)
 CLI with Bazel. It does not implement a parser or connect SysML models to
-SCORE architecture rules, metamodels, or consistency validators.
+SCORE architecture rules. An adapter exports hierarchy and public interface bindings to the shared component
+metamodel for the existing architecture validator.
 
 ## Pinned dependencies
 
@@ -109,15 +110,75 @@ path cause a build error rather than overwriting one another.
 Pass the generated directory through `--lib`; include every library the model
 needs. Standalone CLI calls do not add a library automatically.
 
+## Architecture adapter
+
+`//sysmlv2:architecture_adapter` reads full model JSON and a compact library export
+containing the SCORE vocabulary. It selects exactly one part usage typed by
+`ArchitectureDesignSCORE` and omits that container, or selects one top-level
+SEooC usage when no design root exists. Mixing these root forms is rejected.
+Only an explicit design root supplies the diagram name; a standalone SEooC
+produces a null diagram name and retains its component node name. It expands named composite
+parts into SEooC, component, and unit nodes. Enclosing packages are preserved as
+unstereotyped package nodes. IDs include their package scope followed by usage
+paths, not UUIDs or part type names; inherited parts and repeated type uses
+retain their own paths. The selected entry may be non-composite; all expanded
+child parts must be composite, including direct children of an omitted design root.
+
+The pinned toolkit defaults to `--closures passthrough`; full JSON does not populate
+inherited members unless `--closures closure` is selected. Neither mode supplies a
+complete ancestor-type list, so the adapter traverses explicit specialization relationships.
+Compact library exports retain those relationships without adding implied standard-library inheritance.
+
+```sh
+bazel run //sysmlv2:architecture_adapter -- \
+  --input /absolute/path/model.json --library /absolute/path/library.json \
+  --output /absolute/path/architecture.comd \
+  --json-output /absolute/path/architecture.json
+```
+
+The CLI is [adapter_cli.rs](adapter_cli.rs). The adapter library separates
+[model queries](adapter/src/model.rs) from [component mapping](adapter/src/component.rs),
+with a small [public entry point](adapter/src/lib.rs).
+[Adapter tests](adapter/tests/adapter_test.rs) use only the public API.
+`//sysmlv2/adapter:adapter` remains an alias for the CLI; the existing library and test labels are unchanged.
+
+The `.comd` output uses the existing `COMD` FlatBuffer format. Pass it through
+`component_diagrams` to `//validation/core:validation_cli` with
+`--profile architectural-design`.
+The adapter rejects ambiguous types, recursive composition, duplicate paths,
+redefinitions, and unsupported features instead of silently dropping them.
+Relationships are handled by kind; `isImplied` does not exclude them from processing.
+Ports typed by definitions specializing `PublicApiPortSCORE` on a SEooC
+produce interface nodes in their definitions' package scopes. Interface IDs and
+binding targets are fully qualified; same leaf names in different packages remain
+distinct. Ordinary typing
+produces `Provided` bindings; conjugated typing (`~Contract`) produces `Required`
+bindings to `originalPortDefinition`, not to a separate conjugated interface.
+The adapter does not read `isConjugated`; the port-definition metaclass determines the role.
+Inherited ports are included; repeated bindings with the same contract and role
+are deduplicated. Port usages do not produce separate nodes.
+Internal interfaces, operations, connections, Bazel rule wiring,
+and maturity handling are not supported.
+Source locations identify the input JSON; line `0` means unavailable because the
+full-JSON export supplies no source lines. The toolkit's `tree --ids --format json`
+can supply declaration sites; the adapter does not consume them yet.
+
 ## Validation and upgrades
 
 ```sh
 bazel test //sysmlv2/integration_test/...
+bazel test //sysmlv2/adapter:hierarchy_adapter_test
 ```
 
 Integration tests exercise library staging, full model JSON, model/library references,
 and project vocabularies.
 They check representative compatibility, not full language conformance.
+The hierarchy and public interface cases also check the adapter metamodel and run the existing
+architecture validator over its FlatBuffer.
+These tests cover graph consumption and component anchoring, not public/internal
+API cross-checks; the current validator classifies nested interfaces as internal
+regardless of whether their parent is only a namespace package.
+The public interface case provides `SampleLibraryAPI` and requires `PlatformAPI` from its environment.
 
 Each [model case](integration_test/cases) contains a model, expected full JSON,
 and a BUILD target using the shared [test macro](integration_test/test_rules.bzl).

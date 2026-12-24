@@ -28,22 +28,65 @@ fn input_path(variable: &str) -> PathBuf {
     base.join(env::var(variable).unwrap())
 }
 
-fn run_tool(tool: &Path, library: &Path, output: &Path, arguments: &[&str]) {
-    let result = Command::new(tool)
-        .args(arguments)
-        .arg("--lib")
-        .arg(library)
-        .current_dir(output)
-        .env_remove("SYSMLV2_LIB_CACHE")
-        .env_remove("SYSMLV2_MODEL_DIR")
+fn run_command(command: &mut Command) {
+    let result = command
         .output()
-        .unwrap();
+        .unwrap_or_else(|error| panic!("Failed to execute {command:?}: {error}"));
     assert!(
         result.status.success(),
-        "CLI {arguments:?} failed ({}):\n{}\n{}",
+        "CLI {command:?} failed ({}):\n{}\n{}",
         result.status,
         String::from_utf8_lossy(&result.stderr),
         String::from_utf8_lossy(&result.stdout)
+    );
+}
+
+fn run_tool(tool: &Path, library: &Path, output: &Path, arguments: &[&str]) {
+    run_command(
+        Command::new(tool)
+            .args(arguments)
+            .arg("--lib")
+            .arg(library)
+            .current_dir(output)
+            .env_remove("SYSMLV2_LIB_CACHE")
+            .env_remove("SYSMLV2_MODEL_DIR"),
+    );
+}
+
+fn check_adapter(output: &Path) {
+    run_command(
+        Command::new(input_path("ADAPTER_PATH"))
+            .args([
+                "--input",
+                "model.json",
+                "--library",
+                "library.json",
+                "--output",
+                "architecture.comd",
+                "--json-output",
+                "architecture.json",
+            ])
+            .current_dir(output),
+    );
+    assert_json_diff::assert_json_eq!(
+        read_json(&input_path("EXPECTED_ARCHITECTURE_PATH")),
+        read_json(&output.join("architecture.json"))
+    );
+    fs::write(
+        output.join("validation_inputs.json"),
+        serde_json::to_vec(&serde_json::json!({"component_diagrams": ["architecture.comd"]}))
+            .unwrap(),
+    )
+    .unwrap();
+    run_command(
+        Command::new(input_path("VALIDATOR_PATH"))
+            .args([
+                "--profile",
+                "architectural-design",
+                "--inputs",
+                "validation_inputs.json",
+            ])
+            .current_dir(output),
     );
 }
 
@@ -208,6 +251,9 @@ fn model_output_and_library_references(updating: bool) {
         .map(|node| node["@id"].as_str().unwrap())
         .collect();
     check_references(&model, &identifiers);
+    if env::var_os("ADAPTER_PATH").is_some() {
+        check_adapter(&output);
+    }
     if updating {
         update_golden(&normalized);
     }

@@ -1,0 +1,3800 @@
+[
+  {
+    "@id": "model-0",
+    "@type": "Namespace",
+    "aliasIds": [],
+    "declaredName": null,
+    "declaredShortName": null,
+    "documentation": [],
+    "elementId": "model-0",
+    "importedMembership": [],
+    "isImpliedIncluded": true,
+    "isLibraryElement": false,
+    "member": [
+      {
+        "@id": "model-2"
+      }
+    ],
+    "membership": [
+      {
+        "@id": "model-1"
+      }
+    ],
+    "name": null,
+    "ownedAnnotation": [],
+    "ownedElement": [
+      {
+        "@id": "model-2"
+      }
+    ],
+    "ownedImport": [],
+    "ownedMember": [
+      {
+        "@id": "model-2"
+      }
+    ],
+    "ownedMembership": [
+      {
+        "@id": "model-1"
+      }
+    ],
+    "ownedRelationship": [
+      {
+        "@id": "model-1"
+      }
+    ],
+    "owner": null,
+    "owningMembership": null,
+    "owningNamespace": null,
+    "owningRelationship": null,
+    "qualifiedName": null,
+    "shortName": null,
+    "textualRepresentation": []
+  },
+  {
+    "@id": "model-1",
+    "@type": "OwningMembership",
+    "aliasIds": [],
+    "declaredName": null,
+    "declaredShortName": null,
+    "documentation": [],
+    "elementId": "model-1",
+    "isImplied": false,
+    "isImpliedIncluded": true,
+    "isLibraryElement": false,
+    "memberElement": {
+      "@id": "model-2"
+    },
+    "memberElementId": "model-2",
+    "memberName": "SeoocArchitecture",
+    "memberShortName": null,
+    "membershipOwningNamespace": {
+      "@id": "model-0"
+    },
+    "name": null,
+    "ownedAnnotation": [],
+    "ownedElement": [],
+    "ownedMemberElement": {
+      "@id": "model-2"
+    },
+    "ownedMemberElementId": "model-2",
+    "ownedMemberName": "SeoocArchitecture",
+    "ownedMemberShortName": null,
+    "ownedRelatedElement": [
+      {
+        "@id": "model-2"
+      }
+    ],
+    "ownedRelationship": [],
+    "owner": null,
+    "owningMembership": null,
+    "owningNamespace": null,
+    "owningRelatedElement": {
+      "@id": "model-0"
+    },
+    "owningRelationship": null,
+    "qualifiedName": null,
+    "relatedElement": [
+      {
+        "@id": "model-0"
+      },
+      {
+        "@id": "model-2"
+      }
+    ],
+    "shortName": null,
+    "source": [
+      {
+        "@id": "model-0"
+      }
+    ],
+    "target": [
+      {
+        "@id": "model-2"
+      }
+    ],
+    "textualRepresentation": [],
+    "visibility": "public"
+  },
+  {
+    "@id": "model-2",
+    "@type": "Package",
+    "aliasIds": [],
+    "declaredName": "SeoocArchitecture",
+    "declaredShortName": null,
+    "documentation": [],
+    "elementId": "model-2",
+    "filterCondition": [],
+    "importedMembership": [],
+    "isImpliedIncluded": true,
+    "isLibraryElement": false,
+    "member": [
+      {
+        "@id": "model-5"
+      },
+      {
+        "@id": "model-7"
+      },
+      {
+        "@id": "model-9"
+      }
+    ],
+    "membership": [
+      {
+        "@id": "model-4"
+      },
+      {
+        "@id": "model-6"
+      },
+      {
+        "@id": "model-8"
+      }
+    ],
+    "name": "SeoocArchitecture",
+    "ownedAnnotation": [],
+    "ownedElement": [
+      {
+        "@id": "model-5"
+      },
+      {
+        "@id": "model-7"
+      },
+      {
+        "@id": "model-9"
+      }
+    ],
+    "ownedImport": [
+      {
+        "@id": "model-3"
+      }
+    ],
+    "ownedMember": [
+      {
+        "@id": "model-5"
+      },
+      {
+        "@id": "model-7"
+      },
+      {
+        "@id": "model-9"
+      }
+    ],
+    "ownedMembership": [
+      {
+        "@id": "model-4"
+      },
+      {
+        "@id": "model-6"
+      },
+      {
+        "@id": "model-8"
+      }
+    ],
+    "ownedRelationship": [
+      {
+        "@id": "model-3"
+      },
+      {
+        "@id": "model-4"
+      },
+      {
+        "@id": "model-6"
+      },
+      {
+        "@id": "model-8"
+      }
+    ],
+    "owner": {
+      "@id": "model-0"
+    },
+    "owningMembership": {
+      "@id": "model-1"
+    },
+    "owningNamespace": {
+      "@id": "model-0"
+    },
+    "owningRelationship": {
+      "@id": "model-1"
+    },
+    "qualifiedName": "SeoocArchitecture",
+    "shortName": null,
+    "textualRepresentation": []
+  },
+  {
+    "@id": "model-3",
+    "@type": "NamespaceImport",
+    "aliasIds": [],
+    "declaredName": null,
+    "declaredShortName": null,
+    "documentation": [],
+    "elementId": "model-3",
+    "importOwningNamespace": {
+      "@id": "model-2"
+    },
+    "importedElement": {
+      "@id": "52a19b83-0d40-5d02-8cdc-97802b533a75"
+    },
+    "importedNamespace": {
+      "@id": "52a19b83-0d40-5d02-8cdc-97802b533a75"
+    },
+    "isImplied": false,
+    "isImpliedIncluded": true,
+    "isImportAll": false,
+    "isLibraryElement": false,
+    "isRecursive": false,
+    "name": null,
+    "ownedAnnotation": [],
+    "ownedElement": [],
+    "ownedRelatedElement": [],
+    "ownedRelationship": [],
+    "owner": null,
+    "owningMembership": null,
+    "owningNamespace": null,
+    "owningRelatedElement": {
+      "@id": "model-2"
+    },
+    "owningRelationship": null,
+    "qualifiedName": null,
+    "relatedElement": [
+      {
+        "@id": "model-2"
+      },
+      {
+        "@id": "52a19b83-0d40-5d02-8cdc-97802b533a75"
+      }
+    ],
+    "shortName": null,
+    "source": [
+      {
+        "@id": "model-2"
+      }
+    ],
+    "target": [
+      {
+        "@id": "52a19b83-0d40-5d02-8cdc-97802b533a75"
+      }
+    ],
+    "textualRepresentation": [],
+    "visibility": "private"
+  },
+  {
+    "@id": "model-4",
+    "@type": "OwningMembership",
+    "aliasIds": [],
+    "declaredName": null,
+    "declaredShortName": null,
+    "documentation": [],
+    "elementId": "model-4",
+    "isImplied": false,
+    "isImpliedIncluded": true,
+    "isLibraryElement": false,
+    "memberElement": {
+      "@id": "model-5"
+    },
+    "memberElementId": "model-5",
+    "memberName": "BindingType",
+    "memberShortName": null,
+    "membershipOwningNamespace": {
+      "@id": "model-2"
+    },
+    "name": null,
+    "ownedAnnotation": [],
+    "ownedElement": [],
+    "ownedMemberElement": {
+      "@id": "model-5"
+    },
+    "ownedMemberElementId": "model-5",
+    "ownedMemberName": "BindingType",
+    "ownedMemberShortName": null,
+    "ownedRelatedElement": [
+      {
+        "@id": "model-5"
+      }
+    ],
+    "ownedRelationship": [],
+    "owner": null,
+    "owningMembership": null,
+    "owningNamespace": null,
+    "owningRelatedElement": {
+      "@id": "model-2"
+    },
+    "owningRelationship": null,
+    "qualifiedName": null,
+    "relatedElement": [
+      {
+        "@id": "model-2"
+      },
+      {
+        "@id": "model-5"
+      }
+    ],
+    "shortName": null,
+    "source": [
+      {
+        "@id": "model-2"
+      }
+    ],
+    "target": [
+      {
+        "@id": "model-5"
+      }
+    ],
+    "textualRepresentation": [],
+    "visibility": "public"
+  },
+  {
+    "@id": "model-5",
+    "@type": "AttributeDefinition",
+    "aliasIds": [],
+    "declaredName": "BindingType",
+    "declaredShortName": null,
+    "differencingType": [],
+    "directedFeature": [],
+    "directedUsage": [],
+    "documentation": [],
+    "elementId": "model-5",
+    "endFeature": [],
+    "feature": [],
+    "featureMembership": [],
+    "importedMembership": [],
+    "inheritedFeature": [],
+    "inheritedMembership": [],
+    "input": [],
+    "intersectingType": [],
+    "isAbstract": false,
+    "isConjugated": false,
+    "isImpliedIncluded": true,
+    "isLibraryElement": false,
+    "isSufficient": false,
+    "isVariation": false,
+    "member": [],
+    "membership": [],
+    "multiplicity": null,
+    "name": "BindingType",
+    "output": [],
+    "ownedAction": [],
+    "ownedAllocation": [],
+    "ownedAnalysisCase": [],
+    "ownedAnnotation": [],
+    "ownedAttribute": [],
+    "ownedCalculation": [],
+    "ownedCase": [],
+    "ownedConcern": [],
+    "ownedConjugator": null,
+    "ownedConnection": [],
+    "ownedConstraint": [],
+    "ownedDifferencing": [],
+    "ownedDisjoining": [],
+    "ownedElement": [],
+    "ownedEndFeature": [],
+    "ownedEnumeration": [],
+    "ownedFeature": [],
+    "ownedFeatureMembership": [],
+    "ownedFlow": [],
+    "ownedImport": [],
+    "ownedInterface": [],
+    "ownedIntersecting": [],
+    "ownedItem": [],
+    "ownedMember": [],
+    "ownedMembership": [],
+    "ownedMetadata": [],
+    "ownedOccurrence": [],
+    "ownedPart": [],
+    "ownedPort": [],
+    "ownedReference": [],
+    "ownedRelationship": [
+      {
+        "@id": "model-33"
+      }
+    ],
+    "ownedRendering": [],
+    "ownedRequirement": [],
+    "ownedSpecialization": [
+      {
+        "@id": "model-33"
+      }
+    ],
+    "ownedState": [],
+    "ownedSubclassification": [
+      {
+        "@id": "model-33"
+      }
+    ],
+    "ownedTransition": [],
+    "ownedUnioning": [],
+    "ownedUsage": [],
+    "ownedUseCase": [],
+    "ownedVerificationCase": [],
+    "ownedView": [],
+    "ownedViewpoint": [],
+    "owner": {
+      "@id": "model-2"
+    },
+    "owningMembership": {
+      "@id": "model-4"
+    },
+    "owningNamespace": {
+      "@id": "model-2"
+    },
+    "owningRelationship": {
+      "@id": "model-4"
+    },
+    "qualifiedName": "SeoocArchitecture::BindingType",
+    "shortName": null,
+    "textualRepresentation": [],
+    "unioningType": [],
+    "usage": [],
+    "variant": [],
+    "variantMembership": []
+  },
+  {
+    "@id": "model-6",
+    "@type": "OwningMembership",
+    "aliasIds": [],
+    "declaredName": null,
+    "declaredShortName": null,
+    "documentation": [],
+    "elementId": "model-6",
+    "isImplied": false,
+    "isImpliedIncluded": true,
+    "isLibraryElement": false,
+    "memberElement": {
+      "@id": "model-7"
+    },
+    "memberElementId": "model-7",
+    "memberName": "Data",
+    "memberShortName": null,
+    "membershipOwningNamespace": {
+      "@id": "model-2"
+    },
+    "name": null,
+    "ownedAnnotation": [],
+    "ownedElement": [],
+    "ownedMemberElement": {
+      "@id": "model-7"
+    },
+    "ownedMemberElementId": "model-7",
+    "ownedMemberName": "Data",
+    "ownedMemberShortName": null,
+    "ownedRelatedElement": [
+      {
+        "@id": "model-7"
+      }
+    ],
+    "ownedRelationship": [],
+    "owner": null,
+    "owningMembership": null,
+    "owningNamespace": null,
+    "owningRelatedElement": {
+      "@id": "model-2"
+    },
+    "owningRelationship": null,
+    "qualifiedName": null,
+    "relatedElement": [
+      {
+        "@id": "model-2"
+      },
+      {
+        "@id": "model-7"
+      }
+    ],
+    "shortName": null,
+    "source": [
+      {
+        "@id": "model-2"
+      }
+    ],
+    "target": [
+      {
+        "@id": "model-7"
+      }
+    ],
+    "textualRepresentation": [],
+    "visibility": "public"
+  },
+  {
+    "@id": "model-7",
+    "@type": "ItemDefinition",
+    "aliasIds": [],
+    "declaredName": "Data",
+    "declaredShortName": null,
+    "differencingType": [],
+    "directedFeature": [],
+    "directedUsage": [],
+    "documentation": [],
+    "elementId": "model-7",
+    "endFeature": [],
+    "feature": [],
+    "featureMembership": [],
+    "importedMembership": [],
+    "inheritedFeature": [],
+    "inheritedMembership": [],
+    "input": [],
+    "intersectingType": [],
+    "isAbstract": false,
+    "isConjugated": false,
+    "isImpliedIncluded": true,
+    "isIndividual": false,
+    "isLibraryElement": false,
+    "isSufficient": false,
+    "isVariation": false,
+    "member": [],
+    "membership": [],
+    "multiplicity": null,
+    "name": "Data",
+    "output": [],
+    "ownedAction": [],
+    "ownedAllocation": [],
+    "ownedAnalysisCase": [],
+    "ownedAnnotation": [],
+    "ownedAttribute": [],
+    "ownedCalculation": [],
+    "ownedCase": [],
+    "ownedConcern": [],
+    "ownedConjugator": null,
+    "ownedConnection": [],
+    "ownedConstraint": [],
+    "ownedDifferencing": [],
+    "ownedDisjoining": [],
+    "ownedElement": [],
+    "ownedEndFeature": [],
+    "ownedEnumeration": [],
+    "ownedFeature": [],
+    "ownedFeatureMembership": [],
+    "ownedFlow": [],
+    "ownedImport": [],
+    "ownedInterface": [],
+    "ownedIntersecting": [],
+    "ownedItem": [],
+    "ownedMember": [],
+    "ownedMembership": [],
+    "ownedMetadata": [],
+    "ownedOccurrence": [],
+    "ownedPart": [],
+    "ownedPort": [],
+    "ownedReference": [],
+    "ownedRelationship": [
+      {
+        "@id": "model-34"
+      }
+    ],
+    "ownedRendering": [],
+    "ownedRequirement": [],
+    "ownedSpecialization": [
+      {
+        "@id": "model-34"
+      }
+    ],
+    "ownedState": [],
+    "ownedSubclassification": [
+      {
+        "@id": "model-34"
+      }
+    ],
+    "ownedTransition": [],
+    "ownedUnioning": [],
+    "ownedUsage": [],
+    "ownedUseCase": [],
+    "ownedVerificationCase": [],
+    "ownedView": [],
+    "ownedViewpoint": [],
+    "owner": {
+      "@id": "model-2"
+    },
+    "owningMembership": {
+      "@id": "model-6"
+    },
+    "owningNamespace": {
+      "@id": "model-2"
+    },
+    "owningRelationship": {
+      "@id": "model-6"
+    },
+    "qualifiedName": "SeoocArchitecture::Data",
+    "shortName": null,
+    "textualRepresentation": [],
+    "unioningType": [],
+    "usage": [],
+    "variant": [],
+    "variantMembership": []
+  },
+  {
+    "@id": "model-8",
+    "@type": "OwningMembership",
+    "aliasIds": [],
+    "declaredName": null,
+    "declaredShortName": null,
+    "documentation": [],
+    "elementId": "model-8",
+    "isImplied": false,
+    "isImpliedIncluded": true,
+    "isLibraryElement": false,
+    "memberElement": {
+      "@id": "model-9"
+    },
+    "memberElementId": "model-9",
+    "memberName": "InternalInterface",
+    "memberShortName": null,
+    "membershipOwningNamespace": {
+      "@id": "model-2"
+    },
+    "name": null,
+    "ownedAnnotation": [],
+    "ownedElement": [],
+    "ownedMemberElement": {
+      "@id": "model-9"
+    },
+    "ownedMemberElementId": "model-9",
+    "ownedMemberName": "InternalInterface",
+    "ownedMemberShortName": null,
+    "ownedRelatedElement": [
+      {
+        "@id": "model-9"
+      }
+    ],
+    "ownedRelationship": [],
+    "owner": null,
+    "owningMembership": null,
+    "owningNamespace": null,
+    "owningRelatedElement": {
+      "@id": "model-2"
+    },
+    "owningRelationship": null,
+    "qualifiedName": null,
+    "relatedElement": [
+      {
+        "@id": "model-2"
+      },
+      {
+        "@id": "model-9"
+      }
+    ],
+    "shortName": null,
+    "source": [
+      {
+        "@id": "model-2"
+      }
+    ],
+    "target": [
+      {
+        "@id": "model-9"
+      }
+    ],
+    "textualRepresentation": [],
+    "visibility": "public"
+  },
+  {
+    "@id": "model-9",
+    "@type": "PortDefinition",
+    "aliasIds": [],
+    "conjugatedPortDefinition": {
+      "@id": "model-31"
+    },
+    "declaredName": "InternalInterface",
+    "declaredShortName": null,
+    "differencingType": [],
+    "directedFeature": [
+      {
+        "@id": "model-28"
+      }
+    ],
+    "directedUsage": [
+      {
+        "@id": "model-28"
+      }
+    ],
+    "documentation": [],
+    "elementId": "model-9",
+    "endFeature": [],
+    "feature": [
+      {
+        "@id": "model-28"
+      }
+    ],
+    "featureMembership": [
+      {
+        "@id": "model-27"
+      }
+    ],
+    "importedMembership": [],
+    "inheritedFeature": [],
+    "inheritedMembership": [],
+    "input": [
+      {
+        "@id": "model-28"
+      }
+    ],
+    "intersectingType": [],
+    "isAbstract": false,
+    "isConjugated": false,
+    "isImpliedIncluded": true,
+    "isIndividual": false,
+    "isLibraryElement": false,
+    "isSufficient": false,
+    "isVariation": false,
+    "member": [
+      {
+        "@id": "model-12"
+      },
+      {
+        "@id": "model-28"
+      },
+      {
+        "@id": "model-31"
+      }
+    ],
+    "membership": [
+      {
+        "@id": "model-11"
+      },
+      {
+        "@id": "model-27"
+      },
+      {
+        "@id": "model-30"
+      }
+    ],
+    "multiplicity": null,
+    "name": "InternalInterface",
+    "output": [],
+    "ownedAction": [
+      {
+        "@id": "model-28"
+      }
+    ],
+    "ownedAllocation": [],
+    "ownedAnalysisCase": [],
+    "ownedAnnotation": [],
+    "ownedAttribute": [],
+    "ownedCalculation": [],
+    "ownedCase": [],
+    "ownedConcern": [],
+    "ownedConjugator": null,
+    "ownedConnection": [],
+    "ownedConstraint": [],
+    "ownedDifferencing": [],
+    "ownedDisjoining": [],
+    "ownedElement": [
+      {
+        "@id": "model-12"
+      },
+      {
+        "@id": "model-28"
+      },
+      {
+        "@id": "model-31"
+      }
+    ],
+    "ownedEndFeature": [],
+    "ownedEnumeration": [],
+    "ownedFeature": [
+      {
+        "@id": "model-28"
+      }
+    ],
+    "ownedFeatureMembership": [
+      {
+        "@id": "model-27"
+      }
+    ],
+    "ownedFlow": [],
+    "ownedImport": [],
+    "ownedInterface": [],
+    "ownedIntersecting": [],
+    "ownedItem": [],
+    "ownedMember": [
+      {
+        "@id": "model-12"
+      },
+      {
+        "@id": "model-28"
+      },
+      {
+        "@id": "model-31"
+      }
+    ],
+    "ownedMembership": [
+      {
+        "@id": "model-11"
+      },
+      {
+        "@id": "model-27"
+      },
+      {
+        "@id": "model-30"
+      }
+    ],
+    "ownedMetadata": [],
+    "ownedOccurrence": [
+      {
+        "@id": "model-28"
+      }
+    ],
+    "ownedPart": [],
+    "ownedPort": [],
+    "ownedReference": [],
+    "ownedRelationship": [
+      {
+        "@id": "model-10"
+      },
+      {
+        "@id": "model-11"
+      },
+      {
+        "@id": "model-27"
+      },
+      {
+        "@id": "model-30"
+      }
+    ],
+    "ownedRendering": [],
+    "ownedRequirement": [],
+    "ownedSpecialization": [
+      {
+        "@id": "model-10"
+      }
+    ],
+    "ownedState": [],
+    "ownedSubclassification": [
+      {
+        "@id": "model-10"
+      }
+    ],
+    "ownedTransition": [],
+    "ownedUnioning": [],
+    "ownedUsage": [
+      {
+        "@id": "model-28"
+      }
+    ],
+    "ownedUseCase": [],
+    "ownedVerificationCase": [],
+    "ownedView": [],
+    "ownedViewpoint": [],
+    "owner": {
+      "@id": "model-2"
+    },
+    "owningMembership": {
+      "@id": "model-8"
+    },
+    "owningNamespace": {
+      "@id": "model-2"
+    },
+    "owningRelationship": {
+      "@id": "model-8"
+    },
+    "qualifiedName": "SeoocArchitecture::InternalInterface",
+    "shortName": null,
+    "textualRepresentation": [],
+    "unioningType": [],
+    "usage": [
+      {
+        "@id": "model-28"
+      }
+    ],
+    "variant": [],
+    "variantMembership": []
+  },
+  {
+    "@id": "model-10",
+    "@type": "Subclassification",
+    "aliasIds": [],
+    "declaredName": null,
+    "declaredShortName": null,
+    "documentation": [],
+    "elementId": "model-10",
+    "general": {
+      "@id": "41685de9-15ae-514b-b822-c1732f3667d1"
+    },
+    "isImplied": false,
+    "isImpliedIncluded": true,
+    "isLibraryElement": false,
+    "name": null,
+    "ownedAnnotation": [],
+    "ownedElement": [],
+    "ownedRelatedElement": [],
+    "ownedRelationship": [],
+    "owner": null,
+    "owningClassifier": {
+      "@id": "model-9"
+    },
+    "owningMembership": null,
+    "owningNamespace": null,
+    "owningRelatedElement": {
+      "@id": "model-9"
+    },
+    "owningRelationship": null,
+    "owningType": {
+      "@id": "model-9"
+    },
+    "qualifiedName": null,
+    "relatedElement": [
+      {
+        "@id": "model-9"
+      },
+      {
+        "@id": "41685de9-15ae-514b-b822-c1732f3667d1"
+      }
+    ],
+    "shortName": null,
+    "source": [
+      {
+        "@id": "model-9"
+      }
+    ],
+    "specific": {
+      "@id": "model-9"
+    },
+    "subclassifier": {
+      "@id": "model-9"
+    },
+    "superclassifier": {
+      "@id": "41685de9-15ae-514b-b822-c1732f3667d1"
+    },
+    "target": [
+      {
+        "@id": "41685de9-15ae-514b-b822-c1732f3667d1"
+      }
+    ],
+    "textualRepresentation": []
+  },
+  {
+    "@id": "model-11",
+    "@type": "OwningMembership",
+    "aliasIds": [],
+    "declaredName": null,
+    "declaredShortName": null,
+    "documentation": [],
+    "elementId": "model-11",
+    "isImplied": false,
+    "isImpliedIncluded": true,
+    "isLibraryElement": false,
+    "memberElement": {
+      "@id": "model-12"
+    },
+    "memberElementId": "model-12",
+    "memberName": "GetDataOperation",
+    "memberShortName": null,
+    "membershipOwningNamespace": {
+      "@id": "model-9"
+    },
+    "name": null,
+    "ownedAnnotation": [],
+    "ownedElement": [],
+    "ownedMemberElement": {
+      "@id": "model-12"
+    },
+    "ownedMemberElementId": "model-12",
+    "ownedMemberName": "GetDataOperation",
+    "ownedMemberShortName": null,
+    "ownedRelatedElement": [
+      {
+        "@id": "model-12"
+      }
+    ],
+    "ownedRelationship": [],
+    "owner": null,
+    "owningMembership": null,
+    "owningNamespace": null,
+    "owningRelatedElement": {
+      "@id": "model-9"
+    },
+    "owningRelationship": null,
+    "qualifiedName": null,
+    "relatedElement": [
+      {
+        "@id": "model-9"
+      },
+      {
+        "@id": "model-12"
+      }
+    ],
+    "shortName": null,
+    "source": [
+      {
+        "@id": "model-9"
+      }
+    ],
+    "target": [
+      {
+        "@id": "model-12"
+      }
+    ],
+    "textualRepresentation": [],
+    "visibility": "public"
+  },
+  {
+    "@id": "model-12",
+    "@type": "ActionDefinition",
+    "action": [],
+    "aliasIds": [],
+    "declaredName": "GetDataOperation",
+    "declaredShortName": null,
+    "differencingType": [],
+    "directedFeature": [
+      {
+        "@id": "model-14"
+      },
+      {
+        "@id": "model-19"
+      }
+    ],
+    "directedUsage": [
+      {
+        "@id": "model-14"
+      },
+      {
+        "@id": "model-19"
+      }
+    ],
+    "documentation": [],
+    "elementId": "model-12",
+    "endFeature": [],
+    "feature": [
+      {
+        "@id": "model-14"
+      },
+      {
+        "@id": "model-19"
+      }
+    ],
+    "featureMembership": [
+      {
+        "@id": "model-13"
+      },
+      {
+        "@id": "model-18"
+      }
+    ],
+    "importedMembership": [],
+    "inheritedFeature": [],
+    "inheritedMembership": [],
+    "input": [
+      {
+        "@id": "model-14"
+      }
+    ],
+    "intersectingType": [],
+    "isAbstract": true,
+    "isConjugated": false,
+    "isImpliedIncluded": true,
+    "isIndividual": false,
+    "isLibraryElement": false,
+    "isSufficient": false,
+    "isVariation": false,
+    "member": [
+      {
+        "@id": "model-14"
+      },
+      {
+        "@id": "model-19"
+      }
+    ],
+    "membership": [
+      {
+        "@id": "model-13"
+      },
+      {
+        "@id": "model-18"
+      }
+    ],
+    "multiplicity": null,
+    "name": "GetDataOperation",
+    "output": [
+      {
+        "@id": "model-19"
+      }
+    ],
+    "ownedAction": [],
+    "ownedAllocation": [],
+    "ownedAnalysisCase": [],
+    "ownedAnnotation": [],
+    "ownedAttribute": [
+      {
+        "@id": "model-14"
+      }
+    ],
+    "ownedCalculation": [],
+    "ownedCase": [],
+    "ownedConcern": [],
+    "ownedConjugator": null,
+    "ownedConnection": [],
+    "ownedConstraint": [],
+    "ownedDifferencing": [],
+    "ownedDisjoining": [],
+    "ownedElement": [
+      {
+        "@id": "model-14"
+      },
+      {
+        "@id": "model-19"
+      }
+    ],
+    "ownedEndFeature": [],
+    "ownedEnumeration": [],
+    "ownedFeature": [
+      {
+        "@id": "model-14"
+      },
+      {
+        "@id": "model-19"
+      }
+    ],
+    "ownedFeatureMembership": [
+      {
+        "@id": "model-13"
+      },
+      {
+        "@id": "model-18"
+      }
+    ],
+    "ownedFlow": [],
+    "ownedImport": [],
+    "ownedInterface": [],
+    "ownedIntersecting": [],
+    "ownedItem": [],
+    "ownedMember": [
+      {
+        "@id": "model-14"
+      },
+      {
+        "@id": "model-19"
+      }
+    ],
+    "ownedMembership": [
+      {
+        "@id": "model-13"
+      },
+      {
+        "@id": "model-18"
+      }
+    ],
+    "ownedMetadata": [],
+    "ownedOccurrence": [],
+    "ownedPart": [],
+    "ownedPort": [],
+    "ownedReference": [
+      {
+        "@id": "model-19"
+      }
+    ],
+    "ownedRelationship": [
+      {
+        "@id": "model-13"
+      },
+      {
+        "@id": "model-18"
+      },
+      {
+        "@id": "model-35"
+      }
+    ],
+    "ownedRendering": [],
+    "ownedRequirement": [],
+    "ownedSpecialization": [
+      {
+        "@id": "model-35"
+      }
+    ],
+    "ownedState": [],
+    "ownedSubclassification": [
+      {
+        "@id": "model-35"
+      }
+    ],
+    "ownedTransition": [],
+    "ownedUnioning": [],
+    "ownedUsage": [
+      {
+        "@id": "model-14"
+      },
+      {
+        "@id": "model-19"
+      }
+    ],
+    "ownedUseCase": [],
+    "ownedVerificationCase": [],
+    "ownedView": [],
+    "ownedViewpoint": [],
+    "owner": {
+      "@id": "model-9"
+    },
+    "owningMembership": {
+      "@id": "model-11"
+    },
+    "owningNamespace": {
+      "@id": "model-9"
+    },
+    "owningRelationship": {
+      "@id": "model-11"
+    },
+    "parameter": [
+      {
+        "@id": "model-14"
+      },
+      {
+        "@id": "model-19"
+      }
+    ],
+    "qualifiedName": "SeoocArchitecture::InternalInterface::GetDataOperation",
+    "shortName": null,
+    "step": [],
+    "textualRepresentation": [],
+    "unioningType": [],
+    "usage": [
+      {
+        "@id": "model-14"
+      },
+      {
+        "@id": "model-19"
+      }
+    ],
+    "variant": [],
+    "variantMembership": []
+  },
+  {
+    "@id": "model-13",
+    "@type": "FeatureMembership",
+    "aliasIds": [],
+    "declaredName": null,
+    "declaredShortName": null,
+    "documentation": [],
+    "elementId": "model-13",
+    "isImplied": false,
+    "isImpliedIncluded": true,
+    "isLibraryElement": false,
+    "memberElement": {
+      "@id": "model-14"
+    },
+    "memberElementId": "model-14",
+    "memberName": "binding",
+    "memberShortName": null,
+    "membershipOwningNamespace": {
+      "@id": "model-12"
+    },
+    "name": null,
+    "ownedAnnotation": [],
+    "ownedElement": [],
+    "ownedMemberElement": {
+      "@id": "model-14"
+    },
+    "ownedMemberElementId": "model-14",
+    "ownedMemberFeature": {
+      "@id": "model-14"
+    },
+    "ownedMemberName": "binding",
+    "ownedMemberShortName": null,
+    "ownedRelatedElement": [
+      {
+        "@id": "model-14"
+      }
+    ],
+    "ownedRelationship": [],
+    "owner": null,
+    "owningMembership": null,
+    "owningNamespace": null,
+    "owningRelatedElement": {
+      "@id": "model-12"
+    },
+    "owningRelationship": null,
+    "owningType": {
+      "@id": "model-12"
+    },
+    "qualifiedName": null,
+    "relatedElement": [
+      {
+        "@id": "model-12"
+      },
+      {
+        "@id": "model-14"
+      }
+    ],
+    "shortName": null,
+    "source": [
+      {
+        "@id": "model-12"
+      }
+    ],
+    "target": [
+      {
+        "@id": "model-14"
+      }
+    ],
+    "textualRepresentation": [],
+    "visibility": "public"
+  },
+  {
+    "@id": "model-14",
+    "@type": "AttributeUsage",
+    "aliasIds": [],
+    "attributeDefinition": [
+      {
+        "@id": "model-5"
+      }
+    ],
+    "chainingFeature": [],
+    "crossFeature": null,
+    "declaredName": "binding",
+    "declaredShortName": null,
+    "definition": [
+      {
+        "@id": "model-5"
+      }
+    ],
+    "differencingType": [],
+    "directedFeature": [],
+    "directedUsage": [],
+    "direction": "in",
+    "documentation": [],
+    "elementId": "model-14",
+    "endFeature": [],
+    "endOwningType": null,
+    "feature": [],
+    "featureMembership": [],
+    "featureTarget": {
+      "@id": "model-14"
+    },
+    "featuringType": [],
+    "importedMembership": [],
+    "inheritedFeature": [],
+    "inheritedMembership": [],
+    "input": [],
+    "intersectingType": [],
+    "isAbstract": false,
+    "isComposite": false,
+    "isConjugated": false,
+    "isConstant": false,
+    "isDerived": false,
+    "isEnd": false,
+    "isImpliedIncluded": true,
+    "isLibraryElement": false,
+    "isOrdered": false,
+    "isPortion": false,
+    "isReference": true,
+    "isSufficient": false,
+    "isUnique": true,
+    "isVariable": null,
+    "isVariation": false,
+    "mayTimeVary": null,
+    "member": [
+      {
+        "@id": "model-17"
+      }
+    ],
+    "membership": [
+      {
+        "@id": "model-16"
+      }
+    ],
+    "multiplicity": {
+      "@id": "model-17"
+    },
+    "name": "binding",
+    "nestedAction": [],
+    "nestedAllocation": [],
+    "nestedAnalysisCase": [],
+    "nestedAttribute": [],
+    "nestedCalculation": [],
+    "nestedCase": [],
+    "nestedConcern": [],
+    "nestedConnection": [],
+    "nestedConstraint": [],
+    "nestedEnumeration": [],
+    "nestedFlow": [],
+    "nestedInterface": [],
+    "nestedItem": [],
+    "nestedMetadata": [],
+    "nestedOccurrence": [],
+    "nestedPart": [],
+    "nestedPort": [],
+    "nestedReference": [],
+    "nestedRendering": [],
+    "nestedRequirement": [],
+    "nestedState": [],
+    "nestedTransition": [],
+    "nestedUsage": [],
+    "nestedUseCase": [],
+    "nestedVerificationCase": [],
+    "nestedView": [],
+    "nestedViewpoint": [],
+    "output": [],
+    "ownedAnnotation": [],
+    "ownedConjugator": null,
+    "ownedCrossSubsetting": null,
+    "ownedDifferencing": [],
+    "ownedDisjoining": [],
+    "ownedElement": [
+      {
+        "@id": "model-17"
+      }
+    ],
+    "ownedEndFeature": [],
+    "ownedFeature": [],
+    "ownedFeatureChaining": [],
+    "ownedFeatureInverting": [],
+    "ownedFeatureMembership": [],
+    "ownedImport": [],
+    "ownedIntersecting": [],
+    "ownedMember": [
+      {
+        "@id": "model-17"
+      }
+    ],
+    "ownedMembership": [
+      {
+        "@id": "model-16"
+      }
+    ],
+    "ownedRedefinition": [],
+    "ownedReferenceSubsetting": null,
+    "ownedRelationship": [
+      {
+        "@id": "model-15"
+      },
+      {
+        "@id": "model-16"
+      },
+      {
+        "@id": "model-36"
+      }
+    ],
+    "ownedSpecialization": [
+      {
+        "@id": "model-15"
+      },
+      {
+        "@id": "model-36"
+      }
+    ],
+    "ownedSubsetting": [
+      {
+        "@id": "model-36"
+      }
+    ],
+    "ownedTypeFeaturing": [],
+    "ownedTyping": [
+      {
+        "@id": "model-15"
+      }
+    ],
+    "ownedUnioning": [],
+    "owner": {
+      "@id": "model-12"
+    },
+    "owningDefinition": {
+      "@id": "model-12"
+    },
+    "owningFeatureMembership": {
+      "@id": "model-13"
+    },
+    "owningMembership": {
+      "@id": "model-13"
+    },
+    "owningNamespace": {
+      "@id": "model-12"
+    },
+    "owningRelationship": {
+      "@id": "model-13"
+    },
+    "owningType": {
+      "@id": "model-12"
+    },
+    "owningUsage": null,
+    "qualifiedName": "SeoocArchitecture::InternalInterface::GetDataOperation::binding",
+    "shortName": null,
+    "textualRepresentation": [],
+    "type": [
+      {
+        "@id": "model-5"
+      }
+    ],
+    "unioningType": [],
+    "usage": [],
+    "variant": [],
+    "variantMembership": []
+  },
+  {
+    "@id": "model-15",
+    "@type": "FeatureTyping",
+    "aliasIds": [],
+    "declaredName": null,
+    "declaredShortName": null,
+    "documentation": [],
+    "elementId": "model-15",
+    "general": {
+      "@id": "model-5"
+    },
+    "isImplied": false,
+    "isImpliedIncluded": true,
+    "isLibraryElement": false,
+    "name": null,
+    "ownedAnnotation": [],
+    "ownedElement": [],
+    "ownedRelatedElement": [],
+    "ownedRelationship": [],
+    "owner": null,
+    "owningFeature": {
+      "@id": "model-14"
+    },
+    "owningMembership": null,
+    "owningNamespace": null,
+    "owningRelatedElement": {
+      "@id": "model-14"
+    },
+    "owningRelationship": null,
+    "owningType": {
+      "@id": "model-14"
+    },
+    "qualifiedName": null,
+    "relatedElement": [
+      {
+        "@id": "model-14"
+      },
+      {
+        "@id": "model-5"
+      }
+    ],
+    "shortName": null,
+    "source": [
+      {
+        "@id": "model-14"
+      }
+    ],
+    "specific": {
+      "@id": "model-14"
+    },
+    "target": [
+      {
+        "@id": "model-5"
+      }
+    ],
+    "textualRepresentation": [],
+    "type": {
+      "@id": "model-5"
+    },
+    "typedFeature": {
+      "@id": "model-14"
+    }
+  },
+  {
+    "@id": "model-16",
+    "@type": "OwningMembership",
+    "aliasIds": [],
+    "declaredName": null,
+    "declaredShortName": null,
+    "documentation": [],
+    "elementId": "model-16",
+    "isImplied": false,
+    "isImpliedIncluded": true,
+    "isLibraryElement": false,
+    "memberElement": {
+      "@id": "model-17"
+    },
+    "memberElementId": "model-17",
+    "memberName": null,
+    "memberShortName": null,
+    "membershipOwningNamespace": {
+      "@id": "model-14"
+    },
+    "name": null,
+    "ownedAnnotation": [],
+    "ownedElement": [],
+    "ownedMemberElement": {
+      "@id": "model-17"
+    },
+    "ownedMemberElementId": "model-17",
+    "ownedMemberName": null,
+    "ownedMemberShortName": null,
+    "ownedRelatedElement": [
+      {
+        "@id": "model-17"
+      }
+    ],
+    "ownedRelationship": [],
+    "owner": null,
+    "owningMembership": null,
+    "owningNamespace": null,
+    "owningRelatedElement": {
+      "@id": "model-14"
+    },
+    "owningRelationship": null,
+    "qualifiedName": null,
+    "relatedElement": [
+      {
+        "@id": "model-14"
+      },
+      {
+        "@id": "model-17"
+      }
+    ],
+    "shortName": null,
+    "source": [
+      {
+        "@id": "model-14"
+      }
+    ],
+    "target": [
+      {
+        "@id": "model-17"
+      }
+    ],
+    "textualRepresentation": [],
+    "visibility": "public"
+  },
+  {
+    "@id": "model-17",
+    "@type": "Multiplicity",
+    "aliasIds": [],
+    "chainingFeature": [],
+    "crossFeature": null,
+    "declaredName": null,
+    "declaredShortName": null,
+    "differencingType": [],
+    "directedFeature": [],
+    "direction": null,
+    "documentation": [],
+    "elementId": "model-17",
+    "endFeature": [],
+    "endOwningType": null,
+    "feature": [],
+    "featureMembership": [],
+    "featureTarget": {
+      "@id": "model-17"
+    },
+    "featuringType": [],
+    "importedMembership": [],
+    "inheritedFeature": [],
+    "inheritedMembership": [],
+    "input": [],
+    "intersectingType": [],
+    "isAbstract": false,
+    "isComposite": false,
+    "isConjugated": false,
+    "isConstant": false,
+    "isDerived": false,
+    "isEnd": false,
+    "isImpliedIncluded": true,
+    "isLibraryElement": false,
+    "isOrdered": false,
+    "isPortion": false,
+    "isSufficient": false,
+    "isUnique": true,
+    "isVariable": false,
+    "member": [],
+    "membership": [],
+    "multiplicity": null,
+    "name": null,
+    "output": [],
+    "ownedAnnotation": [],
+    "ownedConjugator": null,
+    "ownedCrossSubsetting": null,
+    "ownedDifferencing": [],
+    "ownedDisjoining": [],
+    "ownedElement": [],
+    "ownedEndFeature": [],
+    "ownedFeature": [],
+    "ownedFeatureChaining": [],
+    "ownedFeatureInverting": [],
+    "ownedFeatureMembership": [],
+    "ownedImport": [],
+    "ownedIntersecting": [],
+    "ownedMember": [],
+    "ownedMembership": [],
+    "ownedRedefinition": [],
+    "ownedReferenceSubsetting": null,
+    "ownedRelationship": [
+      {
+        "@id": "model-37"
+      }
+    ],
+    "ownedSpecialization": [
+      {
+        "@id": "model-37"
+      }
+    ],
+    "ownedSubsetting": [
+      {
+        "@id": "model-37"
+      }
+    ],
+    "ownedTypeFeaturing": [],
+    "ownedTyping": [],
+    "ownedUnioning": [],
+    "owner": {
+      "@id": "model-14"
+    },
+    "owningFeatureMembership": null,
+    "owningMembership": {
+      "@id": "model-16"
+    },
+    "owningNamespace": {
+      "@id": "model-14"
+    },
+    "owningRelationship": {
+      "@id": "model-16"
+    },
+    "owningType": null,
+    "qualifiedName": null,
+    "shortName": null,
+    "textualRepresentation": [],
+    "type": [],
+    "unioningType": []
+  },
+  {
+    "@id": "model-18",
+    "@type": "FeatureMembership",
+    "aliasIds": [],
+    "declaredName": null,
+    "declaredShortName": null,
+    "documentation": [],
+    "elementId": "model-18",
+    "isImplied": false,
+    "isImpliedIncluded": true,
+    "isLibraryElement": false,
+    "memberElement": {
+      "@id": "model-19"
+    },
+    "memberElementId": "model-19",
+    "memberName": "result",
+    "memberShortName": null,
+    "membershipOwningNamespace": {
+      "@id": "model-12"
+    },
+    "name": null,
+    "ownedAnnotation": [],
+    "ownedElement": [],
+    "ownedMemberElement": {
+      "@id": "model-19"
+    },
+    "ownedMemberElementId": "model-19",
+    "ownedMemberFeature": {
+      "@id": "model-19"
+    },
+    "ownedMemberName": "result",
+    "ownedMemberShortName": null,
+    "ownedRelatedElement": [
+      {
+        "@id": "model-19"
+      }
+    ],
+    "ownedRelationship": [],
+    "owner": null,
+    "owningMembership": null,
+    "owningNamespace": null,
+    "owningRelatedElement": {
+      "@id": "model-12"
+    },
+    "owningRelationship": null,
+    "owningType": {
+      "@id": "model-12"
+    },
+    "qualifiedName": null,
+    "relatedElement": [
+      {
+        "@id": "model-12"
+      },
+      {
+        "@id": "model-19"
+      }
+    ],
+    "shortName": null,
+    "source": [
+      {
+        "@id": "model-12"
+      }
+    ],
+    "target": [
+      {
+        "@id": "model-19"
+      }
+    ],
+    "textualRepresentation": [],
+    "visibility": "public"
+  },
+  {
+    "@id": "model-19",
+    "@type": "ReferenceUsage",
+    "aliasIds": [],
+    "chainingFeature": [],
+    "crossFeature": null,
+    "declaredName": "result",
+    "declaredShortName": null,
+    "definition": [
+      {
+        "@id": "model-7"
+      }
+    ],
+    "differencingType": [],
+    "directedFeature": [],
+    "directedUsage": [],
+    "direction": "out",
+    "documentation": [],
+    "elementId": "model-19",
+    "endFeature": [],
+    "endOwningType": null,
+    "feature": [],
+    "featureMembership": [],
+    "featureTarget": {
+      "@id": "model-19"
+    },
+    "featuringType": [],
+    "importedMembership": [],
+    "inheritedFeature": [],
+    "inheritedMembership": [],
+    "input": [],
+    "intersectingType": [],
+    "isAbstract": false,
+    "isComposite": false,
+    "isConjugated": false,
+    "isConstant": false,
+    "isDerived": false,
+    "isEnd": false,
+    "isImpliedIncluded": true,
+    "isLibraryElement": false,
+    "isOrdered": false,
+    "isPortion": false,
+    "isReference": true,
+    "isSufficient": false,
+    "isUnique": true,
+    "isVariable": null,
+    "isVariation": false,
+    "mayTimeVary": null,
+    "member": [
+      {
+        "@id": "model-22"
+      }
+    ],
+    "membership": [
+      {
+        "@id": "model-21"
+      }
+    ],
+    "multiplicity": {
+      "@id": "model-22"
+    },
+    "name": "result",
+    "nestedAction": [],
+    "nestedAllocation": [],
+    "nestedAnalysisCase": [],
+    "nestedAttribute": [],
+    "nestedCalculation": [],
+    "nestedCase": [],
+    "nestedConcern": [],
+    "nestedConnection": [],
+    "nestedConstraint": [],
+    "nestedEnumeration": [],
+    "nestedFlow": [],
+    "nestedInterface": [],
+    "nestedItem": [],
+    "nestedMetadata": [],
+    "nestedOccurrence": [],
+    "nestedPart": [],
+    "nestedPort": [],
+    "nestedReference": [],
+    "nestedRendering": [],
+    "nestedRequirement": [],
+    "nestedState": [],
+    "nestedTransition": [],
+    "nestedUsage": [],
+    "nestedUseCase": [],
+    "nestedVerificationCase": [],
+    "nestedView": [],
+    "nestedViewpoint": [],
+    "output": [],
+    "ownedAnnotation": [],
+    "ownedConjugator": null,
+    "ownedCrossSubsetting": null,
+    "ownedDifferencing": [],
+    "ownedDisjoining": [],
+    "ownedElement": [
+      {
+        "@id": "model-22"
+      }
+    ],
+    "ownedEndFeature": [],
+    "ownedFeature": [],
+    "ownedFeatureChaining": [],
+    "ownedFeatureInverting": [],
+    "ownedFeatureMembership": [],
+    "ownedImport": [],
+    "ownedIntersecting": [],
+    "ownedMember": [
+      {
+        "@id": "model-22"
+      }
+    ],
+    "ownedMembership": [
+      {
+        "@id": "model-21"
+      }
+    ],
+    "ownedRedefinition": [],
+    "ownedReferenceSubsetting": null,
+    "ownedRelationship": [
+      {
+        "@id": "model-20"
+      },
+      {
+        "@id": "model-21"
+      },
+      {
+        "@id": "model-38"
+      }
+    ],
+    "ownedSpecialization": [
+      {
+        "@id": "model-20"
+      },
+      {
+        "@id": "model-38"
+      }
+    ],
+    "ownedSubsetting": [
+      {
+        "@id": "model-38"
+      }
+    ],
+    "ownedTypeFeaturing": [],
+    "ownedTyping": [
+      {
+        "@id": "model-20"
+      }
+    ],
+    "ownedUnioning": [],
+    "owner": {
+      "@id": "model-12"
+    },
+    "owningDefinition": {
+      "@id": "model-12"
+    },
+    "owningFeatureMembership": {
+      "@id": "model-18"
+    },
+    "owningMembership": {
+      "@id": "model-18"
+    },
+    "owningNamespace": {
+      "@id": "model-12"
+    },
+    "owningRelationship": {
+      "@id": "model-18"
+    },
+    "owningType": {
+      "@id": "model-12"
+    },
+    "owningUsage": null,
+    "qualifiedName": "SeoocArchitecture::InternalInterface::GetDataOperation::result",
+    "shortName": null,
+    "textualRepresentation": [],
+    "type": [
+      {
+        "@id": "model-7"
+      }
+    ],
+    "unioningType": [],
+    "usage": [],
+    "variant": [],
+    "variantMembership": []
+  },
+  {
+    "@id": "model-20",
+    "@type": "FeatureTyping",
+    "aliasIds": [],
+    "declaredName": null,
+    "declaredShortName": null,
+    "documentation": [],
+    "elementId": "model-20",
+    "general": {
+      "@id": "model-7"
+    },
+    "isImplied": false,
+    "isImpliedIncluded": true,
+    "isLibraryElement": false,
+    "name": null,
+    "ownedAnnotation": [],
+    "ownedElement": [],
+    "ownedRelatedElement": [],
+    "ownedRelationship": [],
+    "owner": null,
+    "owningFeature": {
+      "@id": "model-19"
+    },
+    "owningMembership": null,
+    "owningNamespace": null,
+    "owningRelatedElement": {
+      "@id": "model-19"
+    },
+    "owningRelationship": null,
+    "owningType": {
+      "@id": "model-19"
+    },
+    "qualifiedName": null,
+    "relatedElement": [
+      {
+        "@id": "model-19"
+      },
+      {
+        "@id": "model-7"
+      }
+    ],
+    "shortName": null,
+    "source": [
+      {
+        "@id": "model-19"
+      }
+    ],
+    "specific": {
+      "@id": "model-19"
+    },
+    "target": [
+      {
+        "@id": "model-7"
+      }
+    ],
+    "textualRepresentation": [],
+    "type": {
+      "@id": "model-7"
+    },
+    "typedFeature": {
+      "@id": "model-19"
+    }
+  },
+  {
+    "@id": "model-21",
+    "@type": "OwningMembership",
+    "aliasIds": [],
+    "declaredName": null,
+    "declaredShortName": null,
+    "documentation": [],
+    "elementId": "model-21",
+    "isImplied": false,
+    "isImpliedIncluded": true,
+    "isLibraryElement": false,
+    "memberElement": {
+      "@id": "model-22"
+    },
+    "memberElementId": "model-22",
+    "memberName": null,
+    "memberShortName": null,
+    "membershipOwningNamespace": {
+      "@id": "model-19"
+    },
+    "name": null,
+    "ownedAnnotation": [],
+    "ownedElement": [],
+    "ownedMemberElement": {
+      "@id": "model-22"
+    },
+    "ownedMemberElementId": "model-22",
+    "ownedMemberName": null,
+    "ownedMemberShortName": null,
+    "ownedRelatedElement": [
+      {
+        "@id": "model-22"
+      }
+    ],
+    "ownedRelationship": [],
+    "owner": null,
+    "owningMembership": null,
+    "owningNamespace": null,
+    "owningRelatedElement": {
+      "@id": "model-19"
+    },
+    "owningRelationship": null,
+    "qualifiedName": null,
+    "relatedElement": [
+      {
+        "@id": "model-19"
+      },
+      {
+        "@id": "model-22"
+      }
+    ],
+    "shortName": null,
+    "source": [
+      {
+        "@id": "model-19"
+      }
+    ],
+    "target": [
+      {
+        "@id": "model-22"
+      }
+    ],
+    "textualRepresentation": [],
+    "visibility": "public"
+  },
+  {
+    "@id": "model-22",
+    "@type": "MultiplicityRange",
+    "aliasIds": [],
+    "bound": [
+      {
+        "@id": "model-24"
+      },
+      {
+        "@id": "model-26"
+      }
+    ],
+    "chainingFeature": [],
+    "crossFeature": null,
+    "declaredName": null,
+    "declaredShortName": null,
+    "differencingType": [],
+    "directedFeature": [],
+    "direction": null,
+    "documentation": [],
+    "elementId": "model-22",
+    "endFeature": [],
+    "endOwningType": null,
+    "feature": [],
+    "featureMembership": [],
+    "featureTarget": {
+      "@id": "model-22"
+    },
+    "featuringType": [],
+    "importedMembership": [],
+    "inheritedFeature": [],
+    "inheritedMembership": [],
+    "input": [],
+    "intersectingType": [],
+    "isAbstract": false,
+    "isComposite": false,
+    "isConjugated": false,
+    "isConstant": false,
+    "isDerived": false,
+    "isEnd": false,
+    "isImpliedIncluded": true,
+    "isLibraryElement": false,
+    "isOrdered": false,
+    "isPortion": false,
+    "isSufficient": false,
+    "isUnique": true,
+    "isVariable": false,
+    "lowerBound": {
+      "@id": "model-24"
+    },
+    "member": [
+      {
+        "@id": "model-24"
+      },
+      {
+        "@id": "model-26"
+      }
+    ],
+    "membership": [
+      {
+        "@id": "model-23"
+      },
+      {
+        "@id": "model-25"
+      }
+    ],
+    "multiplicity": null,
+    "name": null,
+    "output": [],
+    "ownedAnnotation": [],
+    "ownedConjugator": null,
+    "ownedCrossSubsetting": null,
+    "ownedDifferencing": [],
+    "ownedDisjoining": [],
+    "ownedElement": [
+      {
+        "@id": "model-24"
+      },
+      {
+        "@id": "model-26"
+      }
+    ],
+    "ownedEndFeature": [],
+    "ownedFeature": [],
+    "ownedFeatureChaining": [],
+    "ownedFeatureInverting": [],
+    "ownedFeatureMembership": [],
+    "ownedImport": [],
+    "ownedIntersecting": [],
+    "ownedMember": [
+      {
+        "@id": "model-24"
+      },
+      {
+        "@id": "model-26"
+      }
+    ],
+    "ownedMembership": [
+      {
+        "@id": "model-23"
+      },
+      {
+        "@id": "model-25"
+      }
+    ],
+    "ownedRedefinition": [],
+    "ownedReferenceSubsetting": null,
+    "ownedRelationship": [
+      {
+        "@id": "model-23"
+      },
+      {
+        "@id": "model-25"
+      },
+      {
+        "@id": "model-39"
+      }
+    ],
+    "ownedSpecialization": [
+      {
+        "@id": "model-39"
+      }
+    ],
+    "ownedSubsetting": [
+      {
+        "@id": "model-39"
+      }
+    ],
+    "ownedTypeFeaturing": [],
+    "ownedTyping": [],
+    "ownedUnioning": [],
+    "owner": {
+      "@id": "model-19"
+    },
+    "owningFeatureMembership": null,
+    "owningMembership": {
+      "@id": "model-21"
+    },
+    "owningNamespace": {
+      "@id": "model-19"
+    },
+    "owningRelationship": {
+      "@id": "model-21"
+    },
+    "owningType": null,
+    "qualifiedName": null,
+    "shortName": null,
+    "textualRepresentation": [],
+    "type": [],
+    "unioningType": [],
+    "upperBound": {
+      "@id": "model-26"
+    }
+  },
+  {
+    "@id": "model-23",
+    "@type": "OwningMembership",
+    "aliasIds": [],
+    "declaredName": null,
+    "declaredShortName": null,
+    "documentation": [],
+    "elementId": "model-23",
+    "isImplied": false,
+    "isImpliedIncluded": true,
+    "isLibraryElement": false,
+    "memberElement": {
+      "@id": "model-24"
+    },
+    "memberElementId": "model-24",
+    "memberName": null,
+    "memberShortName": null,
+    "membershipOwningNamespace": {
+      "@id": "model-22"
+    },
+    "name": null,
+    "ownedAnnotation": [],
+    "ownedElement": [],
+    "ownedMemberElement": {
+      "@id": "model-24"
+    },
+    "ownedMemberElementId": "model-24",
+    "ownedMemberName": null,
+    "ownedMemberShortName": null,
+    "ownedRelatedElement": [
+      {
+        "@id": "model-24"
+      }
+    ],
+    "ownedRelationship": [],
+    "owner": null,
+    "owningMembership": null,
+    "owningNamespace": null,
+    "owningRelatedElement": {
+      "@id": "model-22"
+    },
+    "owningRelationship": null,
+    "qualifiedName": null,
+    "relatedElement": [
+      {
+        "@id": "model-22"
+      },
+      {
+        "@id": "model-24"
+      }
+    ],
+    "shortName": null,
+    "source": [
+      {
+        "@id": "model-22"
+      }
+    ],
+    "target": [
+      {
+        "@id": "model-24"
+      }
+    ],
+    "textualRepresentation": [],
+    "visibility": "public"
+  },
+  {
+    "@id": "model-24",
+    "@type": "LiteralInteger",
+    "aliasIds": [],
+    "behavior": [],
+    "chainingFeature": [],
+    "crossFeature": null,
+    "declaredName": null,
+    "declaredShortName": null,
+    "differencingType": [],
+    "directedFeature": [],
+    "direction": null,
+    "documentation": [],
+    "elementId": "model-24",
+    "endFeature": [],
+    "endOwningType": null,
+    "feature": [],
+    "featureMembership": [],
+    "featureTarget": {
+      "@id": "model-24"
+    },
+    "featuringType": [],
+    "function": null,
+    "importedMembership": [],
+    "inheritedFeature": [],
+    "inheritedMembership": [],
+    "input": [],
+    "intersectingType": [],
+    "isAbstract": false,
+    "isComposite": false,
+    "isConjugated": false,
+    "isConstant": false,
+    "isDerived": false,
+    "isEnd": false,
+    "isImpliedIncluded": true,
+    "isLibraryElement": false,
+    "isModelLevelEvaluable": true,
+    "isOrdered": false,
+    "isPortion": false,
+    "isSufficient": false,
+    "isUnique": true,
+    "isVariable": false,
+    "member": [],
+    "membership": [],
+    "multiplicity": null,
+    "name": null,
+    "output": [],
+    "ownedAnnotation": [],
+    "ownedConjugator": null,
+    "ownedCrossSubsetting": null,
+    "ownedDifferencing": [],
+    "ownedDisjoining": [],
+    "ownedElement": [],
+    "ownedEndFeature": [],
+    "ownedFeature": [],
+    "ownedFeatureChaining": [],
+    "ownedFeatureInverting": [],
+    "ownedFeatureMembership": [],
+    "ownedImport": [],
+    "ownedIntersecting": [],
+    "ownedMember": [],
+    "ownedMembership": [],
+    "ownedRedefinition": [],
+    "ownedReferenceSubsetting": null,
+    "ownedRelationship": [
+      {
+        "@id": "model-40"
+      }
+    ],
+    "ownedSpecialization": [
+      {
+        "@id": "model-40"
+      }
+    ],
+    "ownedSubsetting": [
+      {
+        "@id": "model-40"
+      }
+    ],
+    "ownedTypeFeaturing": [],
+    "ownedTyping": [],
+    "ownedUnioning": [],
+    "owner": {
+      "@id": "model-22"
+    },
+    "owningFeatureMembership": null,
+    "owningMembership": {
+      "@id": "model-23"
+    },
+    "owningNamespace": {
+      "@id": "model-22"
+    },
+    "owningRelationship": {
+      "@id": "model-23"
+    },
+    "owningType": null,
+    "parameter": [],
+    "qualifiedName": null,
+    "result": {
+      "@id": "model-24"
+    },
+    "shortName": null,
+    "textualRepresentation": [],
+    "type": [],
+    "unioningType": [],
+    "value": 0
+  },
+  {
+    "@id": "model-25",
+    "@type": "OwningMembership",
+    "aliasIds": [],
+    "declaredName": null,
+    "declaredShortName": null,
+    "documentation": [],
+    "elementId": "model-25",
+    "isImplied": false,
+    "isImpliedIncluded": true,
+    "isLibraryElement": false,
+    "memberElement": {
+      "@id": "model-26"
+    },
+    "memberElementId": "model-26",
+    "memberName": null,
+    "memberShortName": null,
+    "membershipOwningNamespace": {
+      "@id": "model-22"
+    },
+    "name": null,
+    "ownedAnnotation": [],
+    "ownedElement": [],
+    "ownedMemberElement": {
+      "@id": "model-26"
+    },
+    "ownedMemberElementId": "model-26",
+    "ownedMemberName": null,
+    "ownedMemberShortName": null,
+    "ownedRelatedElement": [
+      {
+        "@id": "model-26"
+      }
+    ],
+    "ownedRelationship": [],
+    "owner": null,
+    "owningMembership": null,
+    "owningNamespace": null,
+    "owningRelatedElement": {
+      "@id": "model-22"
+    },
+    "owningRelationship": null,
+    "qualifiedName": null,
+    "relatedElement": [
+      {
+        "@id": "model-22"
+      },
+      {
+        "@id": "model-26"
+      }
+    ],
+    "shortName": null,
+    "source": [
+      {
+        "@id": "model-22"
+      }
+    ],
+    "target": [
+      {
+        "@id": "model-26"
+      }
+    ],
+    "textualRepresentation": [],
+    "visibility": "public"
+  },
+  {
+    "@id": "model-26",
+    "@type": "LiteralInteger",
+    "aliasIds": [],
+    "behavior": [],
+    "chainingFeature": [],
+    "crossFeature": null,
+    "declaredName": null,
+    "declaredShortName": null,
+    "differencingType": [],
+    "directedFeature": [],
+    "direction": null,
+    "documentation": [],
+    "elementId": "model-26",
+    "endFeature": [],
+    "endOwningType": null,
+    "feature": [],
+    "featureMembership": [],
+    "featureTarget": {
+      "@id": "model-26"
+    },
+    "featuringType": [],
+    "function": null,
+    "importedMembership": [],
+    "inheritedFeature": [],
+    "inheritedMembership": [],
+    "input": [],
+    "intersectingType": [],
+    "isAbstract": false,
+    "isComposite": false,
+    "isConjugated": false,
+    "isConstant": false,
+    "isDerived": false,
+    "isEnd": false,
+    "isImpliedIncluded": true,
+    "isLibraryElement": false,
+    "isModelLevelEvaluable": true,
+    "isOrdered": false,
+    "isPortion": false,
+    "isSufficient": false,
+    "isUnique": true,
+    "isVariable": false,
+    "member": [],
+    "membership": [],
+    "multiplicity": null,
+    "name": null,
+    "output": [],
+    "ownedAnnotation": [],
+    "ownedConjugator": null,
+    "ownedCrossSubsetting": null,
+    "ownedDifferencing": [],
+    "ownedDisjoining": [],
+    "ownedElement": [],
+    "ownedEndFeature": [],
+    "ownedFeature": [],
+    "ownedFeatureChaining": [],
+    "ownedFeatureInverting": [],
+    "ownedFeatureMembership": [],
+    "ownedImport": [],
+    "ownedIntersecting": [],
+    "ownedMember": [],
+    "ownedMembership": [],
+    "ownedRedefinition": [],
+    "ownedReferenceSubsetting": null,
+    "ownedRelationship": [
+      {
+        "@id": "model-41"
+      }
+    ],
+    "ownedSpecialization": [
+      {
+        "@id": "model-41"
+      }
+    ],
+    "ownedSubsetting": [
+      {
+        "@id": "model-41"
+      }
+    ],
+    "ownedTypeFeaturing": [],
+    "ownedTyping": [],
+    "ownedUnioning": [],
+    "owner": {
+      "@id": "model-22"
+    },
+    "owningFeatureMembership": null,
+    "owningMembership": {
+      "@id": "model-25"
+    },
+    "owningNamespace": {
+      "@id": "model-22"
+    },
+    "owningRelationship": {
+      "@id": "model-25"
+    },
+    "owningType": null,
+    "parameter": [],
+    "qualifiedName": null,
+    "result": {
+      "@id": "model-26"
+    },
+    "shortName": null,
+    "textualRepresentation": [],
+    "type": [],
+    "unioningType": [],
+    "value": 1
+  },
+  {
+    "@id": "model-27",
+    "@type": "FeatureMembership",
+    "aliasIds": [],
+    "declaredName": null,
+    "declaredShortName": null,
+    "documentation": [],
+    "elementId": "model-27",
+    "isImplied": false,
+    "isImpliedIncluded": true,
+    "isLibraryElement": false,
+    "memberElement": {
+      "@id": "model-28"
+    },
+    "memberElementId": "model-28",
+    "memberName": "GetData",
+    "memberShortName": null,
+    "membershipOwningNamespace": {
+      "@id": "model-9"
+    },
+    "name": null,
+    "ownedAnnotation": [],
+    "ownedElement": [],
+    "ownedMemberElement": {
+      "@id": "model-28"
+    },
+    "ownedMemberElementId": "model-28",
+    "ownedMemberFeature": {
+      "@id": "model-28"
+    },
+    "ownedMemberName": "GetData",
+    "ownedMemberShortName": null,
+    "ownedRelatedElement": [
+      {
+        "@id": "model-28"
+      }
+    ],
+    "ownedRelationship": [],
+    "owner": null,
+    "owningMembership": null,
+    "owningNamespace": null,
+    "owningRelatedElement": {
+      "@id": "model-9"
+    },
+    "owningRelationship": null,
+    "owningType": {
+      "@id": "model-9"
+    },
+    "qualifiedName": null,
+    "relatedElement": [
+      {
+        "@id": "model-9"
+      },
+      {
+        "@id": "model-28"
+      }
+    ],
+    "shortName": null,
+    "source": [
+      {
+        "@id": "model-9"
+      }
+    ],
+    "target": [
+      {
+        "@id": "model-28"
+      }
+    ],
+    "textualRepresentation": [],
+    "visibility": "public"
+  },
+  {
+    "@id": "model-28",
+    "@type": "ActionUsage",
+    "actionDefinition": [
+      {
+        "@id": "model-12"
+      }
+    ],
+    "aliasIds": [],
+    "behavior": [
+      {
+        "@id": "model-12"
+      }
+    ],
+    "chainingFeature": [],
+    "crossFeature": null,
+    "declaredName": "GetData",
+    "declaredShortName": null,
+    "definition": [
+      {
+        "@id": "model-12"
+      }
+    ],
+    "differencingType": [],
+    "directedFeature": [],
+    "directedUsage": [],
+    "direction": "in",
+    "documentation": [],
+    "elementId": "model-28",
+    "endFeature": [],
+    "endOwningType": null,
+    "feature": [],
+    "featureMembership": [],
+    "featureTarget": {
+      "@id": "model-28"
+    },
+    "featuringType": [],
+    "importedMembership": [],
+    "individualDefinition": null,
+    "inheritedFeature": [],
+    "inheritedMembership": [],
+    "input": [],
+    "intersectingType": [],
+    "isAbstract": false,
+    "isComposite": false,
+    "isConjugated": false,
+    "isConstant": false,
+    "isDerived": false,
+    "isEnd": false,
+    "isImpliedIncluded": true,
+    "isIndividual": false,
+    "isLibraryElement": false,
+    "isOrdered": false,
+    "isPortion": false,
+    "isReference": true,
+    "isSufficient": false,
+    "isUnique": true,
+    "isVariable": null,
+    "isVariation": false,
+    "mayTimeVary": null,
+    "member": [],
+    "membership": [],
+    "multiplicity": null,
+    "name": "GetData",
+    "nestedAction": [],
+    "nestedAllocation": [],
+    "nestedAnalysisCase": [],
+    "nestedAttribute": [],
+    "nestedCalculation": [],
+    "nestedCase": [],
+    "nestedConcern": [],
+    "nestedConnection": [],
+    "nestedConstraint": [],
+    "nestedEnumeration": [],
+    "nestedFlow": [],
+    "nestedInterface": [],
+    "nestedItem": [],
+    "nestedMetadata": [],
+    "nestedOccurrence": [],
+    "nestedPart": [],
+    "nestedPort": [],
+    "nestedReference": [],
+    "nestedRendering": [],
+    "nestedRequirement": [],
+    "nestedState": [],
+    "nestedTransition": [],
+    "nestedUsage": [],
+    "nestedUseCase": [],
+    "nestedVerificationCase": [],
+    "nestedView": [],
+    "nestedViewpoint": [],
+    "occurrenceDefinition": [
+      {
+        "@id": "model-12"
+      }
+    ],
+    "output": [],
+    "ownedAnnotation": [],
+    "ownedConjugator": null,
+    "ownedCrossSubsetting": null,
+    "ownedDifferencing": [],
+    "ownedDisjoining": [],
+    "ownedElement": [],
+    "ownedEndFeature": [],
+    "ownedFeature": [],
+    "ownedFeatureChaining": [],
+    "ownedFeatureInverting": [],
+    "ownedFeatureMembership": [],
+    "ownedImport": [],
+    "ownedIntersecting": [],
+    "ownedMember": [],
+    "ownedMembership": [],
+    "ownedRedefinition": [],
+    "ownedReferenceSubsetting": null,
+    "ownedRelationship": [
+      {
+        "@id": "model-29"
+      },
+      {
+        "@id": "model-42"
+      }
+    ],
+    "ownedSpecialization": [
+      {
+        "@id": "model-29"
+      },
+      {
+        "@id": "model-42"
+      }
+    ],
+    "ownedSubsetting": [
+      {
+        "@id": "model-42"
+      }
+    ],
+    "ownedTypeFeaturing": [],
+    "ownedTyping": [
+      {
+        "@id": "model-29"
+      }
+    ],
+    "ownedUnioning": [],
+    "owner": {
+      "@id": "model-9"
+    },
+    "owningDefinition": {
+      "@id": "model-9"
+    },
+    "owningFeatureMembership": {
+      "@id": "model-27"
+    },
+    "owningMembership": {
+      "@id": "model-27"
+    },
+    "owningNamespace": {
+      "@id": "model-9"
+    },
+    "owningRelationship": {
+      "@id": "model-27"
+    },
+    "owningType": {
+      "@id": "model-9"
+    },
+    "owningUsage": null,
+    "parameter": [],
+    "portionKind": null,
+    "qualifiedName": "SeoocArchitecture::InternalInterface::GetData",
+    "shortName": null,
+    "textualRepresentation": [],
+    "type": [
+      {
+        "@id": "model-12"
+      }
+    ],
+    "unioningType": [],
+    "usage": [],
+    "variant": [],
+    "variantMembership": []
+  },
+  {
+    "@id": "model-29",
+    "@type": "FeatureTyping",
+    "aliasIds": [],
+    "declaredName": null,
+    "declaredShortName": null,
+    "documentation": [],
+    "elementId": "model-29",
+    "general": {
+      "@id": "model-12"
+    },
+    "isImplied": false,
+    "isImpliedIncluded": true,
+    "isLibraryElement": false,
+    "name": null,
+    "ownedAnnotation": [],
+    "ownedElement": [],
+    "ownedRelatedElement": [],
+    "ownedRelationship": [],
+    "owner": null,
+    "owningFeature": {
+      "@id": "model-28"
+    },
+    "owningMembership": null,
+    "owningNamespace": null,
+    "owningRelatedElement": {
+      "@id": "model-28"
+    },
+    "owningRelationship": null,
+    "owningType": {
+      "@id": "model-28"
+    },
+    "qualifiedName": null,
+    "relatedElement": [
+      {
+        "@id": "model-28"
+      },
+      {
+        "@id": "model-12"
+      }
+    ],
+    "shortName": null,
+    "source": [
+      {
+        "@id": "model-28"
+      }
+    ],
+    "specific": {
+      "@id": "model-28"
+    },
+    "target": [
+      {
+        "@id": "model-12"
+      }
+    ],
+    "textualRepresentation": [],
+    "type": {
+      "@id": "model-12"
+    },
+    "typedFeature": {
+      "@id": "model-28"
+    }
+  },
+  {
+    "@id": "model-30",
+    "@type": "OwningMembership",
+    "aliasIds": [],
+    "declaredName": null,
+    "declaredShortName": null,
+    "documentation": [],
+    "elementId": "model-30",
+    "isImplied": false,
+    "isImpliedIncluded": true,
+    "isLibraryElement": false,
+    "memberElement": {
+      "@id": "model-31"
+    },
+    "memberElementId": "model-31",
+    "memberName": "~InternalInterface",
+    "memberShortName": null,
+    "membershipOwningNamespace": {
+      "@id": "model-9"
+    },
+    "name": null,
+    "ownedAnnotation": [],
+    "ownedElement": [],
+    "ownedMemberElement": {
+      "@id": "model-31"
+    },
+    "ownedMemberElementId": "model-31",
+    "ownedMemberName": "~InternalInterface",
+    "ownedMemberShortName": null,
+    "ownedRelatedElement": [
+      {
+        "@id": "model-31"
+      }
+    ],
+    "ownedRelationship": [],
+    "owner": null,
+    "owningMembership": null,
+    "owningNamespace": null,
+    "owningRelatedElement": {
+      "@id": "model-9"
+    },
+    "owningRelationship": null,
+    "qualifiedName": null,
+    "relatedElement": [
+      {
+        "@id": "model-9"
+      },
+      {
+        "@id": "model-31"
+      }
+    ],
+    "shortName": null,
+    "source": [
+      {
+        "@id": "model-9"
+      }
+    ],
+    "target": [
+      {
+        "@id": "model-31"
+      }
+    ],
+    "textualRepresentation": [],
+    "visibility": "public"
+  },
+  {
+    "@id": "model-31",
+    "@type": "ConjugatedPortDefinition",
+    "aliasIds": [],
+    "conjugatedPortDefinition": null,
+    "declaredName": "~InternalInterface",
+    "declaredShortName": null,
+    "differencingType": [],
+    "directedFeature": [],
+    "directedUsage": [],
+    "documentation": [],
+    "elementId": "model-31",
+    "endFeature": [],
+    "feature": [],
+    "featureMembership": [],
+    "importedMembership": [],
+    "inheritedFeature": [],
+    "inheritedMembership": [],
+    "input": [],
+    "intersectingType": [],
+    "isAbstract": false,
+    "isConjugated": true,
+    "isImpliedIncluded": true,
+    "isIndividual": false,
+    "isLibraryElement": false,
+    "isSufficient": false,
+    "isVariation": false,
+    "member": [],
+    "membership": [],
+    "multiplicity": null,
+    "name": "~InternalInterface",
+    "originalPortDefinition": {
+      "@id": "model-9"
+    },
+    "output": [],
+    "ownedAction": [],
+    "ownedAllocation": [],
+    "ownedAnalysisCase": [],
+    "ownedAnnotation": [],
+    "ownedAttribute": [],
+    "ownedCalculation": [],
+    "ownedCase": [],
+    "ownedConcern": [],
+    "ownedConjugator": {
+      "@id": "model-32"
+    },
+    "ownedConnection": [],
+    "ownedConstraint": [],
+    "ownedDifferencing": [],
+    "ownedDisjoining": [],
+    "ownedElement": [],
+    "ownedEndFeature": [],
+    "ownedEnumeration": [],
+    "ownedFeature": [],
+    "ownedFeatureMembership": [],
+    "ownedFlow": [],
+    "ownedImport": [],
+    "ownedInterface": [],
+    "ownedIntersecting": [],
+    "ownedItem": [],
+    "ownedMember": [],
+    "ownedMembership": [],
+    "ownedMetadata": [],
+    "ownedOccurrence": [],
+    "ownedPart": [],
+    "ownedPort": [],
+    "ownedPortConjugator": {
+      "@id": "model-32"
+    },
+    "ownedReference": [],
+    "ownedRelationship": [
+      {
+        "@id": "model-32"
+      }
+    ],
+    "ownedRendering": [],
+    "ownedRequirement": [],
+    "ownedSpecialization": [],
+    "ownedState": [],
+    "ownedSubclassification": [],
+    "ownedTransition": [],
+    "ownedUnioning": [],
+    "ownedUsage": [],
+    "ownedUseCase": [],
+    "ownedVerificationCase": [],
+    "ownedView": [],
+    "ownedViewpoint": [],
+    "owner": {
+      "@id": "model-9"
+    },
+    "owningMembership": {
+      "@id": "model-30"
+    },
+    "owningNamespace": {
+      "@id": "model-9"
+    },
+    "owningRelationship": {
+      "@id": "model-30"
+    },
+    "qualifiedName": "SeoocArchitecture::InternalInterface::'~InternalInterface'",
+    "shortName": null,
+    "textualRepresentation": [],
+    "unioningType": [],
+    "usage": [],
+    "variant": [],
+    "variantMembership": []
+  },
+  {
+    "@id": "model-32",
+    "@type": "PortConjugation",
+    "aliasIds": [],
+    "conjugatedPortDefinition": {
+      "@id": "model-31"
+    },
+    "conjugatedType": {
+      "@id": "model-31"
+    },
+    "declaredName": null,
+    "declaredShortName": null,
+    "documentation": [],
+    "elementId": "model-32",
+    "isImplied": false,
+    "isImpliedIncluded": true,
+    "isLibraryElement": false,
+    "name": null,
+    "originalPortDefinition": {
+      "@id": "model-9"
+    },
+    "originalType": {
+      "@id": "model-9"
+    },
+    "ownedAnnotation": [],
+    "ownedElement": [],
+    "ownedRelatedElement": [],
+    "ownedRelationship": [],
+    "owner": null,
+    "owningMembership": null,
+    "owningNamespace": null,
+    "owningRelatedElement": {
+      "@id": "model-31"
+    },
+    "owningRelationship": null,
+    "owningType": {
+      "@id": "model-31"
+    },
+    "qualifiedName": null,
+    "relatedElement": [
+      {
+        "@id": "model-31"
+      },
+      {
+        "@id": "model-9"
+      }
+    ],
+    "shortName": null,
+    "source": [
+      {
+        "@id": "model-31"
+      }
+    ],
+    "target": [
+      {
+        "@id": "model-9"
+      }
+    ],
+    "textualRepresentation": []
+  },
+  {
+    "@id": "model-33",
+    "@type": "Subclassification",
+    "aliasIds": [],
+    "declaredName": null,
+    "declaredShortName": null,
+    "documentation": [],
+    "elementId": "model-33",
+    "general": {
+      "@id": "eeef8c48-5018-5f4f-b1d7-a199b05d86ed"
+    },
+    "isImplied": true,
+    "isImpliedIncluded": true,
+    "isLibraryElement": false,
+    "name": null,
+    "ownedAnnotation": [],
+    "ownedElement": [],
+    "ownedRelatedElement": [],
+    "ownedRelationship": [],
+    "owner": null,
+    "owningClassifier": {
+      "@id": "model-5"
+    },
+    "owningMembership": null,
+    "owningNamespace": null,
+    "owningRelatedElement": {
+      "@id": "model-5"
+    },
+    "owningRelationship": null,
+    "owningType": {
+      "@id": "model-5"
+    },
+    "qualifiedName": null,
+    "relatedElement": [
+      {
+        "@id": "model-5"
+      },
+      {
+        "@id": "eeef8c48-5018-5f4f-b1d7-a199b05d86ed"
+      }
+    ],
+    "shortName": null,
+    "source": [
+      {
+        "@id": "model-5"
+      }
+    ],
+    "specific": {
+      "@id": "model-5"
+    },
+    "subclassifier": {
+      "@id": "model-5"
+    },
+    "superclassifier": {
+      "@id": "eeef8c48-5018-5f4f-b1d7-a199b05d86ed"
+    },
+    "target": [
+      {
+        "@id": "eeef8c48-5018-5f4f-b1d7-a199b05d86ed"
+      }
+    ],
+    "textualRepresentation": []
+  },
+  {
+    "@id": "model-34",
+    "@type": "Subclassification",
+    "aliasIds": [],
+    "declaredName": null,
+    "declaredShortName": null,
+    "documentation": [],
+    "elementId": "model-34",
+    "general": {
+      "@id": "8e9bd20f-ea8f-5a87-9759-f196d58bdd1a"
+    },
+    "isImplied": true,
+    "isImpliedIncluded": true,
+    "isLibraryElement": false,
+    "name": null,
+    "ownedAnnotation": [],
+    "ownedElement": [],
+    "ownedRelatedElement": [],
+    "ownedRelationship": [],
+    "owner": null,
+    "owningClassifier": {
+      "@id": "model-7"
+    },
+    "owningMembership": null,
+    "owningNamespace": null,
+    "owningRelatedElement": {
+      "@id": "model-7"
+    },
+    "owningRelationship": null,
+    "owningType": {
+      "@id": "model-7"
+    },
+    "qualifiedName": null,
+    "relatedElement": [
+      {
+        "@id": "model-7"
+      },
+      {
+        "@id": "8e9bd20f-ea8f-5a87-9759-f196d58bdd1a"
+      }
+    ],
+    "shortName": null,
+    "source": [
+      {
+        "@id": "model-7"
+      }
+    ],
+    "specific": {
+      "@id": "model-7"
+    },
+    "subclassifier": {
+      "@id": "model-7"
+    },
+    "superclassifier": {
+      "@id": "8e9bd20f-ea8f-5a87-9759-f196d58bdd1a"
+    },
+    "target": [
+      {
+        "@id": "8e9bd20f-ea8f-5a87-9759-f196d58bdd1a"
+      }
+    ],
+    "textualRepresentation": []
+  },
+  {
+    "@id": "model-35",
+    "@type": "Subclassification",
+    "aliasIds": [],
+    "declaredName": null,
+    "declaredShortName": null,
+    "documentation": [],
+    "elementId": "model-35",
+    "general": {
+      "@id": "6e44fcc3-4ac4-5e93-a695-61791fa23309"
+    },
+    "isImplied": true,
+    "isImpliedIncluded": true,
+    "isLibraryElement": false,
+    "name": null,
+    "ownedAnnotation": [],
+    "ownedElement": [],
+    "ownedRelatedElement": [],
+    "ownedRelationship": [],
+    "owner": null,
+    "owningClassifier": {
+      "@id": "model-12"
+    },
+    "owningMembership": null,
+    "owningNamespace": null,
+    "owningRelatedElement": {
+      "@id": "model-12"
+    },
+    "owningRelationship": null,
+    "owningType": {
+      "@id": "model-12"
+    },
+    "qualifiedName": null,
+    "relatedElement": [
+      {
+        "@id": "model-12"
+      },
+      {
+        "@id": "6e44fcc3-4ac4-5e93-a695-61791fa23309"
+      }
+    ],
+    "shortName": null,
+    "source": [
+      {
+        "@id": "model-12"
+      }
+    ],
+    "specific": {
+      "@id": "model-12"
+    },
+    "subclassifier": {
+      "@id": "model-12"
+    },
+    "superclassifier": {
+      "@id": "6e44fcc3-4ac4-5e93-a695-61791fa23309"
+    },
+    "target": [
+      {
+        "@id": "6e44fcc3-4ac4-5e93-a695-61791fa23309"
+      }
+    ],
+    "textualRepresentation": []
+  },
+  {
+    "@id": "model-36",
+    "@type": "Subsetting",
+    "aliasIds": [],
+    "declaredName": null,
+    "declaredShortName": null,
+    "documentation": [],
+    "elementId": "model-36",
+    "general": {
+      "@id": "e3cf6666-8d68-5824-9480-7acad0d4512c"
+    },
+    "isImplied": true,
+    "isImpliedIncluded": true,
+    "isLibraryElement": false,
+    "name": null,
+    "ownedAnnotation": [],
+    "ownedElement": [],
+    "ownedRelatedElement": [],
+    "ownedRelationship": [],
+    "owner": null,
+    "owningFeature": {
+      "@id": "model-14"
+    },
+    "owningMembership": null,
+    "owningNamespace": null,
+    "owningRelatedElement": {
+      "@id": "model-14"
+    },
+    "owningRelationship": null,
+    "owningType": {
+      "@id": "model-14"
+    },
+    "qualifiedName": null,
+    "relatedElement": [
+      {
+        "@id": "model-14"
+      },
+      {
+        "@id": "e3cf6666-8d68-5824-9480-7acad0d4512c"
+      }
+    ],
+    "shortName": null,
+    "source": [
+      {
+        "@id": "model-14"
+      }
+    ],
+    "specific": {
+      "@id": "model-14"
+    },
+    "subsettedFeature": {
+      "@id": "e3cf6666-8d68-5824-9480-7acad0d4512c"
+    },
+    "subsettingFeature": {
+      "@id": "model-14"
+    },
+    "target": [
+      {
+        "@id": "e3cf6666-8d68-5824-9480-7acad0d4512c"
+      }
+    ],
+    "textualRepresentation": []
+  },
+  {
+    "@id": "model-37",
+    "@type": "Subsetting",
+    "aliasIds": [],
+    "declaredName": null,
+    "declaredShortName": null,
+    "documentation": [],
+    "elementId": "model-37",
+    "general": {
+      "@id": "64e18b84-0e05-5c95-a003-c0f60a269893"
+    },
+    "isImplied": true,
+    "isImpliedIncluded": true,
+    "isLibraryElement": false,
+    "name": null,
+    "ownedAnnotation": [],
+    "ownedElement": [],
+    "ownedRelatedElement": [],
+    "ownedRelationship": [],
+    "owner": null,
+    "owningFeature": {
+      "@id": "model-17"
+    },
+    "owningMembership": null,
+    "owningNamespace": null,
+    "owningRelatedElement": {
+      "@id": "model-17"
+    },
+    "owningRelationship": null,
+    "owningType": {
+      "@id": "model-17"
+    },
+    "qualifiedName": null,
+    "relatedElement": [
+      {
+        "@id": "model-17"
+      },
+      {
+        "@id": "64e18b84-0e05-5c95-a003-c0f60a269893"
+      }
+    ],
+    "shortName": null,
+    "source": [
+      {
+        "@id": "model-17"
+      }
+    ],
+    "specific": {
+      "@id": "model-17"
+    },
+    "subsettedFeature": {
+      "@id": "64e18b84-0e05-5c95-a003-c0f60a269893"
+    },
+    "subsettingFeature": {
+      "@id": "model-17"
+    },
+    "target": [
+      {
+        "@id": "64e18b84-0e05-5c95-a003-c0f60a269893"
+      }
+    ],
+    "textualRepresentation": []
+  },
+  {
+    "@id": "model-38",
+    "@type": "Subsetting",
+    "aliasIds": [],
+    "declaredName": null,
+    "declaredShortName": null,
+    "documentation": [],
+    "elementId": "model-38",
+    "general": {
+      "@id": "3176ab6a-8d7b-5e14-b263-57bd30f77f78"
+    },
+    "isImplied": true,
+    "isImpliedIncluded": true,
+    "isLibraryElement": false,
+    "name": null,
+    "ownedAnnotation": [],
+    "ownedElement": [],
+    "ownedRelatedElement": [],
+    "ownedRelationship": [],
+    "owner": null,
+    "owningFeature": {
+      "@id": "model-19"
+    },
+    "owningMembership": null,
+    "owningNamespace": null,
+    "owningRelatedElement": {
+      "@id": "model-19"
+    },
+    "owningRelationship": null,
+    "owningType": {
+      "@id": "model-19"
+    },
+    "qualifiedName": null,
+    "relatedElement": [
+      {
+        "@id": "model-19"
+      },
+      {
+        "@id": "3176ab6a-8d7b-5e14-b263-57bd30f77f78"
+      }
+    ],
+    "shortName": null,
+    "source": [
+      {
+        "@id": "model-19"
+      }
+    ],
+    "specific": {
+      "@id": "model-19"
+    },
+    "subsettedFeature": {
+      "@id": "3176ab6a-8d7b-5e14-b263-57bd30f77f78"
+    },
+    "subsettingFeature": {
+      "@id": "model-19"
+    },
+    "target": [
+      {
+        "@id": "3176ab6a-8d7b-5e14-b263-57bd30f77f78"
+      }
+    ],
+    "textualRepresentation": []
+  },
+  {
+    "@id": "model-39",
+    "@type": "Subsetting",
+    "aliasIds": [],
+    "declaredName": null,
+    "declaredShortName": null,
+    "documentation": [],
+    "elementId": "model-39",
+    "general": {
+      "@id": "7f46a88a-4eb2-501d-ad8b-9eefbb9b38e9"
+    },
+    "isImplied": true,
+    "isImpliedIncluded": true,
+    "isLibraryElement": false,
+    "name": null,
+    "ownedAnnotation": [],
+    "ownedElement": [],
+    "ownedRelatedElement": [],
+    "ownedRelationship": [],
+    "owner": null,
+    "owningFeature": {
+      "@id": "model-22"
+    },
+    "owningMembership": null,
+    "owningNamespace": null,
+    "owningRelatedElement": {
+      "@id": "model-22"
+    },
+    "owningRelationship": null,
+    "owningType": {
+      "@id": "model-22"
+    },
+    "qualifiedName": null,
+    "relatedElement": [
+      {
+        "@id": "model-22"
+      },
+      {
+        "@id": "7f46a88a-4eb2-501d-ad8b-9eefbb9b38e9"
+      }
+    ],
+    "shortName": null,
+    "source": [
+      {
+        "@id": "model-22"
+      }
+    ],
+    "specific": {
+      "@id": "model-22"
+    },
+    "subsettedFeature": {
+      "@id": "7f46a88a-4eb2-501d-ad8b-9eefbb9b38e9"
+    },
+    "subsettingFeature": {
+      "@id": "model-22"
+    },
+    "target": [
+      {
+        "@id": "7f46a88a-4eb2-501d-ad8b-9eefbb9b38e9"
+      }
+    ],
+    "textualRepresentation": []
+  },
+  {
+    "@id": "model-40",
+    "@type": "Subsetting",
+    "aliasIds": [],
+    "declaredName": null,
+    "declaredShortName": null,
+    "documentation": [],
+    "elementId": "model-40",
+    "general": {
+      "@id": "fb4cc07d-8595-55f8-a84f-5f5431024e1b"
+    },
+    "isImplied": true,
+    "isImpliedIncluded": true,
+    "isLibraryElement": false,
+    "name": null,
+    "ownedAnnotation": [],
+    "ownedElement": [],
+    "ownedRelatedElement": [],
+    "ownedRelationship": [],
+    "owner": null,
+    "owningFeature": {
+      "@id": "model-24"
+    },
+    "owningMembership": null,
+    "owningNamespace": null,
+    "owningRelatedElement": {
+      "@id": "model-24"
+    },
+    "owningRelationship": null,
+    "owningType": {
+      "@id": "model-24"
+    },
+    "qualifiedName": null,
+    "relatedElement": [
+      {
+        "@id": "model-24"
+      },
+      {
+        "@id": "fb4cc07d-8595-55f8-a84f-5f5431024e1b"
+      }
+    ],
+    "shortName": null,
+    "source": [
+      {
+        "@id": "model-24"
+      }
+    ],
+    "specific": {
+      "@id": "model-24"
+    },
+    "subsettedFeature": {
+      "@id": "fb4cc07d-8595-55f8-a84f-5f5431024e1b"
+    },
+    "subsettingFeature": {
+      "@id": "model-24"
+    },
+    "target": [
+      {
+        "@id": "fb4cc07d-8595-55f8-a84f-5f5431024e1b"
+      }
+    ],
+    "textualRepresentation": []
+  },
+  {
+    "@id": "model-41",
+    "@type": "Subsetting",
+    "aliasIds": [],
+    "declaredName": null,
+    "declaredShortName": null,
+    "documentation": [],
+    "elementId": "model-41",
+    "general": {
+      "@id": "fb4cc07d-8595-55f8-a84f-5f5431024e1b"
+    },
+    "isImplied": true,
+    "isImpliedIncluded": true,
+    "isLibraryElement": false,
+    "name": null,
+    "ownedAnnotation": [],
+    "ownedElement": [],
+    "ownedRelatedElement": [],
+    "ownedRelationship": [],
+    "owner": null,
+    "owningFeature": {
+      "@id": "model-26"
+    },
+    "owningMembership": null,
+    "owningNamespace": null,
+    "owningRelatedElement": {
+      "@id": "model-26"
+    },
+    "owningRelationship": null,
+    "owningType": {
+      "@id": "model-26"
+    },
+    "qualifiedName": null,
+    "relatedElement": [
+      {
+        "@id": "model-26"
+      },
+      {
+        "@id": "fb4cc07d-8595-55f8-a84f-5f5431024e1b"
+      }
+    ],
+    "shortName": null,
+    "source": [
+      {
+        "@id": "model-26"
+      }
+    ],
+    "specific": {
+      "@id": "model-26"
+    },
+    "subsettedFeature": {
+      "@id": "fb4cc07d-8595-55f8-a84f-5f5431024e1b"
+    },
+    "subsettingFeature": {
+      "@id": "model-26"
+    },
+    "target": [
+      {
+        "@id": "fb4cc07d-8595-55f8-a84f-5f5431024e1b"
+      }
+    ],
+    "textualRepresentation": []
+  },
+  {
+    "@id": "model-42",
+    "@type": "Subsetting",
+    "aliasIds": [],
+    "declaredName": null,
+    "declaredShortName": null,
+    "documentation": [],
+    "elementId": "model-42",
+    "general": {
+      "@id": "0cc065ef-4e93-5aed-a3f3-5e8cbb417021"
+    },
+    "isImplied": true,
+    "isImpliedIncluded": true,
+    "isLibraryElement": false,
+    "name": null,
+    "ownedAnnotation": [],
+    "ownedElement": [],
+    "ownedRelatedElement": [],
+    "ownedRelationship": [],
+    "owner": null,
+    "owningFeature": {
+      "@id": "model-28"
+    },
+    "owningMembership": null,
+    "owningNamespace": null,
+    "owningRelatedElement": {
+      "@id": "model-28"
+    },
+    "owningRelationship": null,
+    "owningType": {
+      "@id": "model-28"
+    },
+    "qualifiedName": null,
+    "relatedElement": [
+      {
+        "@id": "model-28"
+      },
+      {
+        "@id": "0cc065ef-4e93-5aed-a3f3-5e8cbb417021"
+      }
+    ],
+    "shortName": null,
+    "source": [
+      {
+        "@id": "model-28"
+      }
+    ],
+    "specific": {
+      "@id": "model-28"
+    },
+    "subsettedFeature": {
+      "@id": "0cc065ef-4e93-5aed-a3f3-5e8cbb417021"
+    },
+    "subsettingFeature": {
+      "@id": "model-28"
+    },
+    "target": [
+      {
+        "@id": "0cc065ef-4e93-5aed-a3f3-5e8cbb417021"
+      }
+    ],
+    "textualRepresentation": []
+  }
+]
