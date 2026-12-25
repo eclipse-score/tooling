@@ -254,12 +254,17 @@ fn consume_statement(
         Statement::ParticipantDef(_) => {}
         // A `return` without a caller to reply to produces no message.
         Statement::ReturnCmd(return_cmd) => {
+            let label = message_label(
+                MessageKind::Reply,
+                return_cmd.label.as_deref(),
+                &return_cmd.source_location,
+            )?;
             if let Some(activation) = activations.close_innermost() {
                 if activation.caller_known {
                     builder.push(Node::Interaction(Interaction {
                         sender: Some(activation.callee),
                         receiver: activation.caller,
-                        message: return_cmd.label.clone(),
+                        message: label,
                         kind: MessageKind::Reply,
                         source_location: return_cmd.source_location.clone(),
                     }));
@@ -299,11 +304,17 @@ fn message_nodes(
         }
     }
 
+    let kind = message_kind(&message.arrow, &lifecycle_ops);
+    let label = message_label(
+        kind,
+        message.description.as_deref(),
+        &message.source_location,
+    )?;
     nodes.push(Node::Interaction(Interaction {
         sender: sender_name.clone(),
         receiver: receiver_name.clone(),
-        message: message.description.clone(),
-        kind: message_kind(&message.arrow, &lifecycle_ops),
+        message: label,
+        kind,
         source_location: message.source_location.clone(),
     }));
 
@@ -328,6 +339,21 @@ fn message_nodes(
     }
 
     Ok(nodes)
+}
+
+fn message_label(
+    kind: MessageKind,
+    raw: Option<&str>,
+    source_location: &SourceLocation,
+) -> Result<Option<std::sync::Arc<sequence_logic::call_label::CallLabel>>, SequenceResolverError> {
+    let raw = raw.unwrap_or_default();
+    parser_core::call_label_parser::label(kind, raw).map_err(|reason| {
+        SequenceResolverError::InvalidMessageLabel {
+            label: raw.to_string(),
+            reason,
+            source_location: source_location.clone(),
+        }
+    })
 }
 
 // lobster-trace: Tools.ArchitectureModelingSequenceCreate
@@ -821,7 +847,7 @@ mod message_arrow_tests {
                     found.push((
                         i.sender.as_deref().unwrap_or("").to_string(),
                         i.receiver.as_deref().unwrap_or("").to_string(),
-                        i.message.clone().unwrap_or_default(),
+                        i.message.as_ref().unwrap().raw_label.clone(),
                     ));
                 }
             }

@@ -16,9 +16,9 @@
 participant A
 participant B
 
-A -> B : solid right
-A <- B : solid left
-A --> B : dashed right
-A <-- B : dashed left
+A -> B : solid_right
+A <- B : solid_left
+A --> B : dashed_right
+A <-- B : dashed_left
 
 @enduml

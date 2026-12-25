@@ -110,7 +110,7 @@ pub fn check_sequence_refinement(index: &SequenceRefinementIndex) -> RefinementC
 
         let mut reported = HashSet::new();
         for exit in exits {
-            if !reported.insert((&exit.to, &exit.method)) {
+            if !reported.insert((&exit.to, &exit.label.method_name)) {
                 continue;
             }
             if !details
@@ -374,7 +374,7 @@ fn covers(
     exit: &WindowCall,
 ) -> bool {
     index.zoom_calls(detail).any(|call| {
-        call.method == exit.method
+        call.label.method_name == exit.label.method_name
             && index.within(&call.from, &entry.container)
             && match (&exit.to, &call.to) {
                 (Lifeline::Environment(wanted), Lifeline::Environment(found)) => wanted == found,
@@ -387,7 +387,11 @@ fn covers(
 }
 
 fn describe(entry: &ZoomEntry) -> String {
-    format_sequence_call(entry.sender.label(), &entry.container, &entry.method)
+    format_sequence_call(
+        entry.sender.label(),
+        &entry.container,
+        &entry.label.method_name,
+    )
 }
 
 fn diagram_name(entry: &ZoomEntry) -> String {
@@ -450,7 +454,8 @@ fn exit_missing_error(
     index: &SequenceRefinementIndex,
 ) -> Finding {
     let (source_file, source_line) = exit.source_location.display();
-    let exit_call = format_sequence_call(exit.from.label(), exit.to.label(), &exit.method);
+    let exit_call =
+        format_sequence_call(exit.from.label(), exit.to.label(), &exit.label.method_name);
     let detail_diagrams = details
         .iter()
         .map(|&detail| diagram_name(&index.entries[detail]))
@@ -473,7 +478,7 @@ fn exit_missing_error(
         .field("detail diagrams", detail_diagrams.clone())
         .fix(format!(
             "add a call \"{}\" from an element inside \"{}\" to one of the detail diagrams ({detail_diagrams}), or remove it from the overview",
-            exit.method, entry.container
+            exit.label.method_name, entry.container
         ))
         .build()
 }

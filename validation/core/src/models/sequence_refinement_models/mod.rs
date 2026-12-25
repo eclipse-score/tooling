@@ -25,7 +25,10 @@ mod window;
 use std::collections::{HashMap, HashSet};
 
 use super::architecture_tree::ArchitectureTree;
-use super::{arguments_conflict, ComponentDiagramArchitecture, SequenceDiagramIndex, GATE_LABEL};
+use super::type_matching::type_descriptions_match;
+use super::{
+    ArgumentList, CallLabel, ComponentDiagramArchitecture, SequenceDiagramIndex, GATE_LABEL,
+};
 use flatten::{flatten, Item};
 use refs::{collect_uncovered_cases, resolve_refs};
 use sequence_logic::{CaseMerge, ParticipantId, SequenceTree, SourceLocation};
@@ -57,9 +60,7 @@ impl Lifeline {
 pub struct WindowCall {
     pub from: Lifeline,
     pub to: Lifeline,
-    pub method: String,
-    /// Normalized arguments; `None` if the label has none.
-    pub arguments: Option<Vec<String>>,
+    pub label: std::sync::Arc<super::CallLabel>,
     /// `->>`: the sender does not wait for a reply.
     pub asynchronous: bool,
     pub source_location: SourceLocation,
@@ -75,9 +76,7 @@ pub struct ZoomEntry {
     pub sender: Lifeline,
     /// Id of the architecture element that receives the call.
     pub container: String,
-    pub method: String,
-    /// Normalized arguments; `None` if the label has none.
-    pub arguments: Option<Vec<String>>,
+    pub label: std::sync::Arc<super::CallLabel>,
     /// `->>`: needs no reply; without one the window runs to the end of the
     /// diagram.
     pub asynchronous: bool,
@@ -528,18 +527,18 @@ fn details_of(
         }
         if let Some(parent) = tree.parent(&entry.container) {
             by_parent
-                .entry((&entry.sender, &entry.method, parent))
+                .entry((&entry.sender, &entry.label.method_name, parent))
                 .or_default()
                 .push(index);
         }
         if roles[index] == SameLevel::Detail
-            && !entry.method.is_empty()
+            && !entry.label.method_name.is_empty()
             && !matches!(&entry.sender, Lifeline::Unresolved(_))
         {
             by_receiver
                 .entry((
                     &entry.sender,
-                    &entry.method,
+                    &entry.label.method_name,
                     &entry.container,
                     entry.asynchronous,
                 ))
@@ -555,7 +554,7 @@ fn details_of(
             let zoom: Vec<usize> = by_parent
                 .get(&(
                     &entry.sender,
-                    entry.method.as_str(),
+                    entry.label.method_name.as_str(),
                     entry.container.as_str(),
                 ))
                 .into_iter()
@@ -569,7 +568,7 @@ fn details_of(
                     by_receiver
                         .get(&(
                             &entry.sender,
-                            entry.method.as_str(),
+                            entry.label.method_name.as_str(),
                             entry.container.as_str(),
                             entry.asynchronous,
                         ))
@@ -592,8 +591,17 @@ fn same_diagram(a: &ZoomEntry, b: &ZoomEntry) -> bool {
 /// The detail is in another diagram and its arguments do not contradict the
 /// entry's.
 fn matches_detail(entry: &ZoomEntry, detail: &ZoomEntry) -> bool {
-    !same_diagram(entry, detail)
-        && !arguments_conflict(entry.arguments.as_deref(), detail.arguments.as_deref())
+    !same_diagram(entry, detail) && !arguments_conflict(&entry.label, &detail.label)
+}
+
+/// Both argument lists are written and differ in count or in an argument.
+fn arguments_conflict(a: &CallLabel, b: &CallLabel) -> bool {
+    let ArgumentList::Listed { items: a, .. } = &a.arguments;
+    let ArgumentList::Listed { items: b, .. } = &b.arguments;
+    if a.is_empty() || b.is_empty() {
+        return false;
+    }
+    a.len() != b.len() || a.iter().zip(b).any(|(a, b)| !type_descriptions_match(a, b))
 }
 
 fn is_environment(sequence: &SequenceDiagramIndex, uid: &str) -> bool {
@@ -605,4 +613,23 @@ fn is_environment(sequence: &SequenceDiagramIndex, uid: &str) -> bool {
 
 fn within(tree: &ArchitectureTree, lifeline: &Lifeline, container: &str) -> bool {
     matches!(lifeline, Lifeline::Element(id) if id == container || tree.is_inside(id, container))
+}
+
+#[cfg(test)]
+mod argument_tests {
+    use super::arguments_conflict;
+    use parser_core::call_label_parser::parse_call_label;
+
+    #[test]
+    fn structured_arguments_use_shared_type_matching() {
+        let short = parse_call_label("Create(Box<int>)").unwrap();
+        let long = parse_call_label("Create(Box<int, long>)").unwrap();
+        assert!(!arguments_conflict(&short, &long));
+        assert!(arguments_conflict(&long, &short));
+
+        let short = parse_call_label("Create(value)").unwrap();
+        let long = parse_call_label("Create(ns::value)").unwrap();
+        assert!(!arguments_conflict(&short, &long));
+        assert!(arguments_conflict(&long, &short));
+    }
 }

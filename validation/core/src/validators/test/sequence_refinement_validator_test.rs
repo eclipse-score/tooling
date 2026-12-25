@@ -70,7 +70,8 @@ fn node(step: &S) -> Node {
         Node::Interaction(Interaction {
             sender: Some(from.to_string().into()),
             receiver: Some(to.to_string().into()),
-            message: Some(message.to_string()),
+            message: parser_core::call_label_parser::label(kind, message)
+                .expect("valid message label"),
             kind,
             source_location: dummy_source_location(),
         })
@@ -1264,7 +1265,7 @@ fn same_level_overview_call_need_not_lead_its_diagram() {
     let overview = index
         .entries
         .iter()
-        .position(|entry| entry.diagram == "overview" && entry.method == "Get")
+        .position(|entry| entry.diagram == "overview" && entry.label.method_name == "Get")
         .unwrap();
     let detail = leading_position(&index, "detail");
 
@@ -1671,7 +1672,7 @@ fn entry_in(index: &SequenceRefinementIndex, diagram: &str, method: &str) -> usi
     index
         .entries
         .iter()
-        .position(|entry| entry.diagram == diagram && entry.method == method)
+        .position(|entry| entry.diagram == diagram && entry.label.method_name == method)
         .unwrap_or_else(|| panic!("no entry {method} in {diagram}"))
 }
 
@@ -1705,14 +1706,23 @@ fn detail_with_contradicting_arguments_does_not_refine() {
         detail("qualified", "Create(handle, Mode::kSet)"),
         detail("getter", "Create(handle, kGet)"),
         detail("fewer", "Create(handle)"),
-        detail("unwritten", "Create"),
+        detail("bare", "Create"),
+        detail("empty", "Create()"),
     ]);
     let refined: Vec<&str> = index.details[entry_in(&index, "overview", "Create")]
         .iter()
         .map(|&detail| index.entries[detail].diagram.as_str())
         .collect();
 
-    assert_eq!(refined, ["qualified", "unwritten"]);
+    assert_eq!(refined, ["qualified", "bare", "empty"]);
+    let bare = &index.entries[entry_in(&index, "bare", "Create")].label;
+    let empty = &index.entries[entry_in(&index, "empty", "Create")].label;
+    assert_eq!(bare.arguments, empty.arguments);
+    assert_eq!(bare.template_arguments, empty.template_arguments);
+    assert_eq!(
+        bare.arguments,
+        crate::models::ArgumentList::Listed { items: vec![] }
+    );
 }
 
 #[test]
@@ -1941,7 +1951,7 @@ fn arch_ref_chain_inside_the_outer_participants_is_accepted() {
 }
 
 #[test]
-fn detail_arguments_with_a_type_in_front_still_refine() {
+fn detail_arguments_with_a_type_in_front_do_not_refine() {
     let overview = diagram(
         "overview",
         vec![
@@ -1960,10 +1970,7 @@ fn detail_arguments_with_a_type_in_front_still_refine() {
     );
     let index = index_of(vec![overview, detail]);
 
-    assert_eq!(
-        index.details[entry_in(&index, "overview", "Create")].len(),
-        1
-    );
+    assert!(index.details[entry_in(&index, "overview", "Create")].is_empty());
 }
 
 #[test]

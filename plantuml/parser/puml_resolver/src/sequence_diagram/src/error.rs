@@ -70,6 +70,13 @@ pub enum SequenceResolverError {
         source_location: SourceLocation,
     },
 
+    #[error("invalid sequence message label `{label}` at {source_location}: {reason}")]
+    InvalidMessageLabel {
+        label: String,
+        reason: String,
+        source_location: SourceLocation,
+    },
+
     #[error("unterminated sequence group at {source_location}, add 'end' to close the group")]
     UnterminatedGroup { source_location: SourceLocation },
 
@@ -125,6 +132,9 @@ impl ToFinding for SequenceResolverError {
             Self::InvalidMessageDirection {
                 source_location, ..
             } => ("sequence-resolver.invalid-arrow", source_location),
+            Self::InvalidMessageLabel {
+                source_location, ..
+            } => ("sequence-resolver.invalid-message-label", source_location),
             Self::UnterminatedGroup {
                 source_location, ..
             } => ("sequence-resolver.unterminated-group", source_location),

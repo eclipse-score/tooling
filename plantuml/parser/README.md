@@ -158,6 +158,9 @@ Shared model and serialization crates are split by responsibility:
 - `tools/serialization/flatbuffers/{class,component,sequence}` contains the FlatBuffers
   schemas and serializer crates that produce `.fbs.bin` outputs.
 
+Nonempty call, create and delete labels must match a class-diagram method or a bare
+method name. Reply labels preserve raw text if the call grammar does not match.
+
 For the detailed design and users Guide, see `docs/README.md` in the source tree.
 
 Authoring guides:

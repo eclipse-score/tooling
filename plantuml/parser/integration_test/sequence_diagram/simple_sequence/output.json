@@ -42,7 +42,22 @@
           "Interaction": {
             "sender": "ComponentA",
             "receiver": "ComponentB",
-            "message": "callMethod1()",
+            "message": {
+              "raw_label": "callMethod1()",
+              "qualifier": null,
+              "method_name": "callMethod1",
+              "template_arguments": {
+                "Listed": {
+                  "items": []
+                }
+              },
+              "arguments": {
+                "Listed": {
+                  "items": []
+                }
+              },
+              "error": null
+            },
             "source_location": {
               "file": "",
               "line": 20
@@ -60,7 +75,7 @@
                       "Interaction": {
                         "sender": "ComponentB",
                         "receiver": "ComponentA",
-                        "message": "Return Result",
+                        "message": {"raw_label":"ReturnResult","qualifier":null,"method_name":"ReturnResult","template_arguments":{"Listed":{"items":[]}},"arguments":{"Listed":{"items":[]}}},
                         "kind": "Reply",
                         "source_location": {
                           "file": "",
@@ -83,7 +98,27 @@
                       "Interaction": {
                         "sender": "ComponentB",
                         "receiver": "ComponentC",
-                        "message": "method2(1)",
+                        "message": {
+                          "raw_label": "method2(1)",
+                          "qualifier": null,
+                          "method_name": "method2",
+                          "template_arguments": {
+                            "Listed": {
+                              "items": []
+                            }
+                          },
+                          "arguments": {
+                            "Listed": {
+                              "items": [
+                                {
+                                  "raw_text": "1",
+                                  "expression": null
+                                }
+                              ]
+                            }
+                          },
+                          "error": null
+                        },
                         "source_location": {
                           "file": "",
                           "line": 24
@@ -94,7 +129,7 @@
                       "Interaction": {
                         "sender": "ComponentC",
                         "receiver": "ComponentB",
-                        "message": "Return Result",
+                        "message": {"raw_label":"ReturnResult","qualifier":null,"method_name":"ReturnResult","template_arguments":{"Listed":{"items":[]}},"arguments":{"Listed":{"items":[]}}},
                         "kind": "Reply",
                         "source_location": {
                           "file": "",
@@ -111,7 +146,27 @@
                               "Interaction": {
                                 "sender": "ComponentB",
                                 "receiver": "ComponentC",
-                                "message": "method2(i)",
+                                "message": {
+                                  "raw_label": "method2(i)",
+                                  "qualifier": null,
+                                  "method_name": "method2",
+                                  "template_arguments": {
+                                    "Listed": {
+                                      "items": []
+                                    }
+                                  },
+                                  "arguments": {
+                                    "Listed": {
+                                      "items": [
+                                        {
+                                          "raw_text": "i",
+                                          "expression": {"NamedType": {"segments": ["i"]}}
+                                        }
+                                      ]
+                                    }
+                                  },
+                                  "error": null
+                                },
                                 "source_location": {
                                   "file": "",
                                   "line": 28
@@ -122,7 +177,7 @@
                               "Interaction": {
                                 "sender": "ComponentC",
                                 "receiver": "ComponentB",
-                                "message": "Return Result",
+                                "message": {"raw_label":"ReturnResult","qualifier":null,"method_name":"ReturnResult","template_arguments":{"Listed":{"items":[]}},"arguments":{"Listed":{"items":[]}}},
                                 "kind": "Reply",
                                 "source_location": {
                                   "file": "",
@@ -141,7 +196,27 @@
                                           "Interaction": {
                                             "sender": "ComponentB",
                                             "receiver": "ComponentC",
-                                            "message": "method2(extra)",
+                                            "message": {
+                                              "raw_label": "method2(extra)",
+                                              "qualifier": null,
+                                              "method_name": "method2",
+                                              "template_arguments": {
+                                                "Listed": {
+                                                  "items": []
+                                                }
+                                              },
+                                              "arguments": {
+                                                "Listed": {
+                                                  "items": [
+                                                    {
+                                                      "raw_text": "extra",
+                                                      "expression": {"NamedType": {"segments": ["extra"]}}
+                                                    }
+                                                  ]
+                                                }
+                                              },
+                                              "error": null
+                                            },
                                             "source_location": {
                                               "file": "",
                                               "line": 31
@@ -152,7 +227,7 @@
                                             "Interaction": {
                                               "sender": "ComponentC",
                                               "receiver": "ComponentB",
-                                              "message": "Return Result",
+                                              "message": {"raw_label":"ReturnResult","qualifier":null,"method_name":"ReturnResult","template_arguments":{"Listed":{"items":[]}},"arguments":{"Listed":{"items":[]}}},
                                               "kind": "Reply",
                                               "source_location": {
                                                 "file": "",
@@ -187,7 +262,27 @@
                               "Interaction": {
                                 "sender": "ComponentB",
                                 "receiver": "ComponentC",
-                                "message": "method2(count)",
+                                "message": {
+                                  "raw_label": "method2(count)",
+                                  "qualifier": null,
+                                  "method_name": "method2",
+                                  "template_arguments": {
+                                    "Listed": {
+                                      "items": []
+                                    }
+                                  },
+                                  "arguments": {
+                                    "Listed": {
+                                      "items": [
+                                        {
+                                          "raw_text": "count",
+                                          "expression": {"NamedType": {"segments": ["count"]}}
+                                        }
+                                      ]
+                                    }
+                                  },
+                                  "error": null
+                                },
                                 "source_location": {
                                   "file": "",
                                   "line": 37
@@ -198,7 +293,7 @@
                               "Interaction": {
                                 "sender": "ComponentC",
                                 "receiver": "ComponentB",
-                                "message": "Return Result",
+                                "message": {"raw_label":"ReturnResult","qualifier":null,"method_name":"ReturnResult","template_arguments":{"Listed":{"items":[]}},"arguments":{"Listed":{"items":[]}}},
                                 "kind": "Reply",
                                 "source_location": {
                                   "file": "",
@@ -217,7 +312,27 @@
                                           "Interaction": {
                                             "sender": "ComponentB",
                                             "receiver": "ComponentC",
-                                            "message": "method2(fallback)",
+                                            "message": {
+                                              "raw_label": "method2(fallback)",
+                                              "qualifier": null,
+                                              "method_name": "method2",
+                                              "template_arguments": {
+                                                "Listed": {
+                                                  "items": []
+                                                }
+                                              },
+                                              "arguments": {
+                                                "Listed": {
+                                                  "items": [
+                                                    {
+                                                      "raw_text": "fallback",
+                                                      "expression": {"NamedType": {"segments": ["fallback"]}}
+                                                    }
+                                                  ]
+                                                }
+                                              },
+                                              "error": null
+                                            },
                                             "source_location": {
                                               "file": "",
                                               "line": 40
@@ -228,7 +343,7 @@
                                             "Interaction": {
                                               "sender": "ComponentC",
                                               "receiver": "ComponentB",
-                                              "message": "Return Result",
+                                              "message": {"raw_label":"ReturnResult","qualifier":null,"method_name":"ReturnResult","template_arguments":{"Listed":{"items":[]}},"arguments":{"Listed":{"items":[]}}},
                                               "kind": "Reply",
                                               "source_location": {
                                                 "file": "",
@@ -251,7 +366,27 @@
                                           "Interaction": {
                                             "sender": "ComponentB",
                                             "receiver": "ComponentC",
-                                            "message": "method2(default)",
+                                            "message": {
+                                              "raw_label": "method2(default)",
+                                              "qualifier": null,
+                                              "method_name": "method2",
+                                              "template_arguments": {
+                                                "Listed": {
+                                                  "items": []
+                                                }
+                                              },
+                                              "arguments": {
+                                                "Listed": {
+                                                  "items": [
+                                                    {
+                                                      "raw_text": "default",
+                                                      "expression": {"NamedType": {"segments": ["default"]}}
+                                                    }
+                                                  ]
+                                                }
+                                              },
+                                              "error": null
+                                            },
                                             "source_location": {
                                               "file": "",
                                               "line": 43
@@ -262,7 +397,7 @@
                                             "Interaction": {
                                               "sender": "ComponentC",
                                               "receiver": "ComponentB",
-                                              "message": "Return Result",
+                                              "message": {"raw_label":"ReturnResult","qualifier":null,"method_name":"ReturnResult","template_arguments":{"Listed":{"items":[]}},"arguments":{"Listed":{"items":[]}}},
                                               "kind": "Reply",
                                               "source_location": {
                                                 "file": "",
@@ -299,7 +434,27 @@
                                   "Interaction": {
                                     "sender": "ComponentB",
                                     "receiver": "ComponentC",
-                                    "message": "method2(result)",
+                                    "message": {
+                                      "raw_label": "method2(result)",
+                                      "qualifier": null,
+                                      "method_name": "method2",
+                                      "template_arguments": {
+                                        "Listed": {
+                                          "items": []
+                                        }
+                                      },
+                                      "arguments": {
+                                        "Listed": {
+                                          "items": [
+                                            {
+                                              "raw_text": "result",
+                                              "expression": {"NamedType": {"segments": ["result"]}}
+                                            }
+                                          ]
+                                        }
+                                      },
+                                      "error": null
+                                    },
                                     "source_location": {
                                       "file": "",
                                       "line": 49
@@ -310,7 +465,7 @@
                                   "Interaction": {
                                     "sender": "ComponentC",
                                     "receiver": "ComponentB",
-                                    "message": "Return Result",
+                                    "message": {"raw_label":"ReturnResult","qualifier":null,"method_name":"ReturnResult","template_arguments":{"Listed":{"items":[]}},"arguments":{"Listed":{"items":[]}}},
                                     "kind": "Reply",
                                     "source_location": {
                                       "file": "",
@@ -332,7 +487,7 @@
                       "Interaction": {
                         "sender": "ComponentB",
                         "receiver": "ComponentA",
-                        "message": "Return Result",
+                        "message": {"raw_label":"ReturnResult","qualifier":null,"method_name":"ReturnResult","template_arguments":{"Listed":{"items":[]}},"arguments":{"Listed":{"items":[]}}},
                         "kind": "Reply",
                         "source_location": {
                           "file": "",

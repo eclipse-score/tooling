@@ -93,7 +93,8 @@ mod tests {
         Node::Interaction(Interaction {
             sender: Some("a".to_string().into()),
             receiver: Some("b".to_string().into()),
-            message: Some(message.to_string()),
+            message: parser_core::call_label_parser::label(MessageKind::SynchCall, message)
+                .expect("valid message label"),
             kind: MessageKind::SynchCall,
             source_location: SourceLocation::new("test.puml", 1),
         })
@@ -108,7 +109,7 @@ mod tests {
         walk(root, &mut |event| {
             events.push(match event {
                 FlowEvent::Interaction(interaction) => {
-                    interaction.message.clone().unwrap_or_default()
+                    interaction.message.as_ref().unwrap().raw_label.clone()
                 }
                 FlowEvent::Open(group) => format!("open {group:?}"),
                 FlowEvent::Case => "case".to_string(),

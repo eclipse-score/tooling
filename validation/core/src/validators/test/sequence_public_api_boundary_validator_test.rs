@@ -167,10 +167,32 @@ fn interaction(sender: &str, receiver: &str, message: &str) -> Node {
     Node::Interaction(sequence_logic::Interaction {
         sender: Some(sender.to_string().into()),
         receiver: Some(receiver.to_string().into()),
-        message: Some(message.to_string()),
+        message: parser_core::call_label_parser::label(MessageKind::AsynchCall, message)
+            .expect("valid message label"),
         kind: MessageKind::AsynchCall,
         source_location: dummy_source_location(),
     })
+}
+
+fn structured_interaction(
+    sender: &str,
+    receiver: &str,
+    raw: &str,
+    method: &str,
+    arguments: &[&str],
+) -> Node {
+    let mut node = interaction(sender, receiver, &format!("{method}()"));
+    if let Node::Interaction(call) = &mut node {
+        let label = std::sync::Arc::make_mut(call.message.as_mut().unwrap());
+        label.raw_label = raw.to_string();
+        label.arguments = crate::models::ArgumentList::Listed {
+            items: arguments
+                .iter()
+                .map(|argument| (*argument).into())
+                .collect(),
+        };
+    }
+    node
 }
 
 fn register(actor: &str, method: &str, callback: &str) -> Node {
@@ -353,6 +375,32 @@ fn repeated_calls_are_reported_once() {
 }
 
 #[test]
+fn incoming_call_deduplication_preserves_qualifier_spelling() {
+    for (first, second) in [
+        (
+            "ns::Unknown<T>::Missing()",
+            "ns :: Unknown< T >::Missing(value)",
+        ),
+        (
+            "ns :: Unknown< T >::Missing()",
+            "ns::Unknown<T>::Missing(value)",
+        ),
+    ] {
+        let validation_result = validate(&[
+            (Some("app"), Some("u1"), first, MessageKind::SynchCall),
+            (Some("app"), Some("u1"), second, MessageKind::SynchCall),
+        ]);
+        assert_eq!(
+            validation_result.failures.len(),
+            2,
+            "{:?}",
+            validation_result.failures
+        );
+        assert!(validation_result.failures[0].contains(first.trim_end_matches("()")));
+    }
+}
+
+#[test]
 fn actor_call_is_checked_against_interfaces_the_element_provides() {
     let validation_result = validate_scoped(&[
         (Some("app"), Some("u1"), "Run()", MessageKind::SynchCall),
@@ -412,6 +460,14 @@ fn callback_parameter_name_resolves_and_checks_operator_arity() {
         MessageKind::AsynchCall,
     )]);
     assert!(valid.failures.is_empty(), "{:?}", valid.failures);
+
+    let templated = validate_callback_calls(&[(
+        Some("u1"),
+        Some("app"),
+        "handler<int>(connection, message)",
+        MessageKind::AsynchCall,
+    )]);
+    assert!(templated.failures.is_empty(), "{:?}", templated.failures);
 
     let invalid = validate_callback_calls(&[(
         Some("u1"),
@@ -514,7 +570,11 @@ fn callback_registration_in_branch_is_visible_after_branch() {
         Node::Interaction(sequence_logic::Interaction {
             sender: Some("u1".to_string().into()),
             receiver: Some("app".to_string().into()),
-            message: Some("on_message(connection, message)".to_string()),
+            message: parser_core::call_label_parser::label(
+                MessageKind::AsynchCall,
+                "on_message(connection, message)",
+            )
+            .expect("valid message label"),
             kind: MessageKind::AsynchCall,
             source_location: dummy_source_location(),
         }),
@@ -781,13 +841,19 @@ fn registration_inside_break_is_not_visible_after_it() {
 fn registration_argument_unwraps_move_forward_and_address_of() {
     for argument in ["std::move(cb)", "&cb", "std::forward<Callback>(cb)"] {
         assert_passes(&validate_nodes(vec![
-            interaction("app", "u1", &format!("Register({argument})")),
+            structured_interaction(
+                "app",
+                "u1",
+                &format!("Register({argument})"),
+                "Register",
+                &[argument],
+            ),
             invoke("app", "cb"),
         ]));
     }
 
     let result = validate_nodes(vec![
-        interaction("app", "u1", "Register(wrap(cb))"),
+        structured_interaction("app", "u1", "Register(wrap(cb))", "Register", &["wrap(cb)"]),
         invoke("app", "cb"),
     ]);
     assert_single_failure(&result, "not found in the public API diagram");

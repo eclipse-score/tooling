@@ -27,8 +27,8 @@ use super::shared::{
     SequenceCallContext, UnitBindings, UnitInterfaces,
 };
 use crate::models::{
-    extract_method_name, ComponentDiagramArchitecture, Environment, InternalApiIndex,
-    InternalApiInterface, LogicComponentExt, PublicApiIndex, SequenceDiagramIndex,
+    ComponentDiagramArchitecture, Environment, InternalApiIndex, InternalApiInterface,
+    LogicComponentExt, PublicApiIndex, SequenceDiagramIndex,
 };
 use crate::results::{ErrorBuilder, ErrorCategory};
 use crate::{Diagnostics, ValidationResult};
@@ -114,7 +114,7 @@ impl<'a> SequenceInternalApiValidator<'a> {
         let mut consistency_errors = Vec::new();
 
         for call_context in &component_context.observed_call_contexts {
-            let method_name = extract_method_name(&call_context.method);
+            let method_name = call_context.label.method_name.as_str();
             if method_name.is_empty() {
                 continue;
             }
@@ -507,7 +507,7 @@ impl<'a> SequenceInternalApiValidator<'a> {
         match &self.component_context {
             Some(component_context) => {
                 for call_context in &component_context.observed_call_contexts {
-                    let method_name = extract_method_name(&call_context.method);
+                    let method_name = call_context.label.method_name.as_str();
                     if !method_name.is_empty()
                         && exercises_internal_api(
                             call_context.caller_environment,
@@ -524,7 +524,7 @@ impl<'a> SequenceInternalApiValidator<'a> {
             }
             None => {
                 for call in self.sequence_diagram.observed_calls() {
-                    let method_name = extract_method_name(&call.method);
+                    let method_name = call.label.method_name.as_str();
                     if !method_name.is_empty()
                         && exercises_internal_api(
                             call.caller_environment,
@@ -571,7 +571,9 @@ fn append_debug_log(
             diagnostics.debug(|| {
                 format!(
                     "  {} -> {} : {}",
-                    call_context.caller_unit, call_context.callee_unit, call_context.method
+                    call_context.caller_unit,
+                    call_context.callee_unit,
+                    call_context.label.raw_label
                 )
             });
         }
@@ -598,7 +600,12 @@ fn append_debug_log(
                 .to_string()
         });
         for call in sequence_diagram.observed_calls() {
-            diagnostics.debug(|| format!("  {} -> {} : {}", call.caller, call.callee, call.method));
+            diagnostics.debug(|| {
+                format!(
+                    "  {} -> {} : {}",
+                    call.caller, call.callee, call.label.raw_label
+                )
+            });
         }
     }
 

@@ -74,9 +74,8 @@ Controller -> Repository : FindById(id)
 
 Every synchronous or asynchronous call sent to a participant must correspond to
 an operation on the target class. Replies, create and delete messages and calls
-to actors or `<<external>>` participants are not checked. The validator should match at least the operation name and may
-optionally compare parameter arity and normalized parameter types when that
-information is available in both diagrams.
+to actors or `<<external>>` participants are not checked. The validator matches
+operation names, not parameter arity or types.
 *(Requirement: {requirement:downstream-ref}`Tools.ClassDesignSequenceMessageOperationConsistency`)*
 
 This includes both cross-class messages and self-calls. Operation lookup may

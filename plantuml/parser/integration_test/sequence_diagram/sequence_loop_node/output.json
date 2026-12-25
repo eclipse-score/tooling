@@ -36,7 +36,22 @@
                   "Interaction": {
                     "sender": "Client",
                     "receiver": "Service",
-                    "message": "poll()",
+                    "message": {
+                      "raw_label": "poll()",
+                      "qualifier": null,
+                      "method_name": "poll",
+                      "template_arguments": {
+                        "Listed": {
+                          "items": []
+                        }
+                      },
+                      "arguments": {
+                        "Listed": {
+                          "items": []
+                        }
+                      },
+                      "error": null
+                    },
                     "source_location": {
                       "file": "",
                       "line": 20

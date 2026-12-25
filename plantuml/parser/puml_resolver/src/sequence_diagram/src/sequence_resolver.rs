@@ -91,9 +91,12 @@ impl DiagramResolver for SequenceResolver {
 #[cfg(test)]
 mod sequence_resolver_tests {
     use super::SequenceResolver;
+    use crate::SequenceResolverError;
+    use diagnostics::ToFinding;
     use parser_core::common_ast::{Arrow, ArrowDecor, ArrowLine};
+    use parser_core::DiagramParser;
     use resolver_traits::DiagramResolver;
-    use sequence_logic::SourceLocation;
+    use sequence_logic::{MessageKind, Node, SourceLocation};
     use sequence_parser::sequence_ast::{
         Message, MessageEndpoint, ParticipantIdentifier, SeqPumlDocument, Statement,
     };
@@ -171,5 +174,74 @@ mod sequence_resolver_tests {
         let tree2 = resolver.resolve(&doc2).unwrap();
 
         assert_eq!(tree1.root.items.len(), tree2.root.items.len());
+    }
+
+    fn resolve_text(body: &str) -> Result<sequence_logic::SequenceTree, SequenceResolverError> {
+        let source = format!("@startuml\n{body}\n@enduml\n");
+        let path = std::rc::Rc::new(std::path::PathBuf::from("labels.puml"));
+        let doc = sequence_parser::PumlSequenceParser
+            .parse_file(&path, &source, puml_utils::LogLevel::Error)
+            .unwrap();
+        SequenceResolver.resolve(&doc)
+    }
+
+    #[test]
+    fn invalid_labels_fail_with_source_location_and_finding() {
+        for statement in [
+            "A -> B : Foo(x,)",
+            "A ->> B : free text",
+            "A -> B ** : Box<T,>::Run()",
+            "A -> B !! : Foo(x,)",
+        ] {
+            let error =
+                resolve_text(&format!("A -> B : Valid\n{statement}\nA -> B : Later")).unwrap_err();
+            let SequenceResolverError::InvalidMessageLabel {
+                label,
+                source_location,
+                ..
+            } = &error
+            else {
+                panic!("unexpected error: {error:?}");
+            };
+            assert!(!label.is_empty());
+            assert_eq!(source_location.file.as_ref(), "labels.puml");
+            assert_eq!(source_location.line, 3);
+            assert!(error.to_string().contains("expected a complete call label"));
+            let finding = error.to_finding();
+            assert_eq!(finding.rule(), "sequence-resolver.invalid-message-label");
+            assert_eq!(finding.locations(), &[source_location.clone()]);
+        }
+    }
+
+    #[test]
+    fn return_and_dashed_reply_preserve_labels() {
+        for (text, method) in [
+            ("Data*", ""),
+            ("free text", ""),
+            ("Foo(x,)", ""),
+            ("MakeResult(value)", "MakeResult"),
+        ] {
+            for statement in [format!("return {text}"), format!("B --> A : {text}")] {
+                let tree = resolve_text(&format!("A -> B ++ : Valid\n{statement}")).unwrap();
+                let reply = tree
+                    .root
+                    .items
+                    .iter()
+                    .find_map(|node| match node {
+                        Node::Interaction(interaction)
+                            if interaction.kind == MessageKind::Reply =>
+                        {
+                            Some(interaction)
+                        }
+                        _ => None,
+                    })
+                    .expect("reply must exist");
+                assert_eq!(reply.sender.as_deref(), Some("B"));
+                assert_eq!(reply.receiver.as_deref(), Some("A"));
+                let label = reply.message.as_ref().unwrap();
+                assert_eq!(label.raw_label, text);
+                assert_eq!(label.method_name, method);
+            }
+        }
     }
 }

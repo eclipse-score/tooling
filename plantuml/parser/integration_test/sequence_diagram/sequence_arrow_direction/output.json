@@ -25,7 +25,21 @@
           "Interaction": {
             "sender": "A",
             "receiver": "B",
-            "message": "solid right",
+            "message": {
+              "raw_label": "solid_right",
+              "qualifier": null,
+              "method_name": "solid_right",
+              "template_arguments": {
+                "Listed": {
+                  "items": []
+                }
+              },
+              "arguments": {
+                "Listed": {
+                  "items": []
+                }
+              }
+            },
             "source_location": { "file": "", "line": 19 }
           }
         },
@@ -33,7 +47,21 @@
           "Interaction": {
             "sender": "B",
             "receiver": "A",
-            "message": "solid left",
+            "message": {
+              "raw_label": "solid_left",
+              "qualifier": null,
+              "method_name": "solid_left",
+              "template_arguments": {
+                "Listed": {
+                  "items": []
+                }
+              },
+              "arguments": {
+                "Listed": {
+                  "items": []
+                }
+              }
+            },
             "source_location": { "file": "", "line": 20 }
           }
         },
@@ -41,7 +69,7 @@
           "Interaction": {
             "sender": "A",
             "receiver": "B",
-            "message": "dashed right",
+            "message": {"raw_label":"dashed_right","qualifier":null,"method_name":"dashed_right","template_arguments":{"Listed":{"items":[]}},"arguments":{"Listed":{"items":[]}}},
             "kind": "Reply",
             "source_location": { "file": "", "line": 21 }
           }
@@ -50,7 +78,7 @@
           "Interaction": {
             "sender": "B",
             "receiver": "A",
-            "message": "dashed left",
+            "message": {"raw_label":"dashed_left","qualifier":null,"method_name":"dashed_left","template_arguments":{"Listed":{"items":[]}},"arguments":{"Listed":{"items":[]}}},
             "kind": "Reply",
             "source_location": { "file": "", "line": 22 }
           }

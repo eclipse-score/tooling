@@ -66,16 +66,12 @@ windows require explicit end markers; other matching needs no marker.
   have an explicit end marker. An unresolved sender cannot form a same-level
   refinement.
 
-- **Arguments** of a call: the comma-separated text between the parentheses
-  after the method name, split outside of `()`, `<>`, `[]`, `{}` and quotes.
-  Whitespace is collapsed and type names are normalized (leading `::` and
-  `std::` dropped, `T &` read as `T&`); a literal is kept as written, so `.`
-  in a value (`1.5`, `cfg.timeout`) is no scope. A call
-  without parentheses or with `()` has no arguments. Two arguments are equal
-  when they are equal or one is the other with a scope (`Mode::kSet` equals
-  `kSet`) or a type (`HandleType handle` equals `handle`) in front. A bare
-  `*` or `&` in front is an operator, not a type: `*p` and `&x` differ from
-  `p` and `x`.
+- **Arguments** of a call: compare normalized text and, when available, type
+  structure. With type structure on both sides, matching is directional:
+  overview `value` can match detail `ns::value`, and overview `Box<int>` can
+  match detail `Box<int, long>`, but not conversely. Raw text containing
+  literals is compared as written. A call without
+  parentheses or with `()` has no arguments.
 - **Context** of a call or fragment: its enclosing groups, outermost first,
   written `case "cond"`, `loop "cond"`, `par "label"` or `break "reason"`
   (the kind alone without text). Findings show it as `sequence context`;
@@ -90,6 +86,10 @@ is no variant of the entry and is not reported. An entry can have no, one or sev
 details (variants). A call that does not lead its diagram is no detail. A
 call is never refined by its own diagram. A diagram given more than once
 (same source and name) counts once.
+
+Bare calls and calls with `()` have no arguments and do not constrain argument
+matching. `...` compares as a literal placeholder, not an inferred pack.
+Method template arguments are not compared or inferred.
 
 Participants are matched by uid, never by alias. A participant that is not
 exactly one element of the component diagram is skipped. Such a participant is

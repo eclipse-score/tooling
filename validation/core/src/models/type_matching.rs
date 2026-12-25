@@ -11,12 +11,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // *******************************************************************************
 
-//! Type spelling and structural comparisons for class implementation validation.
+//! Type spelling and structural comparisons.
 
-use crate::models::type_names::{contains_literal, normalize_parameter_type, normalize_type_name};
+use super::type_names::{contains_literal, normalize_parameter_type, normalize_type_name};
 use class_diagram::{QualifiedTypeName, TypeArgument, TypeDescription, TypeExpr, TypeNameSegment};
 
-pub(in crate::validators) fn optional_types_match(
+pub(crate) fn optional_types_match(
     design: &Option<TypeDescription>,
     implementation: &Option<TypeDescription>,
 ) -> bool {
@@ -97,7 +97,7 @@ fn render_type_arguments(arguments: &[TypeArgument]) -> Option<String> {
     Some(rendered.join(", "))
 }
 
-pub(in crate::validators) fn type_descriptions_match(
+pub(crate) fn type_descriptions_match(
     design: &TypeDescription,
     implementation: &TypeDescription,
 ) -> bool {
@@ -109,7 +109,7 @@ pub(in crate::validators) fn type_descriptions_match(
         || structured_type_descriptions_match(design, implementation)
 }
 
-pub(in crate::validators) fn type_has_rooted_name(expression: &TypeExpr) -> bool {
+pub(crate) fn type_has_rooted_name(expression: &TypeExpr) -> bool {
     match expression {
         TypeExpr::Builtin(_) => false,
         TypeExpr::NamedType(name) => qualified_type_name_has_rooted_name(name),
@@ -165,7 +165,7 @@ fn comparison_types_match(design: &str, implementation: &str) -> bool {
     }
 }
 
-pub(in crate::validators) fn optional_parameter_types_match(
+pub(crate) fn optional_parameter_types_match(
     design: &Option<TypeDescription>,
     implementation: &Option<TypeDescription>,
 ) -> bool {
@@ -202,7 +202,7 @@ fn parameter_type_descriptions_exact_match(
     true
 }
 
-pub(in crate::validators) fn optional_parameter_types_exact_match(
+pub(crate) fn optional_parameter_types_exact_match(
     design: &Option<TypeDescription>,
     implementation: &Option<TypeDescription>,
 ) -> bool {
@@ -283,7 +283,7 @@ fn top_level_cv_matches(
 }
 
 /// Prefix omission crosses outer decorators, never a nested type boundary.
-pub(in crate::validators) fn type_expressions_match(
+pub(crate) fn type_expressions_match(
     design: &TypeExpr,
     implementation: &TypeExpr,
     allow_trailing_argument_omission: bool,
@@ -450,6 +450,63 @@ mod tests {
                 .collect(),
             is_global: false,
         })
+    }
+
+    #[test]
+    fn namespace_identifier_boundaries_are_preserved_in_type_comparisons() {
+        let boxed = |argument| TypeExpr::Template {
+            name: QualifiedTypeName {
+                segments: vec!["Box".into()],
+                is_global: false,
+            },
+            arguments: vec![TypeArgument::Type(argument)],
+        };
+        let cases = [
+            (
+                ("std::string", named_type(&["std", "string"])),
+                ("string", named_type(&["string"])),
+                true,
+            ),
+            (
+                ("mystd::X", named_type(&["mystd", "X"])),
+                ("myX", named_type(&["myX"])),
+                false,
+            ),
+            (
+                ("Box<mystd::X>", boxed(named_type(&["mystd", "X"]))),
+                ("Box<myX>", boxed(named_type(&["myX"]))),
+                false,
+            ),
+        ];
+        for ((design_text, design_expr), (implementation_text, implementation_expr), expected) in
+            cases
+        {
+            for (design_has_expression, implementation_has_expression) in
+                [(true, true), (true, false), (false, true), (false, false)]
+            {
+                let design = TypeDescription {
+                    raw_text: design_text.to_string(),
+                    expression: design_has_expression.then(|| design_expr.clone()),
+                };
+                let implementation = TypeDescription {
+                    raw_text: implementation_text.to_string(),
+                    expression: implementation_has_expression.then(|| implementation_expr.clone()),
+                };
+                assert_eq!(
+                    type_descriptions_match(&design, &implementation),
+                    expected,
+                    "{design:?} vs {implementation:?}"
+                );
+                assert_eq!(
+                    optional_parameter_types_match(
+                        &Some(design.clone()),
+                        &Some(implementation.clone())
+                    ),
+                    expected,
+                    "{design:?} vs {implementation:?}"
+                );
+            }
+        }
     }
 
     #[test]

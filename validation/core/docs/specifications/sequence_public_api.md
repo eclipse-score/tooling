@@ -155,8 +155,9 @@ not.
 
 An argument list is checked against the parameters of the public `operator()`.
 A variadic or pack-expansion parameter accepts any number of further
-arguments. A missing or unparseable argument list, the PlantUML placeholder
-`(...)` and an argument list containing a `...` argument skip the check.
+arguments. A bare callback label and an explicit `()` both supply zero arguments
+and undergo the same arity check. The PlantUML placeholder `(...)` and an
+argument list containing a `...` argument skip the arity check.
 Arguments are counted at the outermost level, so nested calls and template
 argument lists do not add to the count. Argument types and the C++
 implementation are not checked. Registration binds plain identifiers and identifiers wrapped in `&x`,
@@ -164,6 +165,8 @@ implementation are not checked. Registration binds plain identifiers and identif
 placeholders create no binding, while the other arguments of the same call
 still bind by position. A variadic API method binds its trailing callback
 parameter for any number of further arguments.
+
+Registration uses the written argument positions, including placeholders.
 
 Legacy callback labels that name an interface or one of its methods keep their
 existing validation behavior; they are not reinterpreted as callback-value

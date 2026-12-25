@@ -14,6 +14,6 @@
 @startuml combined_lifecycle_suffix
 
 alice -> bob --++ : hello
-alice -> bob -- : step1
+alice -> bob -- : ::ns::Box<T, 42>::Run(value)
 
 @enduml

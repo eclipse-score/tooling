@@ -13,17 +13,19 @@
 use crate::class_ast::{
     Arrow, Attribute, ClassLikeDef, ClassLikeKind, ClassUmlFile, ClassUmlTopLevel,
     DeclarationCommon, EntityDef, EnumDef, EnumItem, EnumValue, Method, Name, Namespace,
-    NamespaceSeparator, Package, Param, ParameterDirection, QualifiedTypeName, Relationship,
-    TemplateParameter, TypeAlias, TypeArgument, TypeDefinition, TypeDescription, TypeExpr,
-    Visibility,
+    NamespaceSeparator, Package, Param, ParameterDirection, Relationship, TemplateParameter,
+    TypeAlias, TypeDefinition, TypeDescription, TypeExpr, Visibility,
 };
 use crate::source_map::{
     normalize_multiline_member_signatures, remap_syntax_error_to_original_source, NormalizedContent,
 };
-use class_diagram::TypeNameSegment;
+#[cfg(test)]
+use class_diagram::{QualifiedTypeName, TypeArgument, TypeNameSegment};
 use diagnostics::{Finding, ToFinding};
 use log::{debug, trace, warn};
 use parser_core::common_parser::{parse_arrow, PlantUmlCommonParser, Rule};
+use parser_core::type_parser::parse_type;
+pub use parser_core::type_parser::parse_type_expression;
 use parser_core::{
     find_note_alias, format_parse_tree, pest_to_syntax_error, BaseParseError, DiagramParser,
     ErrorLocation, IgnoredNoteRegistry,
@@ -174,282 +176,6 @@ struct ClassParseSession<'a> {
     ignored_objects: IgnoredObjectRegistry,
     ignored_notes: IgnoredNoteRegistry,
     relationships: Vec<Relationship>,
-}
-
-fn parse_type(pair: pest::iterators::Pair<Rule>) -> TypeDescription {
-    TypeDescription {
-        raw_text: pair.as_str().trim().to_string(),
-        expression: parse_type_expr(pair),
-    }
-}
-
-fn parse_type_expr(pair: pest::iterators::Pair<Rule>) -> Option<TypeExpr> {
-    match pair.as_rule() {
-        Rule::type_name => parse_type_expr(pair.into_inner().next()?),
-        Rule::type_expr => {
-            let raw_text = pair.as_str();
-            let mut expression = None;
-            let mut leading_const = false;
-            let mut leading_volatile = false;
-            for child in pair.into_inner() {
-                match child.as_rule() {
-                    Rule::typename_keyword => {}
-                    Rule::const_qualifier => {
-                        if leading_const {
-                            warn!("Duplicate const qualifier in type expression {raw_text:?}; preserving raw text only");
-                            return None;
-                        }
-                        leading_const = true;
-                    }
-                    Rule::volatile_qualifier => {
-                        if leading_volatile {
-                            warn!("Duplicate volatile qualifier in type expression {raw_text:?}; preserving raw text only");
-                            return None;
-                        }
-                        leading_volatile = true;
-                    }
-                    Rule::builtin_type => {
-                        expression = Some(TypeExpr::Builtin(
-                            child
-                                .as_str()
-                                .split_whitespace()
-                                .collect::<Vec<_>>()
-                                .join(" "),
-                        ));
-                    }
-                    Rule::type_qualified_name => {
-                        // Preserve decltype(...) as raw text rather than a function type.
-                        if child.as_str() == "decltype" {
-                            return None;
-                        }
-                        expression = Some(TypeExpr::NamedType(parse_named_type(child)?));
-                    }
-                    Rule::generic_type_args => {
-                        let TypeExpr::NamedType(name) = expression.take()? else {
-                            return None;
-                        };
-                        let arguments = parse_type_arguments(child)?;
-                        expression = Some(TypeExpr::Template { name, arguments });
-                    }
-                    Rule::member_type_suffix => {
-                        let mut owner = type_name_segments(expression.take()?)?;
-                        let mut children = child
-                            .into_inner()
-                            .filter(|child| child.as_rule() != Rule::template_keyword);
-                        let mut member = parse_named_type(children.next()?)?;
-                        if let Some(arguments) = children.next() {
-                            template_name_segment(&mut member, parse_type_arguments(arguments)?)?;
-                        }
-                        owner.segments.extend(member.segments);
-                        expression = Some(TypeExpr::NamedType(owner));
-                    }
-                    Rule::type_suffix
-                    | Rule::function_type_suffix
-                    | Rule::function_pointer_suffix => {
-                        let mut inner = expression.take()?;
-                        if leading_const {
-                            inner = TypeExpr::Const(Box::new(inner));
-                        }
-                        if leading_volatile {
-                            inner = TypeExpr::Volatile(Box::new(inner));
-                        }
-                        leading_const = false;
-                        leading_volatile = false;
-                        expression = Some(match child.as_rule() {
-                            Rule::function_type_suffix => parse_function_type(inner, child, false)?,
-                            Rule::function_pointer_suffix => {
-                                parse_function_pointer(inner, child, raw_text)?
-                            }
-                            _ => parse_type_suffix(inner, child, raw_text)?,
-                        });
-                    }
-                    Rule::function_type_noexcept => {
-                        let TypeExpr::Function { is_noexcept, .. } = expression.as_mut()? else {
-                            return None;
-                        };
-                        *is_noexcept = true;
-                    }
-                    _ => return None,
-                }
-            }
-            let mut expression = expression?;
-            if leading_const {
-                expression = TypeExpr::Const(Box::new(expression));
-            }
-            if leading_volatile {
-                expression = TypeExpr::Volatile(Box::new(expression));
-            }
-            Some(expression)
-        }
-        _ => None,
-    }
-}
-
-fn template_name_segment(name: &mut QualifiedTypeName, arguments: Vec<TypeArgument>) -> Option<()> {
-    let TypeNameSegment::Identifier(identifier) = name.segments.pop()? else {
-        return None;
-    };
-    name.segments.push(TypeNameSegment::Template {
-        name: identifier,
-        arguments,
-    });
-    Some(())
-}
-
-fn type_name_segments(expression: TypeExpr) -> Option<QualifiedTypeName> {
-    match expression {
-        TypeExpr::NamedType(name) => Some(name),
-        TypeExpr::Template {
-            mut name,
-            arguments,
-        } => {
-            template_name_segment(&mut name, arguments)?;
-            Some(name)
-        }
-        _ => None,
-    }
-}
-
-fn parse_named_type(pair: pest::iterators::Pair<Rule>) -> Option<QualifiedTypeName> {
-    let normalized = pair.as_str().replace("::", ".");
-    let name = normalized.strip_prefix('.').unwrap_or(&normalized);
-    if name.split('.').any(|segment| {
-        segment
-            .chars()
-            .next()
-            .is_some_and(|character| character.is_ascii_digit())
-    }) {
-        return None;
-    }
-    Some(QualifiedTypeName {
-        segments: name.split('.').map(Into::into).collect(),
-        is_global: normalized.starts_with('.'),
-    })
-}
-
-fn parse_function_type(
-    return_type: TypeExpr,
-    parameters: pest::iterators::Pair<Rule>,
-    is_noexcept: bool,
-) -> Option<TypeExpr> {
-    let mut parameter_types = Vec::new();
-    let mut is_variadic = false;
-    for child in parameters.into_inner() {
-        match child.as_rule() {
-            Rule::type_expr_list => {
-                parameter_types = child
-                    .into_inner()
-                    .map(parse_type_expr)
-                    .collect::<Option<_>>()?;
-            }
-            Rule::varargs => is_variadic = true,
-            _ => return None,
-        }
-    }
-    if matches!(parameter_types.as_slice(), [TypeExpr::Builtin(name)] if name == "void") {
-        parameter_types.clear();
-    }
-    Some(TypeExpr::Function {
-        return_type: Box::new(return_type),
-        parameter_types,
-        is_variadic,
-        is_noexcept,
-    })
-}
-
-fn parse_function_pointer(
-    return_type: TypeExpr,
-    suffix: pest::iterators::Pair<Rule>,
-    raw_text: &str,
-) -> Option<TypeExpr> {
-    let mut children = suffix.into_inner();
-    let declarator = children.next()?;
-    let parameters = children.next()?;
-    let expression = parse_function_type(return_type, parameters, children.next().is_some())?;
-    parse_type_suffix(expression, declarator, raw_text)
-}
-
-// Parses template actual arguments, preserving literal values as text.
-fn parse_type_arguments(pair: pest::iterators::Pair<Rule>) -> Option<Vec<TypeArgument>> {
-    pair.into_inner()
-        .map(|argument| {
-            let value = argument.into_inner().next()?;
-            if value
-                .as_str()
-                .bytes()
-                .all(|character| character.is_ascii_digit())
-            {
-                return Some(TypeArgument::Value(value.as_str().to_string()));
-            }
-            match value.as_rule() {
-                Rule::template_value => {
-                    Some(TypeArgument::Value(value.as_str().trim().to_string()))
-                }
-                Rule::type_expr => parse_type_expr(value).map(TypeArgument::Type),
-                _ => None,
-            }
-        })
-        .collect()
-}
-
-fn append_array_dimension(expression: TypeExpr, size: Option<String>) -> TypeExpr {
-    match expression {
-        TypeExpr::Array {
-            element,
-            size: outer_size,
-        } => TypeExpr::Array {
-            element: Box::new(append_array_dimension(*element, size)),
-            size: outer_size,
-        },
-        element => TypeExpr::Array {
-            element: Box::new(element),
-            size,
-        },
-    }
-}
-
-// Later array dimensions nest inside earlier ones: T[3][8] has outer size 3.
-fn parse_type_suffix(
-    mut expression: TypeExpr,
-    suffix: pest::iterators::Pair<Rule>,
-    raw_text: &str,
-) -> Option<TypeExpr> {
-    let mut pointer_const = false;
-    let mut pointer_volatile = false;
-    for child in suffix.into_inner() {
-        expression = match child.as_rule() {
-            Rule::array_suffix => {
-                let size = child
-                    .into_inner()
-                    .next()
-                    .map(|size| size.as_str().to_string());
-                append_array_dimension(expression, size)
-            }
-            Rule::pointer_suffix => TypeExpr::Pointer(Box::new(expression)),
-            Rule::reference_suffix if child.as_str() == "&&" => {
-                TypeExpr::RValueReference(Box::new(expression))
-            }
-            Rule::reference_suffix => TypeExpr::Reference(Box::new(expression)),
-            Rule::const_qualifier => {
-                if pointer_const {
-                    warn!("Duplicate const qualifier on pointer in type expression {raw_text:?}; preserving raw text only");
-                    return None;
-                }
-                pointer_const = true;
-                TypeExpr::Const(Box::new(expression))
-            }
-            Rule::volatile_qualifier => {
-                if pointer_volatile {
-                    warn!("Duplicate volatile qualifier on pointer in type expression {raw_text:?}; preserving raw text only");
-                    return None;
-                }
-                pointer_volatile = true;
-                TypeExpr::Volatile(Box::new(expression))
-            }
-            _ => return None,
-        };
-    }
-    Some(expression)
 }
 
 fn parse_type_template_parameter(pair: pest::iterators::Pair<Rule>) -> TemplateParameter {
@@ -939,6 +665,14 @@ impl ClassParseSession<'_> {
     }
 
     fn parse_method(&self, pair: pest::iterators::Pair<Rule>) -> Result<Method, ClassError> {
+        fn conversion_target(pair: pest::iterators::Pair<Rule>) -> Option<String> {
+            if pair.as_rule() == Rule::conversion_target {
+                Some(pair.as_str().trim().to_string())
+            } else {
+                pair.into_inner().find_map(conversion_target)
+            }
+        }
+
         fn ensure_abstract_modifier(method: &mut Method) {
             if !method
                 .modifiers
@@ -952,7 +686,7 @@ impl ClassParseSession<'_> {
         let mut method = Method::default();
         let mut vis = None;
         let mut name = None;
-        let mut conversion_target = None;
+        let mut target_name = None;
         method.source_location = self.original_source_location(&pair);
 
         for p in pair.into_inner() {
@@ -970,15 +704,7 @@ impl ClassParseSession<'_> {
                 Rule::class_visibility => vis = Some(p),
                 Rule::method_name | Rule::identifier => {
                     name = Some(p.as_str().to_string());
-                    conversion_target = p
-                        .into_inner()
-                        .find(|inner| inner.as_rule() == Rule::conversion_operator_name)
-                        .and_then(|inner| {
-                            inner
-                                .into_inner()
-                                .find(|target| target.as_rule() == Rule::conversion_target)
-                        })
-                        .map(|target| target.as_str().trim().to_string());
+                    target_name = conversion_target(p);
                 }
                 Rule::param_list => {
                     self.validate_parameter_multiplicities(p.clone())?;
@@ -1000,7 +726,7 @@ impl ClassParseSession<'_> {
                     }
                 }
                 Rule::return_type => {
-                    if conversion_target.is_some() {
+                    if target_name.is_some() {
                         return Err(ClassError::UnexpectedClassMember(format!(
                             "conversion operators cannot declare an explicit return type; remove `{}`",
                             p.as_str()
@@ -1035,7 +761,7 @@ impl ClassParseSession<'_> {
         method.visibility = Self::parse_visibility(vis);
         method.name = name.unwrap_or_default();
 
-        if let Some(target) = conversion_target {
+        if let Some(target) = target_name {
             if !method.params.is_empty()
                 || method.is_friend
                 || method
@@ -1969,7 +1695,7 @@ mod tests {
             .next()
             .unwrap();
         assert_eq!(pair.as_span().end(), input.len(), "{input}");
-        parse_type_expr(pair)
+        parse_type(pair).expression
     }
 
     fn named_type(segments: &[&str]) -> TypeExpr {
@@ -3165,6 +2891,13 @@ mod tests {
             "const T*",
             "T**&",
             "T* const&&",
+            "unsigned long long",
+            "const ::ns::Map<int, std::vector<const T*>>::value_type* volatile&",
+            "volatile ns::Value<T> const* const* volatile&&",
+            "typename T::type",
+            "typename T::template rebind<int>::type*",
+            "ns::Map<K, V>::value_type",
+            "std::function<void(Map<int, float>)>",
             "new_type",
             "delete_type",
             "co_await_type",
@@ -3198,8 +2931,13 @@ mod tests {
             "T&&&",
             "T&&*",
             "T& &",
-            "typename T::type",
-            "ns::Map<K, V>::value_type",
+            "Box<A,,B>",
+            "Box<T]>",
+            "Box<\"T>",
+            "Box<T",
+            "T + U",
+            "T[3]",
+            "{T}",
         ] {
             assert!(
                 parse_single_class_member_file(&format!("+operator {target}()")).is_err(),

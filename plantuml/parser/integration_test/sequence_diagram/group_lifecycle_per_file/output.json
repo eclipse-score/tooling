@@ -61,7 +61,22 @@
           "Interaction": {
             "sender": "Client",
             "receiver": "comp.unit",
-            "message": "call()",
+            "message": {
+              "raw_label": "call()",
+              "qualifier": null,
+              "method_name": "call",
+              "template_arguments": {
+                "Listed": {
+                  "items": []
+                }
+              },
+              "arguments": {
+                "Listed": {
+                  "items": []
+                }
+              },
+              "error": null
+            },
             "source_location": {
               "file": "",
               "line": 16
@@ -113,7 +128,22 @@
           "Interaction": {
             "sender": "Client",
             "receiver": "comp.unit",
-            "message": "call()",
+            "message": {
+              "raw_label": "call()",
+              "qualifier": null,
+              "method_name": "call",
+              "template_arguments": {
+                "Listed": {
+                  "items": []
+                }
+              },
+              "arguments": {
+                "Listed": {
+                  "items": []
+                }
+              },
+              "error": null
+            },
             "source_location": {
               "file": "",
               "line": 16

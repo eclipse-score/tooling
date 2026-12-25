@@ -11,6 +11,9 @@
 // SPDX-License-Identifier: Apache-2.0
 ////////////////////////////////////////////////////////////////////////////////////
 
+include "../common/type_description.fbs";
+include "../common/call_label.fbs";
+
 namespace sequence_metamodel;
 
 table SourceLocation {
@@ -45,12 +48,12 @@ table Interaction {
     sender: string;
     /// Receiving participant
     receiver: string;
-    /// Method or message label
-    message: string;
     /// Source location for this interaction
     source_location: SourceLocation (required);
     /// Message sort (call, signal, reply, create, delete)
     kind: MessageKind = SynchCall;
+    /// raw_label is the text source; replies may have no parsed call fields.
+    message: call_label.CallLabel;
 }
 
 enum LifecycleAction : byte {
