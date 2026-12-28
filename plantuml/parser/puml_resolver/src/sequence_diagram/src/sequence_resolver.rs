@@ -209,7 +209,7 @@ mod sequence_resolver_tests {
             assert!(error.to_string().contains("expected a complete call label"));
             let finding = error.to_finding();
             assert_eq!(finding.rule(), "sequence-resolver.invalid-message-label");
-            assert_eq!(finding.locations(), &[source_location.clone()]);
+            assert_eq!(finding.locations(), std::slice::from_ref(source_location));
         }
     }
 

@@ -11,12 +11,9 @@
 # SPDX-License-Identifier: Apache-2.0
 # *******************************************************************************
 
-load("//sysmlv2/integration_test:test_rules.bzl", "sysmlv2_integration_test")
+load("//sysmlv2/integration_test:test_rules.bzl", "sysmlv2_source_test")
 
-sysmlv2_integration_test(
-    name = "test_architecture_hierarchy",
-    expected = "expected.json",
-    expected_architecture = "expected_architecture.json",
-    library = "//sysmlv2:architecture_test_library",
+sysmlv2_source_test(
+    name = "test_standard_library",
     model = "model.sysml",
 )

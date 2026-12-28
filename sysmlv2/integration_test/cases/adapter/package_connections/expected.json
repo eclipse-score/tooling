@@ -1,0 +1,67 @@
+{
+  "name": null,
+  "components": {
+    "PackageConnectionExample": {
+      "id": "PackageConnectionExample",
+      "name": "PackageConnectionExample",
+      "alias": null,
+      "parent_id": null,
+      "element_type": "Package",
+      "stereotype": null,
+      "relations": [],
+      "source_location": {"file": "arch_design.sysml", "line": 14}
+    },
+    "PackageConnectionExample.API": {
+      "id": "PackageConnectionExample.API",
+      "name": "API",
+      "alias": null,
+      "parent_id": "PackageConnectionExample",
+      "element_type": "Interface",
+      "stereotype": null,
+      "relations": [],
+      "source_location": {"file": "arch_design.sysml", "line": 16}
+    },
+    "PackageConnectionExample.Nested": {
+      "id": "PackageConnectionExample.Nested",
+      "name": "Nested",
+      "alias": null,
+      "parent_id": "PackageConnectionExample",
+      "element_type": "Package",
+      "stereotype": null,
+      "relations": [],
+      "source_location": {"file": "arch_design.sysml", "line": 23}
+    },
+    "PackageConnectionExample.Nested.consumer": {
+      "id": "PackageConnectionExample.Nested.consumer",
+      "name": "consumer",
+      "alias": null,
+      "parent_id": "PackageConnectionExample.Nested",
+      "element_type": "Component",
+      "stereotype": "unit",
+      "relations": [{
+        "target": "PackageConnectionExample.API",
+        "annotation": null,
+        "relation_type": "InterfaceBinding",
+        "source_role": "Required",
+        "source_location": {"file": "arch_design.sysml", "line": 21}
+      }],
+      "source_location": {"file": "arch_design.sysml", "line": 26}
+    },
+    "PackageConnectionExample.Nested.provider": {
+      "id": "PackageConnectionExample.Nested.provider",
+      "name": "provider",
+      "alias": null,
+      "parent_id": "PackageConnectionExample.Nested",
+      "element_type": "Component",
+      "stereotype": "unit",
+      "relations": [{
+        "target": "PackageConnectionExample.API",
+        "annotation": null,
+        "relation_type": "InterfaceBinding",
+        "source_role": "Provided",
+        "source_location": {"file": "arch_design.sysml", "line": 18}
+      }],
+      "source_location": {"file": "arch_design.sysml", "line": 25}
+    }
+  }
+}

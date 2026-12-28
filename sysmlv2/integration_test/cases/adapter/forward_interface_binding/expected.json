@@ -1,0 +1,57 @@
+{
+  "name": null,
+  "components": {
+    "sys": {
+      "id": "sys",
+      "name": "sys",
+      "alias": null,
+      "parent_id": null,
+      "element_type": "Component",
+      "stereotype": null,
+      "relations": [],
+      "source_location": {"file": "arch_design.sysml", "line": 16}
+    },
+    "sys.consumer": {
+      "id": "sys.consumer",
+      "name": "consumer",
+      "alias": null,
+      "parent_id": "sys",
+      "element_type": "Component",
+      "stereotype": null,
+      "relations": [{
+        "target": "sys.provider.Svc",
+        "annotation": null,
+        "relation_type": "InterfaceBinding",
+        "source_role": "Required",
+        "source_location": {"file": "arch_design.sysml", "line": 18}
+      }],
+      "source_location": {"file": "arch_design.sysml", "line": 17}
+    },
+    "sys.provider": {
+      "id": "sys.provider",
+      "name": "provider",
+      "alias": null,
+      "parent_id": "sys",
+      "element_type": "Component",
+      "stereotype": null,
+      "relations": [{
+        "target": "sys.provider.Svc",
+        "annotation": null,
+        "relation_type": "InterfaceBinding",
+        "source_role": "Provided",
+        "source_location": {"file": "arch_design.sysml", "line": 22}
+      }],
+      "source_location": {"file": "arch_design.sysml", "line": 20}
+    },
+    "sys.provider.Svc": {
+      "id": "sys.provider.Svc",
+      "name": "Svc",
+      "alias": null,
+      "parent_id": "sys.provider",
+      "element_type": "Interface",
+      "stereotype": null,
+      "relations": [],
+      "source_location": {"file": "arch_design.sysml", "line": 21}
+    }
+  }
+}

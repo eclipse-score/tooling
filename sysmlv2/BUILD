@@ -11,27 +11,36 @@
 # SPDX-License-Identifier: Apache-2.0
 # *******************************************************************************
 
+load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_test")
 load(":tool.bzl", "sysmlv2_library")
-load("@rules_rust//rust:defs.bzl", "rust_binary")
 
 package(default_visibility = ["//visibility:public"])
 
 exports_files([
     "README.md",
+    "score_architecture.sysml",
+    "sdk.BUILD",
     "sysmlv2.lock.json",
 ])
 
 rust_binary(
     name = "architecture_adapter",
-    srcs = ["adapter_cli.rs"],
+    srcs = ["main.rs"],
     deps = [
         "//sysmlv2/adapter:hierarchy_adapter",
         "//tools/metamodel/common:diagnostics",
         "//tools/metamodel/common:diagnostics_cli",
+        "//tools/serialization/flatbuffers/class:class_serializer",
         "//tools/serialization/flatbuffers/component:component_serializer",
         "@crates_score_tooling//:clap",
         "@crates_score_tooling//:serde_json",
     ],
+)
+
+rust_test(
+    name = "architecture_adapter_test",
+    compile_data = ["score_architecture.sysml"],
+    crate = ":architecture_adapter",
 )
 
 # Shares the standard-library directory and prepared snapshot.
@@ -40,9 +49,8 @@ sysmlv2_library(
 )
 
 sysmlv2_library(
-    name = "architecture_test_library",
-    srcs = ["score_architecture.sysml"],
-    visibility = ["//sysmlv2/integration_test:__subpackages__"],
+    name = "score_architecture_library",
+    include_score_vocabulary = True,
 )
 
 # Provides the platform-selected binary for actions and test data.

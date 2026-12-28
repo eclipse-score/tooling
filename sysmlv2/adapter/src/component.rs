@@ -11,21 +11,18 @@
 // SPDX-License-Identifier: Apache-2.0
 // *******************************************************************************
 
-//! Maps named SCORE part usages from toolkit full JSON to the component metamodel.
-
 use std::collections::{HashMap, HashSet};
 
-use crate::model::{usage_name, Element, Model, PortDefinitionReferences};
-use crate::{invalid, Architecture};
+use crate::{invalid, model::Model};
 use component_diagram::{
     ComponentRelationType, ComponentType, EndpointRole, LogicComponent, LogicRelation,
-    SourceLocation,
 };
 use diagnostics::ToolError;
+use sysmlv2_model::json::ElementRef;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Kind {
-    Design,
+    ArchitectureDesign,
     Seooc,
     Component,
     Unit,
@@ -34,7 +31,7 @@ enum Kind {
 }
 
 const MARKERS: [(&str, Kind); 6] = [
-    ("ArchitectureDesignSCORE", Kind::Design),
+    ("ArchitectureDesignSCORE", Kind::ArchitectureDesign),
     ("SEooCSCORE", Kind::Seooc),
     ("ComponentSCORE", Kind::Component),
     ("UnitSCORE", Kind::Unit),
@@ -43,424 +40,454 @@ const MARKERS: [(&str, Kind); 6] = [
 ];
 
 struct Converter<'a> {
-    model: Model<'a>,
-    markers: HashMap<&'a str, Kind>,
+    /// SDK session and model queries.
+    model: &'a mut Model,
+    /// SDK element handles for SCORE markers and their corresponding kinds.
+    markers: Vec<(ElementRef, Kind)>,
+    /// Generated nodes keyed by fully qualified ID.
+    components: HashMap<String, LogicComponent>,
+    pending_ports: Vec<(ElementRef, String)>,
+    pending_connections: Vec<(ElementRef, String)>,
 }
 
 impl<'a> Converter<'a> {
-    fn new(model: &'a [Element], library: &'a [Element]) -> Result<Self, ToolError> {
-        let mut indexed = Self {
-            model: Model::new(model, library)?,
-            markers: HashMap::new(),
-        };
-        let packages: Vec<_> = library
-            .iter()
-            .filter(|element| {
-                element.kind == "Package"
-                    && element.declared_name.as_deref() == Some("SCOREArchitectureDefinitions")
-            })
-            .collect();
-        let [package] = packages.as_slice() else {
-            return Err(invalid(
-                "Library must contain exactly one SCOREArchitectureDefinitions package",
-            ));
-        };
-        for reference in &package.owned_relationship {
-            let membership = indexed.model.get(&reference.id)?;
-            if membership.kind != "OwningMembership" {
-                continue;
-            }
-            let member = indexed.model.member(membership)?;
-            for (name, kind) in MARKERS {
-                if member.declared_name.as_deref() == Some(name) {
-                    let metaclass = match kind {
-                        Kind::PublicApi | Kind::InternalApi => "PortDefinition",
-                        _ => "PartDefinition",
-                    };
-                    if member.kind != metaclass
-                        || indexed.markers.values().any(|value| *value == kind)
-                    {
-                        return Err(invalid(format!("Invalid or duplicate SCORE marker {name}")));
-                    }
-                    indexed.markers.insert(&member.id, kind);
+    fn new(model: &'a mut Model) -> Result<Self, ToolError> {
+        let package = model
+            .session
+            .resolved()
+            .resolve_qualified("SCOREArchitectureDefinitions")
+            .ok_or_else(|| invalid("Library must contain SCOREArchitectureDefinitions"))?;
+        let members = model.session.resolved_ref().owned_members(package);
+        let mut markers = Vec::new();
+        for (name, kind) in MARKERS {
+            let definitions: Vec<_> = members
+                .iter()
+                .copied()
+                .filter(|e| model.session.resolved_ref().element_name(*e) == Some(name))
+                .collect();
+            let [definition] = definitions.as_slice() else {
+                return Err(invalid(format!("Invalid or missing SCORE marker {name}")));
+            };
+            let metaclass = match kind {
+                Kind::PublicApi | Kind::InternalApi => "PortDefinition",
+                Kind::ArchitectureDesign | Kind::Seooc | Kind::Component | Kind::Unit => {
+                    "PartDefinition"
                 }
+            };
+            if model.kind(*definition) != metaclass {
+                return Err(invalid(format!("Invalid SCORE marker {name}")));
             }
+            markers.push((*definition, kind));
         }
-        if indexed.markers.len() != MARKERS.len() {
-            return Err(invalid(
-                "Library is missing SCORE architecture marker definitions",
-            ));
-        }
-        Ok(indexed)
+        Ok(Self {
+            model,
+            markers,
+            components: HashMap::new(),
+            pending_ports: Vec::new(),
+            pending_connections: Vec::new(),
+        })
     }
 
-    fn add_packages(
-        &self,
-        element: &Element,
-        components: &mut HashMap<String, LogicComponent>,
-        source: &str,
-    ) -> Result<Option<String>, ToolError> {
-        let mut parent: Option<String> = None;
-        for package in self.model.package_owners(element)? {
-            let name = usage_name(package)?;
-            let id = match &parent {
-                Some(parent) => format!("{parent}.{name}"),
-                None => name.to_string(),
-            };
-            let node = LogicComponent {
-                id: id.clone(),
-                name: Some(name.to_string()),
-                alias: None,
-                parent_id: parent,
-                element_type: ComponentType::Package,
-                stereotype: None,
-                relations: Vec::new(),
-                source_location: SourceLocation::new(source.to_string(), 0),
-            };
-            if let Some(existing) = components.get(&id) {
-                if existing != &node {
-                    return Err(invalid(format!("Duplicate architecture path {id:?}")));
-                }
-            } else {
-                components.insert(id.clone(), node);
+    fn classify(&mut self, definition: ElementRef) -> Result<Option<Kind>, ToolError> {
+        self.model.complete_inheritance(definition)?;
+        let kinds: Vec<_> = self
+            .markers
+            .iter()
+            .filter_map(|(marker, kind)| {
+                self.model
+                    .session
+                    .resolved()
+                    .conforms(definition, *marker)
+                    .then_some(*kind)
+            })
+            .collect();
+        match kinds.as_slice() {
+            [] => Ok(None),
+            [kind] => Ok(Some(*kind)),
+            _ => Err(invalid("Conflicting SCORE classifications")),
+        }
+    }
+
+    fn insert(&mut self, node: LogicComponent) -> Result<(), ToolError> {
+        if let Some(previous) = self.components.get(&node.id) {
+            if previous != &node {
+                return Err(invalid(format!(
+                    "Duplicate architecture path {:?}",
+                    node.id
+                )));
             }
-            parent = Some(id);
+        } else {
+            self.components.insert(node.id.clone(), node);
+        }
+        Ok(())
+    }
+
+    fn add_packages(&mut self, e: ElementRef) -> Result<Option<String>, ToolError> {
+        let mut parent = None;
+        for package in self.model.package_owners(e)? {
+            parent = Some(if self.model.kind(package) == "PartUsage" {
+                let id = path(parent.as_deref(), &self.model.name(package)?);
+                if !self.components.contains_key(&id) {
+                    return Err(invalid(
+                        "Interface owner is not an expanded architectural part",
+                    ));
+                }
+                id
+            } else {
+                self.add_package(package, parent)?
+            });
         }
         Ok(parent)
     }
 
-    fn classify(&self, usage: &Element) -> Result<Option<Kind>, ToolError> {
-        let mut kinds = Vec::new();
-        for ancestor in self.model.ancestry(self.model.definition(usage)?)? {
-            if let Some(kind) = self.markers.get(ancestor.id.as_str()) {
-                if !kinds.contains(kind) {
-                    kinds.push(*kind);
-                }
-            }
-        }
-        match kinds.as_slice() {
-            [] => Ok(None),
-            [kind] => Ok(Some(*kind)),
-            _ => Err(invalid(format!(
-                "Part {:?} has conflicting SCORE classifications",
-                usage.id
-            ))),
-        }
+    fn add_package(
+        &mut self,
+        namespace: ElementRef,
+        parent: Option<String>,
+    ) -> Result<String, ToolError> {
+        let name = self.model.name(namespace)?;
+        let id = path(parent.as_deref(), &name);
+        self.insert(LogicComponent {
+            id: id.clone(),
+            name: Some(name),
+            alias: None,
+            parent_id: parent,
+            element_type: ComponentType::Package,
+            stereotype: None,
+            relations: Vec::new(),
+            source_location: self.model.source(namespace)?,
+        })?;
+        Ok(id)
     }
 
-    fn children(&self, usage: &'a Element) -> Result<Vec<&'a Element>, ToolError> {
-        let ancestors = self.model.ancestry(self.model.definition(usage)?)?;
-        let mut children = Vec::new();
-        let mut seen = HashSet::new();
-        for owner in std::iter::once(usage).chain(ancestors) {
-            for reference in &owner.owned_relationship {
-                let relationship = self.model.get(&reference.id)?;
-                match relationship.kind.as_str() {
-                    "FeatureMembership" => {
-                        let child = self.model.member(relationship)?;
-                        if !matches!(child.kind.as_str(), "PartUsage" | "PortUsage") {
-                            return Err(invalid(format!(
-                                "Adapter does not support {} {:?} in {:?}",
-                                child.kind, child.id, owner.id
-                            )));
-                        }
-                        if seen.insert(child.id.as_str()) {
-                            children.push(child);
-                        }
-                    }
-                    "Redefinition" => {
-                        return Err(invalid(format!(
-                            "Part redefinition is not supported at {:?}",
-                            owner.id
-                        )));
-                    }
-                    _ => {}
-                }
-            }
-        }
-        Ok(children)
-    }
-
-    fn public_interface(
-        &self,
-        port: &Element,
-        owner: &str,
-        components: &mut HashMap<String, LogicComponent>,
-        source: &str,
-    ) -> Result<(), ToolError> {
-        usage_name(port)?;
-        let references = port
-            .port_definition
-            .as_ref()
-            .map(PortDefinitionReferences::as_slice)
-            .ok_or_else(|| {
-                invalid(format!(
-                    "Port {:?} is missing full-JSON portDefinition",
-                    port.id
-                ))
-            })?;
-        let [reference] = references else {
-            return Err(invalid(format!(
-                "Port {:?} must have exactly one port definition",
-                port.id
-            )));
+    fn port_contract(&mut self, port: ElementRef) -> Result<(ElementRef, EndpointRole), ToolError> {
+        self.model.name(port)?;
+        self.model.reject_redefinition(port)?;
+        let types = self.model.session.resolved().typings(port);
+        let [typed] = types.as_slice() else {
+            return Err(invalid("Port must have exactly one port definition"));
         };
-        let typed_definition = self.model.get(&reference.id)?;
-        // SCORE roles follow port-definition typing.
-        let (definition, source_role) = match typed_definition.kind.as_str() {
-            "PortDefinition" => (typed_definition, EndpointRole::Provided),
+        let (definition, role) = match self.model.kind(*typed) {
+            "PortDefinition" => (*typed, EndpointRole::Provided),
             "ConjugatedPortDefinition" => {
-                let original = typed_definition
-                    .original_port_definition
-                    .as_ref()
-                    .ok_or_else(|| {
-                        invalid(format!(
-                            "Conjugated port definition {:?} is missing originalPortDefinition",
-                            typed_definition.id
-                        ))
-                    })?;
-                let original = self.model.get(&original.id)?;
-                if original.kind != "PortDefinition" {
-                    return Err(invalid(format!(
-                        "Conjugated port definition {:?} must reference an ordinary PortDefinition",
-                        typed_definition.id
-                    )));
+                let original = self.model.reference(*typed, "originalPortDefinition")?;
+                if self.model.kind(original) != "PortDefinition" {
+                    return Err(invalid(
+                        "Conjugated typing must reference an ordinary PortDefinition",
+                    ));
                 }
                 (original, EndpointRole::Required)
             }
-            _ => {
-                return Err(invalid(format!(
-                    "Port {:?} has unsupported typing {}",
-                    port.id, typed_definition.kind
-                )))
-            }
+            kind => return Err(invalid(format!("Port has unsupported typing {kind}"))),
         };
-        let ancestors = self.model.ancestry(definition)?;
-        let kinds: HashSet<_> = ancestors
+        Ok((definition, role))
+    }
+
+    fn interface_binding(&mut self, port: ElementRef, owner: &str) -> Result<(), ToolError> {
+        let (definition, role) = self.port_contract(port)?;
+        let kind = self.classify(definition)?;
+        if !matches!(kind, Some(Kind::PublicApi | Kind::InternalApi)) {
+            return Err(invalid("Port must specialize a SCORE API port type"));
+        }
+        if self
+            .model
+            .session
+            .resolved_ref()
+            .owned_relationships(port)
             .iter()
-            .filter_map(|ancestor| self.markers.get(ancestor.id.as_str()).copied())
-            .collect();
-        if kinds.len() != 1 || !kinds.contains(&Kind::PublicApi) {
-            return Err(invalid(format!(
-                "Port {:?} must specialize only PublicApiPortSCORE",
-                port.id
-            )));
+            .any(|relationship| self.model.kind(*relationship) == "FeatureMembership")
+        {
+            return Err(invalid("Port usage features are not supported"));
         }
-        if components[owner].stereotype.as_deref() != Some("SEooC") {
-            return Err(invalid(format!(
-                "Public port {:?} must belong to a SEooC",
-                port.id
-            )));
+        // TODO: Decide whether public bindings must be restricted to SEooC owners.
+        if kind == Some(Kind::PublicApi)
+            && self
+                .components
+                .get(owner)
+                .and_then(|n| n.stereotype.as_deref())
+                != Some("SEooC")
+        {
+            return Err(invalid("Public port must belong to a SEooC"));
         }
-        for element in std::iter::once(port).chain(ancestors) {
-            for reference in &element.owned_relationship {
-                let relationship = self.model.get(&reference.id)?;
-                if matches!(
-                    relationship.kind.as_str(),
-                    "FeatureMembership" | "Redefinition"
-                ) {
-                    return Err(invalid(format!(
-                        "Public interface features or redefinitions are not supported at {:?}",
-                        element.id
-                    )));
-                }
+        let id = self.interface_definition(definition, kind == Some(Kind::InternalApi))?;
+        let relation = LogicRelation {
+            target: id,
+            annotation: None,
+            relation_type: ComponentRelationType::InterfaceBinding,
+            source_role: role,
+            source_location: self.model.source(port)?,
+        };
+        let node = self
+            .components
+            .get_mut(owner)
+            .expect("Expanded owner exists");
+        if !node
+            .relations
+            .iter()
+            .any(|r| r.target == relation.target && r.source_role == relation.source_role)
+        {
+            node.relations.push(relation);
+        }
+        Ok(())
+    }
+
+    fn interface_definition(
+        &mut self,
+        definition: ElementRef,
+        internal: bool,
+    ) -> Result<String, ToolError> {
+        let mut owners = self.model.declaration_owners(definition);
+        for e in owners.drain(..) {
+            if self
+                .model
+                .session
+                .resolved_ref()
+                .owned_relationships(e)
+                .iter()
+                .any(|r| {
+                    self.model.kind(*r) == "Redefinition"
+                        || (!internal && self.model.kind(*r) == "FeatureMembership")
+                })
+            {
+                return Err(invalid(
+                    "Public interface features or redefinitions are not supported",
+                ));
             }
         }
-        let name = usage_name(definition)?;
-        let scope = self.model.package_path(definition)?;
-        for other in self.model.elements.values().filter(|other| {
-            other.kind == "PortDefinition"
-                && other.id != definition.id
-                && other.declared_name.as_deref() == Some(name)
-        }) {
-            if self.model.package_path(other)? == scope {
+        let qualified = self
+            .model
+            .session
+            .resolved()
+            .element_qualified_name(definition)
+            .ok_or_else(|| invalid("Interface definition has no qualified name"))?;
+        for other in self
+            .model
+            .session
+            .resolved_ref()
+            .elements_of_metaclass("PortDefinition")
+        {
+            if other != definition
+                && self
+                    .model
+                    .session
+                    .resolved()
+                    .element_qualified_name(other)
+                    .as_deref()
+                    == Some(&qualified)
+            {
                 return Err(invalid(format!(
-                    "Ambiguous public interface name {name:?} in package {scope:?}"
+                    "Ambiguous public interface name {qualified:?}"
                 )));
             }
         }
-        let parent_id = self.add_packages(definition, components, source)?;
-        let interface_id = match &parent_id {
-            Some(parent) => format!("{parent}.{name}"),
-            None => name.to_string(),
-        };
-        let interface = LogicComponent {
-            id: interface_id.clone(),
-            name: Some(name.to_string()),
+        let name = self.model.name(definition)?;
+        let parent = self.add_packages(definition)?;
+        let id = path(parent.as_deref(), &name);
+        self.insert(LogicComponent {
+            id: id.clone(),
+            name: Some(name),
             alias: None,
-            parent_id,
+            parent_id: parent,
             element_type: ComponentType::Interface,
             stereotype: None,
             relations: Vec::new(),
-            source_location: SourceLocation::new(source.to_string(), 0),
+            source_location: self.model.source(definition)?,
+        })?;
+        Ok(id)
+    }
+
+    // Validates connect statements but generates no metamodel elements for them.
+    fn connection(&mut self, connection: ElementRef, owner: Option<&str>) -> Result<(), ToolError> {
+        self.model.reject_redefinition(connection)?;
+        let ends = self
+            .model
+            .session
+            .resolved()
+            .connector_end_targets(connection);
+        let [left, right] = ends.as_slice() else {
+            return Err(invalid(
+                "Connection must have exactly two resolved port ends",
+            ));
         };
-        if let Some(existing) = components.get(&interface_id) {
-            if existing != &interface {
-                return Err(invalid(format!(
-                    "Duplicate architecture path {interface_id:?}"
-                )));
+        let mut contracts = Vec::new();
+        for end in [left, right] {
+            if end.spelling.is_some() || end.chain.len() < 2 {
+                return Err(invalid("Connection must reference a contained part's port"));
             }
-        } else {
-            components.insert(interface_id.clone(), interface);
+            let (port, parts) = end.chain.split_last().expect("Nonempty connection chain");
+            // TODO: Resolve namespace-qualified endpoints by SDK identity, not the connection owner's scope.
+            let mut id = owner.map(str::to_owned);
+            for part in parts {
+                if self.model.kind(*part) != "PartUsage" {
+                    return Err(invalid("Connection path must contain only part usages"));
+                }
+                id = Some(path(id.as_deref(), &self.model.name(*part)?));
+            }
+            if self.model.kind(*port) != "PortUsage" {
+                return Err(invalid("Connection endpoint must be a port"));
+            }
+            let (definition, role) = self.port_contract(*port)?;
+            if self.classify(definition)? != Some(Kind::InternalApi) {
+                return Err(invalid("Connection must bind internal API ports"));
+            }
+            let interface = self
+                .model
+                .session
+                .resolved()
+                .element_qualified_name(definition)
+                .ok_or_else(|| invalid("Connection interface has no qualified name"))?
+                .replace("::", ".");
+            let id = id.expect("Connection chain contains at least one part");
+            if !self.components.get(&id).is_some_and(|node| {
+                node.relations
+                    .iter()
+                    .any(|relation| relation.target == interface && relation.source_role == role)
+            }) {
+                return Err(invalid(
+                    "Connection endpoint has no exported interface binding",
+                ));
+            }
+            contracts.push((definition, role));
         }
-        let relation = LogicRelation {
-            target: interface_id,
-            annotation: None,
-            relation_type: ComponentRelationType::InterfaceBinding,
-            source_role,
-            source_location: SourceLocation::new(source.to_string(), 0),
-        };
-        let owner = components
-            .get_mut(owner)
-            .expect("Expanded port owner exists");
-        if !owner.relations.contains(&relation) {
-            owner.relations.push(relation);
+        if contracts[0].0 != contracts[1].0 || contracts[0].1 == contracts[1].1 {
+            return Err(invalid(
+                "Connection requires the same API contract with opposite port roles",
+            ));
         }
         Ok(())
     }
 
     fn expand(
-        &self,
-        usage: &'a Element,
-        parent: Option<&str>,
-        active: &mut HashSet<&'a str>,
-        source: &str,
-        components: &mut HashMap<String, LogicComponent>,
+        &mut self,
+        usage: ElementRef,
+        parent: Option<String>,
+        active: &mut HashSet<ElementRef>,
     ) -> Result<(), ToolError> {
-        let is_entry = active.is_empty();
+        let entry = active.is_empty();
         let definition = self.model.definition(usage)?;
-        if !active.insert(&definition.id) {
-            return Err(invalid(format!(
-                "Recursive part composition at {:?}",
-                usage.id
-            )));
+        if !active.insert(usage) || definition.is_some_and(|definition| !active.insert(definition))
+        {
+            return Err(invalid("Recursive part composition"));
         }
-        let name = usage_name(usage)?;
-        let kind = self.classify(usage)?.ok_or_else(|| {
-            invalid(format!(
-                "Part {:?} does not specialize a SCORE architecture type",
-                usage.id
-            ))
+        if !entry && self.model.session.resolved_ref().is_composite(usage) != Some(true) {
+            return Err(invalid("Part must be composite"));
+        }
+        let name = self.model.name(usage)?;
+        let kind = self.classify(usage)?;
+        let id = path(parent.as_deref(), &name);
+        let (element_type, stereotype) = match kind {
+            // TODO: Decide whether to retain architecture designs as packages or omit them.
+            Some(Kind::ArchitectureDesign) => (ComponentType::Package, None),
+            Some(Kind::Seooc) => (ComponentType::Package, Some("SEooC")),
+            Some(Kind::Component) => (ComponentType::Component, Some("component")),
+            Some(Kind::Unit) => (ComponentType::Component, Some("unit")),
+            None => (ComponentType::Component, None),
+            _ => return Err(invalid("Unsupported part classification")),
+        };
+        if self.components.contains_key(&id) {
+            return Err(invalid(format!("Duplicate architecture path {id:?}")));
+        }
+        self.insert(LogicComponent {
+            id: id.clone(),
+            name: Some(name),
+            // TODO: Support SysML short names as metamodel aliases.
+            alias: None,
+            parent_id: parent,
+            element_type,
+            stereotype: stereotype.map(str::to_owned),
+            relations: Vec::new(),
+            source_location: self.model.source(usage)?,
         })?;
-        if !is_entry && usage.is_composite != Some(true) {
-            return Err(invalid(format!("Part {:?} must be composite", usage.id)));
-        }
-        let id = match parent {
-            Some(parent) => format!("{parent}.{name}"),
-            None => name.to_string(),
-        };
-        let next_parent = if kind == Kind::Design {
-            if !is_entry {
-                return Err(invalid(
-                    "Nested architecture design roots are not supported",
-                ));
+        let children = self.model.children(usage, definition)?;
+        for child in children {
+            if self.model.kind(child) == "ConnectionUsage" {
+                self.pending_connections.push((child, id.clone()));
+                continue;
             }
-            parent
-        } else {
-            let (element_type, stereotype) = match kind {
-                Kind::Seooc => (ComponentType::Package, "SEooC"),
-                Kind::Component => (ComponentType::Component, "component"),
-                Kind::Unit => (ComponentType::Component, "unit"),
-                Kind::Design => unreachable!(),
-                Kind::PublicApi | Kind::InternalApi => unreachable!(),
-            };
-            let component = LogicComponent {
-                id: id.clone(),
-                name: Some(name.to_string()),
-                alias: None,
-                parent_id: parent.map(str::to_string),
-                element_type,
-                stereotype: Some(stereotype.to_string()),
-                relations: Vec::new(),
-                source_location: SourceLocation::new(source.to_string(), 0),
-            };
-            if components.insert(id.clone(), component).is_some() {
-                return Err(invalid(format!("Duplicate architecture path {id:?}")));
-            }
-            Some(id.as_str())
-        };
-        for child in self.children(usage)? {
-            if child.kind == "PortUsage" {
-                let owner = next_parent.ok_or_else(|| {
-                    invalid("Architecture design containers cannot own public ports")
-                })?;
-                self.public_interface(child, owner, components, source)?;
+            if self.model.kind(child) == "PortUsage" {
+                if kind == Some(Kind::ArchitectureDesign) {
+                    return Err(invalid(
+                        "Architecture design containers cannot own public ports",
+                    ));
+                }
+                self.pending_ports.push((child, id.clone()));
             } else {
-                self.expand(child, next_parent, active, source, components)?;
+                self.expand(child, Some(id.clone()), active)?;
             }
         }
-        active.remove(definition.id.as_str());
+        if let Some(definition) = definition {
+            active.remove(&definition);
+        }
+        active.remove(&usage);
         Ok(())
+    }
+
+    fn convert(
+        mut self,
+        sources: &HashSet<String>,
+    ) -> Result<HashMap<String, LogicComponent>, ToolError> {
+        for usage in self
+            .model
+            .session
+            .resolved_ref()
+            .elements_of_metaclass("PartUsage")
+        {
+            if !self.model.in_sources(usage, sources) {
+                continue;
+            }
+            if self
+                .model
+                .session
+                .resolved()
+                .owner(usage)
+                .is_some_and(|owner| !matches!(self.model.kind(owner), "Package" | "Namespace"))
+            {
+                continue;
+            }
+            let parent = self.add_packages(usage)?;
+            self.expand(usage, parent, &mut HashSet::new())?;
+        }
+        for (port, owner) in std::mem::take(&mut self.pending_ports) {
+            self.interface_binding(port, &owner)?;
+        }
+        for (connection, owner) in std::mem::take(&mut self.pending_connections) {
+            self.connection(connection, Some(&owner))?;
+        }
+        for connection in self
+            .model
+            .session
+            .resolved_ref()
+            .elements_of_metaclass("ConnectionUsage")
+        {
+            if !self.model.in_sources(connection, sources) {
+                continue;
+            }
+            if self
+                .model
+                .session
+                .resolved()
+                .owner(connection)
+                .is_some_and(|owner| !matches!(self.model.kind(owner), "Package" | "Namespace"))
+            {
+                continue;
+            }
+            let parent = self.add_packages(connection)?;
+            self.connection(connection, parent.as_deref())?;
+        }
+        Ok(self.components)
     }
 }
 
-pub fn adapt(
-    model_json: &str,
-    library_json: &str,
-    source: &str,
-) -> Result<Architecture, ToolError> {
-    let model: Vec<Element> = serde_json::from_str(model_json)
-        .map_err(|error| invalid(format!("Invalid model JSON: {error}")))?;
-    let library: Vec<Element> = serde_json::from_str(library_json)
-        .map_err(|error| invalid(format!("Invalid library JSON: {error}")))?;
-    let indexed = Converter::new(&model, &library)?;
-    let mut roots = Vec::new();
-    let mut seooc_roots = Vec::new();
-    for element in &model {
-        if element.kind != "PartUsage" {
-            continue;
-        }
-        let kind = indexed.classify(element)?;
-        if kind == Some(Kind::Design) {
-            roots.push(element);
-        } else if kind == Some(Kind::Seooc) {
-            let top_level = match &element.owner {
-                Some(owner) => matches!(
-                    indexed.model.get(&owner.id)?.kind.as_str(),
-                    "Package" | "Namespace"
-                ),
-                None => true,
-            };
-            if top_level {
-                seooc_roots.push(element);
-            }
-        }
+fn path(parent: Option<&str>, name: &str) -> String {
+    match parent {
+        Some(parent) => format!("{parent}.{name}"),
+        None => name.to_owned(),
     }
-    let has_design_root = !roots.is_empty();
-    if roots.is_empty() {
-        roots = seooc_roots;
-    } else if !seooc_roots.is_empty() {
-        return Err(invalid(
-            "Architecture design roots cannot be mixed with top-level SEooC roots",
-        ));
-    }
-    let [root] = roots.as_slice() else {
-        return Err(invalid(format!(
-            "Expected exactly one architecture design or top-level SEooC part usage, found {}",
-            roots.len()
-        )));
-    };
-    let mut components = HashMap::new();
-    let parent = indexed.add_packages(root, &mut components, source)?;
-    let package_count = components.len();
-    indexed.expand(
-        root,
-        parent.as_deref(),
-        &mut HashSet::new(),
-        source,
-        &mut components,
-    )?;
-    if components.len() == package_count {
-        return Err(invalid(
-            "Architecture design contains no architecture parts",
-        ));
-    }
-    Ok(Architecture {
-        name: if has_design_root {
-            Some(usage_name(root)?.to_string())
-        } else {
-            None
-        },
-        components,
-    })
+}
+
+pub(crate) fn convert(
+    model: &mut Model,
+    sources: &HashSet<String>,
+) -> Result<HashMap<String, LogicComponent>, ToolError> {
+    Converter::new(model)?.convert(sources)
 }

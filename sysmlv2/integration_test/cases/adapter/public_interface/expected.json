@@ -9,7 +9,7 @@
       "element_type": "Package",
       "stereotype": null,
       "relations": [],
-      "source_location": {"file": "model.json", "line": 0}
+      "source_location": {"file": "arch_design.sysml", "line": 14}
     },
     "SeoocArchitecture.PlatformAPI": {
       "id": "SeoocArchitecture.PlatformAPI",
@@ -19,7 +19,7 @@
       "element_type": "Interface",
       "stereotype": null,
       "relations": [],
-      "source_location": {"file": "model.json", "line": 0}
+      "source_location": {"file": "arch_design.sysml", "line": 18}
     },
     "SeoocArchitecture.SampleLibraryAPI": {
       "id": "SeoocArchitecture.SampleLibraryAPI",
@@ -29,7 +29,7 @@
       "element_type": "Interface",
       "stereotype": null,
       "relations": [],
-      "source_location": {"file": "model.json", "line": 0}
+      "source_location": {"file": "arch_design.sysml", "line": 17}
     },
     "SeoocArchitecture.safety_software_seooc_example": {
       "id": "SeoocArchitecture.safety_software_seooc_example",
@@ -44,17 +44,17 @@
           "annotation": null,
           "relation_type": "InterfaceBinding",
           "source_role": "Provided",
-          "source_location": {"file": "model.json", "line": 0}
+          "source_location": {"file": "arch_design.sysml", "line": 22}
         },
         {
           "target": "SeoocArchitecture.PlatformAPI",
           "annotation": null,
           "relation_type": "InterfaceBinding",
           "source_role": "Required",
-          "source_location": {"file": "model.json", "line": 0}
+          "source_location": {"file": "arch_design.sysml", "line": 25}
         }
       ],
-      "source_location": {"file": "model.json", "line": 0}
+      "source_location": {"file": "arch_design.sysml", "line": 28}
     }
   }
 }

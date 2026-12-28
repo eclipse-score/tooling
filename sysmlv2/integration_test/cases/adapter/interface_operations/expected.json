@@ -1,0 +1,40 @@
+{
+  "name": "",
+  "entities": [{
+    "id": "SeoocArchitecture.InternalInterface",
+    "name": "InternalInterface",
+    "enclosing_namespace_id": "SeoocArchitecture",
+    "stereotypes": [],
+    "entity_type": "Interface",
+    "type_aliases": [],
+    "variables": [],
+    "methods": [{
+      "name": "GetData",
+      "return_type": null,
+      "visibility": "public",
+      "parameters": [
+        {
+          "name": "binding",
+          "param_type": {"raw_text": "SeoocArchitecture::BindingType"},
+          "direction": "in",
+          "is_variadic": false
+        }, 
+        {
+          "name": "result",
+          "param_type": {"raw_text": "SeoocArchitecture::Data"},
+          "direction": "out",
+          "multiplicity": "0..1",
+          "is_variadic": false
+        }
+      ],
+      "template_parameters": null,
+      "modifiers": ["Abstract"],
+      "source_location": {"file": "api_design.sysml", "line": 26}
+    }],
+    "template_parameters": null,
+    "enum_literals": [],
+    "relationships": [],
+    "source_location": {"file": "api_design.sysml", "line": 20}
+  }],
+  "free_functions": []
+}

@@ -123,7 +123,10 @@ use_repo(
 # Rust Toolchain
 ###############################################################################
 rust = use_extension("@rules_rust//rust:extensions.bzl", "rust")
-rust.toolchain(edition = "2021")
+rust.toolchain(
+    edition = "2021",
+    versions = ["1.97.0"],
+)
 use_repo(rust, "rust_toolchains")
 
 register_toolchains("@rust_toolchains//:all")
@@ -166,7 +169,10 @@ crate.spec(
     version = "~1.0",
 )
 crate.spec(
-    features = ["preserve_order"],
+    features = [
+        "float_roundtrip",
+        "preserve_order",
+    ],
     package = "serde_json",
     version = "~1.0",
 )
@@ -201,6 +207,41 @@ crate.spec(
 crate.spec(
     package = "assert-json-diff",
     version = "~2.0.0",
+)
+
+# SysML SDK semantic model dependencies.
+crate.spec(
+    package = "num-bigint",
+    version = "~0.4",
+)
+crate.spec(
+    package = "num-integer",
+    version = "~0.1",
+)
+crate.spec(
+    package = "num-rational",
+    version = "~0.4",
+)
+crate.spec(
+    package = "num-traits",
+    version = "~0.2",
+)
+crate.spec(
+    package = "memmap2",
+    version = "~0.9",
+)
+crate.spec(
+    package = "sha1_smol",
+    version = "~1.0",
+)
+crate.spec(
+    features = [
+        "serde",
+        "v4",
+        "v5",
+    ],
+    package = "uuid",
+    version = "~1.0",
 )
 
 # Annotations for libclang
@@ -254,6 +295,20 @@ crate.from_specs(
     lockfile = "//:cargo-bazel-lock.json",
 )
 use_repo(crate, "crates_score_tooling")
+
+###############################################################################
+# SysML SDK
+###############################################################################
+http_archive = use_repo_rule("@bazel_tools//tools/build_defs/repo:http.bzl", "http_archive")
+
+http_archive(
+    name = "sysmlv2_sdk",
+    build_file = "//sysmlv2:sdk.BUILD",
+    sha256 = "ddffefeb5198228766a0353719485fc75fbb2741e718f67c04fec25ee8ad2100",
+    strip_prefix = "sysml-toolkit-898a13442cd82dd75f63983ea1065b329653d3ab",
+    type = "tar.gz",
+    urls = ["https://codeload.github.com/Open-MBEE/sysml-toolkit/tar.gz/898a13442cd82dd75f63983ea1065b329653d3ab"],
+)
 
 ###############################################################################
 # Python Toolchain

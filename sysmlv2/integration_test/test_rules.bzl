@@ -16,36 +16,17 @@
 load("@rules_rust//rust:defs.bzl", "rust_test")
 load("//sysmlv2:tool.bzl", "SYSMLV2_ACTION_ENV")
 
-def sysmlv2_integration_test(name, model, expected, library = Label("//sysmlv2:standard_library"), expected_architecture = None):
-    """Checks full model JSON against a golden file using the actual CLI.
+def _output_group(name, target, group):
+    native.filegroup(
+        name = name,
+        srcs = [target],
+        output_group = group,
+    )
+    return ":" + name
 
-    Args:
-        name: Test target name.
-        model: SysML model source.
-        expected: Expected full model JSON with canonicalized model IDs.
-        library: Prepared model library; defaults to the shared standard library.
-        expected_architecture: Optional adapter metamodel golden; also runs the architecture validator.
-    """
-    tool = Label("//sysmlv2:sysmlv2")
-    data = [model, library, expected, tool]
-    env = dict(SYSMLV2_ACTION_ENV, **{
-        "EXPECTED_PATH": "$(rootpath {})".format(expected),
-        "LIBRARY_PATH": "$(rootpath {})".format(library),
-        "MODEL_PATH": "$(rootpath {})".format(model),
-        "TOOL_PATH": "$(rootpath {})".format(tool),
-    })
-    if expected_architecture != None:
-        adapter = Label("//sysmlv2/adapter:adapter")
-        validator = Label("//validation/core:validation_cli")
-        data.extend([adapter, validator, expected_architecture])
-        env.update({
-            "ADAPTER_PATH": "$(rootpath {})".format(adapter),
-            "EXPECTED_ARCHITECTURE_PATH": "$(rootpath {})".format(expected_architecture),
-            "VALIDATOR_PATH": "$(rootpath {})".format(validator),
-        })
+def _model_test(name, data, env):
     rust_test(
         name = name,
-        use_libtest_harness = False,
         srcs = [Label("//sysmlv2/integration_test:model_test.rs")],
         data = data,
         env = env,
@@ -54,3 +35,40 @@ def sysmlv2_integration_test(name, model, expected, library = Label("//sysmlv2:s
             "@crates_score_tooling//:serde_json",
         ],
     )
+
+def sysmlv2_source_test(name, model, library = Label("//sysmlv2:standard_library")):
+    """Checks SysML source validity with the toolkit's strict check.
+
+    Args:
+        name: Test target name.
+        model: SysML model source.
+        library: Prepared model library; defaults to the shared standard library.
+    """
+    tool = Label("//sysmlv2:sysmlv2")
+    env = dict(SYSMLV2_ACTION_ENV)
+    env.update({
+        "LIBRARY_PATH": "$(rootpath {})".format(library),
+        "MODEL_PATH": "$(rootpath {})".format(model),
+        "TOOL_PATH": "$(rootpath {})".format(tool),
+    })
+    _model_test(name, [model, library, tool], env)
+
+def sysmlv2_adapter_test(name, architecture, view, expected):
+    """Compares one built metamodel with its golden.
+
+    Args:
+        name: Test target name.
+        architecture: Prebuilt sysmlv2_architecture target.
+        view: View to compare: component or class.
+        expected: Metamodel JSON golden.
+    """
+    if view not in ["component", "class"]:
+        fail("view must be component or class")
+    group = "api_metamodel" if view == "class" else "component_metamodel"
+    metamodel = _output_group(name + "_metamodel", architecture, group)
+    data = [expected, metamodel]
+    env = {
+        "EXPECTED_PATH": "$(rootpath {})".format(expected),
+        "METAMODEL_PATH": "$(rootpath {})".format(metamodel),
+    }
+    _model_test(name, data, env)

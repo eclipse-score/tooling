@@ -11,7 +11,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # *******************************************************************************
 load("@flatbuffers//:build_defs.bzl", "flatbuffer_library_public")
-load("@rules_rust//rust:defs.bzl", "rust_library")
+load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -44,4 +44,9 @@ rust_library(
         "//tools/metamodel/component:component_diagram",
         "@crates_score_tooling//:flatbuffers",
     ],
+)
+
+rust_test(
+    name = "component_serializer_test",
+    crate = ":component_serializer",
 )

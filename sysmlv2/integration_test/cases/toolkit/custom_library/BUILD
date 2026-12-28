@@ -11,10 +11,29 @@
 # SPDX-License-Identifier: Apache-2.0
 # *******************************************************************************
 
-load("//sysmlv2/integration_test:test_rules.bzl", "sysmlv2_integration_test")
+load("//sysmlv2:tool.bzl", "sysmlv2_library")
+load("//sysmlv2/integration_test:test_rules.bzl", "sysmlv2_source_test")
 
-sysmlv2_integration_test(
-    name = "test_standard_library",
-    expected = "expected.json",
+sysmlv2_library(
+    name = "sensor_library",
+    srcs = ["vocabulary.sysml"],
+)
+
+sysmlv2_library(
+    name = "actuator_library",
+    srcs = ["actuator_vocabulary.sysml"],
+)
+
+sysmlv2_library(
+    name = "custom_library",
+    srcs = [
+        ":actuator_library",
+        ":sensor_library",
+    ],
+)
+
+sysmlv2_source_test(
+    name = "test_custom_library",
+    library = ":custom_library",
     model = "model.sysml",
 )

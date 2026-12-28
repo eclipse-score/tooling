@@ -11,21 +11,27 @@
 // SPDX-License-Identifier: Apache-2.0
 // *******************************************************************************
 
-//! Maps SCORE architecture from toolkit full JSON to the shared component metamodel.
+//! Maps SysML source to shared component and class metamodels through the toolkit SDK.
 
+mod adapter;
+mod class;
 mod component;
 mod model;
 
 use std::collections::HashMap;
 
+use class_diagram::ClassDiagram;
 use component_diagram::LogicComponent;
-use diagnostics::ToolError;
+use diagnostics::{Finding, ToolError};
 
-pub use component::adapt;
+pub use adapter::{adapt, adapt_designs, adapt_sources};
+pub use sysmlv2_transform::Library;
 
 pub struct Architecture {
     pub name: Option<String>,
+    pub api: ClassDiagram,
     pub components: HashMap<String, LogicComponent>,
+    pub warnings: Vec<Finding>,
 }
 
 fn invalid(message: impl Into<String>) -> ToolError {

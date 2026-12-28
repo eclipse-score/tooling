@@ -33,7 +33,8 @@ SPDX-License-Identifier: Apache-2.0
 ### SysML toolkit
 
 * Upstream: https://github.com/Open-MBEE/sysml-toolkit
-* Release: v0.13.1, static musl Linux x86_64 and aarch64
+* Release: v0.13.1, static musl Linux x86_64 and aarch64, and native Rust SDK
+* SDK commit: 898a13442cd82dd75f63983ea1065b329653d3ab
 * License: Apache-2.0
 
 ### SysML v2 / KerML normative standard libraries

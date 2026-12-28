@@ -11,382 +11,333 @@
 // SPDX-License-Identifier: Apache-2.0
 // *******************************************************************************
 
-use component_diagram::{ComponentRelationType, ComponentType, EndpointRole};
 use diagnostics::ToolError;
-use hierarchy_adapter::{adapt, Architecture};
-use serde_json::{json, Value};
+use hierarchy_adapter::{adapt, adapt_designs, adapt_sources, Architecture, Library};
 
-fn element(id: &str, kind: &str, name: Option<&str>) -> Value {
-    json!({"@id": id, "@type": kind, "declaredName": name, "ownedRelationship": []})
-}
+mod class_test;
+mod component_test;
 
-fn definition(elements: &mut Vec<Value>, id: &str, parent: &str, children: &[&str]) {
-    let mut value = element(id, "PartDefinition", Some(id));
-    let relationship = format!("{id}-specialization");
-    value["ownedRelationship"] = json!([{"@id": relationship}]);
-    elements.push(json!({
-        "@id": relationship, "@type": "Subclassification", "ownedRelationship": [],
-        "superclassifier": {"@id": parent}
-    }));
-    for child in children {
-        elements.iter_mut().find(|e| e["@id"] == *child).unwrap()["owner"] = json!({"@id": id});
-        let membership = format!("{id}-{child}-membership");
-        value["ownedRelationship"]
-            .as_array_mut()
-            .unwrap()
-            .push(json!({"@id": membership}));
-        elements.push(json!({
-            "@id": membership, "@type": "FeatureMembership", "ownedRelationship": [],
-            "ownedRelatedElement": [{"@id": child}]
-        }));
-    }
-    elements.push(value);
-}
+const VOCABULARY: &str = r"
+package SCOREArchitectureDefinitions {
+    abstract part def ArchitectureDesignSCORE;
+    abstract part def ArchitectureElementSCORE;
+    abstract part def SEooCSCORE :> ArchitectureElementSCORE;
+    abstract part def ComponentSCORE :> ArchitectureElementSCORE;
+    abstract part def UnitSCORE :> ArchitectureElementSCORE;
+    abstract port def ArchitecturePortSCORE;
+    abstract port def PublicApiPortSCORE :> ArchitecturePortSCORE;
+    abstract port def InternalApiPortSCORE :> ArchitecturePortSCORE;
+}";
 
-fn part(id: &str, name: &str, definition: &str) -> Value {
-    let mut value = element(id, "PartUsage", Some(name));
-    value["definition"] = json!([{"@id": definition}]);
-    value["isComposite"] = json!(true);
-    value
-}
-
-fn fixture() -> (Vec<Value>, Vec<Value>) {
-    let mut library = vec![element(
-        "score",
-        "Package",
-        Some("SCOREArchitectureDefinitions"),
-    )];
-    for (name, metaclass) in [
-        ("ArchitectureDesignSCORE", "PartDefinition"),
-        ("SEooCSCORE", "PartDefinition"),
-        ("ComponentSCORE", "PartDefinition"),
-        ("UnitSCORE", "PartDefinition"),
-        ("PublicApiPortSCORE", "PortDefinition"),
-        ("InternalApiPortSCORE", "PortDefinition"),
-    ] {
-        let membership = format!("{name}-membership");
-        library[0]["ownedRelationship"]
-            .as_array_mut()
-            .unwrap()
-            .push(json!({"@id": membership}));
-        library.push(json!({
-            "@id": membership, "@type": "OwningMembership", "ownedRelationship": [],
-            "ownedRelatedElement": [{"@id": name}]
-        }));
-        library.push(element(name, metaclass, Some(name)));
-    }
-    let mut model = vec![
-        part("root", "design", "Design"),
-        part("seooc", "system", "System"),
-        part("component", "controller", "Controller"),
-        part("unit", "reader", "Reader"),
-    ];
-    model[0]["isComposite"] = json!(false);
-    definition(&mut model, "Design", "ArchitectureDesignSCORE", &["seooc"]);
-    definition(&mut model, "System", "SEooCSCORE", &["component"]);
-    definition(&mut model, "Controller", "ComponentSCORE", &["unit"]);
-    definition(&mut model, "Reader", "UnitSCORE", &[]);
-    (model, library)
-}
-
-fn convert(model: &[Value], library: &[Value]) -> Result<Architecture, ToolError> {
+fn convert(body: &str) -> Result<Architecture, ToolError> {
+    let source =
+        format!("package Example {{ private import SCOREArchitectureDefinitions::*; {body} }}");
     adapt(
-        &json!(model).to_string(),
-        &json!(library).to_string(),
-        "model.json",
+        &source,
+        Library::sources(vec![("score.sysml".to_owned(), VOCABULARY.to_owned())]),
+        "model.sysml",
     )
 }
 
-fn public_fixture() -> (Vec<Value>, Vec<Value>) {
-    let (mut model, library) = fixture();
-    model.retain(|e| e["@id"] != "root");
-    model.push(element("package", "Package", Some("Example")));
-    let seooc = model.iter_mut().find(|e| e["@id"] == "seooc").unwrap();
-    seooc["owner"] = json!({"@id": "package"});
-    seooc["isComposite"] = json!(false);
-    definition(&mut model, "Contract", "PublicApiPortSCORE", &[]);
-    model.iter_mut().find(|e| e["@id"] == "Contract").unwrap()["@type"] = json!("PortDefinition");
-    model.iter_mut().find(|e| e["@id"] == "Contract").unwrap()["owner"] = json!({"@id": "package"});
-    add_public_port(&mut model, "System", "api", "Contract");
-    (model, library)
-}
-
-fn add_public_port(model: &mut Vec<Value>, owner: &str, name: &str, contract: &str) {
-    let mut port = element(name, "PortUsage", Some(name));
-    port["portDefinition"] = json!([{"@id": contract}]);
-    model.push(port);
-    let membership = format!("{name}-membership");
-    model.push(json!({
-        "@id": membership, "@type": "FeatureMembership", "ownedRelationship": [],
-        "ownedRelatedElement": [{"@id": name}]
-    }));
-    model.iter_mut().find(|e| e["@id"] == owner).unwrap()["ownedRelationship"]
-        .as_array_mut()
-        .unwrap()
-        .push(json!({"@id": membership}));
+fn failure(body: &str, message: &str) {
+    let error = convert(body)
+        .err()
+        .expect("Model must be rejected")
+        .to_string();
+    assert!(error.contains(message), "{error}");
 }
 
 #[test]
-fn expands_standalone_seooc_and_inherited_public_ports() {
-    let (mut model, library) = public_fixture();
-    definition(&mut model, "DerivedSystem", "System", &[]);
-    model.iter_mut().find(|e| e["@id"] == "seooc").unwrap()["definition"] =
-        json!([{"@id": "DerivedSystem"}]);
-    add_public_port(&mut model, "DerivedSystem", "otherApi", "Contract");
-    let graph = convert(&model, &library).unwrap();
-    assert_eq!(graph.name, None);
-    assert_eq!(
-        graph.components["Example.system"].name.as_deref(),
-        Some("system")
-    );
-    assert_eq!(graph.components.len(), 5);
-    let interface = &graph.components["Example.Contract"];
-    assert_eq!(interface.element_type, ComponentType::Interface);
-    assert_eq!(interface.parent_id.as_deref(), Some("Example"));
-    let relations = &graph.components["Example.system"].relations;
-    assert_eq!(relations.len(), 1);
-    assert_eq!(relations[0].target, "Example.Contract");
-    assert_eq!(relations[0].source_role, EndpointRole::Provided);
-    assert_eq!(
-        relations[0].relation_type,
-        ComponentRelationType::InterfaceBinding
-    );
-    model.reverse();
-    assert_eq!(
-        graph.components,
-        convert(&model, &library).unwrap().components
-    );
-}
-
-#[test]
-fn rejects_ambiguous_standalone_and_mixed_roots() {
-    let (mut model, library) = public_fixture();
-    model.push(part("another-system", "other", "System"));
-    assert!(convert(&model, &library)
-        .err()
-        .unwrap()
-        .to_string()
-        .contains("found 2"));
-    model.pop();
-    model.push(part("root", "design", "Design"));
-    assert!(convert(&model, &library)
-        .err()
-        .unwrap()
-        .to_string()
-        .contains("cannot be mixed"));
-}
-
-#[test]
-fn rejects_unsupported_public_port_typing_and_placement() {
-    let (mut model, library) = public_fixture();
-    model.iter_mut().find(|e| e["@id"] == "api").unwrap()["portDefinition"] =
-        json!([{"@id": "missing"}]);
-    assert!(convert(&model, &library)
-        .err()
-        .unwrap()
-        .to_string()
-        .contains("Unresolved"));
-    model.iter_mut().find(|e| e["@id"] == "api").unwrap()["portDefinition"] =
-        json!([{"@id": "Contract"}]);
-    model.iter_mut().find(|e| e["@id"] == "Contract").unwrap()["@type"] =
-        json!("AttributeDefinition");
-    assert!(convert(&model, &library)
-        .err()
-        .unwrap()
-        .to_string()
-        .contains("unsupported typing"));
-    let (mut model, library) = public_fixture();
-    add_public_port(&mut model, "Controller", "invalidApi", "Contract");
-    assert!(convert(&model, &library)
-        .err()
-        .unwrap()
-        .to_string()
-        .contains("must belong to a SEooC"));
-}
-
-#[test]
-fn resolves_required_public_ports_to_the_original_contract() {
-    let (mut model, library) = public_fixture();
-    let mut conjugated = element("conjugated", "ConjugatedPortDefinition", Some("~Contract"));
-    conjugated["originalPortDefinition"] = json!({"@id": "Contract"});
-    model.push(conjugated);
-    model.iter_mut().find(|e| e["@id"] == "api").unwrap()["portDefinition"] =
-        json!([{"@id": "conjugated"}]);
-    add_public_port(&mut model, "System", "providedApi", "Contract");
-    let graph = convert(&model, &library).unwrap();
-    assert_eq!(graph.components.len(), 5);
-    let relations = &graph.components["Example.system"].relations;
-    assert_eq!(relations.len(), 2);
-    assert!(relations.iter().all(|r| r.target == "Example.Contract"));
-    assert!(relations
-        .iter()
-        .any(|r| r.source_role == EndpointRole::Required));
-    assert!(relations
-        .iter()
-        .any(|r| r.source_role == EndpointRole::Provided));
-    for (property, value, message) in [
+fn rejects_empty_and_duplicate_source_sets() {
+    for (component, api, message) in [
+        (Vec::new(), Vec::new(), "Expected at least one SysML source"),
         (
-            "originalPortDefinition",
-            Value::Null,
-            "missing originalPortDefinition",
+            vec![
+                ("model.sysml".to_owned(), "package First {}".to_owned()),
+                ("model.sysml".to_owned(), "package Second {}".to_owned()),
+            ],
+            Vec::new(),
+            "Duplicate SysML source filename",
         ),
         (
-            "originalPortDefinition",
-            json!({"@id": "missing"}),
-            "Unresolved",
-        ),
-        (
-            "originalPortDefinition",
-            json!({"@id": "System"}),
-            "ordinary PortDefinition",
+            Vec::new(),
+            vec![
+                ("model.sysml".to_owned(), "package API {}".to_owned()),
+                ("model.sysml".to_owned(), "package API {}".to_owned()),
+            ],
+            "Duplicate SysML source filename",
         ),
     ] {
-        let mut invalid = model.clone();
-        invalid
-            .iter_mut()
-            .find(|e| e["@id"] == "conjugated")
-            .unwrap()[property] = value;
-        assert!(convert(&invalid, &library)
+        let error = adapt_designs(
+            component,
+            api,
+            Library::sources(vec![("score.sysml".to_owned(), VOCABULARY.to_owned())]),
+        )
+        .err()
+        .expect("Invalid source set must be rejected")
+        .to_string();
+        assert!(error.contains(message), "{error}");
+    }
+}
+
+#[test]
+fn rejects_conflicting_contents_for_shared_design_source() {
+    let error = adapt_designs(
+        vec![("model.sysml".into(), "package A {}".into())],
+        vec![("model.sysml".into(), "package B {}".into())],
+        Library::sources(vec![("score.sysml".into(), VOCABULARY.into())]),
+    )
+    .err()
+    .expect("Shared filenames must have identical contents");
+    assert!(error
+        .to_string()
+        .contains("Conflicting SysML source contents"));
+}
+
+#[test]
+fn rejects_parser_recovery_in_secondary_sources() {
+    let error = adapt_sources(
+        vec![
+            (
+                "root.sysml".to_owned(),
+                "package Example { part system : Types::System; }".to_owned(),
+            ),
+            (
+                "types.sysml".to_owned(),
+                "package Types { part def System :> SCOREArchitectureDefinitions::SEooCSCORE {"
+                    .to_owned(),
+            ),
+        ],
+        Library::sources(vec![("score.sysml".to_owned(), VOCABULARY.to_owned())]),
+    )
+    .err()
+    .expect("Invalid secondary source must be rejected")
+    .to_string();
+    assert!(error.contains("types.sysml"), "{error}");
+    assert!(error.contains("Failed to parse SysML"), "{error}");
+}
+
+#[test]
+fn reports_semantic_errors_before_projection_errors() {
+    for source in [
+        "part def Broken :> Broken;",
+        r"
+part def Broken :> Broken {
+    attribute value;
+}
+part broken : Broken;
+",
+    ] {
+        let error = convert(source)
             .err()
-            .unwrap()
-            .to_string()
-            .contains(message));
+            .expect("Semantic errors must be reported before projection")
+            .to_string();
+        assert!(error.contains("Invalid SysML at model.sysml:"), "{error}");
+        assert!(error.contains("cannot specialize itself"), "{error}");
     }
 }
 
 #[test]
-fn rejects_internal_contracts_and_public_interface_name_collisions() {
-    let (mut model, library) = public_fixture();
-    model
-        .iter_mut()
-        .find(|e| e["@id"] == "Contract-specialization")
-        .unwrap()["superclassifier"] = json!({"@id": "InternalApiPortSCORE"});
-    assert!(convert(&model, &library)
+fn rejects_sources_with_no_exportable_usages() {
+    for source in [
+        "package Empty {}",
+        "package Types { part def Unused :> SCOREArchitectureDefinitions::UnitSCORE; }",
+    ] {
+        let error = adapt(
+            source,
+            Library::sources(vec![("score.sysml".into(), VOCABULARY.into())]),
+            "model.sysml",
+        )
         .err()
-        .unwrap()
-        .to_string()
-        .contains("PublicApiPortSCORE"));
-    let (mut model, library) = public_fixture();
-    model.push(element(
-        "different-contract",
-        "PortDefinition",
-        Some("Contract"),
-    ));
-    model.last_mut().unwrap()["owner"] = json!({"@id": "package"});
-    assert!(convert(&model, &library)
-        .err()
-        .unwrap()
-        .to_string()
-        .contains("Ambiguous public interface"));
-    model.pop();
-    model.iter_mut().find(|e| e["@id"] == "seooc").unwrap()["declaredName"] = json!("Contract");
-    assert!(convert(&model, &library)
-        .err()
-        .unwrap()
-        .to_string()
-        .contains("Duplicate architecture path"));
+        .expect("Packages and type definitions alone do not produce architecture nodes")
+        .to_string();
+        assert!(
+            error.contains("no supported architecture elements"),
+            "{error}"
+        );
+    }
 }
 
 #[test]
-fn preserves_nested_packages_and_separates_same_leaf_contracts() {
-    let (mut model, library) = public_fixture();
-    model.push(element("outer", "Package", Some("Root")));
-    model.iter_mut().find(|e| e["@id"] == "package").unwrap()["owner"] = json!({"@id": "outer"});
-    model.push(element("other-package", "Package", Some("Platform")));
-    model.last_mut().unwrap()["owner"] = json!({"@id": "outer"});
-    definition(&mut model, "OtherContract", "PublicApiPortSCORE", &[]);
-    let contract = model
-        .iter_mut()
-        .find(|e| e["@id"] == "OtherContract")
+fn resolves_design_groups_together_without_leaking_mapping_roots() {
+    let components = r"
+package Components {
+    private import SCOREArchitectureDefinitions::*;
+    port def ComponentOnlyAPI :> InternalApiPortSCORE {
+        action def Op;
+        out action ignored : Op;
+    }
+    part unit : Contracts::Unit;
+}
+";
+    let api = r"
+package Contracts {
+    private import SCOREArchitectureDefinitions::*;
+    port def API :> InternalApiPortSCORE {
+        action def Op;
+        in action GetData : Op;
+    }
+    part def Unit :> UnitSCORE {
+        port api : API;
+    }
+    part not_exported : Unit;
+}
+";
+    let graph = adapt_designs(
+        vec![("components.sysml".into(), components.into())],
+        vec![("api.sysml".into(), api.into())],
+        Library::sources(vec![("score.sysml".into(), VOCABULARY.into())]),
+    )
+    .unwrap();
+    assert!(graph.components.contains_key("Components.unit"));
+    assert!(!graph.components.contains_key("Contracts.not_exported"));
+    assert_eq!(
+        graph.components["Components.unit"].relations[0].target,
+        "Contracts.API"
+    );
+    assert_eq!(graph.api.entities.len(), 1);
+    assert_eq!(graph.api.entities[0].id, "Contracts.API");
+    assert_eq!(
+        graph.api.entities[0].source_location.file.as_ref(),
+        "api.sysml"
+    );
+}
+
+#[test]
+fn runs_only_the_requested_design_mapping() {
+    for (component, api) in [
+        (
+            r"
+port def API :> InternalApiPortSCORE {
+    action def Op;
+    out action call : Op;
+}
+part def U :> UnitSCORE;
+part unit : U;
+",
+            "",
+        ),
+        (
+            "",
+            r"
+port def API :> InternalApiPortSCORE {
+    action def Op;
+    in action call : Op;
+}
+part def U :> UnitSCORE {
+    attribute value;
+}
+part unit : U;
+",
+        ),
+    ] {
+        let sources = |body: &str| {
+            if body.is_empty() {
+                Vec::new()
+            } else {
+                vec![(
+                    "model.sysml".into(),
+                    format!("package Example {{ private import SCOREArchitectureDefinitions::*; {body} }}"),
+                )]
+            }
+        };
+        let graph = adapt_designs(
+            sources(component),
+            sources(api),
+            Library::sources(vec![("score.sysml".into(), VOCABULARY.into())]),
+        )
         .unwrap();
-    contract["@type"] = json!("PortDefinition");
-    contract["declaredName"] = json!("Contract");
-    contract["owner"] = json!({"@id": "other-package"});
-    add_public_port(&mut model, "System", "platformApi", "OtherContract");
-    let graph = convert(&model, &library).unwrap();
-    assert_eq!(graph.name, None);
-    assert_eq!(
-        graph.components["Root"].element_type,
-        ComponentType::Package
-    );
-    assert_eq!(graph.components["Root"].stereotype, None);
-    assert_eq!(
-        graph.components["Root.Example"].parent_id.as_deref(),
-        Some("Root")
-    );
-    assert_eq!(
-        graph.components["Root.Example.system"].parent_id.as_deref(),
-        Some("Root.Example")
-    );
-    assert_eq!(
-        graph.components["Root.Example.system.controller.reader"]
-            .name
-            .as_deref(),
-        Some("reader")
-    );
-    let bindings = &graph.components["Root.Example.system"].relations;
-    assert_eq!(bindings.len(), 2);
-    for id in ["Root.Example.Contract", "Root.Platform.Contract"] {
-        assert!(graph.components.contains_key(id));
-        assert!(bindings.iter().any(|r| r.target == id));
+        assert_eq!(graph.components.is_empty(), component.is_empty());
+        assert_eq!(graph.api.entities.is_empty(), api.is_empty());
     }
-    model.iter_mut().find(|e| e["@id"] == "outer").unwrap()["owner"] = json!({"@id": "package"});
-    assert!(convert(&model, &library)
-        .err()
-        .unwrap()
-        .to_string()
-        .contains("Cyclic package ownership"));
 }
 
 #[test]
-fn preserves_design_package_and_checks_direct_child_composition() {
-    let (mut model, library) = fixture();
-    model.push(element("package", "Package", Some("Architecture")));
-    model.iter_mut().find(|e| e["@id"] == "root").unwrap()["owner"] = json!({"@id": "package"});
-    let graph = convert(&model, &library).unwrap();
-    assert_eq!(graph.name.as_deref(), Some("design"));
+fn expands_multiple_top_level_usages_across_sources() {
+    let graph = adapt_sources(
+        vec![
+            (
+                "first.sysml".to_owned(),
+                r"
+package First {
+    private import SCOREArchitectureDefinitions::*;
+    part def S :> SEooCSCORE;
+    part left : S;
+}
+"
+                .to_owned(),
+            ),
+            (
+                "second.sysml".to_owned(),
+                r"
+package Second {
+    part right : First::S;
+}
+"
+                .to_owned(),
+            ),
+        ],
+        Library::sources(vec![("score.sysml".to_owned(), VOCABULARY.to_owned())]),
+    )
+    .unwrap();
     assert_eq!(graph.components.len(), 4);
-    assert_eq!(
-        graph.components["Architecture.system"].parent_id.as_deref(),
-        Some("Architecture")
-    );
-    assert!(!graph.components.contains_key("Architecture.design"));
-    model.iter_mut().find(|e| e["@id"] == "seooc").unwrap()["isComposite"] = json!(false);
-    assert!(convert(&model, &library)
-        .err()
-        .unwrap()
-        .to_string()
-        .contains("must be composite"));
+    for (id, parent, file) in [
+        ("First.left", "First", "first.sysml"),
+        ("Second.right", "Second", "second.sysml"),
+    ] {
+        assert_eq!(graph.components[id].parent_id.as_deref(), Some(parent));
+        assert_eq!(graph.components[id].source_location.file.as_ref(), file);
+    }
 }
 
 #[test]
-fn expands_inherited_parts_and_reused_types_with_usage_paths() {
-    let (mut model, library) = fixture();
-    definition(&mut model, "DerivedController", "Controller", &[]);
-    model.iter_mut().find(|e| e["@id"] == "component").unwrap()["definition"] =
-        json!([{"@id": "DerivedController"}]);
-    model.push(part("second-component", "backup", "DerivedController"));
-    model.push(json!({
-        "@id": "backup-membership", "@type": "FeatureMembership", "ownedRelationship": [],
-        "ownedRelatedElement": [{"@id": "second-component"}]
-    }));
-    model.iter_mut().find(|e| e["@id"] == "System").unwrap()["ownedRelationship"]
-        .as_array_mut()
-        .unwrap()
-        .push(json!({"@id": "backup-membership"}));
-    let graph = convert(&model, &library).unwrap();
-    assert_eq!(graph.components.len(), 5);
-    assert_eq!(graph.name.as_deref(), Some("design"));
-    for parent in ["system.controller", "system.backup"] {
-        let unit = &graph.components[&format!("{parent}.reader")];
-        assert_eq!(unit.parent_id.as_deref(), Some(parent));
-        assert_eq!(unit.stereotype.as_deref(), Some("unit"));
-    }
-    model.reverse();
-    assert_eq!(
-        graph.components,
-        convert(&model, &library).unwrap().components
+fn preserves_library_declarations_and_reports_unresolved_library_references() {
+    let library = format!(
+        r"{VOCABULARY}
+package Contracts {{
+    private import SCOREArchitectureDefinitions::*;
+    port def API :> PublicApiPortSCORE;
+    part def Base :> SEooCSCORE {{
+        port api : API;
+    }}
+    part def Unused :> Missing;
+}}"
     );
+    let source = r"
+package Example {
+    part system : Contracts::Base;
+}
+";
+    let graph = adapt(
+        source,
+        Library::sources(vec![("contracts.sysml".into(), library)]),
+        "model.sysml",
+    )
+    .unwrap();
+    assert_eq!(
+        graph.components["Example.system"]
+            .source_location
+            .file
+            .as_ref(),
+        "model.sysml"
+    );
+    assert_eq!(
+        graph.components["Contracts.API"]
+            .source_location
+            .file
+            .as_ref(),
+        "contracts.sysml"
+    );
+    let relation = &graph.components["Example.system"].relations[0];
+    assert_eq!(relation.source_location.file.as_ref(), "contracts.sysml");
+    assert!(relation.source_location.line > 0);
+    assert_eq!(graph.warnings.len(), 1);
+    assert!(graph.warnings[0].title().contains("Missing"));
+    assert_eq!(
+        graph.warnings[0].locations()[0].file.as_ref(),
+        "contracts.sysml"
+    );
+    assert!(graph.warnings[0].locations()[0].line > 0);
 }
 
 #[test]
@@ -395,24 +346,36 @@ fn existing_validator_accepts_hierarchy_and_rejects_unit_parenting() {
     use std::{env, fs, path::PathBuf};
     use validation::{read_profile_inputs, run_profile, Profile};
 
-    let (mut model, library) = fixture();
+    const DEFINITIONS: &str = r"
+part def Reader :> UnitSCORE;
+part def Controller :> ComponentSCORE {
+    part reader : Reader;
+}
+part def System :> SEooCSCORE {
+    part controller : Controller;
+}
+part def Design :> ArchitectureDesignSCORE {
+    part system : System;
+}
+";
+
     let output = PathBuf::from(env::var("TEST_TMPDIR").unwrap()).join("adapter-validation");
     fs::create_dir(&output).unwrap();
     let graph_path = output.join("architecture.comd");
     let inputs_path = output.join("inputs.json");
     fs::write(
         &inputs_path,
-        json!({"component_diagrams": [graph_path]}).to_string(),
+        serde_json::json!({"component_diagrams": [graph_path]}).to_string(),
     )
     .unwrap();
-    let validate = |model: &[Value]| {
-        let graph = convert(model, &library).unwrap();
+    let validate = |definitions: &str| {
+        let graph = convert(&format!("{definitions} part design : Design;")).unwrap();
         fs::write(
             &graph_path,
             ComponentSerializer::serialize(
                 &graph.components,
                 graph.name.as_deref(),
-                Some("model.json"),
+                Some("model.sysml"),
             ),
         )
         .unwrap();
@@ -423,131 +386,14 @@ fn existing_validator_accepts_hierarchy_and_rejects_unit_parenting() {
         assert!(result.ran_validator);
         result.result
     };
-    assert!(validate(&model).is_empty());
-    model
-        .iter_mut()
-        .find(|e| e["@id"] == "Controller-specialization")
-        .unwrap()["superclassifier"] = json!({"@id": "UnitSCORE"});
-    assert!(!validate(&model).is_empty());
-    fs::remove_dir_all(output).unwrap();
-}
-
-#[test]
-fn rejects_missing_roots_and_unresolved_types() {
-    let (mut model, library) = fixture();
-    model.retain(|e| e["@id"] != "root");
-    assert!(convert(&model, &library)
-        .err()
-        .unwrap()
-        .to_string()
-        .contains("found 0"));
-    model.push(part("root", "design", "missing"));
-    assert!(convert(&model, &library)
-        .err()
-        .unwrap()
-        .to_string()
-        .contains("Unresolved"));
-}
-
-#[test]
-fn rejects_duplicate_roots_and_paths() {
-    let (mut model, library) = fixture();
-    model.push(part("second-root", "other", "Design"));
-    assert!(convert(&model, &library)
-        .err()
-        .unwrap()
-        .to_string()
-        .contains("found 2"));
-    model.pop();
-    model.push(part("second-unit", "reader", "Reader"));
-    model.push(json!({
-        "@id": "second-unit-membership", "@type": "FeatureMembership", "ownedRelationship": [],
-        "ownedRelatedElement": [{"@id": "second-unit"}]
-    }));
-    model.iter_mut().find(|e| e["@id"] == "Controller").unwrap()["ownedRelationship"]
-        .as_array_mut()
-        .unwrap()
-        .push(json!({"@id": "second-unit-membership"}));
-    assert!(convert(&model, &library)
-        .err()
-        .unwrap()
-        .to_string()
-        .contains("Duplicate architecture path"));
-}
-
-#[test]
-fn rejects_recursive_composition_and_specialization() {
-    let (mut model, library) = fixture();
-    model.iter_mut().find(|e| e["@id"] == "unit").unwrap()["definition"] =
-        json!([{"@id": "Controller"}]);
-    assert!(convert(&model, &library)
-        .err()
-        .unwrap()
-        .to_string()
-        .contains("Recursive part"));
-    let (mut model, library) = fixture();
-    model
-        .iter_mut()
-        .find(|e| e["@id"] == "Reader-specialization")
-        .unwrap()["superclassifier"] = json!({"@id": "Reader"});
-    assert!(convert(&model, &library)
-        .err()
-        .unwrap()
-        .to_string()
-        .contains("Cyclic type"));
-}
-
-#[test]
-fn rejects_unsupported_features_instead_of_dropping_them() {
-    let (mut model, library) = fixture();
-    model.iter_mut().find(|e| e["@id"] == "unit").unwrap()["@type"] = json!("AttributeUsage");
-    assert!(convert(&model, &library)
-        .err()
-        .unwrap()
-        .to_string()
-        .contains("does not support AttributeUsage"));
-}
-
-#[test]
-fn handles_memberships_and_redefinitions_regardless_of_implied_flag() {
-    let (mut model, library) = fixture();
-    model
-        .iter_mut()
-        .find(|e| e["@id"] == "Controller-unit-membership")
-        .unwrap()["isImplied"] = json!(true);
-    assert!(convert(&model, &library)
-        .unwrap()
-        .components
-        .contains_key("system.controller.reader"));
-    model.push(json!({
-        "@id": "redefinition", "@type": "Redefinition", "ownedRelationship": [],
-        "isImplied": true
-    }));
-    model.iter_mut().find(|e| e["@id"] == "Controller").unwrap()["ownedRelationship"]
-        .as_array_mut()
-        .unwrap()
-        .push(json!({"@id": "redefinition"}));
-    assert!(convert(&model, &library)
-        .err()
-        .unwrap()
-        .to_string()
-        .contains("Part redefinition is not supported"));
-}
-
-#[test]
-fn rejects_unsupported_interface_features_regardless_of_implied_flag() {
-    let (mut model, library) = public_fixture();
-    model.push(json!({
-        "@id": "operation-membership", "@type": "FeatureMembership",
-        "ownedRelationship": [], "isImplied": true
-    }));
-    model.iter_mut().find(|e| e["@id"] == "Contract").unwrap()["ownedRelationship"]
-        .as_array_mut()
-        .unwrap()
-        .push(json!({"@id": "operation-membership"}));
-    assert!(convert(&model, &library)
-        .err()
-        .unwrap()
-        .to_string()
-        .contains("Public interface features or redefinitions are not supported"));
+    assert!(validate(DEFINITIONS).is_empty());
+    let result =
+        validate(&DEFINITIONS.replace("Controller :> ComponentSCORE", "Controller :> UnitSCORE"));
+    assert!(result
+        .failures
+        .iter()
+        .any(|finding| finding.rule() == "component-anchoring.invalid-parent"));
+    fs::remove_file(graph_path).unwrap();
+    fs::remove_file(inputs_path).unwrap();
+    fs::remove_dir(output).unwrap();
 }

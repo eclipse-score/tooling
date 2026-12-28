@@ -11,25 +11,15 @@
 // SPDX-License-Identifier: Apache-2.0
 // *******************************************************************************
 
-package SeoocArchitecture {
-    private import SCOREArchitectureDefinitions::*;
+private import SCOREArchitectureDefinitions::*;
 
-    port def InternalInterface :> InternalApiPortSCORE;
-
-    part def Unit1 :> UnitSCORE {
-        port requiredInternalApi : ~InternalInterface;
+part sys {
+    part consumer {
+        port req : ~provider::Svc;
     }
-
-    part def Unit2 :> UnitSCORE {
-        port providedInternalApi : InternalInterface;
+    part provider {
+        port def Svc :> InternalApiPortSCORE;
+        port p : Svc;
     }
-
-    part def SampleComponent :> ComponentSCORE {
-        part unit_1 : Unit1;
-        part unit_2 : Unit2;
-
-        connect unit_2.providedInternalApi to unit_1.requiredInternalApi;
-    }
-
-    part component_example : SampleComponent;
+    connect consumer.req to provider.p;
 }
