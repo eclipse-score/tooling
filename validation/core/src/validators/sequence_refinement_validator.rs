@@ -18,7 +18,10 @@ use crate::Finding;
 use std::collections::HashSet;
 
 use super::shared::format_sequence_call;
-use crate::models::{InteractionRef, Lifeline, SequenceRefinementIndex, WindowCall, ZoomEntry};
+use crate::models::{
+    ordinary_arguments_match, template_arguments_match, CallLabel, InteractionRef, Lifeline,
+    SequenceRefinementIndex, WindowCall, ZoomEntry,
+};
 use crate::results::{ErrorBuilder, ErrorCategory};
 use crate::ValidationResult;
 
@@ -108,11 +111,18 @@ pub fn check_sequence_refinement(index: &SequenceRefinementIndex) -> RefinementC
             }
         }
 
-        let mut reported = HashSet::new();
+        let mut reported = Vec::new();
         for exit in exits {
-            if !reported.insert((&exit.to, &exit.label.method_name)) {
+            let identity = (
+                &exit.to,
+                &exit.label.method_name,
+                &exit.label.template_arguments,
+                &exit.label.arguments,
+            );
+            if reported.contains(&identity) {
                 continue;
             }
+            reported.push(identity);
             if !details
                 .iter()
                 .any(|&detail| covers(index, entry, &index.entries[detail], exit))
@@ -375,6 +385,8 @@ fn covers(
 ) -> bool {
     index.zoom_calls(detail).any(|call| {
         call.label.method_name == exit.label.method_name
+            && template_arguments_match(&exit.label, &call.label)
+            && ordinary_arguments_match(&exit.label, &call.label)
             && index.within(&call.from, &entry.container)
             && match (&exit.to, &call.to) {
                 (Lifeline::Environment(wanted), Lifeline::Environment(found)) => wanted == found,
@@ -454,8 +466,8 @@ fn exit_missing_error(
     index: &SequenceRefinementIndex,
 ) -> Finding {
     let (source_file, source_line) = exit.source_location.display();
-    let exit_call =
-        format_sequence_call(exit.from.label(), exit.to.label(), &exit.label.method_name);
+    let method = exit_method(&exit.label);
+    let exit_call = format_sequence_call(exit.from.label(), exit.to.label(), &method);
     let detail_diagrams = details
         .iter()
         .map(|&detail| diagram_name(&index.entries[detail]))
@@ -478,9 +490,32 @@ fn exit_missing_error(
         .field("detail diagrams", detail_diagrams.clone())
         .fix(format!(
             "add a call \"{}\" from an element inside \"{}\" to one of the detail diagrams ({detail_diagrams}), or remove it from the overview",
-            exit.label.method_name, entry.container
+            method, entry.container
         ))
         .build()
+}
+
+fn exit_method(label: &CallLabel) -> String {
+    let items = &label.template_arguments;
+    let mut method = label.method_name.clone();
+    if !items.is_empty() {
+        let arguments = items
+            .iter()
+            .map(|argument| argument.raw_text.as_str())
+            .collect::<Vec<_>>()
+            .join(", ");
+        method.push_str(&format!("<{arguments}>"));
+    }
+    if !label.arguments.is_empty() {
+        let arguments = label
+            .arguments
+            .iter()
+            .map(|argument| argument.raw_text.as_str())
+            .collect::<Vec<_>>()
+            .join(", ");
+        method.push_str(&format!("({arguments})"));
+    }
+    method
 }
 
 fn window_not_closed_error(entry: &ZoomEntry) -> Finding {

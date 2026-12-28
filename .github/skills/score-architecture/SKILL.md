@@ -353,10 +353,10 @@ and the [sequence design specification](https://eclipse-score.github.io/tooling/
   `ref over Receiver : score-window-end` on every path (one-line markers are hidden in the docs).
   Entries in different cases of one `alt` do not overlap. Automatic matching, also across
   architectural designs, can link unrelated scenarios. The receiver stays visible; normal sequence/API validation still applies.
-- **Arguments**: when both calls write arguments, zoom and same-level details need the same count and
-  equal arguments (`Mode::kSet` equals `kSet`, `HandleType handle` equals `handle`, but `*p` differs
-  from `p` and `1.5` from `5`); otherwise
-  arguments are not compared. A detail with other arguments is not reported, it just does not refine.
+- **Arguments**: zoom and same-level entries and zoom exits require equal ordinary and method-template
+  argument counts, including zero, and matching items. Comparison is directional: overview `value`
+  matches detail `ns::value`, but not conversely. An entry with different arguments does not refine;
+  an uncovered zoom exit is reported.
 - **Fragment refinement**: `ref over P1, P2 : arch-ref <diagram>` is refined by the diagram with that
   `@startuml` name, e.g. one per `alt` case. The diagram (and the diagrams it refers to) shall exist
   once, stay inside the `ref over` participants and not lead back. If one `alt` case has an

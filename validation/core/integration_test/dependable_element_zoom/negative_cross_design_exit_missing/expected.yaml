@@ -11,5 +11,12 @@
 # SPDX-License-Identifier: Apache-2.0
 # *******************************************************************************
 should_pass: false
-error_contains:
-  - ZoomExitMissing
+error_contains: |-
+  [Design] Call "sl" -> "Platform" : "Log" of the overview has no counterpart in any detail of sequence call "App" -> "sl" : "Get".
+    Finding              : ZoomExitMissing
+    Overview call        : "App" -> "sl" : "Get"
+    Missing exit         : "sl" -> "Platform" : "Log"
+    Sequence source file : "validation/core/integration_test/dependable_element_zoom/negative_cross_design_exit_missing/overview.puml"
+    Sequence source line : 21
+    Detail diagrams      : "detail"
+    Fix                  : Add a call "Log" from an element inside "sl" to one of the detail diagrams ("detail"), or remove it from the overview.

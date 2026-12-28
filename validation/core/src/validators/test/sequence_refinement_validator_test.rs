@@ -71,7 +71,7 @@ fn node(step: &S) -> Node {
             sender: Some(from.to_string().into()),
             receiver: Some(to.to_string().into()),
             message: parser_core::call_label_parser::label(kind, message)
-                .expect("valid message label"),
+                .unwrap_or_else(|error| panic!("invalid message label {message:?}: {error}")),
             kind,
             source_location: dummy_source_location(),
         })
@@ -357,6 +357,81 @@ fn exits_may_be_covered_by_different_variants() {
         &[],
     );
     assert_findings(&validate(vec![overview, log_only]), &["ZoomExitMissing"]);
+}
+
+#[test]
+fn zoom_exit_arguments_must_match() {
+    let cases = [
+        ("Log", "platform", "Log()", "platform", true),
+        ("Log(a)", "platform", "Log(a)", "platform", true),
+        ("Log(a)", "platform", "Log(b)", "platform", false),
+        ("Log()", "platform", "Log(a)", "platform", false),
+        ("Log(a, b)", "platform", "Log(a)", "platform", false),
+        ("Log(value)", "platform", "Log(ns::value)", "platform", true),
+        (
+            "Log(ns::value)",
+            "platform",
+            "Log(value)",
+            "platform",
+            false,
+        ),
+        ("Log(...)", "platform", "Log(a, b)", "platform", false),
+        ("Log<int>(a)", "platform", "Log<int>(a)", "platform", true),
+        ("Log<int>(a)", "platform", "Log<int>(b)", "platform", false),
+        ("Log<int>()", "platform", "Log<long>()", "platform", false),
+        ("Log()", "platform", "Log<int>()", "platform", false),
+        (
+            "Log<int>()",
+            "platform",
+            "Log<int, long>()",
+            "platform",
+            false,
+        ),
+        ("Log<T>()", "platform", "Log<ns::T>()", "platform", true),
+        ("Log<ns::T>()", "platform", "Log<T>()", "platform", false),
+        ("Log<int>()", "platform", "Flush<int>()", "platform", false),
+        ("Log<int>()", "platform", "Log<int>()", "log", false),
+    ];
+    let mut mismatches = Vec::new();
+    for (overview_exit, overview_target, detail_exit, detail_target, covered) in cases {
+        let overview = diagram(
+            "overview",
+            vec![
+                S::Call("app", "comp", "Get()"),
+                S::Call("comp", overview_target, overview_exit),
+                S::Reply("comp", "app"),
+            ],
+        );
+        let detail = diagram(
+            "detail",
+            vec![
+                S::Call("app", "u1", "Get()"),
+                S::Call("u1", detail_target, detail_exit),
+                S::Reply("u1", "app"),
+            ],
+        );
+        let index = index_of(vec![overview, detail]);
+        let check = check_sequence_refinement(&index);
+        let wanted = usize::from(!covered);
+        if check.result.failures.len() != wanted
+            || check.accepts(
+                leading_position(&index, "overview"),
+                leading_position(&index, "detail"),
+            ) != covered
+            || (!covered
+                && !check
+                    .result
+                    .failures
+                    .iter()
+                    .all(|finding| finding.contains("ZoomExitMissing")))
+        {
+            mismatches.push(format!(
+                "{overview_exit} -> {detail_exit} ({overview_target} -> {detail_target}): {:?}",
+                check.result.failures
+            ));
+        }
+    }
+    assert!(mismatches.is_empty(), "{}", mismatches.join("\n"));
 }
 
 #[test]
@@ -1257,7 +1332,7 @@ fn same_level_overview_call_need_not_lead_its_diagram() {
         vec![
             S::Call("app", "other", "Prepare()"),
             S::Reply("other", "app"),
-            S::Call("app", "comp", "Get()"),
+            S::Call("app", "comp", "Get(request)"),
             S::Reply("comp", "app"),
         ],
     );
@@ -1568,7 +1643,7 @@ fn same_level_detail_is_independent_of_zoom_boundary_findings() {
     let outside = diagram(
         "outside",
         vec![
-            S::Call("app", "u1", "Get()"),
+            S::Call("app", "u1", "Get(request)"),
             S::Call("u1", "u9", "Fetch()"),
             S::Reply("u1", "app"),
         ],
@@ -1682,7 +1757,7 @@ fn with_source_file(mut tree: SequenceTree, source: &str) -> SequenceTree {
 }
 
 #[test]
-fn detail_with_contradicting_arguments_does_not_refine() {
+fn detail_requires_matching_ordinary_arguments() {
     let overview = diagram(
         "overview",
         vec![
@@ -1714,12 +1789,105 @@ fn detail_with_contradicting_arguments_does_not_refine() {
         .map(|&detail| index.entries[detail].diagram.as_str())
         .collect();
 
-    assert_eq!(refined, ["qualified", "bare", "empty"]);
+    assert_eq!(refined, ["qualified"]);
     let bare = &index.entries[entry_in(&index, "bare", "Create")].label;
     let empty = &index.entries[entry_in(&index, "empty", "Create")].label;
     assert_eq!(bare.arguments, empty.arguments);
     assert_eq!(bare.template_arguments, empty.template_arguments);
     assert_eq!(bare.arguments, Vec::new());
+
+    for (overview_label, detail_label, expected) in [
+        ("Create", "Create()", true),
+        ("Create()", "Create", true),
+        ("Create(value)", "Create(ns::value)", true),
+        ("Create(ns::value)", "Create(value)", false),
+        ("Create(value)", "Create(other)", false),
+        ("Create()", "Create(value)", false),
+        ("Create(value)", "Create()", false),
+        ("Create", "Create(value)", false),
+        ("Create(value)", "Create", false),
+        ("Create(value)", "Create(value, other)", false),
+        ("Create(value, other)", "Create(value)", false),
+        ("Create(Box<int>)", "Create(Box<int, long>)", true),
+        ("Create(Box<int, long>)", "Create(Box<int>)", false),
+        ("Create(...)", "Create(...)", true),
+        ("Create(...)", "Create(value)", false),
+        ("Create(...)", "Create()", false),
+        ("Create(value, ...)", "Create(value, other)", false),
+        ("Create(a, b)", "Create(a, c)", false),
+        ("Create(a, b)", "Create(a, b)", true),
+    ] {
+        let overview = diagram("overview", vec![S::Call("app", "comp", overview_label)]);
+        let detail = diagram("detail", vec![S::Call("app", "u1", detail_label)]);
+        let index = index_of(vec![overview, detail]);
+        let overview = leading_position(&index, "overview");
+        let detail = leading_position(&index, "detail");
+        assert_eq!(
+            index.details[overview].contains(&detail),
+            expected,
+            "{overview_label} -> {detail_label}"
+        );
+    }
+}
+
+#[test]
+fn template_arguments_constrain_zoom_and_same_level_detail_candidates() {
+    let cases = [
+        ("Create<int>()", "Create<int>()", true),
+        ("Create<int>()", "Create<long>()", false),
+        ("Create()", "Create<int>()", false),
+        ("Create<int>()", "Create()", false),
+        ("Create<int>()", "Create<int, long>()", false),
+        ("Create<int, long>()", "Create<int>()", false),
+        ("Create<T>()", "Create<ns::T>()", true),
+        ("Create<ns::T>()", "Create<T>()", false),
+        ("Create<Box<int>>()", "Create<Box<int, long>>()", true),
+        ("Create<Box<int, long>>()", "Create<Box<int>>()", false),
+        ("Create< Box< int > >()", "Create<Box<int>>()", true),
+        ("Create()", "Create(value)", false),
+        ("Create(value)", "Create()", false),
+        ("Create", "Create()", true),
+        ("Create(value)", "Create(value, other)", false),
+        ("Create(value, other)", "Create(value)", false),
+        ("Create(Box<int>)", "Create(Box<int, long>)", true),
+        ("Create(...)", "Create(value)", false),
+        ("Create(...)", "Create()", false),
+        ("Create<int>(value)", "Create<int>(other)", false),
+        ("Create<int>(value)", "Create<int>(value)", true),
+        ("Create(value)", "Create(ns::value)", true),
+        ("Create(ns::value)", "Create(value)", false),
+        ("Create<int>(value)", "Create<long>(value)", false),
+    ];
+    let mut mismatches = Vec::new();
+    for (overview_label, detail_label, expected) in cases {
+        for receiver in ["u1", "comp"] {
+            let overview = diagram(
+                "overview",
+                vec![
+                    S::Call("app", "comp", overview_label),
+                    S::Reply("comp", "app"),
+                ],
+            );
+            let detail = diagram(
+                "detail",
+                vec![
+                    S::Call("app", receiver, detail_label),
+                    S::Call(receiver, "platform", "Bind()"),
+                    S::Reply(receiver, "app"),
+                ],
+            );
+            let index = index_of(vec![overview, detail]);
+            let overview = leading_position(&index, "overview");
+            let detail = leading_position(&index, "detail");
+            if index.details[overview].contains(&detail) != expected {
+                mismatches.push(format!(
+                    "{overview_label} -> {detail_label} ({receiver}), expected {expected}"
+                ));
+            }
+            assert_findings(&check_sequence_refinement(&index).result, &[]);
+        }
+    }
+    assert!(mismatches.is_empty(), "{}", mismatches.join("\n"));
 }
 
 #[test]
@@ -1791,6 +1959,39 @@ fn exit_in_a_referenced_diagram_covers_the_zoom_exit() {
     let logging = diagram("logging", vec![S::Call("comp", "platform", "Log()")]);
 
     assert_findings(&validate(vec![l0(), detail, logging]), &[]);
+}
+
+#[test]
+fn exit_in_a_referenced_diagram_requires_matching_arguments() {
+    let overview = diagram(
+        "overview",
+        vec![
+            S::Call("app", "sl", "Get()"),
+            S::Call("sl", "platform", "Log(a)"),
+            S::Reply("sl", "app"),
+        ],
+    );
+    let detail = diagram(
+        "detail",
+        vec![
+            S::Call("app", "comp", "Get()"),
+            S::Ref(vec!["comp", "platform"], "arch-ref logging"),
+            S::Reply("comp", "app"),
+        ],
+    );
+    for (argument, findings) in [
+        ("Log(ns::a)", &[][..]),
+        ("Log(b)", &["ZoomExitMissing"][..]),
+    ] {
+        let logging = diagram("logging", vec![S::Call("comp", "platform", argument)]);
+        let index = index_of(vec![overview.clone(), detail.clone(), logging]);
+        let entry = position(&index, "sl");
+        let detail = position(&index, "sl.comp");
+        assert!(index.details[entry].contains(&detail));
+        let check = check_sequence_refinement(&index);
+        assert_findings(&check.result, findings);
+        assert_eq!(check.accepts(entry, detail), findings.is_empty());
+    }
 }
 
 #[test]

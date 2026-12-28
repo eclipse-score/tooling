@@ -19,7 +19,9 @@ filegroup(
     srcs = [
         "//validation/core/integration_test/dependable_element_zoom/arch_ref:case_data",
         "//validation/core/integration_test/dependable_element_zoom/negative_cross_design_exit_missing:case_data",
+        "//validation/core/integration_test/dependable_element_zoom/negative_template_zoom_missing_exit:case_data",
         "//validation/core/integration_test/dependable_element_zoom/positive_cross_design:case_data",
+        "//validation/core/integration_test/dependable_element_zoom/positive_template_zoom:case_data",
         "//validation/core/integration_test/dependable_element_zoom/same_level:case_data",
     ],
 )

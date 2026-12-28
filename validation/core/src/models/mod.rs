@@ -47,6 +47,7 @@ pub use sequence_diagram_models::{
 };
 pub use sequence_flow::Group;
 pub(crate) use sequence_logic::call_label::CallLabel;
+pub(crate) use sequence_refinement_models::{ordinary_arguments_match, template_arguments_match};
 pub use sequence_refinement_models::{
     InteractionRef, Lifeline, SequenceRefinementIndex, WindowCall, ZoomEntry,
 };

@@ -136,7 +136,9 @@ For a zoom the following rules apply:
 - The call that zooms shall be the first call of its diagram.
 - Every call the black box makes to an element outside it or to its environment
   (``Log()`` to ``Platform`` above) shall also appear in at least one zooming
-  diagram, so nothing is lost when zooming in.
+  diagram, so nothing is lost when zooming in. Ordinary and method-template
+  arguments must have equal counts and match item by item in the overview-to-detail
+  direction.
 - A zooming diagram shall not use architecture elements outside the zoomed
   element, except the sender, the partners shown in the overview (``App``,
   ``Platform``) and the elements those partners call, and not the zoomed
@@ -193,11 +195,10 @@ receiver or its descendants inside that window. The sample SEooC has
          :end-before: @enduml
 
 - Participants are matched by identity, not alias.
-- When both calls write arguments, they must match (same count, each equal;
-  ``Mode::kSet`` equals ``kSet`` and ``HandleType handle`` equals ``handle``).
-  Otherwise arguments are not compared, so unrelated scenarios with identical
-  calls may link. A detail whose arguments differ is not a refinement and is not
-  reported.
+- Entry argument counts must match, including zero, and each overview argument
+  must match the corresponding detail argument. Matching is directional:
+  ``value`` matches ``ns::value``, but not conversely. A detail whose arguments
+  differ is not a refinement and is not reported.
 - Synchronous windows must close in both diagrams. Unclosed windows are not
   linked and do not cause same-level closure findings.
 - The detailed receiver stays visible and may call other architecture elements;

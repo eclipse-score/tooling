@@ -249,11 +249,11 @@ section "Tool Requirements" {
             }
 
             ToolQualification.ToolRequirement SequenceRefinementArguments {
-                description = '''When both a refined call and its candidate
-                detail write arguments, the validator shall accept the detail
-                only if it has the same number of arguments and each argument
-                is equal after normalization, or one is the other qualified
-                with a scope or a type.'''
+                description = '''The validator shall exclude a candidate detail
+                when its ordinary argument count differs from the refined call's
+                count or any corresponding ordinary argument fails to match in
+                the overview-to-detail direction. It shall also require the same
+                ordinary argument matching for zoom exit coverage.'''
                 derived_from = [UseCases.Validate_Architecture_Specification_Documents]
                 satisfied_by = Verifier
             }
