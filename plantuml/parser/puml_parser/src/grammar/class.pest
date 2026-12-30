@@ -19,129 +19,11 @@ color      = _{ BASIC_COLOR }
 raw_label = @{ (!("\n" | "\r") ~ ANY)+ }
 label = { STRING | raw_label }
 
-varargs = { "..." }
-
-///////////////////////////////////////////////////////////////
-// Type Expressions
-///////////////////////////////////////////////////////////////
-type_name = { type_expr }
-
-type_expr = {
-    brace_enclosed_type
-    | cv_qualifier*
-      ~ prefix_array_prefix*
-      ~ (builtin_type | named_type_expr)
-      ~ cv_qualifier*
-      ~ type_suffix*
-      ~ (
-          function_pointer_suffix
-          | (function_type_suffix ~ function_type_noexcept?)
-      )?
-}
-brace_enclosed_type = { "{" ~ type_expr ~ "}" }
-named_type_expr = _{ typename_keyword? ~ type_qualified_name ~ generic_type_args? ~ member_type_suffix* }
-type_qualified_name = @{ ("::" | ".")? ~ identifier ~ (("::" | (!".." ~ ".")) ~ !template_keyword ~ identifier)* }
-typename_keyword = @{ "typename" ~ keyword_boundary }
-member_type_suffix = { "::" ~ ((template_keyword ~ member_type_name ~ generic_type_args) | (member_type_name ~ generic_type_args?)) }
-member_type_name = @{ identifier ~ (("::" | (!".." ~ ".")) ~ !template_keyword ~ identifier)* }
-
-///////////////////////////////////////////////////////////////
-// Builtin Types
-///////////////////////////////////////////////////////////////
-builtin_type = {
-    (floating_builtin_type | void_keyword | integral_builtin_type)
-    ~ !("::" | ".")
-}
-floating_builtin_type = {
-    (long_keyword ~ double_keyword) | floating_type_keyword
-}
-integral_builtin_type = {
-    integral_scalar_keyword
-    | signedness_keyword?
-      ~ (
-          char_keyword
-          | (short_keyword ~ int_keyword?)
-          | (long_keyword ~ long_keyword? ~ int_keyword?)
-          | int_keyword
-      )
-    | signedness_keyword
-}
-integral_scalar_keyword = @{
-    ("bool" | "wchar_t" | "char8_t" | "char16_t" | "char32_t")
-    ~ keyword_boundary
-}
-signedness_keyword = @{ ("unsigned" | "signed") ~ keyword_boundary }
-floating_type_keyword = @{ ("float" | "double") ~ keyword_boundary }
-double_keyword = @{ "double" ~ keyword_boundary }
-int_keyword = @{ "int" ~ keyword_boundary }
-void_keyword = @{ "void" ~ keyword_boundary }
-char_keyword = @{ "char" ~ keyword_boundary }
-short_keyword = @{ "short" ~ keyword_boundary }
-long_keyword = @{ "long" ~ keyword_boundary }
-
-///////////////////////////////////////////////////////////////
-// Template Arguments and Literals
-///////////////////////////////////////////////////////////////
-generic_type_args = { "<" ~ !"<" ~ (type_arg ~ ("," ~ type_arg)*)? ~ ">" }
-
-type_arg = { template_value | type_expr }
-template_value = { (boolean_literal | integer_literal) ~ &( "," | ">") }
-boolean_literal = @{ ("true" | "false") ~ keyword_boundary }
-integer_literal = @{
-    ("+" | "-")?
-    ~ (
-        (("0x" | "0X") ~ ASCII_HEX_DIGIT+)
-        | (("0b" | "0B") ~ ("0" | "1")+)
-        | ASCII_DIGIT+
-    )
-    ~ integer_suffix?
-    ~ keyword_boundary
-}
-integer_suffix = _{
-    ("u" | "U") ~ ("ll" | "LL" | "l" | "L")?
-    | ("ll" | "LL" | "l" | "L") ~ ("u" | "U")?
-}
-
-///////////////////////////////////////////////////////////////
-// Type Qualifiers and Suffixes
-///////////////////////////////////////////////////////////////
-// A `const` after `*` qualifies that pointer, e.g. `void* const`.
-type_suffix = {
-    array_suffix
-    | reference_suffix
-    | (pointer_suffix ~ cv_qualifier*)
-}
-cv_qualifier = _{ const_qualifier | volatile_qualifier }
-const_qualifier = @{ "const" ~ keyword_boundary }
-volatile_qualifier = @{ "volatile" ~ keyword_boundary }
-prefix_array_prefix = { "[" ~ "]" }
-array_suffix = { "[" ~ (!("+" | "-") ~ integer_literal | identifier)? ~ "]" }
-reference_suffix = { "&&" | "&" }
-pointer_suffix = { "*" }
-
-type_expr_list = { type_expr ~ ("," ~ type_expr)* }
-function_type_suffix = {
-    "("
-    ~ (
-        (type_expr_list ~ ("," ~ varargs)?)
-        | varargs
-    )?
-    ~ ")"
-}
-function_pointer_suffix = {
-    "(" ~ function_pointer_declarator ~ ")"
-    ~ function_type_suffix
-    ~ function_type_noexcept?
-}
-function_pointer_declarator = { pointer_suffix ~ cv_qualifier* }
-function_type_noexcept = @{ "noexcept" ~ keyword_boundary }
-
 ///////////////////////////////////////////////////////////////
 // Element Names and Aliases
 ///////////////////////////////////////////////////////////////
 // `.` and `::` are interchangeable separators; a leading one roots the name.
 // Declarations and `extends`/`implements` targets use this spelling.
-qualified_type = @{ ("::" | ".")? ~ identifier ~ (("::" | (!".." ~ ".")) ~ identifier)* }
 class_qualified_name = @{ ("::")? ~ identifier ~ ("::" ~ identifier)* }
 
 // reference
@@ -269,7 +151,6 @@ non_type_template_builtin_type = { integral_builtin_type }
 uml_type_param_shorthand = _{ identifier ~ varargs? ~ template_param_boundary }
 template_param_boundary = _{ &("," | ">") }
 
-template_keyword = @{ "template" ~ keyword_boundary }
 template_type_keyword = @{ ("typename" | "class") ~ keyword_boundary }
 explicit_type_template_param = { defaulted_type_template_param | non_defaulted_type_template_param }
 defaulted_type_template_param = { template_type_keyword ~ identifier? ~ alias_type_default }
@@ -502,76 +383,10 @@ static_keyword = @{ "static" ~ keyword_boundary }
 abstract_modifier = { "{" ~ "abstract" ~ "}" | ("<<" ~ "abstract" ~ ">>") }
 virtual_modifier = { "{" ~ "virtual" ~ "}" | ("<<" ~ "virtual" ~ ">>") }
 override_modifier = { "{" ~ "override" ~ "}" | ("<<" ~ "override" ~ ">>") }
-method_qualifier = _{
-    const_method_qualifier
-    | noexcept_method_qualifier
-    | trailing_override_qualifier
-    | final_method_qualifier
-}
 // After a return type, method const must be `<<const>>`; a bare `const` belongs to the type.
 post_return_method_qualifier = _{ !const_qualifier ~ method_qualifier }
-const_method_qualifier = { ("<<" ~ "const" ~ ">>") | "const" }
-noexcept_method_qualifier = { "noexcept" }
-trailing_override_qualifier = { "override" }
-final_method_qualifier = { ("<<" ~ "final" ~ ">>") | "final" }
 pure_virtual_suffix = { "=" ~ "0" }
 
-method_name = {
-    operator_overload_name
-    | conversion_operator_name
-    | destructor_name
-    | class_qualified_name
-}
-// Conversion targets deliberately exclude function suffixes: the following ()
-// belongs to the method, not to the target type. Do not relax type_expr globally.
-conversion_operator_name = { conversion_operator_keyword ~ !non_conversion_operator_keyword ~ conversion_target }
-conversion_operator_keyword = @{ "operator" ~ (" " | "\t")+ }
-non_conversion_operator_keyword = @{ ("new" | "delete" | "co_await") ~ keyword_boundary }
-conversion_target = { const_qualifier* ~ qualified_type ~ generic_type_args? ~ (pointer_suffix ~ const_qualifier?)* ~ reference_suffix? }
-destructor_name = @{ "~" ~ identifier }
-operator_overload_name = @{
-        "operator"
-        ~ (
-            (" " | "\t")+ ~ (("new" | "delete") ~ keyword_boundary ~ "[]"? | "co_await" ~ keyword_boundary)
-            | "->*"
-            | "->"
-            | "()"
-            | "[]"
-            | "<=>"
-            | "<<"
-            | ">>"
-            | "<="
-            | ">="
-            | "=="
-            | "!="
-            | "&&"
-            | "||"
-            | "+="
-            | "-="
-            | "*="
-            | "/="
-            | "%="
-            | "^="
-            | "&="
-            | "|="
-            | "++"
-            | "--"
-            | "+"
-            | "-"
-            | "*"
-            | "/"
-            | "%"
-            | "^"
-            | "&"
-            | "|"
-            | "~"
-            | "!"
-            | "="
-            | "<"
-            | ">"
-            | ","
-        )
-}
 return_type = { ":" ~ static_modifier* ~ type_name ~ return_multiplicity? }
 return_multiplicity = { param_multiplicity }
 

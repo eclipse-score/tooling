@@ -31,7 +31,14 @@
           "Interaction": {
             "sender": "comp.a",
             "receiver": "comp.b",
-            "message": "call()",
+            "message": {
+              "raw_label": "call()",
+              "qualifier": null,
+              "method_name": "call",
+              "template_arguments": [],
+              "arguments": [],
+              "error": null
+            },
             "source_location": {
               "file": "",
               "line": 19

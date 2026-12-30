@@ -15,6 +15,32 @@ load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
 package(default_visibility = ["//visibility:public"])
 
 rust_library(
+    name = "common_types",
+    srcs = ["type_expr.rs"],
+    crate_name = "common_types",
+    crate_root = "type_expr.rs",
+    edition = "2021",
+    deps = ["@crates_score_tooling//:serde"],
+)
+
+rust_library(
+    name = "call_label",
+    srcs = ["call_label.rs"],
+    crate_name = "call_label",
+    crate_root = "call_label.rs",
+    edition = "2021",
+    deps = [
+        ":common_types",
+        "@crates_score_tooling//:serde",
+    ],
+)
+
+rust_test(
+    name = "call_label_test",
+    crate = ":call_label",
+)
+
+rust_library(
     name = "source_location",
     srcs = ["source_location.rs"],
     crate_name = "source_location",

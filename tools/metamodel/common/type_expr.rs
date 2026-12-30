@@ -30,6 +30,17 @@ pub enum TypeNameSegment {
     },
 }
 
+impl QualifiedTypeName {
+    pub fn unqualified_name(&self) -> &str {
+        match self.segments.last() {
+            Some(TypeNameSegment::Identifier(name) | TypeNameSegment::Template { name, .. }) => {
+                name
+            }
+            None => "",
+        }
+    }
+}
+
 impl From<String> for TypeNameSegment {
     fn from(name: String) -> Self {
         Self::Identifier(name)

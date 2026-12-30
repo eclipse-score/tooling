@@ -14,8 +14,9 @@
 use serde::{Deserialize, Serialize};
 pub use source_location::SourceLocation;
 
-mod type_expr;
-pub use type_expr::{QualifiedTypeName, TypeArgument, TypeDescription, TypeExpr, TypeNameSegment};
+pub use common_types::{
+    QualifiedTypeName, TypeArgument, TypeDescription, TypeExpr, TypeNameSegment,
+};
 
 /// Represents a complete class diagram model containing all resolved entities
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]

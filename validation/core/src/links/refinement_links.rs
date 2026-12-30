@@ -57,7 +57,7 @@ pub(crate) fn call_links(
         links.push(CallLink {
             source: source.to_string(),
             line: entry.source_location.line,
-            method: entry.method.clone(),
+            method: entry.label.method_name.clone(),
             targets: targets.into_iter().map(str::to_string).collect(),
         });
     }

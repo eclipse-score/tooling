@@ -31,7 +31,14 @@
           "Interaction": {
             "sender": "A",
             "receiver": "B",
-            "message": "first()",
+            "message": {
+              "raw_label": "first()",
+              "qualifier": null,
+              "method_name": "first",
+              "template_arguments": [],
+              "arguments": [],
+              "error": null
+            },
             "source_location": {
               "file": "",
               "line": 16
@@ -62,7 +69,14 @@
           "Interaction": {
             "sender": "A",
             "receiver": "B",
-            "message": "afterCreate()",
+            "message": {
+              "raw_label": "afterCreate()",
+              "qualifier": null,
+              "method_name": "afterCreate",
+              "template_arguments": [],
+              "arguments": [],
+              "error": null
+            },
             "source_location": {
               "file": "",
               "line": 19

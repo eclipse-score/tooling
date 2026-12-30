@@ -31,7 +31,14 @@
           "Interaction": {
             "sender": "Caller",
             "receiver": "DisplayService",
-            "message": "callByAlias()",
+            "message": {
+              "raw_label": "callByAlias()",
+              "qualifier": null,
+              "method_name": "callByAlias",
+              "template_arguments": [],
+              "arguments": [],
+              "error": null
+            },
             "source_location": {
               "file": "",
               "line": 19

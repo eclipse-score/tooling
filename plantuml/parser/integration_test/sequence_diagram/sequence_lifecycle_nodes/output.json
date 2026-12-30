@@ -42,7 +42,14 @@
           "Interaction": {
             "sender": "Client",
             "receiver": "Service",
-            "message": "start()",
+            "message": {
+              "raw_label": "start()",
+              "qualifier": null,
+              "method_name": "start",
+              "template_arguments": [],
+              "arguments": [],
+              "error": null
+            },
             "source_location": {
               "file": "",
               "line": 19
@@ -73,7 +80,7 @@
           "Interaction": {
             "sender": "Service",
             "receiver": "Worker",
-            "message": "create()",
+            "message": {"raw_label":"create()","qualifier":null,"method_name":"create","template_arguments":[],"arguments":[],"error":null},
             "kind": "Create",
             "source_location": {
               "file": "",
@@ -85,7 +92,14 @@
           "Interaction": {
             "sender": "Worker",
             "receiver": "Service",
-            "message": "done()",
+            "message": {
+              "raw_label": "done()",
+              "qualifier": null,
+              "method_name": "done",
+              "template_arguments": [],
+              "arguments": [],
+              "error": null
+            },
             "source_location": {
               "file": "",
               "line": 21
@@ -96,7 +110,14 @@
           "Interaction": {
             "sender": "Service",
             "receiver": "Client",
-            "message": "stop()",
+            "message": {
+              "raw_label": "stop()",
+              "qualifier": null,
+              "method_name": "stop",
+              "template_arguments": [],
+              "arguments": [],
+              "error": null
+            },
             "source_location": {
               "file": "",
               "line": 22
@@ -117,7 +138,7 @@
           "Interaction": {
             "sender": "Client",
             "receiver": "Worker",
-            "message": "destroy()",
+            "message": {"raw_label":"destroy()","qualifier":null,"method_name":"destroy","template_arguments":[],"arguments":[],"error":null},
             "kind": "Delete",
             "source_location": {
               "file": "",

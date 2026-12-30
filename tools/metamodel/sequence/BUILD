@@ -10,7 +10,7 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 # *******************************************************************************
-load("@rules_rust//rust:defs.bzl", "rust_library")
+load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -22,7 +22,13 @@ rust_library(
     crate_root = "sequence_logic.rs",
     edition = "2021",
     deps = [
+        "//tools/metamodel/common:call_label",
         "//tools/metamodel/common:source_location",
         "@crates_score_tooling//:serde",
     ],
+)
+
+rust_test(
+    name = "sequence_diagram_test",
+    crate = ":sequence_diagram",
 )

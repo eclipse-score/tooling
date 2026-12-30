@@ -86,9 +86,8 @@ Rules:
    statement is a lifecycle statement for the lifeline `B`; the messages to `B`
    stay ordinary calls and are validated. The `destroy B` statement ends the
    lifeline and is not a message.
-2. A call label is `name(params)`. The method name is the text before the first
-   `(`, except that `operator()` retains its parentheses; the parameters are not
-   compared with the internal API.
+2. Operation checks use the method name; call parameters are not compared with
+   the internal API.
 3. Replies carry data back to the caller. Write them as dashed arrows; a
    `return` statement is resolved the same way (it replies to the caller of
    the innermost open activation). They are never matched against an API,
@@ -98,6 +97,13 @@ Rules:
    SEooC to an actor. Its label may name the public-API callback interface, one
    of its methods, or a callback parameter/value name as specified in
    `sequence_public_api.md`.
+
+### Structured input contract
+
+Malformed call, create and delete labels are rejected during resolution; reply
+labels retain their raw text. Bare callback labels and
+labels with `()` both undergo a zero-argument arity check. In refinement, calls
+without arguments do not constrain argument matching.
 
 ## Gates, Found and Lost Messages
 
@@ -206,9 +212,10 @@ Calls target the object's class in unit design, or a shared interface in
 architectural design. Self-calls may use private methods; inherited methods
 may be called unless private in the base. Static methods use the class lifeline.
 
-Sequence operation checks match names, not overload signatures. Omit template
-arguments in call labels; `operator()` retains its parentheses. Sequence
-refinement additionally compares arguments where both calls provide them.
+Sequence operation checks match names, not overload signatures. Explicit method
+template arguments are not compared or inferred. `operator()` retains its
+parentheses. Sequence refinement
+additionally compares call arguments where both calls provide them.
 Use a qualified participant name and an alias for namespaced classes.
 
 `alt`, `opt`, `loop`, `par` and `break` contain validated calls. Calls inside

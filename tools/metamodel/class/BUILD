@@ -17,14 +17,12 @@ package(default_visibility = ["//visibility:public"])
 # Class Diagram Metamodel Library (shared types for use by other tools)
 rust_library(
     name = "class_diagram",
-    srcs = [
-        "class_logic.rs",
-        "type_expr.rs",
-    ],
+    srcs = ["class_logic.rs"],
     crate_name = "class_diagram",
     crate_root = "class_logic.rs",
     edition = "2021",
     deps = [
+        "//tools/metamodel/common:common_types",
         "//tools/metamodel/common:source_location",
         "@crates_score_tooling//:serde",
         "@crates_score_tooling//:thiserror",

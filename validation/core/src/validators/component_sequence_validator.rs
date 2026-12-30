@@ -486,7 +486,7 @@ fn append_debug_log<'a>(
         diagnostics.debug(|| {
             format!(
                 "  {} -> {} : {}",
-                call_context.caller_unit, call_context.callee_unit, call_context.method
+                call_context.caller_unit, call_context.callee_unit, call_context.label.raw_label
             )
         });
     }

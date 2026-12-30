@@ -50,7 +50,14 @@
           "Interaction": {
             "sender": "Client",
             "receiver": "other",
-            "message": "call()",
+            "message": {
+              "raw_label": "call()",
+              "qualifier": null,
+              "method_name": "call",
+              "template_arguments": [],
+              "arguments": [],
+              "error": null
+            },
             "source_location": {
               "file": "",
               "line": 18

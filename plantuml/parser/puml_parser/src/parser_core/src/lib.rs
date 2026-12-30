@@ -10,10 +10,12 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 // *******************************************************************************
+pub mod call_label_parser;
 pub mod common_ast;
 pub mod common_parser;
 pub mod error;
 pub mod note_utils;
+pub mod type_parser;
 
 pub use common_ast::*;
 pub use common_parser::*;

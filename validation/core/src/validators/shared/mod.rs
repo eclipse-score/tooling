@@ -17,7 +17,6 @@ mod bipartite_matching;
 mod callback_bindings;
 mod diagram_analysis;
 mod helpers;
-pub(in crate::validators) mod type_matching;
 
 pub(in crate::validators) use bipartite_matching::{
     candidate_graph, covering_matching_with_unique_rows, nonempty_candidate_rows,
