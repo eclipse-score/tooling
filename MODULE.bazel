@@ -25,6 +25,9 @@ use_repo(tooling_provenance, "tooling_provenance")
 # Used by: cli_helper, cr_checker, python_basics.
 bazel_dep(name = "aspect_rules_py", version = "1.4.0")
 
+# Used by: sysmlv2 (library directory staging).
+bazel_dep(name = "aspect_bazel_lib", version = "2.22.0")
+
 # Used by: third_party/format, third_party/lint, python_basics, tools, .bazelrc.
 # Not a dev dependency: public formatting macros load it in consumer builds.
 bazel_dep(name = "aspect_rules_lint", version = "2.5.2")
@@ -120,7 +123,10 @@ use_repo(
 # Rust Toolchain
 ###############################################################################
 rust = use_extension("@rules_rust//rust:extensions.bzl", "rust")
-rust.toolchain(edition = "2021")
+rust.toolchain(
+    edition = "2021",
+    versions = ["1.97.0"],
+)
 use_repo(rust, "rust_toolchains")
 
 register_toolchains("@rust_toolchains//:all")
@@ -163,7 +169,10 @@ crate.spec(
     version = "~1.0",
 )
 crate.spec(
-    features = ["preserve_order"],
+    features = [
+        "float_roundtrip",
+        "preserve_order",
+    ],
     package = "serde_json",
     version = "~1.0",
 )
@@ -198,6 +207,41 @@ crate.spec(
 crate.spec(
     package = "assert-json-diff",
     version = "~2.0.0",
+)
+
+# SysML SDK semantic model dependencies.
+crate.spec(
+    package = "num-bigint",
+    version = "~0.4",
+)
+crate.spec(
+    package = "num-integer",
+    version = "~0.1",
+)
+crate.spec(
+    package = "num-rational",
+    version = "~0.4",
+)
+crate.spec(
+    package = "num-traits",
+    version = "~0.2",
+)
+crate.spec(
+    package = "memmap2",
+    version = "~0.9",
+)
+crate.spec(
+    package = "sha1_smol",
+    version = "~1.0",
+)
+crate.spec(
+    features = [
+        "serde",
+        "v4",
+        "v5",
+    ],
+    package = "uuid",
+    version = "~1.0",
 )
 
 # Annotations for libclang
@@ -251,6 +295,20 @@ crate.from_specs(
     lockfile = "//:cargo-bazel-lock.json",
 )
 use_repo(crate, "crates_score_tooling")
+
+###############################################################################
+# SysML SDK
+###############################################################################
+http_archive = use_repo_rule("@bazel_tools//tools/build_defs/repo:http.bzl", "http_archive")
+
+http_archive(
+    name = "sysmlv2_sdk",
+    build_file = "//sysmlv2:sdk.BUILD",
+    sha256 = "ddffefeb5198228766a0353719485fc75fbb2741e718f67c04fec25ee8ad2100",
+    strip_prefix = "sysml-toolkit-898a13442cd82dd75f63983ea1065b329653d3ab",
+    type = "tar.gz",
+    urls = ["https://codeload.github.com/Open-MBEE/sysml-toolkit/tar.gz/898a13442cd82dd75f63983ea1065b329653d3ab"],
+)
 
 ###############################################################################
 # Python Toolchain
@@ -367,9 +425,24 @@ multitool.hub(
     hub_name = "actionlint_hub",
     lockfile = "tools/actionlint.lock.json",
 )
-use_repo(multitool, "actionlint_hub", "multitool")
+multitool.hub(
+    hub_name = "sysmlv2_hub",
+    lockfile = "sysmlv2/sysmlv2.lock.json",
+)
+use_repo(multitool, "actionlint_hub", "multitool", "sysmlv2_hub")
 
 register_toolchains("@actionlint_hub//toolchains:all")
+
+register_toolchains("@sysmlv2_hub//toolchains:all")
+
+###############################################################################
+# SysML v2 / KerML standard libraries (official 2026-10 release)
+###############################################################################
+sysmlv2_stdlib = use_repo_rule("//sysmlv2:stdlib.bzl", "sysmlv2_stdlib")
+
+sysmlv2_stdlib(
+    name = "sysmlv2_stdlib",
+)
 
 ###############################################################################
 # lcov deb package (provides genhtml + lcov for combined coverage reports)

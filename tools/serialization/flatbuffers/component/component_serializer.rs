@@ -33,11 +33,6 @@ impl ComponentSerializer {
         let mut sorted_keys: Vec<&String> = elements.keys().collect();
         sorted_keys.sort();
 
-        let source_file = sorted_keys
-            .first()
-            .and_then(|key| elements.get(*key))
-            .map(|e| builder.create_string(e.source_location.file.as_ref()));
-
         // --------------------------
         // 1) build components
         // --------------------------
@@ -50,10 +45,11 @@ impl ComponentSerializer {
             for r in &element.relations {
                 let target_offset = builder.create_string(&r.target);
                 let annotation_offset = r.annotation.as_ref().map(|s| builder.create_string(s));
+                let source_file = builder.create_string(r.source_location.file.as_ref());
                 let relation_source_location = fb::SourceLocation::create(
                     &mut builder,
                     &fb::SourceLocationArgs {
-                        file: source_file,
+                        file: Some(source_file),
                         line: r.source_location.line,
                     },
                 );
@@ -83,10 +79,11 @@ impl ComponentSerializer {
                 .stereotype
                 .as_ref()
                 .map(|s| builder.create_string(s));
+            let source_file = builder.create_string(element.source_location.file.as_ref());
             let comp_source_location = fb::SourceLocation::create(
                 &mut builder,
                 &fb::SourceLocationArgs {
-                    file: source_file,
+                    file: Some(source_file),
                     line: element.source_location.line,
                 },
             );
@@ -184,6 +181,57 @@ impl ComponentSerializer {
             EndpointRole::None => fb::EndpointRole::None,
             EndpointRole::Provided => fb::EndpointRole::Provided,
             EndpointRole::Required => fb::EndpointRole::Required,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use component_diagram::{LogicRelation, SourceLocation};
+
+    #[test]
+    fn preserves_each_component_and_relation_source_location() {
+        let mut elements = HashMap::new();
+        for (id, file, line) in [("a", "model.sysml", 10), ("b", "contract.sysml", 20)] {
+            elements.insert(
+                id.to_owned(),
+                LogicComponent {
+                    id: id.to_owned(),
+                    name: Some(id.to_owned()),
+                    alias: None,
+                    parent_id: None,
+                    element_type: ComponentType::Component,
+                    stereotype: None,
+                    relations: vec![LogicRelation {
+                        target: "b".to_owned(),
+                        annotation: None,
+                        relation_type: ComponentRelationType::InterfaceBinding,
+                        source_role: EndpointRole::Provided,
+                        source_location: SourceLocation::new("bindings.sysml", 30),
+                    }],
+                    source_location: SourceLocation::new(file, line),
+                },
+            );
+        }
+        let bytes = ComponentSerializer::serialize(&elements, None, None);
+        let graph = fb::root_as_component_graph(&bytes).unwrap();
+        let components = graph.components().unwrap();
+        assert_eq!(components.len(), 2);
+        for entry in components {
+            let component = entry.value().unwrap();
+            let expected = &elements[component.id().unwrap()];
+            assert_eq!(
+                component.source_location().file(),
+                Some(expected.source_location.file.as_ref())
+            );
+            assert_eq!(
+                component.source_location().line(),
+                expected.source_location.line
+            );
+            let relation = component.relations().unwrap().get(0);
+            assert_eq!(relation.source_location().file(), Some("bindings.sysml"));
+            assert_eq!(relation.source_location().line(), 30);
         }
     }
 }

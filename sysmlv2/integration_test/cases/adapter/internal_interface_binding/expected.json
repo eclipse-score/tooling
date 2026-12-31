@@ -1,0 +1,67 @@
+{
+  "name": null,
+  "components": {
+    "SeoocArchitecture": {
+      "id": "SeoocArchitecture",
+      "name": "SeoocArchitecture",
+      "alias": null,
+      "parent_id": null,
+      "element_type": "Package",
+      "stereotype": null,
+      "relations": [],
+      "source_location": {"file": "arch_design.sysml", "line": 14}
+    },
+    "SeoocArchitecture.component_example": {
+      "id": "SeoocArchitecture.component_example",
+      "name": "component_example",
+      "alias": null,
+      "parent_id": "SeoocArchitecture",
+      "element_type": "Component",
+      "stereotype": "component",
+      "relations": [],
+      "source_location": {"file": "arch_design.sysml", "line": 19}
+    },
+    "SeoocArchitecture.component_example.InternalInterface": {
+      "id": "SeoocArchitecture.component_example.InternalInterface",
+      "name": "InternalInterface",
+      "alias": null,
+      "parent_id": "SeoocArchitecture.component_example",
+      "element_type": "Interface",
+      "stereotype": null,
+      "relations": [],
+      "source_location": {"file": "arch_design.sysml", "line": 20}
+    },
+    "SeoocArchitecture.component_example.unit_1": {
+      "id": "SeoocArchitecture.component_example.unit_1",
+      "name": "unit_1",
+      "alias": null,
+      "parent_id": "SeoocArchitecture.component_example",
+      "element_type": "Component",
+      "stereotype": "unit",
+      "relations": [{
+        "target": "SeoocArchitecture.component_example.InternalInterface",
+        "annotation": null,
+        "relation_type": "InterfaceBinding",
+        "source_role": "Required",
+        "source_location": {"file": "arch_design.sysml", "line": 23}
+      }],
+      "source_location": {"file": "arch_design.sysml", "line": 30}
+    },
+    "SeoocArchitecture.component_example.unit_2": {
+      "id": "SeoocArchitecture.component_example.unit_2",
+      "name": "unit_2",
+      "alias": null,
+      "parent_id": "SeoocArchitecture.component_example",
+      "element_type": "Component",
+      "stereotype": "unit",
+      "relations": [{
+        "target": "SeoocArchitecture.component_example.InternalInterface",
+        "annotation": null,
+        "relation_type": "InterfaceBinding",
+        "source_role": "Provided",
+        "source_location": {"file": "arch_design.sysml", "line": 27}
+      }],
+      "source_location": {"file": "arch_design.sysml", "line": 31}
+    }
+  }
+}

@@ -1,0 +1,49 @@
+# *******************************************************************************
+# Copyright (c) 2026 Contributors to the Eclipse Foundation
+#
+# See the NOTICE file(s) distributed with this work for additional
+# information regarding copyright ownership.
+#
+# This program and the accompanying materials are made available under the
+# terms of the Apache License Version 2.0 which is available at
+# https://www.apache.org/licenses/LICENSE-2.0
+#
+# SPDX-License-Identifier: Apache-2.0
+# *******************************************************************************
+
+"""Build targets for the fetched official SysML v2 standard libraries."""
+
+package(default_visibility = ["//visibility:public"])
+
+exports_files(["LICENSE"])
+
+filegroup(
+    name = "kernel_libraries",
+    srcs = glob([
+        "sysml.library/Kernel Libraries/**/*.kerml",
+    ]),
+)
+
+filegroup(
+    name = "systems_library",
+    srcs = glob([
+        "sysml.library/Systems Library/**/*.sysml",
+    ]),
+)
+
+filegroup(
+    name = "domain_libraries",
+    srcs = glob([
+        "sysml.library/Domain Libraries/**/*.sysml",
+    ]),
+)
+
+filegroup(
+    name = "standard_library",
+    srcs = [
+        "LICENSE",
+        ":domain_libraries",
+        ":kernel_libraries",
+        ":systems_library",
+    ],
+)

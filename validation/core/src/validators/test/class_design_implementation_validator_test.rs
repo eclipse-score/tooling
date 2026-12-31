@@ -965,7 +965,10 @@ fn structural_suffix_matching_preserves_type_shape() {
         "vehicle::storage::Payload&",
         ref_to(&["vehicle", "storage", "Payload"]),
     );
-    assert!(parameter_types_match(&[design.clone()], &[implementation],));
+    assert!(parameter_types_match(
+        std::slice::from_ref(&design),
+        &[implementation],
+    ));
     assert!(parameter_types_match(
         &[structured_parameter(
             "data",
@@ -985,7 +988,7 @@ fn structural_suffix_matching_preserves_type_shape() {
         ref_to(&["vehicle", "transport", "Payload"]),
     );
     assert!(!parameter_types_match(
-        &[design.clone()],
+        std::slice::from_ref(&design),
         &[different_namespace],
     ));
     assert!(!parameter_types_match(
@@ -1009,7 +1012,7 @@ fn structural_suffix_matching_preserves_type_shape() {
         ]))))),
     ] {
         assert!(!parameter_types_match(
-            &[design.clone()],
+            std::slice::from_ref(&design),
             &[structured_parameter(
                 "data",
                 "different structured type",

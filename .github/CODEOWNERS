@@ -19,5 +19,6 @@
 /bazel/rules/rules_score/ @castler @hoe-jo @LittleHuba @limdor @ramceb @melodyoncode
 /manual_analysis/ @castler @hoe-jo @LittleHuba @limdor @ramceb @melodyoncode
 /plantuml/ @castler @hoe-jo @LittleHuba @limdor @ramceb @melodyoncode
+/sysmlv2/ @castler @hoe-jo @LittleHuba @limdor @ramceb @melodyoncode
 /tools/ @castler @hoe-jo @LittleHuba @limdor @ramceb @melodyoncode
 /validation/ @castler @hoe-jo @LittleHuba @limdor @ramceb @melodyoncode
