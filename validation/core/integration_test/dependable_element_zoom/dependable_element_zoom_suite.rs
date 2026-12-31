@@ -141,6 +141,32 @@ fn same_level_refinement_links_across_designs() {
 }
 
 #[test]
+fn positive_template_zoom_links_to_detail() {
+    let case_dir = "positive_template_zoom";
+    let links = assert_case(case_dir);
+
+    assert_eq!(
+        call_links(&links),
+        &vec![json!({
+            "source": case_source(case_dir, "overview.puml"),
+            "line": 18,
+            "method": "Get",
+            "targets": [case_source(case_dir, "detail.puml")],
+        })],
+    );
+}
+
+#[test]
+fn negative_template_zoom_reports_the_missing_exit() {
+    let case_dir = "negative_template_zoom_missing_exit";
+    let expected = load_expected_yaml_fixture(SUITE_DIR, case_dir);
+    let (result, links) = run_dependable_element_links(case_dir, inputs(case_dir));
+    assert_eq!(result.log_contents.matches("ZoomExitMissing").count(), 1);
+    assert_cli_result(case_dir, &expected, &normalize_yaml_result(result));
+    assert!(call_links(&links).is_empty(), "links={links}");
+}
+
+#[test]
 fn unclosed_same_level_detail_is_not_linked_or_reported() {
     let input = same_level_inputs(&["overview.fbs.bin", "unclosed.fbs.bin"]);
     let (result, links) = run_dependable_element_links("same_level_unclosed", input.clone());

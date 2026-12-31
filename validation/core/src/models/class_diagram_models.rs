@@ -531,6 +531,8 @@ pub struct PublicApiIndex {
     api_names: BTreeSet<String>, // interface id leaves
     /// Methods per interface id leaf.
     methods: BTreeMap<String, BTreeSet<String>>,
+    method_template_argument_limits:
+        BTreeMap<(String, String), BTreeSet<super::callback_models::TemplateArgumentLimit>>,
     callbacks: CallbackIndex,
 }
 
@@ -539,6 +541,7 @@ impl PublicApiIndex {
     pub fn build_index(diagrams: &[ClassDiagramInput]) -> Self {
         let mut api_names: BTreeSet<String> = BTreeSet::new();
         let mut methods: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+        let mut method_template_argument_limits: BTreeMap<_, BTreeSet<_>> = BTreeMap::new();
 
         for diagram in diagrams {
             for entity in &diagram.entities {
@@ -548,6 +551,18 @@ impl PublicApiIndex {
 
                 let leaf = id_leaf(&entity.id);
                 api_names.insert(leaf.to_string());
+                for method in entity
+                    .methods
+                    .iter()
+                    .filter(|method| !method.name.is_empty())
+                {
+                    method_template_argument_limits
+                        .entry((leaf.to_string(), method.name.clone()))
+                        .or_default()
+                        .insert(super::callback_models::TemplateArgumentLimit::from_method(
+                            method,
+                        ));
+                }
                 methods.entry(leaf.to_string()).or_default().extend(
                     entity
                         .methods
@@ -561,12 +576,47 @@ impl PublicApiIndex {
         Self {
             api_names,
             methods,
+            method_template_argument_limits,
             callbacks: CallbackIndex::build(diagrams),
         }
     }
 
     pub fn callbacks(&self) -> &CallbackIndex {
         &self.callbacks
+    }
+
+    pub(crate) fn exceeded_template_argument_maximum(
+        &self,
+        scope: &BTreeSet<String>,
+        qualifier: Option<&str>,
+        method: &str,
+        count: Option<usize>,
+    ) -> Option<usize> {
+        use super::callback_models::TemplateArgumentLimit;
+        let count = count?;
+        let mut maximum = None;
+        for ((interface, name), limits) in &self.method_template_argument_limits {
+            if name != method
+                || !interface_in_scope(scope, interface)
+                || qualifier.is_some_and(|qualifier| qualifier != interface)
+            {
+                continue;
+            }
+            for limit in limits {
+                match *limit {
+                    TemplateArgumentLimit::Limited(candidate_maximum)
+                        if count > candidate_maximum =>
+                    {
+                        maximum =
+                            Some(maximum.map_or(candidate_maximum, |max: usize| {
+                                max.max(candidate_maximum)
+                            }));
+                    }
+                    _ => return None,
+                }
+            }
+        }
+        maximum
     }
 
     /// The interfaces of `interfaces` the public API declares. An empty result

@@ -31,6 +31,7 @@ use shared::EntityKey;
 pub use bazel_models::{BazelArchitecture, BazelInput};
 #[cfg(test)]
 pub use bazel_models::{BazelEntityRef, BazelInputEntry};
+pub(crate) use callback_models::template_argument_count;
 pub use callback_models::{CallbackDeclarationIssue, CallbackIndex};
 pub(crate) use class_diagram_models::id_leaf;
 pub use class_diagram_models::{
@@ -47,6 +48,7 @@ pub use sequence_diagram_models::{
 };
 pub use sequence_flow::Group;
 pub(crate) use sequence_logic::call_label::CallLabel;
+pub(crate) use sequence_refinement_models::{ordinary_arguments_match, template_arguments_match};
 pub use sequence_refinement_models::{
     InteractionRef, Lifeline, SequenceRefinementIndex, WindowCall, ZoomEntry,
 };

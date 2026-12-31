@@ -213,9 +213,9 @@ architectural design. Self-calls may use private methods; inherited methods
 may be called unless private in the base. Static methods use the class lifeline.
 
 Sequence operation checks match names, not overload signatures. Explicit method
-template arguments are not compared or inferred. `operator()` retains its
-parentheses. Sequence refinement
-additionally compares call arguments where both calls provide them.
+template arguments are not compared or inferred by these operation checks.
+`operator()` retains its parentheses. Sequence refinement separately compares
+ordinary and method template arguments using its own matching rules.
 Use a qualified participant name and an alias for namespaced classes.
 
 `alt`, `opt`, `loop`, `par` and `break` contain validated calls. Calls inside

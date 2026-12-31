@@ -586,20 +586,31 @@ fn same_diagram(a: &ZoomEntry, b: &ZoomEntry) -> bool {
     a.diagram == b.diagram && a.source == b.source
 }
 
-/// The detail is in another diagram and its arguments do not contradict the
-/// entry's.
+/// The detail is in another diagram and its arguments match the entry's.
 fn matches_detail(entry: &ZoomEntry, detail: &ZoomEntry) -> bool {
-    !same_diagram(entry, detail) && !arguments_conflict(&entry.label, &detail.label)
+    !same_diagram(entry, detail)
+        && ordinary_arguments_match(&entry.label, &detail.label)
+        && template_arguments_match(&entry.label, &detail.label)
 }
 
-/// Both argument lists are written and differ in count or in an argument.
-fn arguments_conflict(a: &CallLabel, b: &CallLabel) -> bool {
-    let a = &a.arguments;
-    let b = &b.arguments;
-    if a.is_empty() || b.is_empty() {
-        return false;
-    }
-    a.len() != b.len() || a.iter().zip(b).any(|(a, b)| !type_descriptions_match(a, b))
+pub(crate) fn template_arguments_match(overview: &CallLabel, detail: &CallLabel) -> bool {
+    let overview = &overview.template_arguments;
+    let detail = &detail.template_arguments;
+    overview.len() == detail.len()
+        && overview
+            .iter()
+            .zip(detail)
+            .all(|(a, b)| type_descriptions_match(a, b))
+}
+
+pub(crate) fn ordinary_arguments_match(overview: &CallLabel, detail: &CallLabel) -> bool {
+    let overview = &overview.arguments;
+    let detail = &detail.arguments;
+    overview.len() == detail.len()
+        && overview
+            .iter()
+            .zip(detail)
+            .all(|(a, b)| type_descriptions_match(a, b))
 }
 
 fn is_environment(sequence: &SequenceDiagramIndex, uid: &str) -> bool {
@@ -615,19 +626,19 @@ fn within(tree: &ArchitectureTree, lifeline: &Lifeline, container: &str) -> bool
 
 #[cfg(test)]
 mod argument_tests {
-    use super::arguments_conflict;
+    use super::ordinary_arguments_match;
     use parser_core::call_label_parser::parse_call_label;
 
     #[test]
     fn structured_arguments_use_shared_type_matching() {
         let short = parse_call_label("Create(Box<int>)").unwrap();
         let long = parse_call_label("Create(Box<int, long>)").unwrap();
-        assert!(!arguments_conflict(&short, &long));
-        assert!(arguments_conflict(&long, &short));
+        assert!(ordinary_arguments_match(&short, &long));
+        assert!(!ordinary_arguments_match(&long, &short));
 
         let short = parse_call_label("Create(value)").unwrap();
         let long = parse_call_label("Create(ns::value)").unwrap();
-        assert!(!arguments_conflict(&short, &long));
-        assert!(arguments_conflict(&long, &short));
+        assert!(ordinary_arguments_match(&short, &long));
+        assert!(!ordinary_arguments_match(&long, &short));
     }
 }

@@ -11,5 +11,10 @@
 # SPDX-License-Identifier: Apache-2.0
 # *******************************************************************************
 should_pass: false
-error_contains:
-  - "callback argument count does not match operator()."
+error_contains: |-
+  [Method] Callback "on_message" from sequence call "unit_1" -> "User" : "on_message": callback argument count does not match operator().
+    Sequence call        : "unit_1" -> "User" : "on_message"
+    Sequence source file : "validation/core/integration_test/sequence_design/negative_callback_wrong_arity/sequence_diagram.puml"
+    Sequence source line : 21
+    Detail               : ICallback::operator() takes 2 argument(s), but the sequence label passes 1
+    Fix                  : Pass the number of arguments declared by callback operator().

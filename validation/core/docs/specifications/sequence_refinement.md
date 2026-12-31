@@ -66,12 +66,9 @@ windows require explicit end markers; other matching needs no marker.
   have an explicit end marker. An unresolved sender cannot form a same-level
   refinement.
 
-- **Arguments** of a call: compare normalized text and, when available, type
-  structure. With type structure on both sides, matching is directional:
-  overview `value` can match detail `ns::value`, and overview `Box<int>` can
-  match detail `Box<int, long>`, but not conversely. Raw text containing
-  literals is compared as written. A call without
-  parentheses or with `()` has no arguments.
+- **Arguments** of a call: the ordinary arguments in `(...)` and the method
+  template arguments in `<...>` are separate lists. A bare call and a call
+  with `()` both have an empty ordinary argument list.
 - **Context** of a call or fragment: its enclosing groups, outermost first,
   written `case "cond"`, `loop "cond"`, `par "label"` or `break "reason"`
   (the kind alone without text). Findings show it as `sequence context`;
@@ -79,17 +76,65 @@ windows require explicit end markers; other matching needs no marker.
   `overview context`.
 
 Each detail is the **first call** of another sequence diagram of the dependable
-element. When both the entry and the detail have arguments, the detail
-refines the entry only if it has as many arguments and each is equal to the
-entry's; otherwise arguments are not compared. A detail whose arguments differ
-is no variant of the entry and is not reported. An entry can have no, one or several
-details (variants). A call that does not lead its diagram is no detail. A
-call is never refined by its own diagram. A diagram given more than once
-(same source and name) counts once.
+element. An entry can have no, one or several details (variants). A call that
+does not lead its diagram is no detail. A call is never refined by its own
+diagram. A diagram given more than once (same source and name) counts once.
 
-Bare calls and calls with `()` have no arguments and do not constrain argument
-matching. `...` compares as a literal placeholder, not an inferred pack.
-Method template arguments are not compared or inferred.
+### Entry arguments
+
+For zoom and same-level candidates and zoom exit coverage, ordinary argument
+lists must have equal counts, including zero, and corresponding items must
+match in the overview-to-detail direction described below. A standalone `...`
+counts as one ordinary item, not a wildcard or inferred pack. An entry argument
+conflict excludes the candidate, usually without a separate finding; if no
+candidate remains, the call remains a black box.
+
+### Argument comparison
+
+Ordinary and method template argument items use `type_descriptions_match`,
+with the overview item first and the detail item second. It is not C++ name
+lookup, alias expansion, or proof that two spellings name the same declaration:
+
+- Normally, normalized raw texts are compared first. If they differ, the
+  structured expressions are compared only when both are available. If the
+  overview structure contains a root-qualified name and detail structure is
+  available, structured comparison is required instead of the text shortcut.
+- For text without quotes, normalization trims surrounding whitespace,
+  normalizes scope spacing, removes leading `::` and eligible `std::` prefixes,
+  tightens certain pointer/reference spacing, and changes `.` to `::`. It does
+  not remove all whitespace: for example, spaces inside template argument
+  lists are not generally discarded. A `std::` inside an identifier or under
+  another namespace is not removed. The dot rewrite can also affect value
+  expressions.
+- If either raw text contains a single or double quote, the text comparison is
+  exact, without normalization; if it fails, structured comparison may still
+  succeed when both expressions are available.
+- Structured non-rooted names can match a suffix of the detail name: `value`
+  matches `ns::value`, but not conversely. A root-qualified overview name
+  requires the full sequence of name segments. A nonempty outer template
+  argument list within an item can match a longer detail list, so `Box<int>`
+  matches `Box<int, long>`, but not conversely. Nested template arguments are
+  not generally prefix-matched, and omitted arguments are not checked for
+  defaults. Modifiers and other structure must also match under the comparator's rules.
+
+When structure is missing, a text match can still succeed, but a failed text
+comparison cannot use the structural rules. In particular, text fallback is
+not a guarantee of C++ type identity.
+
+### Method template arguments
+
+For zoom and same-level entry candidates and zoom exit coverage, method
+template argument lists must have equal counts, with corresponding items
+matching as described above. For example, `Run<int>()` does not match
+`Run<int, long>()` or `Run()`, in either direction. Exit deduplication uses the
+target, method name and exact structured template and ordinary arguments.
+Distinct uncovered exits are identified in `ZoomExitMissing` findings.
+
+Nonempty invalid call, create and delete labels are normally rejected by the
+sequence resolver with `sequence-resolver.invalid-message-label` before
+refinement matching; replies and malformed structured inputs have separate
+handling. The parser supports only a subset of C++ template syntax and retains
+only the last template list when several occur in one method label.
 
 Participants are matched by uid, never by alias. A participant that is not
 exactly one element of the component diagram is skipped. Such a participant is

@@ -149,8 +149,8 @@ fn expanded_diagram(source: &str, replies: bool) -> SequenceTree {
 fn refined_call_links_to_its_sorted_details() {
     let index = index_of(vec![
         diagram("d/l0.puml", &[("sl", "Get(x)", None)]),
-        diagram("d/l1_b.puml", &[("comp", "Get()", None)]),
-        diagram("d/l1_a.puml", &[("comp", "Get()", None)]),
+        diagram("d/l1_b.puml", &[("comp", "Get(x)", None)]),
+        diagram("d/l1_a.puml", &[("comp", "Get(x)", None)]),
     ]);
 
     assert_eq!(
@@ -241,7 +241,7 @@ fn unclosed_refined_call_has_no_link() {
 #[test]
 fn same_level_call_links_to_sorted_closed_details_only() {
     let index = index_of(vec![
-        diagram("d/overview.puml", &[("comp", "Get(x)", None)]),
+        diagram("d/overview.puml", &[("comp", "Get()", None)]),
         expanded_diagram("d/detail_b.puml", true),
         expanded_diagram("d/detail_bad.puml", false),
         expanded_diagram("d/detail_a.puml", true),

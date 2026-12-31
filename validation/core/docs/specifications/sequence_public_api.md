@@ -57,7 +57,11 @@ An actor call may write the method with its interface as qualifier, such as
 `Proxy<Interface>::Create(Handle)`. The qualifier is the last `::` segment
 before the method, without template arguments (`Proxy`); the method shall then
 be declared on that public API interface. Without a qualifier, any interface in
-scope may declare it.
+scope may declare it. Explicit method template arguments are reported as too
+many only when every matching declaration has a known finite template parameter
+count smaller than the supplied count. A parameter pack, absent or empty template
+metadata, or a call-side `...` makes the count unknown. Too few arguments and
+argument types are not checked.
 ```text
 ' sequence diagram
 actor User
@@ -115,12 +119,19 @@ server -> App : sent_callback(connection, message)
 
 The callback message resolves through `StartListening`'s parameter to
 `MessageCallback::operator()`. The parameter name may be used even when its
-registration is shown in a different diagram. When the registration appears in
+registration is shown in a different diagram. All nonempty callback parameter
+names in public interface declarations are available, including names in
+duplicate declarations. When the registration appears in
 the same diagram, its arguments are bound to API parameters by position: a
 plain identifier passed at a callback parameter position binds that name to
 the callback type and to the registering actor when method and overload
 resolution is unambiguous. Later invocations of that name shall target the
 same actor and a callback type the calling element requires.
+
+Registration excludes overloads whose known template parameter limit is exceeded;
+remaining candidates must agree on the callback type. An unsuccessful registration
+does not replace an earlier binding. Registration continues to use its existing
+interface scope without filtering by the call's qualifier.
 
 The registration method is resolved against the public interfaces provided by
 the called element. The provided-interface scope restricts which public API
@@ -137,8 +148,9 @@ type, argument count) even if the name equals an interface or method of the
 public API.
 
 Bindings do not cross diagram boundaries. A later sequential registration of a
-name replaces the earlier binding. After a combined fragment the bindings are
-merged by its kind:
+name replaces the earlier binding when a callback type can be resolved. If it
+cannot, the earlier binding remains. After a combined fragment the bindings
+are merged by its kind:
 
 - `alt` with `else`: the bindings any case leaves. A name every case registers
   again does not keep its earlier binding.
@@ -155,9 +167,15 @@ not.
 
 An argument list is checked against the parameters of the public `operator()`.
 A variadic or pack-expansion parameter accepts any number of further
-arguments. A bare callback label and an explicit `()` both supply zero arguments
-and undergo the same arity check. The PlantUML placeholder `(...)` and an
-argument list containing a `...` argument skip the arity check.
+arguments. For example, if `operator()` has two parameters:
+
+| Sequence callback | Argument-count check |
+|---|---|
+| `on_message` or `on_message()` | Checks zero arguments; reports a mismatch. |
+| `on_message(connection, message)` | Checks two arguments; passes. |
+| `on_message(...)` or `on_message(connection, ...)` | Skips the count check. |
+
+The `...` placeholder does not skip binding, actor or required-interface checks.
 Arguments are counted at the outermost level, so nested calls and template
 argument lists do not add to the count. Argument types and the C++
 implementation are not checked. Registration binds plain identifiers and identifiers wrapped in `&x`,
@@ -210,6 +228,7 @@ Findings are reported at the declaration of the callback entity.
 | Failure case | Validation rule |
 |---|---|
 | Actor call to a method not declared in the public API | Public API Boundary |
+| Actor call exceeds every known matching method template parameter count | Public API Boundary |
 | Callback to an actor labelled with neither a declared interface/method nor a resolvable callback name | Public API Boundary |
 | Bound callback invoked on an actor other than the registering actor | Callback Value Binding |
 | Bound callback type is not required by the calling element | Callback Value Binding |

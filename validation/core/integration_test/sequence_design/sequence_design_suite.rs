@@ -130,6 +130,16 @@ fn negative_legacy_external_endpoint_suite_case() {
 }
 
 #[test]
+fn negative_template_overflow_suite_case() {
+    assert_case("negative_template_overflow");
+}
+
+#[test]
+fn positive_template_overloads_suite_case() {
+    assert_case("positive_template_overloads");
+}
+
+#[test]
 fn positive_actor_boundary_suite_case() {
     assert_case("positive_actor_boundary");
 }
