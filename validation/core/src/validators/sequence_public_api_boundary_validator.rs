@@ -30,8 +30,8 @@ use super::shared::{
     SequenceCallContext, UnitBindings,
 };
 use crate::models::{
-    id_leaf, interface_in_scope, CallbackIndex, ComponentDiagramArchitecture, Environment,
-    PublicApiIndex, SequenceDiagramIndex,
+    id_leaf, interface_in_scope, template_argument_count, CallbackIndex,
+    ComponentDiagramArchitecture, Environment, PublicApiIndex, SequenceDiagramIndex,
 };
 use crate::results::{ErrorBuilder, ErrorCategory};
 use crate::ValidationResult;
@@ -56,6 +56,7 @@ pub fn validate_sequence_public_api_boundary(
 ) -> ValidationResult {
     let mut result = ValidationResult::default();
     let mut reported: BTreeSet<ReportedKey> = BTreeSet::new();
+    let mut reported_templates = BTreeSet::new();
     let (unit_bindings, container_units) = match component_diagram {
         Some(component_diagram) => (
             build_unit_bindings(component_diagram),
@@ -155,6 +156,27 @@ pub fn validate_sequence_public_api_boundary(
                     method_name,
                     last_unqualified_name,
                 ) {
+                    let arguments = &call.label.template_arguments;
+                    if let Some(maximum) = public_api.exceeded_template_argument_maximum(
+                        &scope,
+                        last_unqualified_name,
+                        method_name,
+                        template_argument_count(arguments),
+                    ) {
+                        let key = (
+                            call.caller_unit.clone(),
+                            call.callee_unit.clone(),
+                            call.label.qualifier.as_ref().map(|q| q.raw_text.clone()),
+                            method_name.to_string(),
+                            arguments
+                                .iter()
+                                .map(|arg| arg.raw_text.clone())
+                                .collect::<Vec<_>>(),
+                        );
+                        if reported_templates.insert(key) {
+                            result.add_failure(template_argument_error(call, maximum));
+                        }
+                    }
                     continue;
                 }
                 let qualified_method_name = call.label.qualifier.as_ref().map_or_else(
@@ -181,6 +203,28 @@ pub fn validate_sequence_public_api_boundary(
     }
 
     result
+}
+
+fn template_argument_error(call: &SequenceCallContext, maximum: usize) -> Finding {
+    let sequence_call =
+        format_sequence_call(&call.caller_unit, &call.callee_unit, &call.label.raw_label);
+    let (source_file, source_line) = call.source_location.display();
+    ErrorBuilder::new("sequence-public-api.too-many-template-arguments")
+        .category(ErrorCategory::Method)
+        .at(&call.source_location)
+        .title(format!("too many explicit template arguments in {sequence_call}"))
+        .field("sequence call", sequence_call)
+        .field("sequence source file", format!("\"{source_file}\""))
+        .field("sequence source line", source_line.to_string())
+        .field(
+            "detail",
+            format!(
+                "the call supplies {} template argument(s), but public API candidates accept at most {maximum}",
+                call.label.template_arguments.len()
+            ),
+        )
+        .fix("reduce the explicit template arguments or correct the public API declarations")
+        .build()
 }
 
 fn boundary_key(call: &SequenceCallContext, name: &str) -> ReportedKey {

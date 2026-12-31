@@ -31,6 +31,7 @@ use shared::EntityKey;
 pub use bazel_models::{BazelArchitecture, BazelInput};
 #[cfg(test)]
 pub use bazel_models::{BazelEntityRef, BazelInputEntry};
+pub(crate) use callback_models::template_argument_count;
 pub use callback_models::{CallbackDeclarationIssue, CallbackIndex};
 pub(crate) use class_diagram_models::id_leaf;
 pub use class_diagram_models::{

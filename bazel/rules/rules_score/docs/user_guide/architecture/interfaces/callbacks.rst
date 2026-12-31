@@ -35,8 +35,8 @@ show registration and call in a sequence diagram.
 
    .. grid-item-card:: :octicon:`verified;1em` Result
 
-      Registration, receiver, type and argument count of each callback are
-      checked.
+    Registered callback values are checked for receiver, type and argument
+    count.
 
 Declaring a callback
 --------------------
@@ -97,11 +97,32 @@ calls it back by that name:
 - The argument count matches ``operator()``. Use ``(...)`` to leave the
   arguments unspecified.
 - ``&x``, ``std::move(x)`` and ``std::forward<T>(x)`` register ``x``.
-- A registered name is always checked this way, even if it equals an interface
-  or method name. Labelling the call with the interface name or one of its
-  methods stays valid.
 - A value passed to an operation without a callback-typed parameter at that
   position is not a registration.
+
+For example, ``MessageCallback::operator()`` above takes two arguments.
+Assume ``server`` requires ``MessageCallback`` and ``IServer``:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 50 50
+
+   * - Sequence call
+     - Argument-count check
+   * - ``server ->> App : sent_callback(connection, message)``
+     - Two arguments; passes after the registration above.
+   * - ``server ->> App : sent_callback(connection)``
+     - One argument; reports a mismatch after the registration above.
+   * - ``server ->> App : sent_callback(...)``
+     - Count check skipped; arguments are unspecified.
+   * - ``server ->> App : MessageCallback(connection)``
+     - Interface name; count is not checked.
+   * - ``server ->> App : StartListening(connection)``
+     - API method name; count is not checked.
+
+The last two examples assume their labels are not registered callback value
+names. A registered value takes precedence over an interface or method with the
+same name and is checked against its callback type instead.
 
 Registrations merge across ``alt``, ``opt``, ``loop``, ``break`` and ``par``,
 but do not cross sequence diagrams. Details are in the
@@ -141,7 +162,9 @@ Checks
    * - Callback type
      - The type of the registered value is not required by the calling element.
    * - Argument count
-     - The call has a different number of arguments than ``operator()``.
+     - A resolved callback value has the wrong number of arguments for
+       ``operator()``. A variadic parameter accepts extra arguments; ``...``
+       skips the count check.
    * - Ambiguous or conflicting registration
      - A name is registered with conflicting types in several branches or
        resolves to several callbacks.

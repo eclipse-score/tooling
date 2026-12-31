@@ -14,11 +14,45 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
-use class_diagram::{ClassDiagram, EntityType, Method, SimpleEntity, Visibility};
+use class_diagram::{ClassDiagram, EntityType, Method, SimpleEntity, TypeDescription, Visibility};
 use source_location::SourceLocation;
 
 use super::class_diagram_models::interface_in_scope;
 use super::type_names::{base_type_name, method_key, normalize_qualified_name, normalized_method};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum TemplateArgumentLimit {
+    Limited(usize),
+    /// No limit is checked for parameter packs or incomplete declarations.
+    NotLimited,
+}
+
+impl TemplateArgumentLimit {
+    pub(crate) fn from_method(method: &Method) -> Self {
+        match method.template_parameters.as_deref() {
+            Some(parameters)
+                if !parameters.is_empty() && !parameters.iter().any(|p| p.is_pack()) =>
+            {
+                Self::Limited(parameters.len())
+            }
+            _ => Self::NotLimited,
+        }
+    }
+
+    pub(crate) fn accepts(self, count: Option<usize>) -> bool {
+        match (self, count) {
+            (Self::Limited(maximum), Some(count)) => count <= maximum,
+            _ => true,
+        }
+    }
+}
+
+pub(crate) fn template_argument_count(arguments: &[TypeDescription]) -> Option<usize> {
+    (!arguments
+        .iter()
+        .any(|argument| argument.raw_text.contains("...")))
+    .then_some(arguments.len())
+}
 
 /// Number of arguments a callback `operator()` accepts. A variadic parameter
 /// takes any number of further arguments.
@@ -62,6 +96,7 @@ struct ApiMethod {
     parameter_types: Vec<Option<String>>,
     /// The last parameter is a variadic or pack parameter.
     variadic: bool,
+    template_argument_limit: TemplateArgumentLimit,
 }
 
 impl ApiMethod {
@@ -155,9 +190,7 @@ impl CallbackIndex {
 
             let arities: Vec<CallbackArity> = unique_methods(entities)
                 .into_iter()
-                .filter(|method| {
-                    method.name == "operator()" && method.visibility == Visibility::Public
-                })
+                .filter(|method| method.name == "operator()")
                 .map(|method| {
                     let variadic = method
                         .parameters
@@ -191,10 +224,7 @@ impl CallbackIndex {
         // Methods of any API entity use a callback; only interface methods
         // register callbacks for sequence checks.
         for (entity_id, entities, is_interface) in api_entities {
-            for method in unique_methods(entities)
-                .into_iter()
-                .filter(|method| method.visibility == Visibility::Public)
-            {
+            for method in unique_api_methods(entities) {
                 let mut parameter_types = Vec::new();
                 for parameter in &method.parameters {
                     let matches = parameter
@@ -224,19 +254,6 @@ impl CallbackIndex {
                     continue;
                 }
 
-                for (parameter, callback_type_id) in method.parameters.iter().zip(&parameter_types)
-                {
-                    if let Some(callback_type_id) = callback_type_id {
-                        if !parameter.name.is_empty() {
-                            index.parameters.push(CallbackParameter {
-                                interface_id: entity_id.to_string(),
-                                name: parameter.name.clone(),
-                                callback_type_id: callback_type_id.clone(),
-                            });
-                        }
-                    }
-                }
-
                 index.api_methods.push(ApiMethod {
                     interface_id: entity_id.to_string(),
                     name: method.name.clone(),
@@ -244,7 +261,39 @@ impl CallbackIndex {
                         parameter.is_variadic || parameter.is_pack_expansion
                     }),
                     parameter_types,
+                    template_argument_limit: TemplateArgumentLimit::from_method(method),
                 });
+            }
+
+            if is_interface {
+                let mut names = BTreeSet::new();
+                for parameter in entities
+                    .iter()
+                    .flat_map(|entity| &entity.methods)
+                    .filter(|method| method.visibility == Visibility::Public)
+                    .flat_map(|method| &method.parameters)
+                    .filter(|parameter| !parameter.name.is_empty())
+                {
+                    let Some(ty) = &parameter.param_type else {
+                        continue;
+                    };
+                    if let [callback_type_id] =
+                        index.matching_callback_types(&ty.raw_text).as_slice()
+                    {
+                        names.insert((parameter.name.clone(), callback_type_id.clone()));
+                    }
+                }
+                index
+                    .parameters
+                    .extend(
+                        names
+                            .into_iter()
+                            .map(|(name, callback_type_id)| CallbackParameter {
+                                interface_id: entity_id.to_string(),
+                                name,
+                                callback_type_id,
+                            }),
+                    );
             }
         }
 
@@ -329,11 +378,29 @@ impl CallbackIndex {
         argument_count: usize,
         parameter_position: usize,
     ) -> Option<String> {
+        self.registration_callback_type_for_templates(
+            provided_interfaces,
+            method_name,
+            argument_count,
+            parameter_position,
+            None,
+        )
+    }
+
+    pub(crate) fn registration_callback_type_for_templates(
+        &self,
+        provided_interfaces: &BTreeSet<String>,
+        method_name: &str,
+        argument_count: usize,
+        parameter_position: usize,
+        template_count: Option<usize>,
+    ) -> Option<String> {
         let candidates = self.registration_candidates(
             provided_interfaces,
             method_name,
             argument_count,
             parameter_position,
+            template_count,
         );
         (candidates.len() == 1)
             .then(|| candidates.into_iter().next().flatten())
@@ -349,11 +416,29 @@ impl CallbackIndex {
         argument_count: usize,
         parameter_position: usize,
     ) -> bool {
+        self.lacks_callback_parameter_for_templates(
+            provided_interfaces,
+            method_name,
+            argument_count,
+            parameter_position,
+            None,
+        )
+    }
+
+    pub(crate) fn lacks_callback_parameter_for_templates(
+        &self,
+        provided_interfaces: &BTreeSet<String>,
+        method_name: &str,
+        argument_count: usize,
+        parameter_position: usize,
+        template_count: Option<usize>,
+    ) -> bool {
         let candidates = self.registration_candidates(
             provided_interfaces,
             method_name,
             argument_count,
             parameter_position,
+            template_count,
         );
         !candidates.is_empty() && candidates.iter().all(Option::is_none)
     }
@@ -364,22 +449,40 @@ impl CallbackIndex {
         method_name: &str,
         argument_count: usize,
         parameter_position: usize,
+        template_count: Option<usize>,
     ) -> BTreeSet<Option<String>> {
         self.api_methods
             .iter()
             .filter(|method| method.name == method_name)
             .filter(|method| interface_in_scope(provided_interfaces, &method.interface_id))
+            .filter(|method| method.template_argument_limit.accepts(template_count))
             .filter_map(|method| method.parameter_type_at(argument_count, parameter_position))
             .collect()
     }
 }
 
-/// The methods of the declarations, each overload once.
+fn unique_api_methods<'a>(entities: &[&'a SimpleEntity]) -> Vec<&'a Method> {
+    let mut seen = BTreeSet::new();
+    entities
+        .iter()
+        .flat_map(|entity| &entity.methods)
+        .filter(|method| method.visibility == Visibility::Public)
+        .filter(|method| {
+            seen.insert((
+                method_key(&normalized_method(method)),
+                TemplateArgumentLimit::from_method(method),
+            ))
+        })
+        .collect()
+}
+
+/// The public methods of the declarations, each overload once.
 fn unique_methods<'a>(entities: &[&'a SimpleEntity]) -> Vec<&'a Method> {
     let mut seen = BTreeSet::new();
     entities
         .iter()
         .flat_map(|entity| &entity.methods)
+        .filter(|method| method.visibility == Visibility::Public)
         .filter(|method| seen.insert(method_key(&normalized_method(method))))
         .collect()
 }
@@ -578,6 +681,75 @@ mod tests {
             multiplicity: None,
             is_variadic: false,
             is_pack_expansion: false,
+        }
+    }
+
+    #[test]
+    fn duplicate_api_declarations_across_diagrams_keep_public_parameter_names() {
+        let mut first = interface("Service", None);
+        let mut register = method("Register");
+        register.parameters.push(parameter("handler", "Callback"));
+        first.methods.push(register.clone());
+
+        let mut second = interface("Service", None);
+        let mut private = register.clone();
+        private.visibility = Visibility::Private;
+        private.parameters[0].name = "private_handler".to_string();
+        second.methods.push(private);
+        register.parameters[0].name = "listener".to_string();
+        second.methods.push(register.clone());
+        second.methods.push(register.clone());
+        register.parameters[0].name.clear();
+        second.methods.push(register);
+
+        for diagrams in [
+            vec![first.clone(), second.clone()],
+            vec![second.clone(), first.clone()],
+        ] {
+            let index = CallbackIndex::build(&[
+                ClassDiagram {
+                    entities: vec![operator_callback("Callback"), diagrams[0].clone()],
+                    ..ClassDiagram::default()
+                },
+                ClassDiagram {
+                    entities: vec![diagrams[1].clone()],
+                    ..ClassDiagram::default()
+                },
+            ]);
+            for name in ["handler", "listener"] {
+                assert_eq!(
+                    index.callback_types_named_by(name, &BTreeSet::new(), &BTreeSet::new()),
+                    BTreeSet::from(["Callback".to_string()])
+                );
+            }
+            for name in ["", "private_handler"] {
+                assert!(index
+                    .callback_types_named_by(name, &BTreeSet::new(), &BTreeSet::new())
+                    .is_empty());
+            }
+            assert_eq!(index.parameters.len(), 2);
+            assert_eq!(index.api_methods.len(), 1);
+            assert_eq!(
+                index.registration_callback_type(&BTreeSet::new(), "Register", 1, 0),
+                Some("Callback".to_string())
+            );
+            assert!(index.declaration_issues().is_empty());
+        }
+    }
+
+    #[test]
+    fn public_callback_operator_is_kept_regardless_of_visibility_order() {
+        let public = method("operator()");
+        let mut private = public.clone();
+        private.visibility = Visibility::Private;
+        for methods in [
+            vec![private.clone(), public.clone()],
+            vec![public.clone(), private.clone()],
+        ] {
+            let mut callback = callback("Callback", None);
+            callback.methods = methods;
+            let issues = declaration_issues(vec![callback, api_taking("Callback")]);
+            assert!(issues.is_empty(), "{issues:?}");
         }
     }
 

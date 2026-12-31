@@ -189,6 +189,7 @@ mod sequence_resolver_tests {
     fn invalid_labels_fail_with_source_location_and_finding() {
         for statement in [
             "A -> B : Foo(x,)",
+            "A ->> B : cb(x,,y)",
             "A ->> B : free text",
             "A -> B ** : Box<T,>::Run()",
             "A -> B !! : Foo(x,)",

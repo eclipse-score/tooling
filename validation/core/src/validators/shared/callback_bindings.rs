@@ -24,7 +24,7 @@
 
 use std::collections::BTreeMap;
 
-use crate::models::{CallFlow, Environment, Group, PublicApiIndex};
+use crate::models::{template_argument_count, CallFlow, Environment, Group, PublicApiIndex};
 
 use super::SequenceCallContext;
 
@@ -136,15 +136,17 @@ pub(in crate::validators) fn find_misplaced_registration(
             .iter()
             .position(|argument| registration_value(&argument.raw_text) == Some(name))?;
         let method_name = &call.label.method_name;
-        public_api
-            .callbacks()
-            .lacks_callback_parameter(
-                &public_api.public_scope(&call.callee_provided_interfaces),
-                method_name,
-                arguments.len(),
-                position,
+        let scope = public_api.public_scope(&call.callee_provided_interfaces);
+        let callbacks = public_api.callbacks();
+        let count = template_argument_count(&call.label.template_arguments);
+        let lacks_callback = if count.is_none_or(|count| count == 0) {
+            callbacks.lacks_callback_parameter(&scope, method_name, arguments.len(), position)
+        } else {
+            callbacks.lacks_callback_parameter_for_templates(
+                &scope, method_name, arguments.len(), position, count,
             )
-            .then(|| {
+        };
+        lacks_callback.then(|| {
                 let (file, line) = call.source_location.display();
                 format!(
                     "\"{name}\" is passed to \"{method_name}\" at {file}:{line}, which has no callback-typed parameter at that position"
@@ -171,12 +173,25 @@ fn register_callbacks(
         let Some(value) = registration_value(&argument.raw_text) else {
             continue;
         };
-        let Some(callback_type_id) = public_api.callbacks().registration_callback_type(
-            &provided_scope,
-            method_name,
-            arguments.len(),
-            position,
-        ) else {
+        let callbacks = public_api.callbacks();
+        let count = template_argument_count(&call.label.template_arguments);
+        let callback_type = if count.is_none_or(|count| count == 0) {
+            callbacks.registration_callback_type(
+                &provided_scope,
+                method_name,
+                arguments.len(),
+                position,
+            )
+        } else {
+            callbacks.registration_callback_type_for_templates(
+                &provided_scope,
+                method_name,
+                arguments.len(),
+                position,
+                count,
+            )
+        };
+        let Some(callback_type_id) = callback_type else {
             continue;
         };
         bindings.insert(

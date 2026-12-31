@@ -34,6 +34,7 @@ filegroup(
         "//validation/core/integration_test/sequence_design/negative_container_call_does_not_cover_unit_pair:case_data",
         "//validation/core/integration_test/sequence_design/negative_gate_message_undeclared_method:case_data",
         "//validation/core/integration_test/sequence_design/negative_legacy_external_endpoint:case_data",
+        "//validation/core/integration_test/sequence_design/negative_template_overflow:case_data",
         "//validation/core/integration_test/sequence_design/positive_actor_boundary:case_data",
         "//validation/core/integration_test/sequence_design/positive_callback_registration:case_data",
         "//validation/core/integration_test/sequence_design/positive_callback_registration_component_diagram:case_data",
@@ -42,6 +43,7 @@ filegroup(
         "//validation/core/integration_test/sequence_design/positive_create_statement:case_data",
         "//validation/core/integration_test/sequence_design/positive_external_participant:case_data",
         "//validation/core/integration_test/sequence_design/positive_gate_message_declared_method:case_data",
+        "//validation/core/integration_test/sequence_design/positive_template_overloads:case_data",
     ],
 )
 

@@ -15,7 +15,7 @@ use super::super::fixtures::*;
 use super::*;
 use crate::models::SequenceDiagramInputs;
 use crate::ValidationResult;
-use class_diagram::{ClassDiagram, FunctionArgument, TypeDescription};
+use class_diagram::{ClassDiagram, FunctionArgument, TemplateParameter, TypeDescription};
 use sequence_logic::{Block, Branch, BranchCase, MessageKind, Node, Parallel, ParallelBranch};
 
 type Call<'a> = (Option<&'a str>, Option<&'a str>, &'a str, MessageKind);
@@ -142,13 +142,23 @@ fn validate_callback_unit(
     required: &[&str],
     provided: &[&str],
 ) -> ValidationResult {
+    validate_callback_unit_with_api(raw_sequence, required, provided, callback_api_diagram())
+}
+
+fn validate_callback_unit_with_api(
+    raw_sequence: &SequenceDiagramInputs,
+    required: &[&str],
+    provided: &[&str],
+    api: ClassDiagram,
+) -> ValidationResult {
     let mut setup_result = ValidationResult::default();
     let sequence_index = raw_sequence.to_sequence_diagram_index(&mut setup_result);
     assert!(setup_result.is_empty(), "{:?}", setup_result.failures);
 
-    let public_api = PublicApiIndex::build_index(&[callback_api_diagram()]);
+    let public_api = PublicApiIndex::build_index(&[api]);
     let mut entities = vec![unit("u1", required, provided)];
-    entities.extend(required.iter().chain(provided).map(|name| interface(name)));
+    let names: std::collections::BTreeSet<_> = required.iter().chain(provided).collect();
+    entities.extend(names.into_iter().map(|name| interface(name)));
     let component = component_diagram(entities).to_diagram_architecture(&mut setup_result);
     assert!(setup_result.is_empty(), "{:?}", setup_result.failures);
 
@@ -501,6 +511,87 @@ fn registered_callback_name_binds_by_registration_argument_position() {
     );
 }
 
+fn template_parameter(name: &str, is_pack: bool) -> TemplateParameter {
+    TemplateParameter::Type {
+        name: name.to_string(),
+        is_pack,
+        default_type: None,
+    }
+}
+
+fn api_with_register_templates(templates: Vec<Option<Vec<TemplateParameter>>>) -> ClassDiagram {
+    let mut api = callback_api_diagram();
+    let service = api
+        .entities
+        .iter_mut()
+        .find(|entity| entity.name == "Service")
+        .unwrap();
+    let register = service
+        .methods
+        .iter()
+        .find(|method| method.name == "Register")
+        .unwrap()
+        .clone();
+    service.methods.retain(|method| method.name != "Register");
+    for template_parameters in templates {
+        let mut overload = register.clone();
+        overload.template_parameters = template_parameters;
+        service.methods.push(overload);
+    }
+    api
+}
+
+fn validate_template_calls(api: ClassDiagram, calls: Vec<Node>) -> ValidationResult {
+    let sequence = single_diagram(calls);
+    validate_callback_unit_with_api(&sequence, &["Callback", "Notifier"], &["Service"], api)
+}
+
+#[test]
+fn unknown_and_pack_template_candidates_prevent_overflow() {
+    let one = Some(vec![template_parameter("T", false)]);
+    for other in [None, Some(vec![template_parameter("Ts", true)])] {
+        let api = api_with_register_templates(vec![one.clone(), other]);
+        let result = validate_template_calls(
+            api,
+            vec![
+                interaction("app", "u1", "Register<int, long>(cb)"),
+                invoke("app", "cb"),
+            ],
+        );
+        assert_passes(&result);
+    }
+}
+
+#[test]
+fn template_overload_filtering_selects_callback_type() {
+    let mut api = api_with_register_templates(vec![Some(vec![template_parameter("T", false)])]);
+    let service = api
+        .entities
+        .iter_mut()
+        .find(|entity| entity.name == "Service")
+        .unwrap();
+    let mut overload = service
+        .methods
+        .iter()
+        .find(|method| method.name == "Register")
+        .unwrap()
+        .clone();
+    overload.template_parameters = Some(vec![
+        template_parameter("T", false),
+        template_parameter("U", false),
+    ]);
+    overload.parameters = vec![callback_parameter("handler", "Notifier")];
+    service.methods.push(overload);
+    let result = validate_template_calls(
+        api,
+        vec![
+            interaction("app", "u1", "Register<int, long>(cb)"),
+            interaction("u1", "app", "cb(value)"),
+        ],
+    );
+    assert_passes(&result);
+}
+
 #[test]
 fn registered_callback_must_return_to_registering_actor() {
     let validation_result = validate_callback_calls(&[
@@ -721,9 +812,46 @@ fn parameter_name_of_several_required_callback_types_is_ambiguous() {
 fn ellipsis_argument_is_a_placeholder() {
     assert_passes(&validate_nodes(vec![
         interaction("u1", "app", "handler(...)"),
+        interaction("u1", "app", "handler(x, ...)"),
+        interaction("u1", "app", "handler(x, y, ...)"),
+        register("app", "Register", "cb"),
+        interaction("u1", "app", "cb(x, y, ...)"),
         interaction("app", "u1", "Register(...)"),
         interaction("app", "u1", "Register(..., cb)"),
     ]));
+
+    let wrong_actor = validate_nodes(vec![
+        register("app", "Register", "cb"),
+        interaction("u1", "other", "cb(x, ...)"),
+    ]);
+    assert_single_failure(&wrong_actor, "different actor");
+    assert_eq!(
+        wrong_actor.failures[0].rule(),
+        "sequence-public-api.callback-wrong-actor"
+    );
+
+    let not_required = validate_nodes(vec![
+        register("app", "Subscribe", "cb"),
+        interaction("u1", "app", "cb(x, ...)"),
+    ]);
+    assert_single_failure(&not_required, "callback type is not required");
+    assert_eq!(
+        not_required.failures[0].rule(),
+        "sequence-public-api.callback-not-required"
+    );
+
+    let ambiguous = validate_nodes(vec![
+        alternatives(vec![
+            vec![register("app", "Register", "cb")],
+            vec![register("other", "Register", "cb")],
+        ]),
+        interaction("u1", "app", "cb(x, ...)"),
+    ]);
+    assert_single_failure(&ambiguous, "registered callback binding is ambiguous");
+    assert_eq!(
+        ambiguous.failures[0].rule(),
+        "sequence-public-api.ambiguous-callback-binding"
+    );
 }
 
 #[test]
@@ -802,22 +930,49 @@ fn misplaced_registration_hint_ignores_other_diagrams() {
 
 #[test]
 fn registered_value_named_like_an_api_method_is_still_checked() {
-    let wrong_actor = validate_nodes(vec![
+    let wrong_actor = single_diagram(vec![
         register("app", "Register", "Register"),
         invoke("other", "Register"),
     ]);
+    let wrong_actor = validate_callback_sequence(&wrong_actor, &["Callback", "Service"]);
     assert_single_failure(&wrong_actor, "different actor");
 
-    let wrong_arity = validate_nodes(vec![
+    let wrong_arity = single_diagram(vec![
         register("app", "Register", "Register"),
         interaction("u1", "app", "Register(connection)"),
     ]);
+    let wrong_arity = validate_callback_sequence(&wrong_arity, &["Callback", "Service"]);
     assert_single_failure(&wrong_arity, "operator() takes 2 argument(s)");
 
-    assert_passes(&validate_nodes(vec![
+    let valid = single_diagram(vec![
         register("app", "Register", "Register"),
         invoke("app", "Register"),
-    ]));
+    ]);
+    assert_passes(&validate_callback_sequence(
+        &valid,
+        &["Callback", "Service"],
+    ));
+}
+
+#[test]
+fn unregistered_name_prefers_scoped_api_method_over_callback_parameter() {
+    let mut api = callback_api_diagram();
+    let service = api
+        .entities
+        .iter_mut()
+        .find(|entity| entity.id == "Service")
+        .unwrap();
+    service.methods.push(method("handler"));
+    let unregistered = single_diagram(vec![interaction("u1", "app", "handler(one)")]);
+    assert_passes(&validate_callback_unit_with_api(
+        &unregistered,
+        &["Callback", "Service"],
+        &["Service"],
+        api.clone(),
+    ));
+    let scoped_out =
+        validate_callback_unit_with_api(&unregistered, &["Callback"], &["Service"], api);
+    assert_single_failure(&scoped_out, "operator() takes 2 argument(s)");
 }
 
 #[test]

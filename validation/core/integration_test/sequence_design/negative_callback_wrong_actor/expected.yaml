@@ -11,5 +11,10 @@
 # SPDX-License-Identifier: Apache-2.0
 # *******************************************************************************
 should_pass: false
-error_contains:
-  - "callback is invoked on a different actor than the one that registered it."
+error_contains: |-
+  [Method] Callback "on_message" from sequence call "unit_1" -> "Other" : "on_message": callback is invoked on a different actor than the one that registered it.
+    Sequence call        : "unit_1" -> "Other" : "on_message"
+    Sequence source file : "validation/core/integration_test/sequence_design/negative_callback_wrong_actor/sequence_diagram.puml"
+    Sequence source line : 22
+    Detail               : "on_message" was registered by actor "User" at validation/core/integration_test/sequence_design/negative_callback_wrong_actor/sequence_diagram.puml:21
+    Fix                  : Invoke the callback on the actor that registered the callback value.
