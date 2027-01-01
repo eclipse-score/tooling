@@ -17,7 +17,7 @@ load("//bazel/rules/rules_score/private:docs_rst.bzl", "rst")
 load("//bazel/rules/rules_score/private:docs_tree.bzl", "docs_tree")
 load("//bazel/rules/rules_score/private:maturity.bzl", "maturity_metadata")
 
-def render_component_pages(label, requirement_entries, component_entries, unit_entries, has_coverage, from_doc, maturity):
+def render_component_pages(label, requirement_entries, component_entries, unit_entries, has_coverage, from_doc, maturity, documentation_pages = []):
     """Returns the pages of a component: its own, and one per group of what it contains.
 
     Args:
@@ -29,6 +29,8 @@ def render_component_pages(label, requirement_entries, component_entries, unit_e
             traceability report to link to.
         from_doc: Doc path of the component page.
         maturity: Maturity of the component.
+        documentation_pages: Doc paths of pages staged under ``test_specifications/``.
+            These are not component requirements.
 
     Returns:
         Dict from file name to page content.
@@ -38,6 +40,7 @@ def render_component_pages(label, requirement_entries, component_entries, unit_e
     sections = []
     for name, title, icon, entries in [
         ("requirements", "Requirements", "list-unordered", requirement_entries),
+        ("test_specifications", "Test Specifications", "checklist", documentation_pages),
         ("subcomponents", "Subcomponents", "package", component_entries),
         ("units", "Units", "file-code", unit_entries),
     ]:
@@ -66,7 +69,7 @@ def render_component_pages(label, requirement_entries, component_entries, unit_e
     ] + sections, maturity_metadata(maturity))
     return pages
 
-def component_docs(ctx, requirements, components, units):
+def component_docs(ctx, requirements, components, units, documentation = []):
     """Declares the documentation subtree of a component.
 
     Args:
@@ -74,6 +77,8 @@ def component_docs(ctx, requirements, components, units):
         requirements: `SphinxSourcesInfo` of its component requirements.
         components: `SphinxSourcesInfo` of its nested components.
         units: `SphinxSourcesInfo` of its units.
+        documentation: RST or Markdown files staged under Test Specifications.
+            They are not component requirements and do not enter the trace report.
 
     Returns:
         Result of `docs_tree()`.
@@ -82,6 +87,7 @@ def component_docs(ctx, requirements, components, units):
     def entries(infos):
         return [entry for info in infos for entry in info.entries]
 
+    pages_to_stage = [page for page in documentation if page.extension in ["md", "rst"]]
     pages = render_component_pages(
         ctx.label,
         entries(requirements),
@@ -90,10 +96,15 @@ def component_docs(ctx, requirements, components, units):
         ctx.file.test_case_coverage_lock != None,
         doc_path("component", ctx.label),
         ctx.attr.maturity,
+        [
+            doc_path("component", ctx.label, "test_specifications/" + page.basename.removesuffix("." + page.extension))
+            for page in pages_to_stage
+        ],
     )
     return docs_tree(
         ctx,
         "component",
         pages = pages,
+        assets = {"test_specifications/" + page.basename: page for page in pages_to_stage},
         children = requirements + components + units,
     )

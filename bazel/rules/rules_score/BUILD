@@ -13,7 +13,7 @@
 
 load("@bazel_skylib//rules:common_settings.bzl", "string_flag")
 load("@pip_rules_score//:requirements.bzl", "requirement")
-load("@rules_python//python:defs.bzl", "py_binary", "py_library")
+load("@rules_python//python:defs.bzl", "py_binary", "py_library", "py_test")
 load("@rules_python//python:pip.bzl", "compile_pip_requirements")
 load("@rules_python//sphinxdocs:sphinx.bzl", "sphinx_build_binary")
 load("@rules_python//sphinxdocs:sphinx_docs_library.bzl", "sphinx_docs_library")
@@ -34,6 +34,8 @@ config_setting(
 )
 
 exports_files([
+    "trlc_pages.bzl",
+    "test_trace_pages.bzl",
     "src/bazel_sphinx_needs.py",
     "src/sphinx_server.py",
     "templates/conf.template.py",
@@ -43,6 +45,30 @@ exports_files([
     "templates/puml_diagram.template.rst",
     "templates/section_page.template.rst",
 ])
+
+# Derived from / Verified by tags and test code snapshots for generated TRLC pages
+# (test_trace_pages.bzl).
+py_library(
+    name = "traceability_pages_lib",
+    srcs = ["src/traceability_pages.py"],
+    imports = ["src"],
+)
+
+py_binary(
+    name = "traceability_pages",
+    srcs = ["src/traceability_pages.py"],
+    main = "src/traceability_pages.py",
+    visibility = ["//visibility:public"],
+)
+
+py_test(
+    name = "traceability_pages_test",
+    size = "small",
+    srcs = ["src/traceability_pages_test.py"],
+    imports = ["src"],
+    main = "src/traceability_pages_test.py",
+    deps = [":traceability_pages_lib"],
+)
 
 # In order to update the requirements, change the `requirements.txt` file and run:
 # `bazel run //:requirements_3_XX.update  --@@rules_python+//python/config_settings:python_version=3.XX`.

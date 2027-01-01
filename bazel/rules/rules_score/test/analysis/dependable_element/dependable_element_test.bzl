@@ -63,6 +63,9 @@ load(
 )
 
 _TEST_SRC = Label("//analysis/unit:fixture_test.cc")
+_TRACE_SPEC = Label("//lib:fixtures/trace/spec.lobster")
+_TRACE_CASE = Label("//lib:fixtures/trace/case.lobster")
+_TRACE_TESTS = Label("//lib:fixtures/trace/test_x.py")
 _VERBOSITY_FLAG = str(Label("@score_tooling//bazel/rules/rules_score:verbosity"))
 _VALIDATION_CLI = "validation_cli"
 _TRLC_CHECK_RUNNER = "trlc_check_runner"
@@ -457,6 +460,39 @@ def _asr_level_test(name):
         components = [fixture_component(name + "_component", requirements = [comp_req])],
     )
     analysis_test(name = name, impl = _asr_level_impl, target = subject)
+
+def _test_traces_impl(env, target):
+    levels = _levels(env, target)
+    env.expect.that_collection(levels["Test Specifications"].get("trace-to", [])).contains(_FEAT)
+    env.expect.that_collection(levels["Test Cases"].get("trace-to", [])).contains("Test Specifications")
+    env.expect.that_collection(levels[_FEAT].get("requires", [])).contains_exactly([
+        ["Component Requirements", "Test Specifications"],
+    ])
+
+    # The report pages are generated first and enriched afterwards, so the published
+    # directory is the output of the snapshot action.
+    report = find_action(env, target, "SnapshotTraceability", "traceability_report")
+    if report == None:
+        return
+    argv = report.argv
+    env.expect.that_bool("--sources" in argv).equals(True)
+    env.expect.that_bool(any([arg.endswith("trace/test_x.py") for arg in argv])).equals(True)
+    env.expect.that_bool(any([arg.endswith("trace/spec.lobster") for arg in argv])).equals(True)
+    env.expect.that_bool(any([arg.endswith("trace/case.lobster") for arg in argv])).equals(True)
+
+def _test_traces_test(name):
+    asr = fixture_asr(name + "_asr")
+    feat = fixture_feature_requirements(name + "_feat", deps = [asr])
+    comp_req = fixture_component_requirements(name + "_comp_req", deps = [asr, feat])
+    subject = fixture_dependable_element(
+        name + "_de",
+        requirements = [feat],
+        components = [fixture_component(name + "_component", requirements = [comp_req])],
+        test_specification_traces = [_TRACE_SPEC],
+        test_case_traces = [_TRACE_CASE],
+        test_sources = [_TRACE_TESTS],
+    )
+    analysis_test(name = name, impl = _test_traces_impl, target = subject)
 
 def _asr_direct_impl(env, target):
     levels = _levels(env, target)
@@ -1435,6 +1471,7 @@ def dependable_element_test_suite(name):
             _verbosity_test,
             _asr_level_test,
             _asr_direct_test,
+            _test_traces_test,
             _integration_tests_test,
             _integration_tests_development_test,
             _integration_test_shared_test,

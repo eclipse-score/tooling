@@ -119,6 +119,21 @@ def component_docs_test_suite(name):
     )
     loadingtest.equals(
         env,
+        "component_test_specification_page",
+        ":score-maturity: development\n\ncomp\n====\n\n``//pkg:comp``\n\n.. toctree::\n   :hidden:\n\n   test_specifications\n\nTest Specifications\n-------------------\n\n.. grid:: 1 2 2 3\n   :gutter: 3\n\n   .. grid-item-card:: :octicon:`checklist` functional\n      :link: test_specifications/functional\n      :link-type: doc\n",
+        render_component_pages(
+            _label("comp"),
+            [],
+            [],
+            [],
+            False,
+            _PAGE,
+            "development",
+            ["components/_main/pkg/comp/test_specifications/functional"],
+        )["index.rst"],
+    )
+    loadingtest.equals(
+        env,
         "component_page_with_coverage",
         ":score-maturity: development\n\ncomp\n====\n\n``//pkg:comp``\n\nTest Case Coverage\n------------------\n\n.. grid:: 1 2 2 3\n   :gutter: 3\n\n   .. grid-item-card:: :octicon:`checklist` Traceability report\n      :link: ../../../../traceability_report/test_case_coverage\n      :link-type: doc\n\n      Which test cases cover which component requirements.\n",
         render_component_pages(_label("comp"), [], [], [], True, _PAGE, "development")["index.rst"],

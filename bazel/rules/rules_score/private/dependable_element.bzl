@@ -198,6 +198,27 @@ def _dependable_element_index_attrs():
             providers = [[FeatureRequirementsInfo], [AssumedSystemRequirementsInfo]],
             doc = "Feature or assumed system requirements targets.",
         ),
+        "test_specification_traces": attr.label_list(
+            allow_files = [".lobster"],
+            default = [],
+            doc = "Lobster files whose items trace to Feature Requirements.",
+        ),
+        "test_case_traces": attr.label_list(
+            allow_files = [".lobster"],
+            default = [],
+            doc = "Lobster files whose items trace to Test Specifications.",
+        ),
+        "test_sources": attr.label_list(
+            allow_files = [".py"],
+            default = [],
+            doc = "Python test sources. Each test case of the traceability report shows the source of its test_function, found by its trlc_spec marker.",
+        ),
+        "_traceability_snapshots": attr.label(
+            default = Label("//bazel/rules/rules_score:traceability_pages"),
+            executable = True,
+            cfg = "exec",
+            doc = "Adds the test sources to the traceability report pages.",
+        ),
         "architectural_design": attr.label_list(
             mandatory = True,
             doc = "Architectural design targets or files.",
@@ -428,6 +449,9 @@ def dependable_element(
         testonly = True,
         docs_prefix = "docs/sphinx/",
         manual_analysis = [],
+        test_specification_traces = [],
+        test_case_traces = [],
+        test_sources = [],
         allow_persistent_workers = False,
         **kwargs):
     """Define a dependable element (Safety Element out of Context - SEooC) following S-CORE process guidelines.
@@ -503,6 +527,15 @@ def dependable_element(
             "bazel/rules/rules_score/docs/sphinx/"), or the generated RST will
             land outside the embedding build's source directory and be
             unreachable.
+        test_specification_traces: {type}`list[label]` Lobster files whose items trace to
+            Feature Requirements. A requirement is then covered by a component
+            requirement or a test specification.
+        test_case_traces: {type}`list[label]` Lobster files whose items trace to Test
+            Specifications.
+        test_sources: {type}`list[label]` Optional Python test sources. Each test case in the
+            traceability report shows the source of its `test_function`, found among the
+            tests marked `@pytest.mark.trlc_spec("<specification>@<version>")`. A missing
+            function or an outdated marker fails the build.
         allow_persistent_workers: {type}`bool` (experimental) If True, the `<name>_doc` HTML Sphinx
             build may run as a Bazel persistent worker. Off by default: removed source
             pages can survive as stale output across worker-reused builds. See
@@ -528,6 +561,9 @@ def dependable_element(
         integrity_level = integrity_level,
         maturity = maturity,
         generate_html_report = generate_html_report,
+        test_specification_traces = test_specification_traces,
+        test_case_traces = test_case_traces,
+        test_sources = test_sources,
         testonly = testonly,
         **kwargs
     )
